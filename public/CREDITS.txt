@@ -1,0 +1,11 @@
+CC0 assets (Poly Haven, Kay Lousberg / KayKit):
+
+Textures & HDRI — Poly Haven (CC0 1.0)
+  cobblestone_01, medieval_blocks_02, castle_wall_slates,
+  fabric_pattern_07, fabric_leather_02, moonlit_golf
+
+Character GLB (optional / kit) — KayKit Adventurers by Kay Lousberg (CC0 1.0)
+  mage.glb, knight.glb via Kitpile
+
+Wizarding Wars original names, layout, and generated PBR characters
+are original to this project.

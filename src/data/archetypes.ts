@@ -15,6 +15,10 @@ export const ARCHETYPES: ArchetypeDef[] = [
     resists: { fire: 0.35, ice: -0.25, air: 0.05 },
     cloak: '#8c1c24',
     accent: '#ff6a2a',
+    playable: true,
+    skin: '#c49a72',
+    hair: '#1c1210',
+    hat: false,
   },
   {
     id: 'riftbreaker',
@@ -30,6 +34,10 @@ export const ARCHETYPES: ArchetypeDef[] = [
     resists: { force: 0.35, lightning: 0.1, air: -0.25 },
     cloak: '#3a2a58',
     accent: '#8b6cff',
+    playable: false,
+    skin: '#d4b89a',
+    hair: '#2a1a12',
+    hat: false,
   },
   {
     id: 'frost-binder',
@@ -45,6 +53,10 @@ export const ARCHETYPES: ArchetypeDef[] = [
     resists: { ice: 0.4, fire: -0.3, air: 0.1 },
     cloak: '#1c4a7a',
     accent: '#7fd7ff',
+    playable: true,
+    skin: '#ead9c8',
+    hair: '#e8f0f6',
+    hat: true,
   },
   {
     id: 'gale-dancer',
@@ -60,6 +72,10 @@ export const ARCHETYPES: ArchetypeDef[] = [
     resists: { air: 0.35, ice: -0.25, force: 0.1 },
     cloak: '#d9efe6',
     accent: '#b8f0d8',
+    playable: false,
+    skin: '#c8b09a',
+    hair: '#3a2a22',
+    hat: false,
   },
   {
     id: 'storm-shepherd',
@@ -75,6 +91,10 @@ export const ARCHETYPES: ArchetypeDef[] = [
     resists: { lightning: 0.4, force: -0.25, ice: 0.08 },
     cloak: '#4b2a78',
     accent: '#ffe566',
+    playable: false,
+    skin: '#d2b496',
+    hair: '#0e0c12',
+    hat: true,
   },
   {
     id: 'aegis-adept',
@@ -90,8 +110,14 @@ export const ARCHETYPES: ArchetypeDef[] = [
     resists: { force: 0.3, lightning: -0.2, fire: 0.08 },
     cloak: '#5a4a2a',
     accent: '#f0d48a',
+    playable: false,
+    skin: '#c4a882',
+    hair: '#2c2018',
+    hat: false,
   },
 ]
+
+export const PLAYABLE_IDS = ARCHETYPES.filter((a) => a.playable).map((a) => a.id)
 
 export const ARCHETYPE_BY_ID = Object.fromEntries(ARCHETYPES.map((a) => [a.id, a]))
 

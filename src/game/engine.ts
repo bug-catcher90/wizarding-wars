@@ -1,4 +1,4 @@
-import { ARCHETYPE_BY_ID } from '../data/archetypes'
+import { ARCHETYPE_BY_ID, PLAYABLE_IDS } from '../data/archetypes'
 import {
   CHEST_POOL,
   COLLIDERS,
@@ -60,6 +60,9 @@ export type Actor = {
   shockUntil: number
   wardUntil: number
   speedUntil: number
+  speed: number
+  action: 'idle' | 'walk' | 'run' | 'cast' | 'dodge' | 'block' | 'dead'
+  actionUntil: number
   ai: { kind: 'loot' | 'fight' | 'zone' | 'wander'; tx: number; tz: number; think: number }
 }
 
@@ -271,6 +274,9 @@ function makeActor(opts: {
     shockUntil: 0,
     wardUntil: 0,
     speedUntil: 0,
+    speed: 0,
+    action: 'idle',
+    actionUntil: 0,
     ai: { kind: 'wander', tx: p.x, tz: p.z, think: rand(0.2, 0.8) },
   }
 }
@@ -286,7 +292,7 @@ export class GameEngine {
   toasts: Toast[] = []
   zone: Zone = { x: 0, z: 0, radius: 58, target: 58, pause: 18, shrinking: false, dps: 4, phase: 0 }
   cameraYaw = 0
-  cameraPitch = 0.28
+  cameraPitch = 0.12
   ended = false
   won = false
   endTitle = ''
@@ -303,7 +309,7 @@ export class GameEngine {
   private lmbWas = false
 
   constructor(cfg: EngineConfig) {
-    const archIds = Object.keys(ARCHETYPE_BY_ID)
+    const archIds = PLAYABLE_IDS.length ? PLAYABLE_IDS : Object.keys(ARCHETYPE_BY_ID)
     const teams = TEAMS.map((t) => t.id)
     const slots: Record<string, number> = { vesperlyn: 0, caelith: 0, briarholt: 0, noxara: 0 }
 
@@ -479,6 +485,8 @@ export class GameEngine {
     a.stamina -= 18
     a.dodgeUntil = this.time + 0.55
     a.invulnUntil = this.time + 0.32
+    a.action = 'dodge'
+    a.actionUntil = this.time + 0.4
     const sp = 7
     const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, 0.6)
     a.x = n.x
@@ -601,6 +609,8 @@ export class GameEngine {
     }
     a.stamina -= spell.stamina
     a.cds[spell.id] = spell.cooldown
+    a.action = 'cast'
+    a.actionUntil = this.time + 0.5
     if (spell.kind === 'projectile' || spell.kind === 'control') {
       this.spawnBolt(a, spell)
     } else if (spell.kind === 'aoe' || spell.kind === 'heal') {
@@ -626,6 +636,8 @@ export class GameEngine {
     a.comboUntil = this.time + 1.05
     a.attackCd = a.combo === 3 ? 0.55 : 0.32
     a.stamina = Math.max(0, a.stamina - 4)
+    a.action = 'cast'
+    a.actionUntil = this.time + 0.38
     const bolt = { ...SPELL_BY_ID['basic-bolt'] }
     bolt.element = arch.element
     bolt.color = arch.accent
@@ -638,6 +650,8 @@ export class GameEngine {
     a.attackCd = 0.85
     a.stamina = Math.max(0, a.stamina - 10)
     a.combo = 0
+    a.action = 'cast'
+    a.actionUntil = this.time + 0.55
     const arch = ARCHETYPE_BY_ID[a.archetypeId]
     const bolt = { ...SPELL_BY_ID['heavy-bolt'] }
     bolt.element = arch.element
@@ -751,7 +765,18 @@ export class GameEngine {
       const n = collide(a.x + wishX * spd * dt, a.z + wishZ * spd * dt, 0.62)
       a.x = n.x
       a.z = n.z
+      a.speed = spd
+    } else {
+      a.speed = 0
     }
+    if (!a.alive) a.action = 'dead'
+    else if (this.time < a.dodgeUntil) a.action = 'dodge'
+    else if (a.blocking) a.action = 'block'
+    else if (this.time < a.actionUntil && a.action === 'cast') {
+      /* hold cast */
+    } else if (a.speed > 9.5) a.action = 'run'
+    else if (a.speed > 0.6) a.action = 'walk'
+    else a.action = 'idle'
   }
 
   step(dt: number) {

@@ -71,6 +71,10 @@ export type ArchetypeDef = {
   resists: Partial<Record<ElementKind, number>>
   cloak: string
   accent: string
+  playable: boolean
+  skin: string
+  hair: string
+  hat: boolean
 }
 
 export type TeamDef = {

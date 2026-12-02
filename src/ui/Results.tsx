@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
+import { Suspense } from 'react'
 import { TEAM_BY_ID } from '../data/teams'
 import { Atmosphere } from '../game/scene/Castle'
 import { useGame } from '../state/store'
@@ -11,9 +12,11 @@ export function Results() {
   return (
     <div className="app">
       <div className="bg-3d">
-        <Canvas camera={{ position: [28, 16, 28], fov: 42 }}>
-          <Atmosphere />
-          <OrbitControls autoRotate autoRotateSpeed={0.4} enablePan={false} enableZoom={false} target={[0, 4, 0]} />
+        <Canvas camera={{ position: [22, 9, 28], fov: 38 }} shadows>
+          <Suspense fallback={null}>
+            <Atmosphere />
+            <OrbitControls autoRotate autoRotateSpeed={0.35} enablePan={false} enableZoom={false} target={[0, 3.2, 0]} />
+          </Suspense>
         </Canvas>
       </div>
       <div className="vignette" />

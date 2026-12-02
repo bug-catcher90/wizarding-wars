@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { GameEngine } from './engine'
 import { MatchWorld } from './scene/World'
 import { HUD } from '../ui/HUD'
@@ -81,11 +81,15 @@ export function GameCanvas() {
     <div className="app">
       <div className="bg-3d">
         <Canvas
-          camera={{ fov: 58, near: 0.1, far: 160, position: [0, 8, 12] }}
-          dpr={[1, 1.75]}
+          camera={{ fov: 50, near: 0.08, far: 140, position: [0, 8, 12] }}
+          dpr={[1, 1.5]}
+          shadows
+          gl={{ antialias: true, powerPreference: 'high-performance' }}
           onPointerDown={onLock}
         >
-          <MatchWorld engine={engine} />
+          <Suspense fallback={null}>
+            <MatchWorld engine={engine} />
+          </Suspense>
         </Canvas>
       </div>
       <HUD engine={engine} hud={hud} locked={locked} onLock={onLock} />

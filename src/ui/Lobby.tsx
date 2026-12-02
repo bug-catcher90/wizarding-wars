@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { useEffect, type ReactNode } from 'react'
-import { ARCHETYPES } from '../data/archetypes'
+import { Suspense, useEffect, type ReactNode } from 'react'
+import { ARCHETYPES, PLAYABLE_IDS } from '../data/archetypes'
 import { GAME_MODES, SERVERS } from '../data/servers'
 import { SPELL_BY_ID } from '../data/spells'
 import { TEAMS, TEAM_BY_ID } from '../data/teams'
@@ -13,9 +13,11 @@ function Stage({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <div className="bg-3d">
-        <Canvas camera={{ position: [38, 22, 42], fov: 42 }} dpr={[1, 1.5]}>
-          <Atmosphere />
-          <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.35} target={[0, 4, 0]} />
+        <Canvas camera={{ position: [22, 9, 28], fov: 38 }} dpr={[1, 1.5]} shadows>
+          <Suspense fallback={null}>
+            <Atmosphere />
+            <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.28} target={[0, 3.2, 0]} />
+          </Suspense>
         </Canvas>
       </div>
       <div className="vignette" />
@@ -173,14 +175,16 @@ export function CharacterSelect() {
         <div className="nav">
           <button className="btn ghost" onClick={() => setPhase('serverSelect')}>Back</button>
           <h2>Choose an archetype</h2>
-          <span className="muted">Six default loadouts</span>
+          <span className="muted">Two finished loadouts this showing</span>
         </div>
         <div className="grid chars">
           {ARCHETYPES.map((a) => (
             <button
               key={a.id}
-              className={`card ${selected === a.id ? 'selected' : ''}`}
+              className={`card ${selected === a.id ? 'selected' : ''} ${a.playable ? '' : 'locked'}`}
+              disabled={!a.playable}
               onClick={() => {
+                if (!a.playable) return
                 sfx.ui()
                 select(a.id)
               }}
@@ -189,9 +193,9 @@ export function CharacterSelect() {
               <div className="portrait" style={{ background: `linear-gradient(120deg, ${a.cloak}, #120c14)` }}>
                 <div className="orb" style={{ background: a.accent, color: a.accent }} />
               </div>
-              <div className="tag">{a.title}</div>
+              <div className="tag">{a.playable ? a.title : 'Sealed this showing'}</div>
               <h3>{a.name}</h3>
-              <p>{a.blurb}</p>
+              <p>{a.playable ? a.blurb : 'Held back so Cinder Warden and Frost Binder can be finished to cinematic fidelity.'}</p>
               <div className="bars">
                 <Stat label="Damage" v={a.stats.damage} />
                 <Stat label="Defense" v={a.stats.defense} />
@@ -209,6 +213,7 @@ export function CharacterSelect() {
         <div className="row">
           <button
             className="btn primary"
+            disabled={!PLAYABLE_IDS.includes(selected)}
             onClick={() => {
               sfx.sort()
               begin()
