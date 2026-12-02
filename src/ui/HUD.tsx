@@ -1,0 +1,143 @@
+import { useEffect, useRef } from 'react'
+import { LOOT_BY_ID, RECIPES } from '../data/loot'
+import { TEAM_BY_ID } from '../data/teams'
+import type { GameEngine, HudSnap } from '../game/engine'
+import { sfx } from '../game/audio'
+import { useGame } from '../state/store'
+
+function Minimap({ engine }: { engine: GameEngine }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current
+    if (!c) return
+    const ctx = c.getContext('2d')
+    if (!ctx) return
+    let raf = 0
+    const half = 46
+    const draw = () => {
+      const w = c.width
+      const h = c.height
+      ctx.clearRect(0, 0, w, h)
+      ctx.fillStyle = 'rgba(12,8,16,0.9)'
+      ctx.fillRect(0, 0, w, h)
+      const sx = (x: number) => ((x + half) / (half * 2)) * w
+      const sz = (z: number) => ((z + half) / (half * 2)) * h
+      ctx.strokeStyle = 'rgba(212,177,90,0.7)'
+      ctx.beginPath()
+      ctx.arc(sx(0), sz(0), (engine.zone.radius / (half * 2)) * w, 0, Math.PI * 2)
+      ctx.stroke()
+      for (const a of engine.actors) {
+        if (!a.alive) continue
+        ctx.fillStyle = a.isPlayer ? '#f8e7b0' : TEAM_BY_ID[a.teamId].colors.primary
+        ctx.beginPath()
+        ctx.arc(sx(a.x), sz(a.z), a.isPlayer ? 3.2 : 2.1, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      raf = requestAnimationFrame(draw)
+    }
+    raf = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(raf)
+  }, [engine])
+  return <canvas ref={ref} width={148} height={148} className="minimap-cv" />
+}
+
+export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: HudSnap; locked: boolean; onLock: () => void }) {
+  const help = useGame((s) => s.helpOpen)
+  const toggle = useGame((s) => s.toggleHelp)
+  const endMatch = useGame((s) => s.endMatch)
+  const endedRef = useRef(false)
+  const team = TEAM_BY_ID[hud.teamId]
+  const hpPct = Math.max(0, (hud.hp / hud.maxHp) * 100)
+  const stPct = Math.max(0, (hud.stamina / hud.maxStamina) * 100)
+
+  useEffect(() => {
+    if (!hud.ended || endedRef.current) return
+    endedRef.current = true
+    if (hud.won) sfx.win()
+    else sfx.lose()
+    endMatch({
+      won: hud.won,
+      title: hud.endTitle,
+      detail: hud.endDetail,
+      kills: hud.kills,
+      placed: hud.alive,
+      teamId: hud.teamId,
+      aliveCount: hud.alive,
+    })
+  }, [hud.ended, hud.won, hud.endTitle, hud.endDetail, hud.kills, hud.alive, hud.teamId, endMatch])
+
+  return (
+    <div className="hud">
+      {!locked && (
+        <button className="lock-hint" onClick={onLock}>
+          Click to bind wand and gaze
+        </button>
+      )}
+      <div className="topleft">
+        <div className="house" style={{ color: team.colors.secondary }}>{team.name}</div>
+        <div>{hud.playerName}</div>
+        <div className="muted">{hud.kills} felled · {hud.alive} remain</div>
+      </div>
+      <div className="topright">
+        <div>Veil {hud.zoneRadius.toFixed(0)}</div>
+        <div className="muted">
+          {Object.entries(hud.teamAlive).map(([id, n]) => (
+            <span key={id} style={{ color: TEAM_BY_ID[id].colors.primary, marginLeft: 8 }}>{n}</span>
+          ))}
+        </div>
+      </div>
+      {help && (
+        <div className="help panel">
+          <h4>How to play</h4>
+          <div><kbd>WASD</kbd> walk · <kbd>Shift</kbd> sprint</div>
+          <div><kbd>LMB</kbd> light · hold for heavy</div>
+          <div><kbd>RMB</kbd> Aegis Veil</div>
+          <div><kbd>Space</kbd> dodge · <kbd>1-4</kbd> spells</div>
+          <div><kbd>E</kbd> loot / stations · <kbd>R</kbd> potion · <kbd>G</kbd> trap</div>
+          <div><kbd>H</kbd> hide this</div>
+          <button className="btn ghost" style={{ marginTop: 8, padding: '6px 10px' }} onClick={() => toggle(false)}>Close</button>
+        </div>
+      )}
+      {hud.prompt && <div className="prompt">{hud.prompt}</div>}
+      {hud.interact && <div className="interact">{hud.interact}</div>}
+      <div className="crosshair" />
+      <div className="hpbar"><i style={{ width: `${hpPct}%` }} /></div>
+      <div className="stambar"><i style={{ width: `${stPct}%` }} /></div>
+      <div className="spellbar">
+        {hud.spells.map((s, i) => (
+          <div key={s.id} className="slot" style={{ boxShadow: `inset 0 0 12px ${s.color}` }}>
+            <b>{i + 1}</b>
+            {s.name.split(' ')[0]}
+            {s.cd > 0 && <div className="cd">{s.cd.toFixed(1)}</div>}
+          </div>
+        ))}
+      </div>
+      <div className="toasts">
+        {hud.toasts.map((t) => (
+          <div key={t.id} className="toast">{t.text}</div>
+        ))}
+      </div>
+      <div className="minimap">
+        <Minimap engine={engine} />
+      </div>
+      {hud.station && (
+        <div className="craft panel">
+          <h3>{hud.station === 'alchemy' ? 'Alchemy Annex' : 'Rune Circle'}</h3>
+          {RECIPES.filter((r) => r.station === hud.station).map((r) => {
+            const haveA = hud.inventory.find((i) => i.defId === r.inputs[0])?.qty ?? 0
+            const haveB = hud.inventory.find((i) => i.defId === r.inputs[1])?.qty ?? 0
+            const ok = haveA > 0 && haveB > 0
+            return (
+              <button key={r.id} className="recipe" disabled={!ok} onClick={() => engine.craft(r.id)}>
+                <span>{r.name}</span>
+                <span className="muted">{r.description}</span>
+              </button>
+            )
+          })}
+          <p className="muted">Inventory: {hud.inventory.map((i) => `${LOOT_BY_ID[i.defId].name}×${i.qty}`).join(', ') || 'empty'}</p>
+          <button className="btn ghost" onClick={() => engine.inputKey('Escape', true)}>Close</button>
+        </div>
+      )}
+    </div>
+  )
+}
