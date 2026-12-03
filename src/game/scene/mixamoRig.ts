@@ -10,6 +10,7 @@ import {
 
 export type BindPose = {
   worldQ: Map<string, Quaternion>
+  worldP: Map<string, Vector3>
 }
 
 const _srcCur = new Quaternion()
@@ -57,11 +58,14 @@ export function captureWorldBind(root: Object3D): BindPose {
   root.updateMatrixWorld(true)
   const skel = skinnedSkeleton(root)
   const worldQ = new Map<string, Quaternion>()
-  if (!skel) return { worldQ }
+  const worldP = new Map<string, Vector3>()
+  if (!skel) return { worldQ, worldP }
   for (const bone of skel.bones) {
-    worldQ.set(normalizeBoneName(bone.name), bone.getWorldQuaternion(new Quaternion()))
+    const name = normalizeBoneName(bone.name)
+    worldQ.set(name, bone.getWorldQuaternion(new Quaternion()))
+    worldP.set(name, bone.getWorldPosition(new Vector3()))
   }
-  return { worldQ }
+  return { worldQ, worldP }
 }
 
 /**
@@ -85,6 +89,9 @@ export const RETARGET_WEIGHT: Record<string, number> = {
 }
 
 const _damped = new Quaternion()
+const _srcP = new Vector3()
+const _deltaP = new Vector3()
+const _desiredP = new Vector3()
 
 export function retargetBindDelta(
   source: Object3D,
@@ -123,6 +130,22 @@ export function retargetBindDelta(
     } else {
       dst.quaternion.copy(_desired)
     }
+
+    if (name.endsWith('Hips')) {
+      const srcBP = srcBind.worldP.get(name)
+      const dstBP = dstBind.worldP.get(name)
+      if (srcBP && dstBP) {
+        src.getWorldPosition(_srcP)
+        _deltaP.copy(_srcP).sub(srcBP)
+        const hipScale = dstBP.y / Math.max(0.01, srcBP.y)
+        _deltaP.multiplyScalar(hipScale)
+        _deltaP.y *= 0.4
+        _desiredP.copy(dstBP).add(_deltaP)
+        if (dst.parent) dst.parent.worldToLocal(_desiredP)
+        dst.position.copy(_desiredP)
+      }
+    }
+
     dst.updateMatrix()
     if (dst.parent) {
       dst.matrixWorld.multiplyMatrices(dst.parent.matrixWorld, dst.matrix)

@@ -128,13 +128,13 @@ export function makeProfileCloth(opts: {
 }
 
 const COAT_PROFILE = [
-  { y: 0.12, r: 0.2 },
-  { y: 0.02, r: 0.21 },
-  { y: -0.14, r: 0.188 },
-  { y: -0.34, r: 0.172 },
-  { y: -0.58, r: 0.178 },
-  { y: -0.86, r: 0.2 },
-  { y: -1.18, r: 0.228 },
+  { y: 0.12, r: 0.22 },
+  { y: 0.02, r: 0.23 },
+  { y: -0.14, r: 0.2 },
+  { y: -0.34, r: 0.185 },
+  { y: -0.58, r: 0.195 },
+  { y: -0.86, r: 0.22 },
+  { y: -1.18, r: 0.26 },
 ]
 
 const OPEN = 0.62
@@ -214,17 +214,19 @@ export function makeCoatSleeve() {
 
 /** Resting hood, outer shell. Sits on the back of the neck. */
 export function makeCoatHood() {
-  const pts = [
-    new Vector2(0.06, -0.02),
-    new Vector2(0.1, 0.01),
-    new Vector2(0.125, 0.08),
-    new Vector2(0.12, 0.14),
-    new Vector2(0.09, 0.17),
-    new Vector2(0.055, 0.14),
-    new Vector2(0.048, 0.06),
-  ]
-  const geo = new LatheGeometry(pts, 22, Math.PI * 0.72, Math.PI * 0.56)
-  return displaceFolds(geo, 5, 0.006, 0.55)
+  return makeProfileCloth({
+    profile: [
+      { y: 0.04, r: 0.09 },
+      { y: -0.04, r: 0.12 },
+      { y: -0.14, r: 0.13 },
+    ],
+    phiStart: Math.PI * 0.85,
+    phiLength: Math.PI * 0.3,
+    folds: 4,
+    foldAmt: 0.008,
+    segY: 6,
+    segPhi: 8,
+  })
 }
 
 export function makeCoatHoodLining() {
