@@ -61,70 +61,182 @@ export function makeCylindricalCloth(opts: {
 }
 
 const FRONT = Math.PI / 2
-const SLIT = 0.28
 
-/** Open-front academic robe, origin at the hips. */
-export function makeAcademicRobe() {
-  return makeCylindricalCloth({
-    yTop: 0.5,
-    yBot: -1.02,
-    rTop: 0.17,
-    rBot: 0.36,
-    phiStart: FRONT + SLIT,
-    phiLength: Math.PI * 2 - SLIT * 2,
-    folds: 11,
-    foldAmt: 0.022,
+function radiusAt(profile: { y: number; r: number }[], y: number) {
+  if (y >= profile[0].y) return profile[0].r
+  const last = profile[profile.length - 1]
+  if (y <= last.y) return last.r
+  for (let i = 0; i < profile.length - 1; i++) {
+    const a = profile[i]
+    const b = profile[i + 1]
+    if (y <= a.y && y >= b.y) {
+      const t = (a.y - y) / Math.max(0.0001, a.y - b.y)
+      return a.r + (b.r - a.r) * t
+    }
+  }
+  return profile[0].r
+}
+
+/** Fitted hanging coat: slim through the body, slight hem flare, wide front opening. */
+export function makeProfileCloth(opts: {
+  profile: { y: number; r: number }[]
+  phiStart: number
+  phiLength: number
+  segY?: number
+  segPhi?: number
+  folds?: number
+  foldAmt?: number
+}) {
+  const segY = opts.segY ?? 14
+  const segPhi = opts.segPhi ?? 24
+  const folds = opts.folds ?? 8
+  const foldAmt = opts.foldAmt ?? 0.01
+  const yTop = opts.profile[0].y
+  const yBot = opts.profile[opts.profile.length - 1].y
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  for (let iy = 0; iy <= segY; iy++) {
+    const v = iy / segY
+    const y = yTop + (yBot - yTop) * v
+    const r = radiusAt(opts.profile, y)
+    const hem = v * v
+    for (let ip = 0; ip <= segPhi; ip++) {
+      const u = ip / segPhi
+      const phi = opts.phiStart + opts.phiLength * u
+      const wave = Math.sin(phi * folds + y * 1.6) * foldAmt * hem
+      const drape = Math.sin(phi * 2.6 + y * 3.4) * foldAmt * 0.35 * hem
+      const rr = r + wave + drape
+      positions.push(Math.cos(phi) * rr, y, Math.sin(phi) * rr)
+      uvs.push(u * 3, (1 - v) * 2)
+    }
+  }
+  const cols = segPhi + 1
+  for (let iy = 0; iy < segY; iy++) {
+    for (let ip = 0; ip < segPhi; ip++) {
+      const a = iy * cols + ip
+      const b = a + cols
+      indices.push(a, b, a + 1, b, b + 1, a + 1)
+    }
+  }
+  const geo = new BufferGeometry()
+  geo.setIndex(indices)
+  geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  geo.computeVertexNormals()
+  return geo
+}
+
+const COAT_PROFILE = [
+  { y: 0.12, r: 0.2 },
+  { y: 0.02, r: 0.21 },
+  { y: -0.14, r: 0.188 },
+  { y: -0.34, r: 0.172 },
+  { y: -0.58, r: 0.178 },
+  { y: -0.86, r: 0.2 },
+  { y: -1.18, r: 0.228 },
+]
+
+const OPEN = 0.62
+
+/** Open Hogwarts coat, origin at the upper chest (Spine2). */
+export function makeCoatShell() {
+  return makeProfileCloth({
+    profile: COAT_PROFILE,
+    phiStart: FRONT + OPEN,
+    phiLength: Math.PI * 2 - OPEN * 2,
+    folds: 9,
+    foldAmt: 0.01,
     segY: 16,
-    segPhi: 32,
+    segPhi: 28,
   })
 }
 
-/** Tighter inner cassock visible in the robe opening. */
-export function makeInnerVest() {
-  return makeCylindricalCloth({
-    yTop: 0.46,
-    yBot: -0.22,
-    rTop: 0.135,
-    rBot: 0.155,
-    phiStart: 0,
-    phiLength: Math.PI * 2,
-    folds: 6,
+export function makeCoatLining() {
+  return makeProfileCloth({
+    profile: COAT_PROFILE.map((p) => ({ y: p.y, r: p.r * 0.96 })),
+    phiStart: FRONT + OPEN - 0.04,
+    phiLength: Math.PI * 2 - (OPEN - 0.04) * 2,
+    folds: 7,
     foldAmt: 0.006,
-    segY: 8,
+    segY: 12,
     segPhi: 20,
   })
 }
 
-/** Back cape hanging from the shoulders. */
-export function makeCapePanel() {
+/** White/cream shirt body, origin at Spine2. */
+export function makeShirtBody() {
+  return makeProfileCloth({
+    profile: [
+      { y: 0.08, r: 0.108 },
+      { y: -0.06, r: 0.118 },
+      { y: -0.22, r: 0.114 },
+      { y: -0.4, r: 0.108 },
+    ],
+    phiStart: 0,
+    phiLength: Math.PI * 2,
+    folds: 5,
+    foldAmt: 0.004,
+    segY: 8,
+    segPhi: 18,
+  })
+}
+
+export function makeShirtSleeve() {
   return makeCylindricalCloth({
-    yTop: 0.08,
-    yBot: -0.95,
-    rTop: 0.18,
-    rBot: 0.34,
-    phiStart: Math.PI * 0.72,
-    phiLength: Math.PI * 0.56,
-    folds: 8,
-    foldAmt: 0.02,
-    segY: 12,
+    yTop: 0.0,
+    yBot: 0.22,
+    rTop: 0.042,
+    rBot: 0.04,
+    phiStart: 0,
+    phiLength: Math.PI * 2,
+    folds: 5,
+    foldAmt: 0.003,
+    segY: 6,
+    segPhi: 10,
+  })
+}
+
+export function makeCoatSleeve() {
+  return makeCylindricalCloth({
+    yTop: 0.0,
+    yBot: 0.48,
+    rTop: 0.05,
+    rBot: 0.086,
+    phiStart: 0,
+    phiLength: Math.PI * 2,
+    folds: 6,
+    foldAmt: 0.008,
+    segY: 8,
     segPhi: 14,
   })
 }
 
-/** Wide hanging wizard sleeve, along +Y from the shoulder. */
-export function makeBellSleeve() {
-  return makeCylindricalCloth({
-    yTop: 0.0,
-    yBot: 0.4,
-    rTop: 0.052,
-    rBot: 0.115,
-    phiStart: 0,
-    phiLength: Math.PI * 2,
-    folds: 7,
-    foldAmt: 0.01,
-    segY: 8,
-    segPhi: 14,
-  })
+/** Resting hood, outer shell. Sits on the back of the neck. */
+export function makeCoatHood() {
+  const pts = [
+    new Vector2(0.06, -0.02),
+    new Vector2(0.1, 0.01),
+    new Vector2(0.125, 0.08),
+    new Vector2(0.12, 0.14),
+    new Vector2(0.09, 0.17),
+    new Vector2(0.055, 0.14),
+    new Vector2(0.048, 0.06),
+  ]
+  const geo = new LatheGeometry(pts, 22, Math.PI * 0.72, Math.PI * 0.56)
+  return displaceFolds(geo, 5, 0.006, 0.55)
+}
+
+export function makeCoatHoodLining() {
+  const pts = [
+    new Vector2(0.055, -0.01),
+    new Vector2(0.092, 0.02),
+    new Vector2(0.112, 0.08),
+    new Vector2(0.108, 0.13),
+    new Vector2(0.08, 0.155),
+    new Vector2(0.05, 0.12),
+  ]
+  return new LatheGeometry(pts, 20, Math.PI * 0.74, Math.PI * 0.52)
 }
 
 export function displaceFolds(geo: LatheGeometry, folds: number, amount: number, hemBias = 1) {

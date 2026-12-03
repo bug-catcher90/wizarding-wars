@@ -20,7 +20,15 @@ import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import { TEAM_BY_ID } from '../../data/teams'
 import { applyCombatPose, applyIdleStance, type BoneMap } from '../combatPose'
 import type { Actor, GameEngine } from '../engine'
-import { makeAcademicRobe, makeBellSleeve, makeCapePanel, makeInnerVest } from './gown'
+import {
+  makeCoatHood,
+  makeCoatHoodLining,
+  makeCoatLining,
+  makeCoatShell,
+  makeCoatSleeve,
+  makeShirtBody,
+  makeShirtSleeve,
+} from './gown'
 import { dressHogwarts, makeHatGeometry } from './hogwartsRobe'
 import {
   captureWorldBind,
@@ -121,44 +129,83 @@ function useGarmentMaps() {
     leatherNor: '/textures/leather_nor.jpg',
     fabricNor: '/textures/fabric_nor.jpg',
     fabricRough: '/textures/fabric_rough.jpg',
+    woolDiff: '/textures/wool_diff.jpg',
+    cottonDiff: '/textures/cotton_diff.jpg',
   })
   useLayoutEffect(() => {
-    const tile = (t: Texture | undefined, srgb = false) => {
+    const tile = (t: Texture | undefined, srgb = false, rep = 4) => {
       if (!t) return
       t.wrapS = t.wrapT = RepeatWrapping
-      t.repeat.set(2, 2)
+      t.repeat.set(rep, rep)
       t.anisotropy = 8
       if (srgb) t.colorSpace = SRGBColorSpace
     }
-    tile(maps.leatherDiff, true)
-    tile(maps.leatherNor)
-    tile(maps.fabricNor)
-    tile(maps.fabricRough)
+    tile(maps.leatherDiff, true, 2)
+    tile(maps.leatherNor, false, 2)
+    tile(maps.fabricNor, false, 6)
+    tile(maps.fabricRough, false, 6)
+    tile(maps.woolDiff, true, 6)
+    tile(maps.cottonDiff, true, 8)
   }, [maps])
   return maps
 }
 
-function Cloth({
+function Wool({
   color,
+  map,
+  fabricNor,
+  fabricRough,
+  lining = false,
+}: {
+  color: string
+  map: Texture
+  fabricNor: Texture
+  fabricRough: Texture
+  lining?: boolean
+}) {
+  return (
+    <meshPhysicalMaterial
+      color={color}
+      map={map}
+      roughness={lining ? 0.48 : 0.7}
+      metalness={0.02}
+      sheen={lining ? 0.55 : 0.42}
+      sheenColor={color}
+      sheenRoughness={lining ? 0.4 : 0.62}
+      side={DoubleSide}
+      normalMap={fabricNor}
+      normalScale={[0.45, 0.45]}
+      roughnessMap={fabricRough}
+      envMapIntensity={0.38}
+    />
+  )
+}
+
+function Cotton({
+  color,
+  map,
   fabricNor,
   fabricRough,
 }: {
   color: string
+  map: Texture
   fabricNor: Texture
   fabricRough: Texture
 }) {
   return (
     <meshPhysicalMaterial
       color={color}
-      roughness={0.62}
-      metalness={0.04}
-      sheen={0.38}
+      map={map}
+      roughness={0.78}
+      metalness={0}
+      sheen={0.18}
       sheenColor={color}
-      sheenRoughness={0.48}
+      sheenRoughness={0.75}
       side={DoubleSide}
       normalMap={fabricNor}
+      normalScale={[0.3, 0.3]}
       roughnessMap={fabricRough}
-      envMapIntensity={0.55}
+      envMapIntensity={0.28}
     />
   )
 }
@@ -169,94 +216,125 @@ function Wardrobe({
   trim,
   accent,
   lining,
+  shirt,
   pointed,
+  needsShirt,
   ducking,
   casting,
   leatherDiff,
   leatherNor,
   fabricNor,
   fabricRough,
+  woolDiff,
+  cottonDiff,
 }: {
   root: Object3D
   cloak: string
   trim: string
   accent: string
   lining: string
+  shirt: string
   pointed: boolean
+  needsShirt: boolean
   ducking: boolean
   casting: boolean
   leatherDiff: Texture
   leatherNor: Texture
   fabricNor: Texture
   fabricRough: Texture
+  woolDiff: Texture
+  cottonDiff: Texture
 }) {
   const accentCol = useMemo(() => new Color(accent), [accent])
   const hatGeo = useMemo(() => makeHatGeometry(), [])
-  const robeGeo = useMemo(() => makeAcademicRobe(), [])
-  const vestGeo = useMemo(() => makeInnerVest(), [])
-  const capeGeo = useMemo(() => makeCapePanel(), [])
-  const sleeveGeo = useMemo(() => makeBellSleeve(), [])
+  const coatGeo = useMemo(() => makeCoatShell(), [])
+  const liningGeo = useMemo(() => makeCoatLining(), [])
+  const sleeveGeo = useMemo(() => makeCoatSleeve(), [])
+  const shirtGeo = useMemo(() => makeShirtBody(), [])
+  const shirtSleeveGeo = useMemo(() => makeShirtSleeve(), [])
+  const hoodGeo = useMemo(() => makeCoatHood(), [])
+  const hoodLinGeo = useMemo(() => makeCoatHoodLining(), [])
 
   return (
     <>
       {pointed && (
         <BoneFollow root={root} bone={BONE.head} follow={0.85}>
           <mesh geometry={hatGeo} position={[0, 0.1, 0.01]} scale={0.58} rotation={[0.05, 0, 0]} castShadow>
-            <meshPhysicalMaterial
-              color={cloak}
-              roughness={0.52}
-              metalness={0.04}
-              sheen={0.4}
-              sheenColor={cloak}
-              envMapIntensity={0.55}
-            />
+            <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
           </mesh>
         </BoneFollow>
       )}
 
-      <BoneFollow root={root} bone={BONE.hips} follow={0.38} lag={0.08}>
-        <group scale={[1, ducking ? 0.84 : 1, 1]}>
-          <mesh geometry={vestGeo} castShadow>
-            <meshPhysicalMaterial color={lining} roughness={0.58} metalness={0.03} sheen={0.2} />
+      <BoneFollow root={root} bone={BONE.neck} follow={0.7}>
+        <mesh geometry={hoodGeo} position={[0, -0.02, -0.02]} rotation={[0.15, 0, 0]} castShadow>
+          <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
+        </mesh>
+        <mesh geometry={hoodLinGeo} position={[0, -0.018, -0.018]} rotation={[0.15, 0, 0]}>
+          <Wool color={lining} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} lining />
+        </mesh>
+        <mesh position={[0, -0.01, 0.03]} rotation={[0.2, 0, 0]} castShadow>
+          <torusGeometry args={[0.048, 0.012, 8, 16, Math.PI * 1.4]} />
+          <Cotton color={shirt} map={cottonDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
+        </mesh>
+      </BoneFollow>
+
+      {needsShirt && (
+        <BoneFollow root={root} bone={BONE.spine2} follow={0.8}>
+          <mesh geometry={shirtGeo} castShadow>
+            <Cotton color={shirt} map={cottonDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
           </mesh>
-          <mesh geometry={robeGeo} castShadow>
-            <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
+        </BoneFollow>
+      )}
+
+      {needsShirt &&
+        ([BONE.leftArm, BONE.rightArm] as const).map((bone) => (
+          <BoneFollow key={`s-${bone}`} root={root} bone={bone} follow={1}>
+            <mesh geometry={shirtSleeveGeo} castShadow>
+              <Cotton color={shirt} map={cottonDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
+            </mesh>
+          </BoneFollow>
+        ))}
+
+      <BoneFollow root={root} bone={BONE.spine2} follow={0.72} lag={0.03}>
+        <group scale={[1, ducking ? 0.86 : 1, 1]}>
+          <mesh geometry={liningGeo} castShadow>
+            <Wool color={lining} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} lining />
           </mesh>
-          <mesh position={[0, 0.03, 0.02]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <torusGeometry args={[0.125, 0.018, 10, 24]} />
-            <meshStandardMaterial
-              map={leatherDiff}
-              normalMap={leatherNor}
-              color="#3a2416"
-              roughness={0.48}
-              metalness={0.14}
-            />
-          </mesh>
-          <mesh position={[0, 0.03, 0.13]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.024, 0.008, 8, 16]} />
-            <meshStandardMaterial color={trim} metalness={0.85} roughness={0.22} />
+          <mesh geometry={coatGeo} castShadow>
+            <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
           </mesh>
         </group>
       </BoneFollow>
 
-      <BoneFollow root={root} bone={BONE.spine2} follow={0.62} lag={0.1}>
-        <mesh geometry={capeGeo} position={[0, -0.04, -0.02]} castShadow>
-          <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
-        </mesh>
-      </BoneFollow>
-
       {([BONE.leftArm, BONE.rightArm] as const).map((bone) => (
-        <BoneFollow key={bone} root={root} bone={bone} follow={1} lag={0.05}>
+        <BoneFollow key={bone} root={root} bone={bone} follow={1} lag={0.06}>
           <mesh geometry={sleeveGeo} castShadow>
-            <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
+            <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
           </mesh>
         </BoneFollow>
       ))}
 
+      <BoneFollow root={root} bone={BONE.hips} follow={0.35}>
+        <mesh position={[0, 0.02, 0.01]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <torusGeometry args={[0.118, 0.012, 8, 22]} />
+          <meshStandardMaterial
+            map={leatherDiff}
+            normalMap={leatherNor}
+            color="#3a2416"
+            roughness={0.5}
+            metalness={0.12}
+          />
+        </mesh>
+        <mesh position={[0, 0.02, 0.118]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.02, 0.006, 6, 12]} />
+          <meshStandardMaterial color={trim} metalness={0.8} roughness={0.24} />
+        </mesh>
+      </BoneFollow>
+
       {([BONE.leftFoot, BONE.rightFoot] as const).map((bone) => (
         <BoneFollow key={bone} root={root} bone={bone} follow={0.9}>
           <mesh position={[0, 0.07, 0]} castShadow>
-            <cylinderGeometry args={[0.042, 0.048, 0.14, 10]} />
+            <cylinderGeometry args={[0.04, 0.046, 0.13, 10]} />
             <meshStandardMaterial
               map={leatherDiff}
               normalMap={leatherNor}
@@ -265,8 +343,8 @@ function Wardrobe({
               metalness={0.08}
             />
           </mesh>
-          <mesh position={[0, 0.03, 0.055]} castShadow>
-            <boxGeometry args={[0.085, 0.07, 0.18]} />
+          <mesh position={[0, 0.03, 0.05]} castShadow>
+            <boxGeometry args={[0.08, 0.065, 0.17]} />
             <meshStandardMaterial
               map={leatherDiff}
               normalMap={leatherNor}
@@ -311,7 +389,10 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const maps = useGarmentMaps()
   const cloak = actor.isPlayer ? arch.cloak : team.colors.cloth
   const trim = team.colors.secondary
-  const lining = arch.id === 'frost-binder' ? '#15243a' : '#2a1214'
+  const frost = arch.id === 'frost-binder'
+  const lining = frost ? '#8eb4d4' : '#c45c48'
+  const shirt = frost ? '#d7e2ee' : '#e6d7c4'
+  const trousers = frost ? '#1a2436' : '#2c2a32'
 
   const rig = useMemo(() => {
     const cloned = cloneSkinned(scene)
@@ -359,9 +440,15 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     binds.current = { src: rig.srcBind, dst: rig.dstBind }
     dressHogwarts(rig.cloned, {
       hair: arch.hair,
-      frost: arch.id === 'frost-binder',
+      frost,
+      shirt,
+      trousers,
+      cottonDiff: maps.cottonDiff,
+      woolDiff: maps.woolDiff,
+      fabricNor: maps.fabricNor,
+      fabricRough: maps.fabricRough,
     })
-  }, [rig, arch.hair, arch.id])
+  }, [rig, arch.hair, frost, shirt, trousers, maps])
 
   useLayoutEffect(() => {
     const idle = actions.idle
@@ -435,13 +522,17 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
           trim={trim}
           accent={arch.accent}
           lining={lining}
+          shirt={shirt}
           pointed={arch.hat}
+          needsShirt={!frost}
           ducking={actor.ducking || actor.action === 'duck'}
           casting={actor.action === 'cast' || actor.action === 'combo'}
           leatherDiff={maps.leatherDiff}
           leatherNor={maps.leatherNor}
           fabricNor={maps.fabricNor}
           fabricRough={maps.fabricRough}
+          woolDiff={maps.woolDiff}
+          cottonDiff={maps.cottonDiff}
         />
       </group>
     </group>

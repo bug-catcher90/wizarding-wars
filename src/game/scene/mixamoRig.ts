@@ -144,11 +144,30 @@ export function fitHeightScale(height: number, target: number) {
   return Math.min(1.2, Math.max(0.42, target / height))
 }
 
-const STREETWEAR = /(tops?|bottoms?|shoes?|pants?|shirts?|sneakers?|jacket|hoodie)/i
+const SHOES = /(shoes?|sneakers?)/i
+const HOODIE = /^(tops|hoodie|jacket)$/i
+const SHIRT = /(shirt|tops)/i
+const TROUSERS = /(bottom|pants|trouser)/i
 const KEEP = /(body|hair|eye|lash|skin|head)/i
 
-export function isStreetwearMesh(meshName: string, materialName = '') {
+export function isShoeMesh(meshName: string, materialName = '') {
+  return SHOES.test(`${meshName} ${materialName}`)
+}
+
+export function isHoodieMesh(meshName: string) {
+  return HOODIE.test(meshName.trim())
+}
+
+export function isShirtMesh(meshName: string) {
+  if (isHoodieMesh(meshName) || isShoeMesh(meshName)) return false
+  return SHIRT.test(meshName)
+}
+
+export function isTrouserMesh(meshName: string) {
+  return TROUSERS.test(meshName)
+}
+
+export function isBodyKeep(meshName: string, materialName = '') {
   const blob = `${meshName} ${materialName}`
-  if (KEEP.test(blob) && !STREETWEAR.test(blob)) return false
-  return STREETWEAR.test(blob)
+  return KEEP.test(blob) && !SHOES.test(blob) && !SHIRT.test(blob) && !TROUSERS.test(blob)
 }
