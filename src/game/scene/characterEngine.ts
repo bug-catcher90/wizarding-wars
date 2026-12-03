@@ -135,7 +135,9 @@ export function bindBodyToMixamo(body: Object3D, kit: LocoKit) {
   const clips = {} as Record<LocoName, AnimationClip>
   for (const name of LOCO_NAMES) {
     const clip = retargetClipHips(kit.clips[name], src, dst)
-    if (name === 'walk') dampenQuatTracks(clip, /Shoulder|Arm|ForeArm|Hand/, 0.62)
+    if (name === 'walk') {
+      dampenQuatTracks(clip, /(Shoulder|ForeArm|LeftArm|RightArm|LeftHand|RightHand)(?![A-Za-z])/, 0.62)
+    }
     clips[name] = clip
   }
   return clips

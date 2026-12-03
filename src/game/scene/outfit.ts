@@ -316,7 +316,7 @@ export function reshapeHands(root: Object3D) {
     const palm = /Left/.test(n) ? L : R
     const isFinger = /Thumb|Index|Middle|Ring|Pinky/.test(n)
     if (isFinger) {
-      p.lerp(palm, 0.26)
+      p.lerp(palm, 0.12)
       bone.getWorldPosition(bp).applyMatrix4(toLocal)
       const child = bone.children.find((c) => (c as { isBone?: boolean }).isBone)
       if (child) {
@@ -330,11 +330,11 @@ export function reshapeHands(root: Object3D) {
       along.copy(axis).multiplyScalar(p.clone().sub(bp).dot(axis))
       radial.copy(p).sub(bp).sub(along)
       const r = radial.length()
-      if (r > 1e-5) radial.multiplyScalar(1.62)
+      if (r > 1e-5) radial.multiplyScalar(1.18)
       else radial.set(0, 0, 0)
       p.copy(bp).add(along).add(radial)
     } else {
-      p.sub(palm).multiplyScalar(1.1).add(palm)
+      p.sub(palm).multiplyScalar(1.04).add(palm)
     }
     pos.setXYZ(i, p.x, p.y, p.z)
   }
@@ -461,6 +461,28 @@ export function blendLumbarSkin(root: Object3D) {
   }
   idx.needsUpdate = true
   wt.needsUpdate = true
+}
+
+/** Shift the head and upper back back so the bind is not a forward slump. */
+export function straightenUpperBack(root: Object3D) {
+  const body = findBody(root)
+  if (!body) return
+  const geo = body.geometry
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    if (y > 1.36) {
+      const k = smoothstep(1.36, 1.58, y)
+      pos.setZ(i, z - 0.012 * k)
+    }
+    if (y > 1.18 && y < 1.42 && z < 0.02) {
+      const k = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.24)) * Math.PI) * 0.006
+      pos.setZ(i, pos.getZ(i) - k)
+    }
+  }
+  pos.needsUpdate = true
+  geo.computeVertexNormals()
 }
 
 function mixSkin(geo: BufferGeometry, a: number, b: number) {
@@ -1778,6 +1800,7 @@ export function dressOutfit(
   fillShoulderSeam(root)
   flattenLumbarShelf(root)
   blendLumbarSkin(root)
+  straightenUpperBack(root)
 
   const hairMat = new MeshPhysicalMaterial({
     color: colors.hair,

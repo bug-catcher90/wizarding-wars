@@ -23,7 +23,14 @@ import {
   type LocoKit,
   type LocoName,
 } from './characterEngine'
-import { fitHeightScale, measureStandingHeight, poseWandCarry, poseWandGuard, stripMixamoNames } from './mixamoRig'
+import {
+  fitHeightScale,
+  measureStandingHeight,
+  poseUnhunch,
+  poseWandCarry,
+  poseWandGuard,
+  stripMixamoNames,
+} from './mixamoRig'
 import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
 
 export type Locomotion = LocoName
@@ -174,6 +181,7 @@ export function WardrobeFigure({
 
   useFrame((_, dt) => {
     mixer.update(dt)
+    if (locomotion === 'idle' || locomotion === 'walk' || locomotion === 'run') poseUnhunch(rig.cloned)
     if (locomotion === 'crouch') poseWandGuard(rig.cloned)
     if (locomotion === 'walk') poseWandCarry(rig.cloned)
     rig.holder.rotation.y = yaw

@@ -38,7 +38,6 @@ export function sanitizeMixamoClip(clip: AnimationClip) {
   c.tracks = c.tracks.filter((track) => {
     track.name = track.name.replace(/:/g, '')
     if (track.name.endsWith('.scale')) return false
-    if (/Thumb|Index|Middle|Ring|Pinky/.test(track.name)) return false
     return true
   })
   return c
@@ -112,15 +111,25 @@ export function poseMixamoTPose(root: Object3D, template: Object3D) {
   const pairs: [string, string][] = [
     ['Spine', 'Spine1'],
     ['Spine1', 'Spine2'],
+    ['Spine2', 'Neck'],
+    ['Neck', 'Head'],
     ['LeftArm', 'LeftForeArm'],
     ['LeftForeArm', 'LeftHand'],
+    ['LeftHand', 'LeftHandMiddle1'],
     ['RightArm', 'RightForeArm'],
     ['RightForeArm', 'RightHand'],
+    ['RightHand', 'RightHandMiddle1'],
     ['LeftUpLeg', 'LeftLeg'],
     ['LeftLeg', 'LeftFoot'],
     ['RightUpLeg', 'RightLeg'],
     ['RightLeg', 'RightFoot'],
   ]
+  for (const side of ['Left', 'Right'] as const) {
+    for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'] as const) {
+      pairs.push([`${side}Hand${finger}1`, `${side}Hand${finger}2`])
+      pairs.push([`${side}Hand${finger}2`, `${side}Hand${finger}3`])
+    }
+  }
   for (const [a, c] of pairs) {
     const dir = templateChildDir(template, a, c)
     const bone = namedNode(root, a)
@@ -194,7 +203,7 @@ export function rebindToMixamoTemplate(body: Object3D, template: Object3D) {
   const walk = (bone: Object3D) => {
     const name = normalizeBoneName(bone.name)
     const mx = mxBy.get(name)
-    if (mx && !/Thumb|Index|Middle|Ring|Pinky/.test(name)) bone.quaternion.copy(mx.quaternion)
+    if (mx) bone.quaternion.copy(mx.quaternion)
     else bone.quaternion.identity()
     bone.rotation.setFromQuaternion(bone.quaternion)
     bone.scale.set(1, 1, 1)
@@ -402,7 +411,22 @@ export function poseWandGuard(root: Object3D) {
 export function poseWandCarry(root: Object3D) {
   setQuat(root, 'RightArm', 0.545, 0.161, -0.121, 0.814)
   setQuat(root, 'RightForeArm', 0, 0, -0.199, 0.98)
-  setQuat(root, 'RightHand', -0.005, -0.059, 0.038, 0.998)
+}
+
+function addLocalPitch(root: Object3D, name: string, radians: number) {
+  const bone = mixamoBone(root, name)
+  if (!bone) return
+  bone.quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), radians))
+  bone.rotation.setFromQuaternion(bone.quaternion)
+}
+
+/** Lift the gaze and open the chest so idle/walk is not a Mixamo slump. */
+export function poseUnhunch(root: Object3D) {
+  addLocalPitch(root, 'Spine', -0.02)
+  addLocalPitch(root, 'Spine1', -0.025)
+  addLocalPitch(root, 'Spine2', -0.03)
+  addLocalPitch(root, 'Neck', -0.04)
+  addLocalPitch(root, 'Head', -0.03)
 }
 
 function setEuler(root: Object3D, name: string, x: number, y: number, z: number) {
