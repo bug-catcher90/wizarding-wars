@@ -1,4 +1,4 @@
-import { AnimationClip, AnimationMixer, LoopOnce, LoopRepeat, Object3D, Vector3 } from 'three'
+import { AnimationClip, AnimationMixer, LoopOnce, LoopRepeat, Object3D, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { rebindToMixamoTemplate, sanitizeMixamoClip } from './mixamoRig'
 
@@ -13,7 +13,7 @@ export const MIXAMO_TEMPLATE_URL = '/models/mixamo/anims/Neutral_Idle.glb'
 
 export const LOCO_URLS = {
   idle: '/models/mixamo/anims/Neutral_Idle.glb',
-  walk: '/models/mixamo/anims/Sword_And_Shield_Walk.glb',
+  walk: '/models/mixamo/anims/Walking.glb',
   run: '/models/mixamo/anims/Slow_Run.glb',
   jump: '/models/mixamo/anims/Jump.glb',
   crouch: '/models/mixamo/anims/Crouch_Idle.glb',
@@ -26,7 +26,7 @@ export const LOCO_NAMES = Object.keys(LOCO_URLS) as LocoName[]
 
 const LOCO_RATE: Record<LocoName, number> = {
   idle: 1,
-  walk: 1.08,
+  walk: 1.04,
   run: 1.08,
   jump: 1.42,
   crouch: 1,
@@ -96,13 +96,47 @@ export function retargetClipHips(clip: AnimationClip, srcHip: Vector3, dstHip: V
   return c
 }
 
+/** Keep the gait, shrink swaggering arm/shoulder arcs toward the clip's mean pose. */
+function dampenQuatTracks(clip: AnimationClip, re: RegExp, keep: number) {
+  const q = new Quaternion()
+  const avg = new Quaternion()
+  const out = new Quaternion()
+  for (const track of clip.tracks) {
+    if (!re.test(track.name) || !track.name.endsWith('.quaternion')) continue
+    const v = track.values
+    const n = v.length / 4
+    if (n < 2) continue
+    avg.set(0, 0, 0, 0)
+    for (let i = 0; i < n; i++) {
+      q.set(v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3])
+      if (i && q.dot(avg) < 0) q.set(-q.x, -q.y, -q.z, -q.w)
+      avg.x += q.x
+      avg.y += q.y
+      avg.z += q.z
+      avg.w += q.w
+    }
+    avg.normalize()
+    for (let i = 0; i < n; i++) {
+      q.set(v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3])
+      if (q.dot(avg) < 0) q.set(-q.x, -q.y, -q.z, -q.w)
+      out.copy(avg).slerp(q, keep)
+      v[i * 4] = out.x
+      v[i * 4 + 1] = out.y
+      v[i * 4 + 2] = out.z
+      v[i * 4 + 3] = out.w
+    }
+  }
+}
+
 export function bindBodyToMixamo(body: Object3D, kit: LocoKit) {
   rebindToMixamoTemplate(body, kit.template)
   const src = hipRest(kit.template)
   const dst = hipRest(body)
   const clips = {} as Record<LocoName, AnimationClip>
   for (const name of LOCO_NAMES) {
-    clips[name] = retargetClipHips(kit.clips[name], src, dst)
+    const clip = retargetClipHips(kit.clips[name], src, dst)
+    if (name === 'walk') dampenQuatTracks(clip, /Shoulder|Arm|ForeArm|Hand/, 0.62)
+    clips[name] = clip
   }
   return clips
 }

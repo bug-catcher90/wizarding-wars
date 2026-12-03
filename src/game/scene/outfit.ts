@@ -393,22 +393,36 @@ function writeSkin(
   }
 }
 
-/** Fill the waist pinch so the lumbar does not sit as a shelf on the hips. */
+/** Fill the waist pinch and tuck the leftover iliac bumps at the sides of the back. */
 export function flattenLumbarShelf(root: Object3D) {
   const body = findBody(root)
   if (!body) return
   const geo = body.geometry
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
     const y = pos.getY(i)
     const z = pos.getZ(i)
-    if (y < 0.96 || y > 1.14 || z > 0.01) continue
-    const t = smoothstep(0.96, 1.14, y)
-    const curveZ = -0.086 * (1 - t) + -0.056 * t
-    const pinch = Math.sin(Math.min(1, Math.max(0, (y - 0.97) / 0.14)) * Math.PI)
-    const k = 0.62 * pinch
-    if (k <= 0) continue
-    pos.setZ(i, z * (1 - k) + curveZ * k)
+    if (y < 0.88 || y > 1.14 || z > 0.06) continue
+    const absX = Math.abs(x)
+    const t = smoothstep(0.9, 1.12, y)
+    const curveZ = -0.09 * (1 - t) + -0.055 * t
+    const pinch = Math.sin(Math.min(1, Math.max(0, (y - 0.9) / 0.2)) * Math.PI)
+    if (pinch > 0 && absX < 0.08 && z < 0.02) {
+      const k = 0.58 * pinch
+      pos.setZ(i, z * (1 - k) + curveZ * k)
+    }
+    if (y >= 0.9 && y <= 1.08 && absX > 0.11 && z < 0.05) {
+      const wt = smoothstep(0.9, 1.08, y)
+      const targetW = 0.142 * (1 - wt) + 0.122 * wt
+      if (absX > targetW) {
+        const k = 0.78 * smoothstep(0.11, 0.165, absX)
+        pos.setX(i, Math.sign(x) * (absX * (1 - k) + targetW * k))
+      }
+      if (z < -0.055) {
+        pos.setZ(i, z * (1 - 0.45 * pinch) + -0.055 * 0.45 * pinch)
+      }
+    }
   }
   pos.needsUpdate = true
   geo.computeVertexNormals()
@@ -429,7 +443,7 @@ export function blendLumbarSkin(root: Object3D) {
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i)
     const z = pos.getZ(i)
-    if (y < 0.95 || y > 1.16 || z > 0.04) continue
+    if (y < 0.92 || y > 1.16 || z > 0.08) continue
     const t = smoothstep(0.97, 1.13, y)
     const map = new Map<number, number>()
     for (let k = 0; k < 4; k++) {

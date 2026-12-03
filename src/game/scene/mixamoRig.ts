@@ -398,6 +398,13 @@ export function poseWandGuard(root: Object3D) {
   setQuat(root, 'LeftHand', -0.144, -0.004, 0.014, 0.99)
 }
 
+/** Upright walk: wand in the right hand at the hip, left arm still free to swing. */
+export function poseWandCarry(root: Object3D) {
+  setQuat(root, 'RightArm', 0.545, 0.161, -0.121, 0.814)
+  setQuat(root, 'RightForeArm', 0, 0, -0.199, 0.98)
+  setQuat(root, 'RightHand', -0.005, -0.059, 0.038, 0.998)
+}
+
 function setEuler(root: Object3D, name: string, x: number, y: number, z: number) {
   const bone = mixamoBone(root, name)
   if (bone) bone.rotation.set(x, y, z)

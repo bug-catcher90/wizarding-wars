@@ -25,7 +25,7 @@ import {
   type LocoKit,
   type LocoName,
 } from './characterEngine'
-import { fitHeightScale, measureStandingHeight, poseWandGuard, stripMixamoNames } from './mixamoRig'
+import { fitHeightScale, measureStandingHeight, poseWandCarry, poseWandGuard, stripMixamoNames } from './mixamoRig'
 import { combatLoadout } from '../../data/wardrobe'
 import { loadClothesKit, type ClothesKit } from './clothesKit'
 import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
@@ -302,6 +302,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     const want = clipFor(actor)
     playLoco(mixer, actions, current.current, want)
     if (want === 'crouch') poseWandGuard(rig.cloned)
+    if (want === 'walk') poseWandCarry(rig.cloned)
 
     if (bones.current) {
       const a = actor.action
