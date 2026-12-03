@@ -138,9 +138,11 @@ export function retargetBindDelta(
         src.getWorldPosition(_srcP)
         _deltaP.copy(_srcP).sub(srcBP)
         const hipScale = dstBP.y / Math.max(0.01, srcBP.y)
-        _deltaP.multiplyScalar(hipScale)
-        _deltaP.y *= 0.4
-        _desiredP.copy(dstBP).add(_deltaP)
+        // Vertical hip motion must be fully scaled or bent-knee walk clips float.
+        // Drop forward root motion (Z) so the mesh stays on the gameplay body.
+        _desiredP.copy(dstBP)
+        _desiredP.x += _deltaP.x * hipScale * 0.55
+        _desiredP.y += _deltaP.y * hipScale
         if (dst.parent) dst.parent.worldToLocal(_desiredP)
         dst.position.copy(_desiredP)
       }

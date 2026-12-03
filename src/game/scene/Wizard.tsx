@@ -4,7 +4,6 @@ import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   AnimationMixer,
   Color,
-  DoubleSide,
   Group,
   LoopOnce,
   LoopRepeat,
@@ -20,14 +19,7 @@ import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import { TEAM_BY_ID } from '../../data/teams'
 import { applyCombatPose, applyIdleStance, type BoneMap } from '../combatPose'
 import type { Actor, GameEngine } from '../engine'
-import {
-  makeCoatHood,
-  makeCoatLining,
-  makeCoatShell,
-  makeCoatSleeve,
-  makeShirtBody,
-} from './gown'
-import { dressHogwarts, makeHatGeometry } from './hogwartsRobe'
+import { makeHatGeometry } from './gown'
 import {
   captureWorldBind,
   fitHeightScale,
@@ -37,6 +29,7 @@ import {
   stripMixamoNames,
   type BindPose,
 } from './mixamoRig'
+import { dressOutfit } from './outfit'
 
 useGLTF.preload('/models/xbot.glb')
 useGLTF.preload('/models/mixamo/Remy.glb')
@@ -84,18 +77,17 @@ function bodyUrlFor(id: string) {
   return id === 'frost-binder' ? '/models/mixamo/Megan.glb' : '/models/mixamo/Remy.glb'
 }
 
+/** Rigid props only (wand, hat). Clothes must be skinned slots, not BoneFollow. */
 function BoneFollow({
   root,
   bone,
   children,
   follow = 1,
-  lag = 0,
 }: {
   root: Object3D
   bone: string
   children: ReactNode
   follow?: number
-  lag?: number
 }) {
   const ref = useRef<Group>(null)
   const pos = useMemo(() => new Vector3(), [])
@@ -104,7 +96,7 @@ function BoneFollow({
   const parentQ = useMemo(() => new Quaternion(), [])
   const boneQ = useMemo(() => new Quaternion(), [])
   const targetQ = useMemo(() => new Quaternion(), [])
-  useFrame((_, dt) => {
+  useFrame(() => {
     const b = findBone(root, bone)
     const g = ref.current
     if (!b || !g?.parent) return
@@ -115,8 +107,7 @@ function BoneFollow({
     g.parent.getWorldQuaternion(parentQ)
     boneQ.copy(parentQ).invert().multiply(quat)
     targetQ.identity().slerp(boneQ, follow)
-    if (lag > 0) g.quaternion.slerp(targetQ, 1 - Math.exp(-dt / lag))
-    else g.quaternion.copy(targetQ)
+    g.quaternion.copy(targetQ)
     g.scale.setScalar(1)
   }, 1)
   return <group ref={ref}>{children}</group>
@@ -149,145 +140,41 @@ function useGarmentMaps() {
   return maps
 }
 
-function Wool({
-  color,
-  map,
-  fabricNor,
-  fabricRough,
-  lining = false,
-}: {
-  color: string
-  map: Texture
-  fabricNor: Texture
-  fabricRough: Texture
-  lining?: boolean
-}) {
-  return (
-    <meshPhysicalMaterial
-      color={color}
-      map={map}
-      roughness={lining ? 0.48 : 0.7}
-      metalness={0.02}
-      sheen={lining ? 0.55 : 0.42}
-      sheenColor={color}
-      sheenRoughness={lining ? 0.4 : 0.62}
-      side={DoubleSide}
-      normalMap={fabricNor}
-      normalScale={[0.45, 0.45]}
-      roughnessMap={fabricRough}
-      envMapIntensity={0.38}
-    />
-  )
-}
-
-function Wardrobe({
+function Props({
   root,
   cloak,
-  lining,
-  shirt,
   accent,
   pointed,
-  needsShirt,
   casting,
-  leatherDiff,
-  leatherNor,
-  fabricNor,
-  fabricRough,
-  woolDiff,
-  cottonDiff,
 }: {
   root: Object3D
   cloak: string
-  lining: string
-  shirt: string
   accent: string
   pointed: boolean
-  needsShirt: boolean
   casting: boolean
-  leatherDiff: Texture
-  leatherNor: Texture
-  fabricNor: Texture
-  fabricRough: Texture
-  woolDiff: Texture
-  cottonDiff: Texture
 }) {
   const accentCol = useMemo(() => new Color(accent), [accent])
   const hatGeo = useMemo(() => makeHatGeometry(), [])
-  const coatGeo = useMemo(() => makeCoatShell(), [])
-  const liningGeo = useMemo(() => makeCoatLining(), [])
-  const sleeveGeo = useMemo(() => makeCoatSleeve(), [])
-  const shirtGeo = useMemo(() => makeShirtBody(), [])
-  const cowlGeo = useMemo(() => makeCoatHood(), [])
+  const maps = useGarmentMaps()
 
   return (
     <>
       {pointed && (
-        <BoneFollow root={root} bone={BONE.head} follow={0.9}>
+        <BoneFollow root={root} bone={BONE.head} follow={0.92}>
           <mesh geometry={hatGeo} position={[0, 0.1, 0.01]} scale={0.58} rotation={[0.05, 0, 0]} castShadow>
-            <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
-          </mesh>
-        </BoneFollow>
-      )}
-
-      {needsShirt && (
-        <BoneFollow root={root} bone={BONE.spine2} follow={0.88}>
-          <mesh geometry={shirtGeo} castShadow>
             <meshPhysicalMaterial
-              color={shirt}
-              map={cottonDiff}
-              roughness={0.78}
-              metalness={0}
-              sheen={0.16}
-              side={DoubleSide}
-              normalMap={fabricNor}
-              roughnessMap={fabricRough}
+              color={cloak}
+              map={maps.woolDiff}
+              roughness={0.7}
+              metalness={0.02}
+              sheen={0.4}
+              sheenColor={cloak}
+              normalMap={maps.fabricNor}
+              roughnessMap={maps.fabricRough}
             />
           </mesh>
         </BoneFollow>
       )}
-
-      <BoneFollow root={root} bone={BONE.spine2} follow={0.22} lag={0.1}>
-        <mesh geometry={liningGeo} castShadow>
-          <Wool color={lining} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} lining />
-        </mesh>
-        <mesh geometry={coatGeo} castShadow>
-          <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
-        </mesh>
-        <mesh geometry={cowlGeo} position={[0, 0.08, -0.06]} rotation={[0.25, 0, 0]} castShadow>
-          <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
-        </mesh>
-        <mesh geometry={sleeveGeo} position={[-0.18, 0.05, 0.02]} rotation={[Math.PI, 0, 0.38]} castShadow>
-          <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
-        </mesh>
-        <mesh geometry={sleeveGeo} position={[0.18, 0.05, 0.02]} rotation={[Math.PI, 0, -0.38]} castShadow>
-          <Wool color={cloak} map={woolDiff} fabricNor={fabricNor} fabricRough={fabricRough} />
-        </mesh>
-      </BoneFollow>
-
-      {([BONE.leftFoot, BONE.rightFoot] as const).map((bone) => (
-        <BoneFollow key={bone} root={root} bone={bone} follow={1}>
-          <mesh position={[0, 0.07, 0]} castShadow>
-            <cylinderGeometry args={[0.04, 0.046, 0.13, 10]} />
-            <meshStandardMaterial
-              map={leatherDiff}
-              normalMap={leatherNor}
-              color="#2a1810"
-              roughness={0.42}
-              metalness={0.08}
-            />
-          </mesh>
-          <mesh position={[0, 0.03, 0.05]} castShadow>
-            <boxGeometry args={[0.08, 0.065, 0.17]} />
-            <meshStandardMaterial
-              map={leatherDiff}
-              normalMap={leatherNor}
-              color="#2a1810"
-              roughness={0.42}
-              metalness={0.08}
-            />
-          </mesh>
-        </BoneFollow>
-      ))}
 
       <BoneFollow root={root} bone={BONE.rightHand} follow={1}>
         <group position={[0, 0.07, 0.018]} rotation={[0.12, 0.05, 0.08]}>
@@ -322,7 +209,6 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const maps = useGarmentMaps()
   const cloak = actor.isPlayer ? arch.cloak : team.colors.cloth
   const frost = arch.id === 'frost-binder'
-  const lining = frost ? '#8eb4d4' : '#c45c48'
   const shirt = frost ? '#d7e2ee' : '#e6d7c4'
   const trousers = frost ? '#1a2436' : '#2c2a32'
 
@@ -370,17 +256,19 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       rightLeg: findBone(rig.driver, BONE.rightLeg),
     }
     binds.current = { src: rig.srcBind, dst: rig.dstBind }
-    dressHogwarts(rig.cloned, {
-      hair: arch.hair,
-      frost,
-      shirt,
-      trousers,
-      cottonDiff: maps.cottonDiff,
-      woolDiff: maps.woolDiff,
-      fabricNor: maps.fabricNor,
-      fabricRough: maps.fabricRough,
-    })
-  }, [rig, arch.hair, frost, shirt, trousers, maps])
+    dressOutfit(
+      rig.cloned,
+      {
+        hair: arch.hair,
+        skin: arch.skin,
+        shirt,
+        trousers,
+        shoes: '#2a1810',
+        robe: cloak,
+      },
+      maps,
+    )
+  }, [rig, arch.hair, arch.skin, shirt, trousers, cloak, maps])
 
   useLayoutEffect(() => {
     const idle = actions.idle
@@ -449,21 +337,12 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
         <group scale={rig.fit} position={[0, -rig.minY * rig.fit, 0]}>
           <primitive object={rig.cloned} />
         </group>
-        <Wardrobe
+        <Props
           root={rig.cloned}
           cloak={cloak}
-          lining={lining}
-          shirt={shirt}
           accent={arch.accent}
           pointed={arch.hat}
-          needsShirt={!frost}
           casting={actor.action === 'cast' || actor.action === 'combo'}
-          leatherDiff={maps.leatherDiff}
-          leatherNor={maps.leatherNor}
-          fabricNor={maps.fabricNor}
-          fabricRough={maps.fabricRough}
-          woolDiff={maps.woolDiff}
-          cottonDiff={maps.cottonDiff}
         />
       </group>
     </group>
