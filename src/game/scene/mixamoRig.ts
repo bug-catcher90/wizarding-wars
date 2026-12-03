@@ -1,0 +1,129 @@
+import {
+  AnimationClip,
+  Box3,
+  Object3D,
+  Quaternion,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+} from 'three'
+
+export type BindPose = {
+  worldQ: Map<string, Quaternion>
+}
+
+const _srcCur = new Quaternion()
+const _srcBindInv = new Quaternion()
+const _delta = new Quaternion()
+const _desired = new Quaternion()
+const _parent = new Quaternion()
+const _box = new Box3()
+const _size = new Vector3()
+
+export function normalizeBoneName(name: string) {
+  return name.replace(/:/g, '')
+}
+
+export function stripMixamoNames(root: Object3D) {
+  root.traverse((o) => {
+    if (o.name.includes(':')) o.name = o.name.replace(/:/g, '')
+  })
+}
+
+export function sanitizeMixamoClip(clip: AnimationClip) {
+  const c = clip.clone()
+  c.tracks = c.tracks.filter((track) => {
+    track.name = track.name.replace(/:/g, '')
+    return !track.name.endsWith('.scale')
+  })
+  return c
+}
+
+export function skinnedSkeleton(root: Object3D): Skeleton | null {
+  let bones = 0
+  let skeleton: Skeleton | null = null
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (!mesh.isSkinnedMesh || !mesh.skeleton) return
+    if (mesh.skeleton.bones.length > bones) {
+      bones = mesh.skeleton.bones.length
+      skeleton = mesh.skeleton
+    }
+  })
+  return skeleton
+}
+
+export function captureWorldBind(root: Object3D): BindPose {
+  root.updateMatrixWorld(true)
+  const skel = skinnedSkeleton(root)
+  const worldQ = new Map<string, Quaternion>()
+  if (!skel) return { worldQ }
+  for (const bone of skel.bones) {
+    worldQ.set(normalizeBoneName(bone.name), bone.getWorldQuaternion(new Quaternion()))
+  }
+  return { worldQ }
+}
+
+/**
+ * Copy X Bot's world-space motion onto Remy/Megan without destroying their rest pose.
+ *
+ * X Bot bones point along local +X with identity rest quats. Blender-exported Mixamo
+ * characters point along local +Y with compensating rest rotations. Copying quaternions
+ * directly puts them in T-pose with twisted limbs. Applying the *delta from bind* in
+ * world space keeps their authored proportions and still plays the clip.
+ */
+export function retargetBindDelta(source: Object3D, target: Object3D, srcBind: BindPose, dstBind: BindPose) {
+  const srcSkel = skinnedSkeleton(source)
+  const dstSkel = skinnedSkeleton(target)
+  if (!srcSkel || !dstSkel) return
+
+  const srcBy = new Map(srcSkel.bones.map((b) => [normalizeBoneName(b.name), b]))
+  source.updateMatrixWorld(true)
+  target.updateMatrixWorld(true)
+
+  for (const dst of dstSkel.bones) {
+    const name = normalizeBoneName(dst.name)
+    const src = srcBy.get(name)
+    const srcBW = srcBind.worldQ.get(name)
+    const dstBW = dstBind.worldQ.get(name)
+    if (!src || !srcBW || !dstBW) continue
+
+    src.getWorldQuaternion(_srcCur)
+    _delta.copy(_srcCur).multiply(_srcBindInv.copy(srcBW).invert())
+    _desired.copy(_delta).multiply(dstBW)
+
+    if (dst.parent) {
+      dst.parent.getWorldQuaternion(_parent)
+      dst.quaternion.copy(_parent).invert().multiply(_desired)
+    } else {
+      dst.quaternion.copy(_desired)
+    }
+    dst.updateMatrix()
+    if (dst.parent) {
+      dst.matrixWorld.multiplyMatrices(dst.parent.matrixWorld, dst.matrix)
+    } else {
+      dst.matrixWorld.copy(dst.matrix)
+    }
+  }
+}
+
+export function measureStandingHeight(root: Object3D) {
+  root.updateMatrixWorld(true)
+  _box.setFromObject(root)
+  _box.getSize(_size)
+  return { height: _size.y, minY: _box.min.y, maxY: _box.max.y }
+}
+
+export function fitHeightScale(height: number, target: number) {
+  if (height < 0.25) return 1
+  return Math.min(1.2, Math.max(0.42, target / height))
+}
+
+const STREETWEAR = /(tops?|bottoms?|shoes?|pants?|shirts?|sneakers?|jacket|hoodie)/i
+const KEEP = /(body|hair|eye|lash|skin|head)/i
+
+export function isStreetwearMesh(meshName: string, materialName = '') {
+  const blob = `${meshName} ${materialName}`
+  if (KEEP.test(blob) && !STREETWEAR.test(blob)) return false
+  return STREETWEAR.test(blob)
+}

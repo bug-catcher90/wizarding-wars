@@ -1,5 +1,6 @@
 import { Color, Mesh, MeshPhysicalMaterial, Object3D } from 'three'
 import { makeHatGeometry } from './gown'
+import { isStreetwearMesh } from './mixamoRig'
 
 export { makeHatGeometry }
 
@@ -17,17 +18,18 @@ export function dressHogwarts(
     mesh.frustumCulled = false
     mesh.castShadow = true
     mesh.receiveShadow = true
-    const name = mesh.name.toLowerCase()
-    if (/^(bottoms|shoes)$/.test(name)) {
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    const matNames = mats.map((m) => m?.name || '').join(' ')
+    if (isStreetwearMesh(mesh.name, matNames)) {
       mesh.visible = false
       return
     }
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     mats.forEach((raw, i) => {
       const mat = (raw as MeshPhysicalMaterial).clone()
       if (Array.isArray(mesh.material)) mesh.material[i] = mat
       else mesh.material = mat
       const mn = (mat.name || '').toLowerCase()
+      const name = mesh.name.toLowerCase()
       if (mn.includes('hair') || name.includes('hair')) {
         mat.color.set(opts.hair)
         if (opts.frost) mat.color.lerp(new Color('#f2f6fb'), 0.35)

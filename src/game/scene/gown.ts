@@ -36,23 +36,54 @@ export function displaceFolds(geo: LatheGeometry, folds: number, amount: number,
   return geo
 }
 
-/** Floor-length academic gown, origin at the hips. */
+/** Floor-length academic gown, origin at the hips. Closed so a missing Mixamo torso cannot show through. */
 export function makeGownGeometry(openFront = false) {
   const pts = [
-    new Vector2(0.16, 0.14),
-    new Vector2(0.17, 0.06),
-    new Vector2(0.185, -0.02),
-    new Vector2(0.21, -0.18),
-    new Vector2(0.25, -0.4),
-    new Vector2(0.3, -0.62),
-    new Vector2(0.345, -0.82),
-    new Vector2(0.38, -0.98),
-    new Vector2(0.385, -1.02),
+    new Vector2(0.09, 0.54),
+    new Vector2(0.13, 0.48),
+    new Vector2(0.16, 0.4),
+    new Vector2(0.17, 0.28),
+    new Vector2(0.175, 0.12),
+    new Vector2(0.185, -0.04),
+    new Vector2(0.21, -0.22),
+    new Vector2(0.25, -0.44),
+    new Vector2(0.29, -0.66),
+    new Vector2(0.325, -0.86),
+    new Vector2(0.345, -1.02),
   ]
   const geo = openFront
-    ? new LatheGeometry(pts, 48, Math.PI * 0.18, Math.PI * 1.64)
+    ? new LatheGeometry(pts, 48, Math.PI * 0.05, Math.PI * 1.9)
     : new LatheGeometry(pts, 56)
-  return displaceFolds(geo, 12, 0.018, 1.35)
+  return displaceFolds(geo, 12, 0.014, 1.35)
+}
+
+/** Closed inner cassock so the open robe does not show Mixamo skin. */
+export function makeTunicGeometry() {
+  const pts = [
+    new Vector2(0.08, 0.5),
+    new Vector2(0.12, 0.42),
+    new Vector2(0.135, 0.28),
+    new Vector2(0.14, 0.1),
+    new Vector2(0.15, -0.1),
+    new Vector2(0.16, -0.32),
+    new Vector2(0.17, -0.5),
+  ]
+  const geo = new LatheGeometry(pts, 28)
+  return displaceFolds(geo, 8, 0.006, 1.1)
+}
+
+/** Shoulder yoke that covers the upper back and collarbones. */
+export function makeYokeGeometry() {
+  const pts = [
+    new Vector2(0.07, 0.1),
+    new Vector2(0.14, 0.08),
+    new Vector2(0.2, 0.02),
+    new Vector2(0.21, -0.06),
+    new Vector2(0.16, -0.14),
+    new Vector2(0.1, -0.16),
+  ]
+  const geo = new LatheGeometry(pts, 28)
+  return displaceFolds(geo, 6, 0.008, 0.7)
 }
 
 /** Shoulder cloak hanging down the back. */
@@ -128,15 +159,15 @@ export function makeHatGeometry() {
 /** Back-only cloak in spine2-local space. Top is the shoulders; it only hangs down. */
 export function makeShoulderCloak() {
   const pts = [
-    new Vector2(0.16, 0.22),
-    new Vector2(0.2, 0.04),
-    new Vector2(0.24, -0.22),
-    new Vector2(0.29, -0.5),
-    new Vector2(0.34, -0.78),
-    new Vector2(0.37, -1.02),
+    new Vector2(0.15, 0.04),
+    new Vector2(0.19, -0.12),
+    new Vector2(0.23, -0.34),
+    new Vector2(0.28, -0.58),
+    new Vector2(0.32, -0.82),
+    new Vector2(0.345, -1.05),
   ]
-  const geo = new LatheGeometry(pts, 36, Math.PI * 0.7, Math.PI * 0.6)
-  return displaceFolds(geo, 8, 0.018, 1.15)
+  const geo = new LatheGeometry(pts, 36, Math.PI * 0.72, Math.PI * 0.56)
+  return displaceFolds(geo, 8, 0.016, 1.15)
 }
 
 /** Folded hood resting on the back of the neck, not over the face. */
