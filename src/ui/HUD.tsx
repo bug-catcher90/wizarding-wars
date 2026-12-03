@@ -93,18 +93,17 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
           <h4>How to play</h4>
           {engine.mode === 'duel' ? (
             <>
-              <div><kbd>WASD</kbd> walk · <kbd>Shift</kbd> sprint</div>
-              <div><kbd>LMB</kbd> wandstrike · hold for heavy · combos chain</div>
-              <div><kbd>RMB</kbd> ward / block</div>
-              <div><kbd>Space</kbd> jump · <kbd>C</kbd> duck · <kbd>Q</kbd> dodge</div>
-              <div><kbd>1-3</kbd> spells · three cast styles cycle</div>
+              <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
+              <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck</div>
+              <div><kbd>1-3</kbd> switch spell · <kbd>LMB</kbd> cast</div>
+              <div><kbd>RMB</kbd> Protego</div>
             </>
           ) : (
             <>
-              <div><kbd>WASD</kbd> walk · <kbd>Shift</kbd> sprint</div>
-              <div><kbd>LMB</kbd> light · hold for heavy</div>
-              <div><kbd>RMB</kbd> Aegis Veil</div>
-              <div><kbd>Space</kbd> dodge · <kbd>1-4</kbd> spells</div>
+              <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
+              <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck · <kbd>Q</kbd> dodge</div>
+              <div><kbd>1-4</kbd> switch spell · <kbd>LMB</kbd> cast</div>
+              <div><kbd>RMB</kbd> Protego</div>
               <div><kbd>E</kbd> loot / stations · <kbd>R</kbd> potion · <kbd>G</kbd> trap</div>
             </>
           )}
@@ -119,7 +118,11 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       <div className="stambar"><i style={{ width: `${stPct}%` }} /></div>
       <div className="spellbar">
         {hud.spells.map((s, i) => (
-          <div key={s.id} className="slot" style={{ boxShadow: `inset 0 0 12px ${s.color}` }}>
+          <div
+            key={s.id}
+            className={`slot${i === hud.spellIndex ? ' active' : ''}`}
+            style={{ boxShadow: `inset 0 0 12px ${s.color}` }}
+          >
             <b>{i + 1}</b>
             {s.name.split(' ')[0]}
             {s.cd > 0 && <div className="cd">{s.cd.toFixed(1)}</div>}

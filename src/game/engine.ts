@@ -50,6 +50,7 @@ export type Actor = {
   attackCd: number
   heavyCharge: number
   spells: string[]
+  spellIndex: number
   cds: Record<string, number>
   inventory: InventoryItem[]
   accessory: string | null
@@ -168,6 +169,7 @@ export type HudSnap = {
   maxStamina: number
   blocking: boolean
   spells: { id: string; name: string; cd: number; max: number; color: string }[]
+  spellIndex: number
   inventory: InventoryItem[]
   zoneRadius: number
   zoneTarget: number
@@ -294,6 +296,10 @@ function makeActor(opts: {
     attackCd: 0,
     heavyCharge: 0,
     spells: [...arch.spells],
+    spellIndex: Math.max(
+      0,
+      arch.spells.findIndex((id) => SPELL_BY_ID[id]?.kind !== 'shield'),
+    ),
     cds,
     inventory: [],
     accessory: null,
@@ -454,14 +460,11 @@ export class GameEngine {
     if (down && (code === 'KeyE' || code === 'KeyF')) this.tryInteract()
     if (down && code === 'KeyR') this.usePotion()
     if (down && code === 'KeyG') this.placeTrap()
-    if (down && code === 'Digit1') this.castSlot(0)
-    if (down && code === 'Digit2') this.castSlot(1)
-    if (down && code === 'Digit3') this.castSlot(2)
-    if (down && code === 'Digit4') this.castSlot(3)
-    if (down && code === 'Space') {
-      if (this.mode === 'duel') this.jump(this.player)
-      else this.dodge(this.player)
-    }
+    if (down && code === 'Digit1') this.selectSpell(0)
+    if (down && code === 'Digit2') this.selectSpell(1)
+    if (down && code === 'Digit3') this.selectSpell(2)
+    if (down && code === 'Digit4') this.selectSpell(3)
+    if (down && code === 'Space') this.jump(this.player)
     if (down && code === 'KeyQ') this.dodge(this.player)
     if (down && code === 'Escape') this.station = null
   }
@@ -572,6 +575,11 @@ export class GameEngine {
     a.actionUntil = this.time + duration
   }
 
+  private selectSpell(i: number) {
+    if (i < 0 || i >= this.player.spells.length) return
+    this.player.spellIndex = i
+  }
+
   private jump(a: Actor) {
     if (!a.alive || a.airY > 0.08 || a.stamina < 10) return
     if (this.time < a.actionUntil && (a.action === 'hitHeavy' || a.action === 'cast' || a.action === 'combo')) return
@@ -590,13 +598,6 @@ export class GameEngine {
     const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, 0.6)
     a.x = n.x
     a.z = n.z
-  }
-
-  private castSlot(i: number) {
-    const a = this.player
-    const id = a.spells[i]
-    if (!id) return
-    this.cast(a, SPELL_BY_ID[id])
   }
 
   private facing(a: Actor) {
@@ -886,7 +887,8 @@ export class GameEngine {
         const s = pick(off)
         if (s && (a.cds[s.id] ?? 0) <= 0) this.cast(a, s)
         else this.lightAttack(a)
-      } else this.lightAttack(a)
+      } else if (Math.random() < 0.22) this.heavyAttack(a)
+      else this.lightAttack(a)
     }
   }
 
@@ -948,8 +950,10 @@ export class GameEngine {
     this.mouseDy = 0
 
     const p = this.player
-    p.ducking = this.mode === 'duel' && (this.keys.has('KeyC') || this.keys.has('ControlLeft')) && p.airY < 0.08
-    p.blocking = this.rmb && p.stamina > 4
+    p.ducking =
+      (this.keys.has('ControlLeft') || this.keys.has('ControlRight')) && p.airY < 0.08
+    const selected = SPELL_BY_ID[p.spells[p.spellIndex]]
+    p.blocking = (this.rmb || (this.lmb && selected?.kind === 'shield')) && p.stamina > 4
     if (p.blocking) p.stamina -= 18 * dt
     if (p.ducking) p.stamina = Math.max(0, p.stamina - 6 * dt)
 
@@ -964,13 +968,8 @@ export class GameEngine {
     this.moveActor(p, fx * f + rx * r, fz * f + rz * r, dt, this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'))
 
     if (this.lmb && !this.lmbWas) {
-      p.heavyCharge = 0
-    }
-    if (this.lmb) p.heavyCharge += dt
-    if (!this.lmb && this.lmbWas) {
-      if (p.heavyCharge > 0.38) this.heavyAttack(p)
-      else this.lightAttack(p)
-      p.heavyCharge = 0
+      const spell = SPELL_BY_ID[p.spells[p.spellIndex]]
+      if (spell?.kind !== 'shield') this.cast(p, spell)
     }
     this.lmbWas = this.lmb
 
@@ -1154,6 +1153,7 @@ export class GameEngine {
       stamina: p.stamina,
       maxStamina: p.maxStamina,
       blocking: p.blocking,
+      spellIndex: p.spellIndex,
       spells: p.spells.map((id) => {
         const s = SPELL_BY_ID[id]
         return { id, name: s.name, cd: p.cds[id] ?? 0, max: s.cooldown, color: s.color }

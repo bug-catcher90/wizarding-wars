@@ -1,11 +1,131 @@
 import {
+  BufferGeometry,
   Color,
   DoubleSide,
+  Float32BufferAttribute,
   LatheGeometry,
   MeshPhysicalMaterial,
   Vector2,
   type Texture,
 } from 'three'
+
+/** A hanging cloth patch on a truncated cone. Front of the figure is +Z (phi = π/2). */
+export function makeCylindricalCloth(opts: {
+  yTop: number
+  yBot: number
+  rTop: number
+  rBot: number
+  phiStart: number
+  phiLength: number
+  segY?: number
+  segPhi?: number
+  folds?: number
+  foldAmt?: number
+}) {
+  const segY = opts.segY ?? 12
+  const segPhi = opts.segPhi ?? 16
+  const folds = opts.folds ?? 8
+  const foldAmt = opts.foldAmt ?? 0.016
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  for (let iy = 0; iy <= segY; iy++) {
+    const v = iy / segY
+    const y = opts.yTop + (opts.yBot - opts.yTop) * v
+    const r = opts.rTop + (opts.rBot - opts.rTop) * v
+    const hem = v * v
+    for (let ip = 0; ip <= segPhi; ip++) {
+      const u = ip / segPhi
+      const phi = opts.phiStart + opts.phiLength * u
+      const wave = Math.sin(phi * folds + y * 2.2) * foldAmt * hem
+      const drape = Math.sin(phi * 3.1 + y * 4) * foldAmt * 0.4 * hem
+      const rr = r + wave + drape
+      positions.push(Math.cos(phi) * rr, y, Math.sin(phi) * rr)
+      uvs.push(u * 2, 1 - v)
+    }
+  }
+  const cols = segPhi + 1
+  for (let iy = 0; iy < segY; iy++) {
+    for (let ip = 0; ip < segPhi; ip++) {
+      const a = iy * cols + ip
+      const b = a + cols
+      indices.push(a, b, a + 1, b, b + 1, a + 1)
+    }
+  }
+  const geo = new BufferGeometry()
+  geo.setIndex(indices)
+  geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  geo.computeVertexNormals()
+  return geo
+}
+
+const FRONT = Math.PI / 2
+const SLIT = 0.28
+
+/** Open-front academic robe, origin at the hips. */
+export function makeAcademicRobe() {
+  return makeCylindricalCloth({
+    yTop: 0.5,
+    yBot: -1.02,
+    rTop: 0.17,
+    rBot: 0.36,
+    phiStart: FRONT + SLIT,
+    phiLength: Math.PI * 2 - SLIT * 2,
+    folds: 11,
+    foldAmt: 0.022,
+    segY: 16,
+    segPhi: 32,
+  })
+}
+
+/** Tighter inner cassock visible in the robe opening. */
+export function makeInnerVest() {
+  return makeCylindricalCloth({
+    yTop: 0.46,
+    yBot: -0.22,
+    rTop: 0.135,
+    rBot: 0.155,
+    phiStart: 0,
+    phiLength: Math.PI * 2,
+    folds: 6,
+    foldAmt: 0.006,
+    segY: 8,
+    segPhi: 20,
+  })
+}
+
+/** Back cape hanging from the shoulders. */
+export function makeCapePanel() {
+  return makeCylindricalCloth({
+    yTop: 0.08,
+    yBot: -0.95,
+    rTop: 0.18,
+    rBot: 0.34,
+    phiStart: Math.PI * 0.72,
+    phiLength: Math.PI * 0.56,
+    folds: 8,
+    foldAmt: 0.02,
+    segY: 12,
+    segPhi: 14,
+  })
+}
+
+/** Wide hanging wizard sleeve, along +Y from the shoulder. */
+export function makeBellSleeve() {
+  return makeCylindricalCloth({
+    yTop: 0.0,
+    yBot: 0.4,
+    rTop: 0.052,
+    rBot: 0.115,
+    phiStart: 0,
+    phiLength: Math.PI * 2,
+    folds: 7,
+    foldAmt: 0.01,
+    segY: 8,
+    segPhi: 14,
+  })
+}
 
 export function displaceFolds(geo: LatheGeometry, folds: number, amount: number, hemBias = 1) {
   const pos = geo.attributes.position

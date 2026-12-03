@@ -32,7 +32,7 @@ export function GameCanvas() {
     const down = (e: KeyboardEvent) => {
       if (e.code === 'KeyH') toggleHelp()
       engine.inputKey(e.code, true)
-      if (['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) e.preventDefault()
+      if (['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight'].includes(e.code)) e.preventDefault()
     }
     const up = (e: KeyboardEvent) => engine.inputKey(e.code, false)
     const move = (e: MouseEvent) => {
@@ -41,17 +41,17 @@ export function GameCanvas() {
       engine.mouseDy += e.movementY
     }
     const md = (e: MouseEvent) => {
-      if (e.button === 0) engine.lmb = true
+      if (e.button === 0) {
+        engine.lmb = true
+        sfx.cast()
+      }
       if (e.button === 2) {
         engine.rmb = true
         sfx.shield()
       }
     }
     const mu = (e: MouseEvent) => {
-      if (e.button === 0) {
-        engine.lmb = false
-        sfx.cast()
-      }
+      if (e.button === 0) engine.lmb = false
       if (e.button === 2) engine.rmb = false
     }
     const lock = () => setLocked(Boolean(document.pointerLockElement))

@@ -29,6 +29,20 @@ function pulse(t: number) {
   return Math.sin(Math.min(1, Math.max(0, t)) * Math.PI)
 }
 
+/** Quiet standing: breath and a slow weight shift, no head bob. */
+export function applyIdleStance(bones: BoneMap, time: number) {
+  const breath = Math.sin(time * 1.22) * 0.032
+  const shift = Math.sin(time * 0.52) * 0.038
+  add(bones.spine, breath * 0.4, 0, 0)
+  add(bones.spine1, breath * 0.22, shift * 0.2, 0)
+  add(bones.spine2, breath * 0.18, shift * 0.15, 0)
+  add(bones.hips, 0, shift * 0.4, 0)
+  add(bones.leftArm, 0.05 + breath * 0.06, 0, 0.05)
+  add(bones.rightArm, 0.05 + breath * 0.06, 0, -0.05)
+  add(bones.leftUpLeg, shift * 0.12, 0, 0.04)
+  add(bones.rightUpLeg, -shift * 0.12, 0, -0.04)
+}
+
 /** Mixamo overlay applied after the clip mixer each frame. */
 export function applyCombatPose(bones: BoneMap, actor: Actor, now: number) {
   const dur = Math.max(0.08, actor.actionUntil - actor.actionStart)
@@ -156,8 +170,8 @@ function poseDodge(bones: BoneMap, t: number) {
 }
 
 function poseHitHigh(bones: BoneMap, p: number) {
-  add(bones.head, -0.75 * p, 0.4 * p, 0.12 * p)
-  add(bones.neck, -0.32 * p, 0.1 * p, 0)
+  add(bones.head, -0.22 * p, 0.12 * p, 0.04 * p)
+  add(bones.neck, -0.12 * p, 0.04 * p, 0)
   add(bones.spine2, -0.48 * p, 0.22 * p, 0)
   add(bones.rightArm, 0.55 * p, 0.65 * p, 0.35 * p)
   add(bones.leftArm, 0.45 * p, -0.65 * p, -0.35 * p)

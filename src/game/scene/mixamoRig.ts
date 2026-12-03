@@ -72,7 +72,27 @@ export function captureWorldBind(root: Object3D): BindPose {
  * directly puts them in T-pose with twisted limbs. Applying the *delta from bind* in
  * world space keeps their authored proportions and still plays the clip.
  */
-export function retargetBindDelta(source: Object3D, target: Object3D, srcBind: BindPose, dstBind: BindPose) {
+/** 1 = full clip, 0 = rest pose. Head/neck stay mostly still so the figure does not bob. */
+export const RETARGET_WEIGHT: Record<string, number> = {
+  mixamorigHead: 0.18,
+  mixamorigNeck: 0.28,
+  mixamorigHeadTop_End: 0.1,
+  mixamorigLeftEye: 0,
+  mixamorigRightEye: 0,
+  mixamorigSpine: 0.78,
+  mixamorigSpine1: 0.86,
+  mixamorigSpine2: 0.9,
+}
+
+const _damped = new Quaternion()
+
+export function retargetBindDelta(
+  source: Object3D,
+  target: Object3D,
+  srcBind: BindPose,
+  dstBind: BindPose,
+  weights: Record<string, number> = RETARGET_WEIGHT,
+) {
   const srcSkel = skinnedSkeleton(source)
   const dstSkel = skinnedSkeleton(target)
   if (!srcSkel || !dstSkel) return
@@ -91,6 +111,11 @@ export function retargetBindDelta(source: Object3D, target: Object3D, srcBind: B
     src.getWorldQuaternion(_srcCur)
     _delta.copy(_srcCur).multiply(_srcBindInv.copy(srcBW).invert())
     _desired.copy(_delta).multiply(dstBW)
+    const w = weights[name]
+    if (w !== undefined && w < 0.999) {
+      _damped.slerpQuaternions(dstBW, _desired, w)
+      _desired.copy(_damped)
+    }
 
     if (dst.parent) {
       dst.parent.getWorldQuaternion(_parent)

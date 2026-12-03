@@ -18,9 +18,9 @@ import {
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import { TEAM_BY_ID } from '../../data/teams'
-import { applyCombatPose, type BoneMap } from '../combatPose'
+import { applyCombatPose, applyIdleStance, type BoneMap } from '../combatPose'
 import type { Actor, GameEngine } from '../engine'
-import { makeGownGeometry, makeShoulderCloak, makeTunicGeometry, makeYokeGeometry } from './gown'
+import { makeAcademicRobe, makeBellSleeve, makeCapePanel, makeInnerVest } from './gown'
 import { dressHogwarts, makeHatGeometry } from './hogwartsRobe'
 import {
   captureWorldBind,
@@ -81,19 +81,23 @@ function BoneFollow({
   root,
   bone,
   children,
-  orient = 'bone',
+  follow = 1,
+  lag = 0,
 }: {
   root: Object3D
   bone: string
   children: ReactNode
-  orient?: 'bone' | 'up'
+  follow?: number
+  lag?: number
 }) {
   const ref = useRef<Group>(null)
   const pos = useMemo(() => new Vector3(), [])
   const quat = useMemo(() => new Quaternion(), [])
   const scl = useMemo(() => new Vector3(), [])
   const parentQ = useMemo(() => new Quaternion(), [])
-  useFrame(() => {
+  const boneQ = useMemo(() => new Quaternion(), [])
+  const targetQ = useMemo(() => new Quaternion(), [])
+  useFrame((_, dt) => {
     const b = findBone(root, bone)
     const g = ref.current
     if (!b || !g?.parent) return
@@ -101,14 +105,13 @@ function BoneFollow({
     b.matrixWorld.decompose(pos, quat, scl)
     g.parent.worldToLocal(pos)
     g.position.copy(pos)
-    if (orient === 'up') {
-      g.quaternion.identity()
-    } else {
-      g.parent.getWorldQuaternion(parentQ)
-      g.quaternion.copy(parentQ.invert()).multiply(quat)
-    }
+    g.parent.getWorldQuaternion(parentQ)
+    boneQ.copy(parentQ).invert().multiply(quat)
+    targetQ.identity().slerp(boneQ, follow)
+    if (lag > 0) g.quaternion.slerp(targetQ, 1 - Math.exp(-dt / lag))
+    else g.quaternion.copy(targetQ)
     g.scale.setScalar(1)
-  })
+  }, 1)
   return <group ref={ref}>{children}</group>
 }
 
@@ -189,49 +192,38 @@ function Wardrobe({
 }) {
   const accentCol = useMemo(() => new Color(accent), [accent])
   const hatGeo = useMemo(() => makeHatGeometry(), [])
-  const gownClosed = useMemo(() => makeGownGeometry(false), [])
-  const tunicGeo = useMemo(() => makeTunicGeometry(), [])
-  const yokeGeo = useMemo(() => makeYokeGeometry(), [])
-  const cloakGeo = useMemo(() => makeShoulderCloak(), [])
+  const robeGeo = useMemo(() => makeAcademicRobe(), [])
+  const vestGeo = useMemo(() => makeInnerVest(), [])
+  const capeGeo = useMemo(() => makeCapePanel(), [])
+  const sleeveGeo = useMemo(() => makeBellSleeve(), [])
 
   return (
     <>
       {pointed && (
-        <BoneFollow root={root} bone={BONE.head}>
-          <mesh geometry={hatGeo} position={[0, 0.11, 0.01]} scale={0.62} rotation={[0.06, 0, 0]} castShadow>
+        <BoneFollow root={root} bone={BONE.head} follow={0.85}>
+          <mesh geometry={hatGeo} position={[0, 0.1, 0.01]} scale={0.58} rotation={[0.05, 0, 0]} castShadow>
             <meshPhysicalMaterial
               color={cloak}
-              roughness={0.48}
+              roughness={0.52}
               metalness={0.04}
-              sheen={0.55}
+              sheen={0.4}
               sheenColor={cloak}
-              envMapIntensity={0.65}
+              envMapIntensity={0.55}
             />
           </mesh>
         </BoneFollow>
       )}
 
-      <BoneFollow root={root} bone={BONE.neck} orient="up">
-        <mesh position={[0, -0.015, 0.008]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.05, 0.012, 8, 18]} />
-          <meshStandardMaterial color="#efe6d6" roughness={0.55} />
-        </mesh>
-        <mesh position={[0, -0.04, 0.018]} rotation={[0.15, 0, 0]} castShadow>
-          <boxGeometry args={[0.018, 0.09, 0.008]} />
-          <meshStandardMaterial color={accent} roughness={0.4} metalness={0.08} />
-        </mesh>
-      </BoneFollow>
-
-      <BoneFollow root={root} bone={BONE.hips} orient="up">
-        <group scale={[1, ducking ? 0.82 : 1, 1]}>
-          <mesh geometry={tunicGeo} castShadow>
-            <meshPhysicalMaterial color={lining} roughness={0.55} metalness={0.03} sheen={0.25} />
+      <BoneFollow root={root} bone={BONE.hips} follow={0.38} lag={0.08}>
+        <group scale={[1, ducking ? 0.84 : 1, 1]}>
+          <mesh geometry={vestGeo} castShadow>
+            <meshPhysicalMaterial color={lining} roughness={0.58} metalness={0.03} sheen={0.2} />
           </mesh>
-          <mesh geometry={gownClosed} castShadow>
+          <mesh geometry={robeGeo} castShadow>
             <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
           </mesh>
-          <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <torusGeometry args={[0.13, 0.02, 10, 24]} />
+          <mesh position={[0, 0.03, 0.02]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <torusGeometry args={[0.125, 0.018, 10, 24]} />
             <meshStandardMaterial
               map={leatherDiff}
               normalMap={leatherNor}
@@ -240,39 +232,41 @@ function Wardrobe({
               metalness={0.14}
             />
           </mesh>
-          <mesh position={[0, 0.02, 0.125]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.026, 0.009, 8, 16]} />
+          <mesh position={[0, 0.03, 0.13]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.024, 0.008, 8, 16]} />
             <meshStandardMaterial color={trim} metalness={0.85} roughness={0.22} />
           </mesh>
         </group>
       </BoneFollow>
 
-      <BoneFollow root={root} bone={BONE.spine2} orient="up">
-        <mesh geometry={yokeGeo} position={[0, 0.02, 0]} castShadow>
-          <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
-        </mesh>
-        <mesh geometry={cloakGeo} position={[0, -0.08, -0.03]} castShadow>
+      <BoneFollow root={root} bone={BONE.spine2} follow={0.62} lag={0.1}>
+        <mesh geometry={capeGeo} position={[0, -0.04, -0.02]} castShadow>
           <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
         </mesh>
       </BoneFollow>
 
       {([BONE.leftArm, BONE.rightArm] as const).map((bone) => (
-        <BoneFollow key={bone} root={root} bone={bone}>
-          <mesh position={[0, 0.02, 0]} castShadow>
-            <sphereGeometry args={[0.068, 12, 10]} />
-            <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
-          </mesh>
-          <mesh position={[0, 0.16, 0]} castShadow>
-            <cylinderGeometry args={[0.05, 0.078, 0.34, 14]} />
+        <BoneFollow key={bone} root={root} bone={bone} follow={1} lag={0.05}>
+          <mesh geometry={sleeveGeo} castShadow>
             <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
           </mesh>
         </BoneFollow>
       ))}
 
       {([BONE.leftFoot, BONE.rightFoot] as const).map((bone) => (
-        <BoneFollow key={bone} root={root} bone={bone} orient="up">
-          <mesh position={[0, 0.04, 0.05]} castShadow>
-            <boxGeometry args={[0.1, 0.09, 0.22]} />
+        <BoneFollow key={bone} root={root} bone={bone} follow={0.9}>
+          <mesh position={[0, 0.07, 0]} castShadow>
+            <cylinderGeometry args={[0.042, 0.048, 0.14, 10]} />
+            <meshStandardMaterial
+              map={leatherDiff}
+              normalMap={leatherNor}
+              color="#2a1810"
+              roughness={0.42}
+              metalness={0.08}
+            />
+          </mesh>
+          <mesh position={[0, 0.03, 0.055]} castShadow>
+            <boxGeometry args={[0.085, 0.07, 0.18]} />
             <meshStandardMaterial
               map={leatherDiff}
               normalMap={leatherNor}
@@ -284,14 +278,14 @@ function Wardrobe({
         </BoneFollow>
       ))}
 
-      <BoneFollow root={root} bone={BONE.rightHand}>
-        <group position={[0, 0.08, 0.015]} rotation={[0.2, 0, 0.15]}>
+      <BoneFollow root={root} bone={BONE.rightHand} follow={1}>
+        <group position={[0, 0.07, 0.018]} rotation={[0.12, 0.05, 0.08]}>
           <mesh castShadow>
-            <cylinderGeometry args={[0.009, 0.013, 0.34, 8]} />
+            <cylinderGeometry args={[0.008, 0.012, 0.32, 8]} />
             <meshStandardMaterial color="#3a2414" roughness={0.42} metalness={0.08} />
           </mesh>
-          <mesh position={[0, 0.18, 0]}>
-            <sphereGeometry args={[casting ? 0.032 : 0.018, 10, 10]} />
+          <mesh position={[0, 0.17, 0]}>
+            <sphereGeometry args={[casting ? 0.028 : 0.016, 10, 10]} />
             <meshStandardMaterial
               color={accentCol}
               emissive={accentCol}
@@ -299,7 +293,7 @@ function Wardrobe({
               toneMapped={false}
             />
           </mesh>
-          {casting && <pointLight color={accent} intensity={7} distance={3.4} position={[0, 0.18, 0]} />}
+          {casting && <pointLight color={accent} intensity={7} distance={3.4} position={[0, 0.17, 0]} />}
         </group>
       </BoneFollow>
     </>
@@ -390,7 +384,8 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       const next = actions[want]
       const prev = actions[current.current]
       if (next) {
-        next.reset().setEffectiveTimeScale(actor.action === 'run' ? 1.08 : 1).fadeIn(0.14).play()
+        const scale = want === 'idle' ? 0.62 : actor.action === 'run' ? 1.05 : 0.92
+        next.reset().setEffectiveTimeScale(scale).fadeIn(0.18).play()
         if (actor.action === 'dodge' || actor.action === 'dead') {
           next.setLoop(LoopOnce, 1)
           next.clampWhenFinished = true
@@ -398,11 +393,14 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
           next.setLoop(LoopRepeat, Infinity)
         }
       }
-      prev?.fadeOut(0.14)
+      prev?.fadeOut(0.18)
       current.current = want
     }
 
-    if (bones.current) applyCombatPose(bones.current, actor, engine.time)
+    if (bones.current) {
+      if (actor.action === 'idle') applyIdleStance(bones.current, engine.time)
+      else applyCombatPose(bones.current, actor, engine.time)
+    }
 
     const flopX = b?.rotation.x ?? 0
     const flopY = b?.position.y ?? 0
@@ -423,7 +421,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       b.rotation.x = flopX + (flop - flopX) * Math.min(1, dt * 5)
       b.position.y = flopY + ((dead ? 0.12 : 0) - flopY) * Math.min(1, dt * 5)
     }
-  })
+  }, 0)
 
   return (
     <group ref={group} dispose={null}>
