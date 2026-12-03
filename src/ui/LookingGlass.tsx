@@ -1,0 +1,331 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Group, PerspectiveCamera } from 'three'
+import { ARCHETYPE_BY_ID } from '../data/archetypes'
+import {
+  ASSET_BY_ID,
+  ASSETS_BY_SLOT,
+  SLOT_LABEL,
+  SLOT_SIDE,
+  WARDROBE_SLOTS,
+  type WardrobeAsset,
+  type WardrobeSlot,
+} from '../data/wardrobe'
+import {
+  buildWardrobeFigure,
+  disposeFigure,
+  loadWardrobePack,
+  WardrobeFigure,
+} from '../game/scene/WardrobePreview'
+import { sfx } from '../game/audio'
+import { useGame } from '../state/store'
+
+function WardrobeCamera() {
+  const camera = useThree((s) => s.camera)
+  const gl = useThree((s) => s.gl)
+  const aim = () => {
+    camera.position.set(0, 1.08, 4.35)
+    camera.near = 0.08
+    camera.far = 50
+    const persp = camera as PerspectiveCamera
+    if (persp.isPerspectiveCamera) {
+      persp.fov = 28
+      persp.updateProjectionMatrix()
+    }
+    camera.lookAt(0, 0.86, 0)
+  }
+  useLayoutEffect(() => {
+    gl.setSize(gl.domElement.clientWidth || window.innerWidth, gl.domElement.clientHeight || window.innerHeight, false)
+    aim()
+  }, [camera, gl])
+  useFrame(aim)
+  return null
+}
+
+function SlotCard({
+  slot,
+  equippedId,
+  onOpen,
+}: {
+  slot: WardrobeSlot
+  equippedId: string | null
+  onOpen: () => void
+}) {
+  const asset = equippedId ? ASSET_BY_ID[equippedId] : null
+  return (
+    <button className="lg-slot" onClick={onOpen}>
+      <div className="lg-slot-label">{SLOT_LABEL[slot]}</div>
+      <div className={`lg-slot-face ${asset ? 'filled' : 'empty'}`}>
+        <span>{asset ? asset.name.split(' ')[0] : 'None'}</span>
+      </div>
+    </button>
+  )
+}
+
+function AssetTile({
+  asset,
+  selected,
+  onHover,
+  onLeave,
+  onPick,
+}: {
+  asset: WardrobeAsset | null
+  selected: boolean
+  onHover: () => void
+  onLeave: () => void
+  onPick: () => void
+}) {
+  return (
+    <button
+      className={`lg-asset ${selected ? 'selected' : ''} ${asset ? '' : 'none'}`}
+      aria-label={asset ? asset.name : 'Unequip'}
+      onMouseEnter={onHover}
+      onMouseLeave={onLeave}
+      onFocus={onHover}
+      onBlur={onLeave}
+      onClick={onPick}
+    >
+      <div className="lg-asset-mark">{asset ? '◆' : '○'}</div>
+      <div>
+        <strong>{asset ? asset.name : 'None'}</strong>
+        <p>{asset ? asset.blurb : 'Unequip this slot. With every slot empty the figure wears only underlinen.'}</p>
+      </div>
+    </button>
+  )
+}
+
+export function LookingGlass() {
+  const setPhase = useGame((s) => s.setPhase)
+  const name = useGame((s) => s.playerName)
+  const archetypeId = useGame((s) => s.selectedArchetype)
+  const loadout = useGame((s) => s.wardrobe)
+  const setSlot = useGame((s) => s.setWardrobeSlot)
+  const resetWardrobe = useGame((s) => s.resetWardrobe)
+  const arch = ARCHETYPE_BY_ID[archetypeId] ?? ARCHETYPE_BY_ID['cinder-warden']
+  const [openSlot, setOpenSlot] = useState<WardrobeSlot | null>(null)
+  const [hovered, setHovered] = useState<WardrobeAsset | null | 'none'>(null)
+  const [yaw, setYaw] = useState(0)
+  const [figure, setFigure] = useState<Group | null>(null)
+  const bodyUrl = arch.id === 'frost-binder' ? '/models/mixamo/Megan.glb' : '/models/mixamo/Remy.glb'
+
+  useEffect(() => {
+    let dead = false
+    let current: Group | null = null
+    loadWardrobePack(bodyUrl)
+      .then((pack) => {
+        if (dead) return
+        current = buildWardrobeFigure(bodyUrl, arch.id, loadout, pack)
+        setFigure(current)
+      })
+      .catch((err) => console.error('[wardrobe-load]', err))
+    return () => {
+      dead = true
+      if (current) disposeFigure(current)
+    }
+  }, [bodyUrl, arch.id, loadout])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
+        e.preventDefault()
+        setYaw((y) => y + 0.18)
+      }
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') {
+        e.preventDefault()
+        setYaw((y) => y - 0.18)
+      }
+      if (e.code === 'Escape') {
+        if (openSlot) setOpenSlot(null)
+        else setPhase('title')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [openSlot, setPhase])
+
+  const leftSlots = WARDROBE_SLOTS.filter((s) => SLOT_SIDE[s] === 'left')
+  const rightSlots = WARDROBE_SLOTS.filter((s) => SLOT_SIDE[s] === 'right')
+  const inspect = hovered === 'none' ? null : hovered
+  const slotAssets = openSlot ? ASSETS_BY_SLOT[openSlot] : []
+  const equipped = openSlot ? loadout[openSlot] : null
+
+  const stats = useMemo(
+    () => ({
+      health: arch.maxHp * 14,
+      defence: arch.stats.defense * 3,
+      offence: arch.stats.damage * 3,
+    }),
+    [arch],
+  )
+
+  return (
+    <div className={`app looking-glass ${openSlot ? 'inspecting' : ''}`}>
+      <div className={`lg-stage ${openSlot ? 'slid' : ''}`}>
+        <Canvas
+          camera={{ fov: 28, near: 0.08, far: 160, position: [0, 1.08, 4.35] }}
+          dpr={[1, 1.5]}
+          shadows
+          gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
+          style={{ width: '100%', height: '100%', display: 'block' }}
+          resize={{ debounce: 0 }}
+          onCreated={({ gl, size }) => {
+            gl.setClearColor('#141c28', 1)
+            gl.setSize(size.width || window.innerWidth, size.height || window.innerHeight, false)
+            console.log('[lg-canvas]', size.width, size.height, gl.domElement.width)
+          }}
+        >
+          <WardrobeCamera />
+          <color attach="background" args={['#141c28']} />
+          <fog attach="fog" args={['#141c28', 10, 22]} />
+          <ambientLight intensity={0.9} />
+          <hemisphereLight args={['#d8e4f0', '#2a2018', 0.6]} />
+          <directionalLight position={[1.4, 3.2, 3.2]} intensity={2.6} />
+          <directionalLight position={[-2.2, 1.6, 1.6]} intensity={0.75} color="#8eb4d4" />
+          <pointLight position={[0, 1.6, 2.4]} intensity={1.3} distance={9} />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+            <circleGeometry args={[2.1, 48]} />
+            <meshStandardMaterial color="#1c2430" roughness={0.88} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+            <ringGeometry args={[0.72, 0.78, 48]} />
+            <meshBasicMaterial color="#d4b15a" />
+          </mesh>
+          {figure && <WardrobeFigure object={figure} yaw={yaw} />}
+        </Canvas>
+      </div>
+
+      <header className="lg-top">
+        <div className="lg-identity">
+          <div className="lg-level">
+            <span>Level</span>
+            <b>30</b>
+          </div>
+          <div>
+            <h1>{name || arch.name}</h1>
+            <p className="lg-gold">10,667 ☉</p>
+          </div>
+        </div>
+        <div className="lg-stats">
+          <div><span>Health</span><b>{stats.health}</b></div>
+          <div><span>Defence</span><b>{stats.defence}</b></div>
+          <div><span>Offence</span><b>{stats.offence}</b></div>
+        </div>
+      </header>
+
+      <p className="lg-hint">{openSlot ? 'Hover a vestment to read it. Click to wear it.' : 'A / D to turn · click a slot to change it'}</p>
+
+      <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>
+        {leftSlots.map((slot) => (
+          <SlotCard
+            key={slot}
+            slot={slot}
+            equippedId={loadout[slot]}
+            onOpen={() => {
+              sfx.ui()
+              setHovered(null)
+              setOpenSlot(slot)
+            }}
+          />
+        ))}
+      </div>
+      <div className={`lg-slots right ${openSlot ? 'gone' : ''}`}>
+        {rightSlots.map((slot) => (
+          <SlotCard
+            key={slot}
+            slot={slot}
+            equippedId={loadout[slot]}
+            onOpen={() => {
+              sfx.ui()
+              setHovered(null)
+              setOpenSlot(slot)
+            }}
+          />
+        ))}
+      </div>
+
+      {openSlot && (
+        <>
+          <aside className="lg-readout">
+            {inspect ? (
+              <>
+                <div className="tag">{SLOT_LABEL[openSlot]}</div>
+                <h2>{inspect.name}</h2>
+                <p>{inspect.blurb}</p>
+                <ul>
+                  <li><span>Defence</span><b>{inspect.defence}</b></li>
+                  <li><span>Offence</span><b>{inspect.offence}</b></li>
+                  <li><span>Weight</span><b>{inspect.weight}</b></li>
+                </ul>
+              </>
+            ) : hovered === 'none' ? (
+              <>
+                <div className="tag">{SLOT_LABEL[openSlot]}</div>
+                <h2>None</h2>
+                <p>Clear this slot. Empty every slot and the figure stands in underlinen only.</p>
+              </>
+            ) : (
+              <>
+                <div className="tag">{SLOT_LABEL[openSlot]}</div>
+                <h2>Choose a vestment</h2>
+                <p>Hover an entry to read its cut. Click to put it on at once.</p>
+              </>
+            )}
+          </aside>
+          <aside className="lg-rail">
+            <h3>{SLOT_LABEL[openSlot]}</h3>
+            <AssetTile
+              asset={null}
+              selected={equipped === null}
+              onHover={() => setHovered('none')}
+              onLeave={() => setHovered(null)}
+              onPick={() => {
+                sfx.ui()
+                setSlot(openSlot, null)
+              }}
+            />
+            {slotAssets.map((asset) => (
+              <AssetTile
+                key={asset.id}
+                asset={asset}
+                selected={equipped === asset.id}
+                onHover={() => setHovered(asset)}
+                onLeave={() => setHovered(null)}
+                onPick={() => {
+                  sfx.confirm()
+                  setSlot(openSlot, asset.id)
+                }}
+              />
+            ))}
+          </aside>
+        </>
+      )}
+
+      <footer className="lg-foot">
+        <button
+          className="btn ghost"
+          onClick={() => {
+            sfx.ui()
+            resetWardrobe(arch.hat)
+            setHovered(null)
+          }}
+        >
+          Reset appearance
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            sfx.ui()
+            if (openSlot) {
+              setOpenSlot(null)
+              setHovered(null)
+            } else {
+              setPhase('title')
+            }
+          }}
+        >
+          Back
+        </button>
+      </footer>
+    </div>
+  )
+}

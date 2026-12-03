@@ -29,6 +29,7 @@ import {
   stripMixamoNames,
   type BindPose,
 } from './mixamoRig'
+import { combatLoadout } from '../../data/wardrobe'
 import { dressOutfit } from './outfit'
 
 useGLTF.preload('/models/xbot.glb')
@@ -267,8 +268,11 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
         robe: cloak,
       },
       maps,
+      combatLoadout(arch.hat),
     )
-  }, [rig, arch.hair, arch.skin, shirt, trousers, cloak, maps])
+    // Texture wrapper identity changes every R3F frame; do not re-skin on it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dress on rig/colors, not map wrapper identity
+  }, [rig, arch.hair, arch.skin, arch.hat, shirt, trousers, cloak])
 
   useLayoutEffect(() => {
     const idle = actions.idle

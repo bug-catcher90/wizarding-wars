@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useGame } from './state/store'
 import { CharacterSelect, GameSelect, ServerSelect, TeamSorting, TitleScreen } from './ui/Lobby'
+import { LookingGlass } from './ui/LookingGlass'
 import { Results } from './ui/Results'
 import { GameCanvas } from './game/GameCanvas'
 
@@ -16,6 +17,10 @@ export default function App() {
         if (hash === 'duel-frost') store.selectArchetype('frost-binder')
         else store.selectArchetype('cinder-warden')
         store.startMatch()
+        return
+      }
+      if (hash === 'wardrobe' || hash === 'looking-glass') {
+        store.openLookingGlass()
         return
       }
       if (hash === 'cinder' || hash === 'frost' || hash === 'match') {
@@ -34,6 +39,7 @@ export default function App() {
   const selectedGame = useGame((s) => s.selectedGame)
   const selectedArchetype = useGame((s) => s.selectedArchetype)
   if (phase === 'title') return <TitleScreen />
+  if (phase === 'lookingGlass') return <LookingGlass />
   if (phase === 'gameSelect') return <GameSelect />
   if (phase === 'serverSelect') return <ServerSelect />
   if (phase === 'characterSelect') return <CharacterSelect />

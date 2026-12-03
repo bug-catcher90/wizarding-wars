@@ -1,8 +1,9 @@
 import { create } from 'zustand'
-import { ARCHETYPES, ARCHETYPE_TEAM_BIAS } from '../data/archetypes'
+import { ARCHETYPES, ARCHETYPE_BY_ID, ARCHETYPE_TEAM_BIAS } from '../data/archetypes'
 import { SERVERS } from '../data/servers'
 import { TEAMS } from '../data/teams'
 import type { Phase } from '../data/types'
+import { defaultLoadout, type WardrobeLoadout, type WardrobeSlot } from '../data/wardrobe'
 
 export type MatchResult = {
   won: boolean
@@ -24,6 +25,7 @@ type Store = {
   sortingDone: boolean
   matchResult: MatchResult | null
   helpOpen: boolean
+  wardrobe: WardrobeLoadout
   setPhase: (phase: Phase) => void
   setName: (name: string) => void
   selectGame: (id: string) => void
@@ -35,6 +37,9 @@ type Store = {
   endMatch: (result: MatchResult) => void
   playAgain: () => void
   toggleHelp: (open?: boolean) => void
+  openLookingGlass: () => void
+  setWardrobeSlot: (slot: WardrobeSlot, id: string | null) => void
+  resetWardrobe: (hat?: boolean) => void
 }
 
 export const useGame = create<Store>((set, get) => ({
@@ -47,6 +52,7 @@ export const useGame = create<Store>((set, get) => ({
   sortingDone: false,
   matchResult: null,
   helpOpen: true,
+  wardrobe: defaultLoadout(false),
   setPhase: (phase) => set({ phase }),
   setName: (playerName) => set({ playerName: playerName.slice(0, 18) }),
   selectGame: (id) => set({ selectedGame: id }),
@@ -69,6 +75,15 @@ export const useGame = create<Store>((set, get) => ({
       helpOpen: true,
     }),
   toggleHelp: (open) => set({ helpOpen: open ?? !get().helpOpen }),
+  openLookingGlass: () => {
+    const hat = ARCHETYPE_BY_ID[get().selectedArchetype]?.hat ?? false
+    set({ phase: 'lookingGlass', wardrobe: defaultLoadout(hat) })
+  },
+  setWardrobeSlot: (slot, id) => set({ wardrobe: { ...get().wardrobe, [slot]: id } }),
+  resetWardrobe: (hat) => {
+    const useHat = hat ?? ARCHETYPE_BY_ID[get().selectedArchetype]?.hat ?? false
+    set({ wardrobe: defaultLoadout(useHat) })
+  },
 }))
 
 export function selectedServerDef() {

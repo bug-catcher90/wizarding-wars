@@ -4,6 +4,7 @@ export type Phase =
   | 'serverSelect'
   | 'characterSelect'
   | 'teamSorting'
+  | 'lookingGlass'
   | 'match'
   | 'results'
 

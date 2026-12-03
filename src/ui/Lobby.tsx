@@ -28,6 +28,7 @@ function Stage({ children }: { children: ReactNode }) {
 
 export function TitleScreen() {
   const setPhase = useGame((s) => s.setPhase)
+  const openLookingGlass = useGame((s) => s.openLookingGlass)
   const name = useGame((s) => s.playerName)
   const setName = useGame((s) => s.setName)
   return (
@@ -56,6 +57,16 @@ export function TitleScreen() {
               }}
             >
               Enter the Conservatory
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                unlockAudio()
+                sfx.ui()
+                openLookingGlass()
+              }}
+            >
+              Looking-glass
             </button>
           </div>
         </div>
