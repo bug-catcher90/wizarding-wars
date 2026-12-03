@@ -458,6 +458,157 @@ function bindLike(source: SkinnedMesh, dest: SkinnedMesh) {
   dest.bind(source.skeleton, source.bindMatrix)
 }
 
+function pinToBone(body: SkinnedMesh, geo: BufferGeometry, boneName: string) {
+  const bone = body.skeleton.bones.findIndex((b) => b.name === boneName)
+  if (bone < 0) {
+    console.warn('[outfit] missing bone', boneName, body.skeleton.bones.map((b) => b.name).slice(0, 12))
+  }
+  const index = Math.max(0, bone)
+  const n = geo.attributes.position.count
+  const ids: number[] = []
+  const ws: number[] = []
+  for (let i = 0; i < n; i++) {
+    ids.push(index, 0, 0, 0)
+    ws.push(1, 0, 0, 0)
+  }
+  geo.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4))
+  geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
+}
+
+type HeadCloud = { x: number; y: number; z: number }
+
+function headCloud(body: SkinnedMesh): HeadCloud[] {
+  const kinds = kindsFromGeo(body.geometry, body.skeleton.bones)
+  const pos = body.geometry.attributes.position
+  const pts: HeadCloud[] = []
+  for (let i = 0; i < pos.count; i++) {
+    if (kinds[i] !== 'head') continue
+    pts.push({ x: pos.getX(i), y: pos.getY(i), z: pos.getZ(i) })
+  }
+  return pts
+}
+
+/** Sit the cut on the crown. Keep authored Z so the cap covers the back. */
+function fitHairToHead(body: SkinnedMesh, geo: BufferGeometry) {
+  const pts = headCloud(body)
+  if (!pts.length) return
+  let top = -Infinity
+  let minX = Infinity
+  let maxX = -Infinity
+  for (const p of pts) {
+    if (p.y > top) top = p.y
+    if (p.y < 1.52) continue
+    minX = Math.min(minX, p.x)
+    maxX = Math.max(maxX, p.x)
+  }
+  const headW = Math.max(0.04, maxX - minX)
+  const pos = geo.attributes.position
+  let hTop = -Infinity
+  let hMinX = Infinity
+  let hMaxX = -Infinity
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const x = pos.getX(i)
+    if (y > hTop) hTop = y
+    hMinX = Math.min(hMinX, x)
+    hMaxX = Math.max(hMaxX, x)
+  }
+  const s = (headW * 1.08) / Math.max(0.04, hMaxX - hMinX)
+  const dy = top + 0.008 - hTop
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) * s
+    const y = pos.getY(i) + dy
+    let z = pos.getZ(i)
+    if (z > 0.11 && y < top - 0.09) z = 0.055 + (z - 0.11) * 0.25
+    pos.setXYZ(i, x, y, z)
+  }
+  pos.needsUpdate = true
+}
+
+/** Snap the brow mesh onto the body's brow ridge. */
+function fitBrowsToHead(body: SkinnedMesh, geo: BufferGeometry) {
+  const pts = headCloud(body).filter((p) => p.y > 1.548 && p.y < 1.575 && p.z > 0.03 && Math.abs(p.x) > 0.016)
+  if (pts.length < 8) return
+  let cx = 0
+  let cy = 0
+  let cz = 0
+  let minX = Infinity
+  let maxX = -Infinity
+  for (const p of pts) {
+    cx += p.x
+    cy += p.y
+    cz += p.z
+    minX = Math.min(minX, p.x)
+    maxX = Math.max(maxX, p.x)
+  }
+  cx /= pts.length
+  cy /= pts.length
+  cz /= pts.length
+  const pos = geo.attributes.position
+  let bx = 0
+  let by = 0
+  let bz = 0
+  let bMinX = Infinity
+  let bMaxX = -Infinity
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    bx += x
+    by += pos.getY(i)
+    bz += pos.getZ(i)
+    bMinX = Math.min(bMinX, x)
+    bMaxX = Math.max(bMaxX, x)
+  }
+  bx /= pos.count
+  by /= pos.count
+  bz /= pos.count
+  const s = Math.max(0.08, maxX - minX) / Math.max(0.02, bMaxX - bMinX)
+  const dx = cx - bx
+  const dy = cy - by
+  const dz = cz - bz
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(i, cx + (pos.getX(i) + dx - cx) * s, pos.getY(i) + dy, pos.getZ(i) + dz)
+  }
+  pos.needsUpdate = true
+}
+
+function attachHeadAsset(
+  body: SkinnedMesh,
+  sourceRoot: Object3D | undefined,
+  mat: MeshPhysicalMaterial,
+  name: string,
+  fit: 'hair' | 'brows',
+) {
+  if (!sourceRoot) return null
+  const src = firstMesh(sourceRoot)
+  if (!src) return null
+  src.updateWorldMatrix(true, false)
+  const geo = src.geometry.clone()
+  if (fit === 'hair') fitHairToHead(body, geo)
+  else fitBrowsToHead(body, geo)
+  geo.computeVertexNormals()
+  geo.computeBoundingBox()
+  geo.computeBoundingSphere()
+  pinToBone(body, geo, 'mixamorigHead')
+  const mesh = new SkinnedMesh(geo, mat)
+  mesh.name = name
+  mesh.userData.outfitSlot = fit === 'hair' ? 'hair' : 'facewear'
+  mesh.userData.generatedOutfit = true
+  mesh.renderOrder = fit === 'hair' ? 3 : 2
+  mesh.frustumCulled = false
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  ;(body.parent ?? body).add(mesh)
+  bindLike(body, mesh)
+  const box = geo.boundingBox
+  console.log('[head-asset]', name, {
+    parent: (body.parent ?? body).name,
+    bone: body.skeleton.bones.find((b) => b.name === 'mixamorigHead')?.name,
+    min: box ? [+box.min.x.toFixed(3), +box.min.y.toFixed(3), +box.min.z.toFixed(3)] : null,
+    max: box ? [+box.max.x.toFixed(3), +box.max.y.toFixed(3), +box.max.z.toFixed(3)] : null,
+  })
+  return mesh
+}
+
 /** Bind an authored garment mesh to a body by copying the nearest body vertex's weights. */
 export function copyNearestSkin(src: SkinnedMesh, dstGeo: BufferGeometry) {
   const sp = src.geometry.attributes.position
@@ -1412,10 +1563,9 @@ export function bakeBodyMorphs(root: Object3D) {
 }
 
 /**
- * Dress a complete human.
- * Layer 1: nude body + hair + eyebrows.
- * Layer 2: outfit (shirt, trousers), shoes, gloves.
- * Layer 3: robes.
+ * Dress the nude base. Eyebrows are part of the face. Hair is a slotted asset
+ * pinned to the head bone so later cuts can swap and still fit. Clothing is
+ * paused until this base stands and walks correctly.
  */
 export function dressOutfit(
   root: Object3D,
@@ -1446,66 +1596,21 @@ export function dressOutfit(
 
   const hairMat = new MeshPhysicalMaterial({
     color: colors.hair,
-    roughness: 0.48,
+    roughness: 0.68,
     metalness: 0,
-    sheen: 0.35,
-    sheenColor: new Color(colors.hair).lerp(new Color('#4a3020'), 0.3),
-    sheenRoughness: 0.62,
+    sheen: 0.18,
+    sheenColor: new Color(colors.hair).lerp(new Color('#2a1810'), 0.25),
+    sheenRoughness: 0.78,
     side: FrontSide,
   })
   const browMat = new MeshPhysicalMaterial({
-    color: new Color(colors.hair).lerp(new Color('#120c08'), 0.45),
-    roughness: 0.7,
+    color: new Color(colors.hair).lerp(new Color('#1a100c'), 0.55),
+    roughness: 0.72,
     metalness: 0,
     side: FrontSide,
   })
-  attachAuthored(body, kit?.hair, hairMat, 'OutfitHair', 'hair', 2, { inflate: 0.03, lift: 0.028, clipFace: true })
-  attachAuthored(body, kit?.eyebrows, browMat, 'OutfitBrows', 'hair', 2, { scale: 1.12, lift: 0.012 })
-
-  if (loadout.outfit) {
-    attachAuthored(
-      body,
-      kit?.shirt,
-      clothMaterial(colors.shirt, { diff: maps.cottonDiff, nor: maps.fabricNor }, 0.18, false, -1),
-      'OutfitShirt',
-      'shirt',
-      2,
-      { scale: 1.04 },
-    )
-    attachAuthored(
-      body,
-      kit?.trousers,
-      clothMaterial(colors.trousers, { diff: maps.woolDiff, nor: maps.fabricNor, rough: maps.fabricRough }, 0.16, false, -2),
-      'OutfitTrousers',
-      'trousers',
-      2,
-      { scale: 1.02 },
-    )
-  }
-
-  if (loadout.shoes) {
-    attachAuthored(
-      body,
-      kit?.shoes,
-      clothMaterial(colors.shoes, { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.08, false, -1),
-      'OutfitShoes',
-      'shoes',
-      2,
-      { scale: 1.06 },
-    )
-  }
-
-  if (loadout.handwear) {
-    makeLeatherGloves(
-      body,
-      root,
-      clothMaterial('#2c1c16', { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.1, false, -1),
-    )
-  }
-
-  if (loadout.robes) {
-    attachAuthored(body, kit?.robe, robeMaterial(colors.robe, maps, -4), 'OutfitRobe', 'robe', 3, { scale: 1.035 })
-  }
+  attachHeadAsset(body, kit?.eyebrows, browMat, 'OutfitBrows', 'brows')
+  if (loadout.hair) attachHeadAsset(body, kit?.hair, hairMat, 'OutfitHair', 'hair')
 }
 
 export function slotMesh(root: Object3D, slot: OutfitSlot): Object3D | null {

@@ -1,4 +1,5 @@
 export const WARDROBE_SLOTS = [
+  'hair',
   'handwear',
   'facewear',
   'headwear',
@@ -22,6 +23,15 @@ export type WardrobeAsset = {
 }
 
 export const WARDROBE_ASSETS: WardrobeAsset[] = [
+  {
+    id: 'short-crop',
+    slot: 'hair',
+    name: 'Short Crop',
+    blurb: 'Close MakeHuman hair, fitted to the skull so every body can wear it. More cuts later.',
+    defence: 0,
+    offence: 0,
+    weight: 0,
+  },
   {
     id: 'hearth-gloves',
     slot: 'handwear',
@@ -89,6 +99,7 @@ export const ASSETS_BY_SLOT = WARDROBE_SLOTS.reduce(
 )
 
 export const SLOT_LABEL: Record<WardrobeSlot, string> = {
+  hair: 'Hair',
   handwear: 'Handwear',
   facewear: 'Facewear',
   headwear: 'Headwear',
@@ -98,6 +109,7 @@ export const SLOT_LABEL: Record<WardrobeSlot, string> = {
 }
 
 export const SLOT_SIDE: Record<WardrobeSlot, 'left' | 'right'> = {
+  hair: 'left',
   handwear: 'left',
   facewear: 'left',
   headwear: 'left',
@@ -108,6 +120,7 @@ export const SLOT_SIDE: Record<WardrobeSlot, 'left' | 'right'> = {
 
 export function emptyLoadout(): WardrobeLoadout {
   return {
+    hair: null,
     handwear: null,
     facewear: null,
     headwear: null,
@@ -117,24 +130,21 @@ export function emptyLoadout(): WardrobeLoadout {
   }
 }
 
-export function defaultLoadout(hat = false): WardrobeLoadout {
+/** Looking-glass inspects the nude base: hair on, clothes off. */
+export function inspectLoadout(): WardrobeLoadout {
   return {
-    handwear: 'hearth-gloves',
-    facewear: 'scholar-lenses',
-    headwear: hat ? 'pointed-hat' : null,
-    robes: 'open-coat',
-    outfit: 'scholar-set',
-    shoes: 'leather-boots',
+    ...emptyLoadout(),
+    hair: 'short-crop',
   }
+}
+
+export function defaultLoadout(_hat = false): WardrobeLoadout {
+  return inspectLoadout()
 }
 
 export function combatLoadout(hat = false): WardrobeLoadout {
   return {
-    handwear: null,
-    facewear: null,
+    ...inspectLoadout(),
     headwear: hat ? 'pointed-hat' : null,
-    robes: 'open-coat',
-    outfit: 'scholar-set',
-    shoes: 'leather-boots',
   }
 }

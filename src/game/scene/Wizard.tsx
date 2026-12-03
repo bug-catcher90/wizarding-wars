@@ -24,6 +24,8 @@ import {
   captureWorldBind,
   fitHeightScale,
   measureStandingHeight,
+  poseNaturalStand,
+  poseWalkArms,
   retargetBindDelta,
   sanitizeMixamoClip,
   stripMixamoNames,
@@ -343,6 +345,8 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       b.position.y = 0
     }
     if (binds.current) retargetBindDelta(rig.driver, rig.cloned, binds.current.src, binds.current.dst)
+    if (want === 'walk' || want === 'run') poseWalkArms(rig.cloned, rig.driver)
+    else if (want === 'idle') poseNaturalStand(rig.cloned)
 
     g.position.set(actor.x, actor.airY, actor.z)
     g.rotation.y = actor.yaw

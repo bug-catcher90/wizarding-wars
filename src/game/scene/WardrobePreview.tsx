@@ -1,15 +1,14 @@
 import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
 import {
-  Box3,
-  BufferGeometry,
+  AnimationMixer,
   Group,
+  LoopRepeat,
   Mesh,
   Object3D,
   RepeatWrapping,
-  SkinnedMesh,
   SRGBColorSpace,
   TextureLoader,
-  Vector3,
   type Texture,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -18,8 +17,20 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import type { WardrobeLoadout } from '../../data/wardrobe'
 import { loadClothesKit, type ClothesKit } from './clothesKit'
-import { measureStandingHeight, poseNaturalStand, stripMixamoNames } from './mixamoRig'
+import {
+  captureWorldBind,
+  fitHeightScale,
+  measureStandingHeight,
+  poseNaturalStand,
+  poseWalkArms,
+  retargetLocalCopy,
+  sanitizeMixamoClip,
+  stripMixamoNames,
+  type BindPose,
+} from './mixamoRig'
 import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
+
+export type Locomotion = 'idle' | 'walk'
 
 type Pack = {
   gltf: GLTF
@@ -35,10 +46,16 @@ type Pack = {
   }
 }
 
+export type WardrobeRig = {
+  holder: Group
+  cloned: Object3D
+  driver: Object3D
+  clips: ReturnType<typeof sanitizeMixamoClip>[]
+  srcBind: BindPose
+  dstBind: BindPose
+}
+
 const packCache: Record<string, Pack> = {}
-const _box = new Box3()
-const _size = new Vector3()
-const _v = new Vector3()
 
 function tile(t: Texture, srgb = false, rep = 4) {
   t.wrapS = t.wrapT = RepeatWrapping
@@ -81,64 +98,20 @@ export function loadWardrobePack(url: string): Promise<Pack> {
   })
 }
 
-const _bakeV = new Vector3()
-
-function bakeMesh(sk: Mesh | SkinnedMesh): Mesh | null {
-  if (!sk.visible) return null
-  sk.updateWorldMatrix(true, false)
-  const geo = sk.geometry.clone() as BufferGeometry
-  const pos = geo.attributes.position
-  const skinned = sk as SkinnedMesh
-  const inf = skinned.morphTargetInfluences
-  const morphs = geo.morphAttributes.position
-  if (inf && morphs?.length) {
-    for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i)
-      let y = pos.getY(i)
-      let z = pos.getZ(i)
-      for (let m = 0; m < inf.length; m++) {
-        const w = inf[m]
-        if (!w || !morphs[m]) continue
-        x += morphs[m].getX(i) * w
-        y += morphs[m].getY(i) * w
-        z += morphs[m].getZ(i) * w
-      }
-      pos.setXYZ(i, x, y, z)
-    }
-  }
-  if (skinned.isSkinnedMesh && skinned.skeleton && skinned.geometry.attributes.skinIndex) {
-    skinned.skeleton.update()
-    const src = inf && morphs?.length ? pos : skinned.geometry.attributes.position
-    for (let i = 0; i < pos.count; i++) {
-      _bakeV.fromBufferAttribute(src, i)
-      skinned.applyBoneTransform(i, _bakeV)
-      pos.setXYZ(i, _bakeV.x, _bakeV.y, _bakeV.z)
-    }
-  }
-  geo.deleteAttribute('skinIndex')
-  geo.deleteAttribute('skinWeight')
-  geo.morphAttributes = {}
-  geo.applyMatrix4(sk.matrixWorld)
-  geo.computeVertexNormals()
-  const srcMat = Array.isArray(sk.material) ? sk.material[0] : sk.material
-  const mesh = new Mesh(geo, srcMat.clone())
-  mesh.frustumCulled = false
-  mesh.name = sk.name
-  mesh.renderOrder = sk.renderOrder
-  return mesh
-}
-
-export function buildWardrobeFigure(url: string, archetypeId: string, loadout: WardrobeLoadout, pack: Pack) {
+export function buildWardrobeFigure(url: string, archetypeId: string, loadout: WardrobeLoadout, pack: Pack): WardrobeRig {
   const arch = ARCHETYPE_BY_ID[archetypeId] ?? ARCHETYPE_BY_ID['cinder-warden']
   const frost = arch.id === 'frost-binder'
   const cloned = cloneSkinned(pack.gltf.scene)
+  const driver = cloneSkinned(pack.xbot.scene)
   stripMixamoNames(cloned)
+  stripMixamoNames(driver)
   applyBodyShape(
     cloned,
     frost ? { feminine: 1, masculine: 0 } : { masculine: 1, feminine: 0, muscular: 0.35 },
   )
   bakeBodyMorphs(cloned)
   cloned.updateMatrixWorld(true)
+  driver.updateMatrixWorld(true)
   dressOutfit(
     cloned,
     {
@@ -153,48 +126,106 @@ export function buildWardrobeFigure(url: string, archetypeId: string, loadout: W
     loadout,
     pack.kit,
   )
-  poseNaturalStand(cloned)
   cloned.updateMatrixWorld(true)
-
-  const holder = new Group()
-  cloned.traverse((obj) => {
-    const mesh = obj as Mesh
-    if (!mesh.isMesh) return
-    const baked = bakeMesh(mesh)
-    if (baked) holder.add(baked)
-  })
-  holder.updateMatrixWorld(true)
-  _box.setFromObject(holder)
-  _box.getSize(_size)
+  const dstBind = captureWorldBind(cloned)
+  const srcBind = captureWorldBind(driver)
+  const dim = measureStandingHeight(cloned)
   const targetH = frost ? 1.68 : 1.78
-  const s = _size.y > 0.01 ? targetH / _size.y : 1
-  holder.scale.setScalar(s)
-  holder.position.set(0, -_box.min.y * s, 0)
+  const fit = fitHeightScale(dim.height, targetH)
+  const holder = new Group()
+  holder.add(cloned)
+  holder.scale.setScalar(fit)
+  holder.position.set(0, -dim.minY * fit, 0)
   holder.userData.wardrobeFigure = true
-  console.log('[wardrobe-bake]', {
-    url,
-    size: [_size.x, _size.y, _size.z].map((n) => +n.toFixed(3)),
-    s: +s.toFixed(3),
-    minY: +_box.min.y.toFixed(3),
-    children: holder.children.map((c) => c.name),
-    unskinnedH: measureStandingHeight(cloned).height,
+  cloned.traverse((o) => {
+    const mesh = o as Mesh
+    if (mesh.isMesh) mesh.frustumCulled = false
   })
-  return holder
+  console.log('[wardrobe-rig]', {
+    url,
+    fit: +fit.toFixed(3),
+    minY: +dim.minY.toFixed(3),
+    height: +dim.height.toFixed(3),
+    hair: loadout.hair,
+    clips: pack.xbot.animations.map((c) => c.name),
+  })
+  return {
+    holder,
+    cloned,
+    driver,
+    clips: pack.xbot.animations.map(sanitizeMixamoClip),
+    srcBind,
+    dstBind,
+  }
 }
 
-export function WardrobeFigure({ object, yaw }: { object: Group; yaw: number }) {
-  useFrame(() => {
-    object.rotation.y = yaw
+function clipAction(
+  actions: Record<string, ReturnType<AnimationMixer['clipAction']>>,
+  want: string,
+) {
+  if (actions[want]) return actions[want]
+  const hit = Object.keys(actions).find((name) => name.toLowerCase().includes(want))
+  return hit ? actions[hit] : undefined
+}
+
+export function WardrobeFigure({
+  rig,
+  yaw,
+  locomotion,
+}: {
+  rig: WardrobeRig
+  yaw: number
+  locomotion: Locomotion
+}) {
+  const mixer = useMemo(() => new AnimationMixer(rig.driver), [rig.driver])
+  const actions = useMemo(() => {
+    const map: Record<string, ReturnType<AnimationMixer['clipAction']>> = {}
+    for (const clip of rig.clips) map[clip.name] = mixer.clipAction(clip)
+    return map
+  }, [rig.clips, mixer])
+  const current = useRef<string>('')
+
+  useEffect(() => {
+    const idle = clipAction(actions, 'idle')
+    idle?.reset().setLoop(LoopRepeat, Infinity).setEffectiveTimeScale(0.85).play()
+    current.current = 'idle'
+    return () => {
+      mixer.stopAllAction()
+      current.current = ''
+    }
+  }, [actions, mixer])
+
+  useEffect(() => {
+    const want = locomotion === 'walk' ? 'walk' : 'idle'
+    if (want === current.current) return
+    const next = clipAction(actions, want)
+    const prev = current.current ? clipAction(actions, current.current) : undefined
+    if (!next) return
+    next.reset().setLoop(LoopRepeat, Infinity).setEffectiveTimeScale(want === 'idle' ? 0.85 : 1).fadeIn(0.16).play()
+    prev?.fadeOut(0.14)
+    current.current = want
+  }, [actions, locomotion])
+
+  useFrame((_, dt) => {
+    mixer.update(dt)
+    retargetLocalCopy(rig.driver, rig.cloned, rig.srcBind, rig.dstBind)
+    if (locomotion === 'walk') poseWalkArms(rig.cloned, rig.driver)
+    else poseNaturalStand(rig.cloned)
+    rig.holder.rotation.y = yaw
   })
-  return <primitive object={object} />
+  return <primitive object={rig.holder} />
 }
 
 export function disposeFigure(object: Object3D) {
   object.traverse((o) => {
     const mesh = o as Mesh
-    if (!mesh.isMesh) return
+    if (!mesh.isMesh || !mesh.userData.generatedOutfit) return
     mesh.geometry.dispose()
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     mats.forEach((m) => m.dispose())
   })
+}
+
+export function disposeRig(rig: WardrobeRig) {
+  disposeFigure(rig.holder)
 }

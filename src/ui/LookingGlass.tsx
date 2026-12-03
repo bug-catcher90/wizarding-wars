@@ -1,24 +1,26 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { Group, PerspectiveCamera } from 'three'
+import { PerspectiveCamera } from 'three'
 import { ARCHETYPE_BY_ID } from '../data/archetypes'
 import {
   ASSET_BY_ID,
   ASSETS_BY_SLOT,
   SLOT_LABEL,
-  SLOT_SIDE,
-  WARDROBE_SLOTS,
   type WardrobeAsset,
   type WardrobeSlot,
 } from '../data/wardrobe'
 import {
   buildWardrobeFigure,
-  disposeFigure,
+  disposeRig,
   loadWardrobePack,
   WardrobeFigure,
+  type Locomotion,
+  type WardrobeRig,
 } from '../game/scene/WardrobePreview'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
+
+const BASE_SLOTS: WardrobeSlot[] = ['hair']
 
 function WardrobeCamera() {
   const camera = useThree((s) => s.camera)
@@ -105,22 +107,24 @@ export function LookingGlass() {
   const [openSlot, setOpenSlot] = useState<WardrobeSlot | null>(null)
   const [hovered, setHovered] = useState<WardrobeAsset | null | 'none'>(null)
   const [yaw, setYaw] = useState(0)
-  const [figure, setFigure] = useState<Group | null>(null)
+  const [loco, setLoco] = useState<Locomotion>('idle')
+  const [rig, setRig] = useState<WardrobeRig | null>(null)
   const bodyUrl = '/models/human/body.glb'
 
   useEffect(() => {
     let dead = false
-    let current: Group | null = null
+    let current: WardrobeRig | null = null
     loadWardrobePack(bodyUrl)
       .then((pack) => {
         if (dead) return
         current = buildWardrobeFigure(bodyUrl, arch.id, loadout, pack)
-        setFigure(current)
+        setRig(current)
       })
       .catch((err) => console.error('[wardrobe-load]', err))
     return () => {
       dead = true
-      if (current) disposeFigure(current)
+      setRig(null)
+      if (current) disposeRig(current)
     }
   }, [bodyUrl, arch.id, loadout])
 
@@ -134,6 +138,14 @@ export function LookingGlass() {
         e.preventDefault()
         setYaw((y) => y - 0.18)
       }
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+        e.preventDefault()
+        setLoco('walk')
+      }
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+        e.preventDefault()
+        setLoco('idle')
+      }
       if (e.code === 'Escape') {
         if (openSlot) setOpenSlot(null)
         else setPhase('title')
@@ -143,8 +155,8 @@ export function LookingGlass() {
     return () => window.removeEventListener('keydown', onKey)
   }, [openSlot, setPhase])
 
-  const leftSlots = WARDROBE_SLOTS.filter((s) => SLOT_SIDE[s] === 'left')
-  const rightSlots = WARDROBE_SLOTS.filter((s) => SLOT_SIDE[s] === 'right')
+  const leftSlots = BASE_SLOTS
+  const rightSlots: WardrobeSlot[] = []
   const inspect = hovered === 'none' ? null : hovered
   const slotAssets = openSlot ? ASSETS_BY_SLOT[openSlot] : []
   const equipped = openSlot ? loadout[openSlot] : null
@@ -190,7 +202,7 @@ export function LookingGlass() {
             <ringGeometry args={[0.72, 0.78, 48]} />
             <meshBasicMaterial color="#d4b15a" />
           </mesh>
-          {figure && <WardrobeFigure object={figure} yaw={yaw} />}
+          {rig && <WardrobeFigure rig={rig} yaw={yaw} locomotion={loco} />}
         </Canvas>
       </div>
 
@@ -212,7 +224,11 @@ export function LookingGlass() {
         </div>
       </header>
 
-      <p className="lg-hint">{openSlot ? 'Hover a vestment to read it. Click to wear it.' : 'A / D to turn · click a slot to change it'}</p>
+      <p className="lg-hint">
+        {openSlot
+          ? 'Hover a cut to read it. Click to wear it.'
+          : 'A / D turn · W walk · S stand · hair is an asset on this body'}
+      </p>
 
       <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>
         {leftSlots.map((slot) => (
@@ -301,6 +317,24 @@ export function LookingGlass() {
       )}
 
       <footer className="lg-foot">
+        <button
+          className={`btn ghost ${loco === 'idle' ? 'on' : ''}`}
+          onClick={() => {
+            sfx.ui()
+            setLoco('idle')
+          }}
+        >
+          Stand
+        </button>
+        <button
+          className={`btn ghost ${loco === 'walk' ? 'on' : ''}`}
+          onClick={() => {
+            sfx.ui()
+            setLoco('walk')
+          }}
+        >
+          Walk
+        </button>
         <button
           className="btn ghost"
           onClick={() => {

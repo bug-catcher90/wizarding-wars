@@ -157,6 +157,53 @@ export function retargetBindDelta(
   }
 }
 
+function isArmChain(name: string) {
+  return /Shoulder|Arm|Hand|ForeArm|Thumb|Index|Middle|Ring|Pinky/i.test(name)
+}
+
+/**
+ * Copy local rotations for matching Mixamo names. Skip the arm chain: this
+ * MakeHuman bind is an A-pose (forearm already down) while X Bot is T-pose,
+ * so clip arm quats twist the palms up. Legs/spine share a -Y/+Y rest.
+ */
+export function retargetLocalCopy(
+  source: Object3D,
+  target: Object3D,
+  srcBind: BindPose,
+  dstBind: BindPose,
+) {
+  const srcSkel = skinnedSkeleton(source)
+  const dstSkel = skinnedSkeleton(target)
+  if (!srcSkel || !dstSkel) return
+  const srcBy = new Map(srcSkel.bones.map((b) => [normalizeBoneName(b.name), b]))
+  source.updateMatrixWorld(true)
+  target.updateMatrixWorld(true)
+  for (const dst of dstSkel.bones) {
+    const name = normalizeBoneName(dst.name)
+    const src = srcBy.get(name)
+    if (!src) continue
+    if (isArmChain(name)) continue
+    dst.quaternion.copy(src.quaternion)
+    if (name.endsWith('Hips')) {
+      const srcBP = srcBind.worldP.get(name)
+      const dstBP = dstBind.worldP.get(name)
+      if (srcBP && dstBP) {
+        src.getWorldPosition(_srcP)
+        _deltaP.copy(_srcP).sub(srcBP)
+        const hipScale = dstBP.y / Math.max(0.01, srcBP.y)
+        _desiredP.copy(dstBP)
+        _desiredP.x += _deltaP.x * hipScale * 0.55
+        _desiredP.y += _deltaP.y * hipScale
+        if (dst.parent) dst.parent.worldToLocal(_desiredP)
+        dst.position.copy(_desiredP)
+      }
+    }
+    dst.updateMatrix()
+    if (dst.parent) dst.matrixWorld.multiplyMatrices(dst.parent.matrixWorld, dst.matrix)
+    else dst.matrixWorld.copy(dst.matrix)
+  }
+}
+
 /**
  * Relaxed stand for the Looking-glass mannequin. Local arm rotations drop the
  * T-pose bind mesh to the sides. Keep this modest — large Z rotations fold
@@ -178,6 +225,24 @@ export function poseNaturalStand(root: Object3D) {
   set('LeftHand', 0.05, 0.03, -0.05)
   set('RightHand', 0.05, -0.03, 0.05)
   root.updateMatrixWorld(true)
+}
+
+/** Opposite-arm swing driven by the walk clip's left thigh. */
+export function poseWalkArms(target: Object3D, source: Object3D) {
+  const srcLeg = source.getObjectByName('mixamorigLeftUpLeg')
+  const phase = srcLeg?.rotation.x ?? 0
+  const set = (name: string, x: number, y: number, z: number) => {
+    const bone = target.getObjectByName(`mixamorig${name}`)
+    if (bone) bone.rotation.set(x, y, z)
+  }
+  set('LeftShoulder', 0.02, 0, 0.03)
+  set('RightShoulder', 0.02, 0, -0.03)
+  set('LeftArm', 0.05 + phase * 1.15, 0.03, -0.42)
+  set('RightArm', 0.05 - phase * 1.15, -0.03, 0.42)
+  set('LeftForeArm', 0.12 + Math.max(0, -phase) * 0.35, -0.08, 0.02)
+  set('RightForeArm', 0.12 + Math.max(0, phase) * 0.35, 0.08, -0.02)
+  set('LeftHand', 0.05, 0.03, -0.05)
+  set('RightHand', 0.05, -0.03, 0.05)
 }
 
 export function measureStandingHeight(root: Object3D) {
