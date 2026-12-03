@@ -317,9 +317,9 @@ export function blendThoracicSkin(root: Object3D) {
     const s2 = map.get(spine2) ?? 0
     const sid = x < 0 ? lSh : rSh
     const sh = sid >= 0 ? (map.get(sid) ?? 0) : 0
-    if (sid >= 0 && s2 > 0.1 && z < 0.02) {
-      const band = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.28)) * Math.PI)
-      const leak = s2 * 0.45 * band
+    if (sid >= 0 && s2 > 0.08 && z < 0.02) {
+      const band = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.3)) * Math.PI)
+      const leak = s2 * 0.62 * band
       map.set(spine2, s2 - leak)
       map.set(sid, sh + leak)
     }
@@ -372,14 +372,45 @@ export function flattenThoracicShelf(root: Object3D) {
     }
     for (let k = 0; k < g.length; k++) {
       const y = g[k].y
-      if (y < 1.2 || y > 1.48) continue
-      const t = Math.sin(Math.min(1, Math.max(0, (y - 1.2) / 0.28)) * Math.PI)
-      const mix = 0.62 + 0.3 * t
+      if (y < 1.26 || y > 1.48) continue
+      const t = Math.sin(Math.min(1, Math.max(0, (y - 1.26) / 0.22)) * Math.PI)
+      const mix = 0.7 + 0.28 * t
       pos.setZ(g[k].i, g[k].z * (1 - mix) + sm[k] * mix)
     }
   }
   pos.needsUpdate = true
   body.geometry.computeVertexNormals()
+  const nrm = body.geometry.attributes.normal
+  if (nrm) {
+    for (const g of groups) {
+      if (g.length < 6) continue
+      const nx = g.map((p) => nrm.getX(p.i))
+      const ny = g.map((p) => nrm.getY(p.i))
+      const nz = g.map((p) => nrm.getZ(p.i))
+      for (let pass = 0; pass < 5; pass++) {
+        const ax = nx.slice()
+        const ay = ny.slice()
+        const az = nz.slice()
+        for (let k = 1; k < g.length - 1; k++) {
+          ax[k] = nx[k] * 0.4 + nx[k - 1] * 0.3 + nx[k + 1] * 0.3
+          ay[k] = ny[k] * 0.4 + ny[k - 1] * 0.3 + ny[k + 1] * 0.3
+          az[k] = nz[k] * 0.4 + nz[k - 1] * 0.3 + nz[k + 1] * 0.3
+        }
+        for (let k = 0; k < nx.length; k++) {
+          nx[k] = ax[k]
+          ny[k] = ay[k]
+          nz[k] = az[k]
+        }
+      }
+      for (let k = 0; k < g.length; k++) {
+        const y = g[k].y
+        if (y < 1.26 || y > 1.48) continue
+        const len = Math.hypot(nx[k], ny[k], nz[k]) || 1
+        nrm.setXYZ(g[k].i, nx[k] / len, ny[k] / len, nz[k] / len)
+      }
+    }
+    nrm.needsUpdate = true
+  }
 }
 
 /** Average the trap/shoulder band so Mixamo idle cannot fold a hard shelf. */
@@ -1050,10 +1081,6 @@ function geoSideRing(geo: BufferGeometry, side: 1 | -1, inner: boolean) {
   return ringCentroid(pos, (i) => (side > 0 ? pos.getX(i) >= 0 : pos.getX(i) < 0), inner, 0.2)
 }
 
-/**
- * Thicken and sink Remy neck-bone verts only (still on Remy skinIndex).
- * Y-band flares also grabbed the jaw and turned into a ruff.
- */
 function buryNeckStump(geo: BufferGeometry, donorBones: Bone[]) {
   const kinds = kindsFromGeo(geo, donorBones)
   const pos = geo.attributes.position
@@ -1079,13 +1106,12 @@ function buryNeckStump(geo: BufferGeometry, donorBones: Bone[]) {
     const x = pos.getX(i)
     const y = pos.getY(i)
     const z = pos.getZ(i)
-    const t = 1 - (y - minY) / span
-    const k = Math.min(1, Math.max(0, t))
+    const k = Math.min(1, Math.max(0, 1 - (y - minY) / span))
     const dx = x - cx
     const dz = z - cz
     const r = Math.hypot(dx, dz) || 1e-4
-    const nextR = r * (1 + 0.4 * k)
-    pos.setXYZ(i, cx + (dx / r) * nextR, y - 0.036 * k, cz + (dz / r) * nextR)
+    const nextR = r * (1 + 0.16 * k)
+    pos.setXYZ(i, cx + (dx / r) * nextR, y - 0.02 * k, cz + (dz / r) * nextR)
   }
   pos.needsUpdate = true
 }
@@ -1255,7 +1281,7 @@ function attachGraft(dst: SkinnedMesh, geo: BufferGeometry, mat: MeshPhysicalMat
   mesh.frustumCulled = false
   mesh.castShadow = true
   mesh.receiveShadow = true
-  mesh.renderOrder = slot === 'eyes' ? 4 : slot === 'hair' ? 3 : 2
+  mesh.renderOrder = slot === 'eyes' ? 4 : slot === 'hair' ? 3 : slot === 'body' ? 0 : 2
   ;(dst.parent ?? dst).add(mesh)
   bindLike(dst, mesh)
   const box = geo.boundingBox
@@ -1378,13 +1404,17 @@ export function graftDonorHeadAndHands(
     const scale = transferByBodyScale(headGeo, donor, mh)
     const donHead = geoCentroid(headGeo)
     if (mhHead.n && donHead.n) headDelta.copy(mhHead.c).sub(donHead.c)
-    headDelta.y -= 0.026
+    headDelta.y -= 0.02
     headDelta.z -= 0.008
     translateGeo(headGeo, headDelta)
     buryNeckStump(headGeo, donor.skeleton.bones)
     pinHeadGraded(mh, headGeo)
     console.log('[graft-scale]', +scale.toFixed(3), 'mhHead', mhHead.n, 'wrists', mhWristL.n, mhWristR.n)
-    attachGraft(mh, headGeo, skinMat, 'DonorHead', 'body')
+    const headMat = skinMat.clone()
+    headMat.polygonOffset = true
+    headMat.polygonOffsetFactor = -2
+    headMat.polygonOffsetUnits = -2
+    attachGraft(mh, headGeo, headMat, 'DonorHead', 'body')
   }
 
   const handGeo = extractKindGeo(donor, 'hand', 'forearm')
@@ -1432,7 +1462,6 @@ export function graftDonorHeadAndHands(
   }
 
   cropReplacedParts(mhRoot)
-  flattenThoracicShelf(mhRoot)
 
   for (const mesh of skinnedMeshes(donorRoot)) {
     if (!/^(eyes|eyelashes)$/i.test(mesh.name)) continue
