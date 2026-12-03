@@ -307,7 +307,7 @@ export function blendThoracicSkin(root: Object3D) {
     const x = pos.getX(i)
     const y = pos.getY(i)
     const z = pos.getZ(i)
-    if (y < 1.2 || y > 1.46 || z > 0.05) continue
+    if (y < 1.16 || y > 1.5 || z > 0.04) continue
     const map = new Map<number, number>()
     for (let k = 0; k < 4; k++) {
       const id = idx.getComponent(i, k)
@@ -317,17 +317,17 @@ export function blendThoracicSkin(root: Object3D) {
     const s2 = map.get(spine2) ?? 0
     const sid = x < 0 ? lSh : rSh
     const sh = sid >= 0 ? (map.get(sid) ?? 0) : 0
-    if (sid >= 0 && s2 > 0.18 && z < 0.03) {
-      const band = Math.sin(Math.min(1, Math.max(0, (y - 1.22) / 0.2)) * Math.PI)
-      const leak = s2 * 0.28 * band
+    if (sid >= 0 && s2 > 0.1 && z < 0.02) {
+      const band = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.28)) * Math.PI)
+      const leak = s2 * 0.45 * band
       map.set(spine2, s2 - leak)
       map.set(sid, sh + leak)
     }
-    if (spine1 >= 0 && y < 1.34) {
+    if (spine1 >= 0 && y < 1.38) {
       const s1 = map.get(spine1) ?? 0
       const pool = s1 + (map.get(spine2) ?? 0)
       if (pool > 0.12) {
-        const t = smoothstep(1.2, 1.34, y)
+        const t = smoothstep(1.16, 1.38, y)
         map.set(spine1, pool * (1 - t))
         map.set(spine2, pool * t)
       }
@@ -338,17 +338,45 @@ export function blendThoracicSkin(root: Object3D) {
   wt.needsUpdate = true
 }
 
-/** Shave the remaining thoracic shelf without laplacian (which punched holes). */
+/**
+ * The masculine MH back has two horizontal shelves under the traps.
+ * Smooth Z along Y in X-columns across the full back width. Mesh laplacian
+ * previously inverted the traps into holes — this never averages with the chest.
+ */
 export function flattenThoracicShelf(root: Object3D) {
   const body = findBody(root)
   if (!body) return
   const pos = body.geometry.attributes.position
+  const bins = 22
+  const xMin = -0.26
+  const xMax = 0.26
+  const groups: { i: number; y: number; z: number }[][] = Array.from({ length: bins }, () => [])
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i)
     const y = pos.getY(i)
     const z = pos.getZ(i)
-    if (y < 1.28 || y > 1.42 || z > -0.02 || Math.abs(x) > 0.13) continue
-    pos.setZ(i, z * 0.62 + -0.028 * 0.38)
+    if (z > -0.008 || y < 1.12 || y > 1.52 || x < xMin || x > xMax) continue
+    const b = Math.min(bins - 1, Math.floor(((x - xMin) / (xMax - xMin)) * bins))
+    groups[b].push({ i, y, z })
+  }
+  for (const g of groups) {
+    if (g.length < 6) continue
+    g.sort((a, b) => a.y - b.y)
+    const sm = g.map((p) => p.z)
+    for (let pass = 0; pass < 6; pass++) {
+      const next = sm.slice()
+      for (let k = 1; k < g.length - 1; k++) {
+        next[k] = sm[k] * 0.34 + sm[k - 1] * 0.33 + sm[k + 1] * 0.33
+      }
+      for (let k = 0; k < sm.length; k++) sm[k] = next[k]
+    }
+    for (let k = 0; k < g.length; k++) {
+      const y = g[k].y
+      if (y < 1.2 || y > 1.48) continue
+      const t = Math.sin(Math.min(1, Math.max(0, (y - 1.2) / 0.28)) * Math.PI)
+      const mix = 0.62 + 0.3 * t
+      pos.setZ(g[k].i, g[k].z * (1 - mix) + sm[k] * mix)
+    }
   }
   pos.needsUpdate = true
   body.geometry.computeVertexNormals()
@@ -974,6 +1002,208 @@ function translateGeo(geo: BufferGeometry, delta: Vector3, side: -1 | 0 | 1 = 0)
   pos.needsUpdate = true
 }
 
+function ringCentroid(
+  pos: { count: number; getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number },
+  keep: (i: number) => boolean,
+  inner: boolean,
+  frac = 0.2,
+) {
+  const hits: { i: number; ax: number }[] = []
+  for (let i = 0; i < pos.count; i++) {
+    if (!keep(i)) continue
+    hits.push({ i, ax: Math.abs(pos.getX(i)) })
+  }
+  hits.sort((a, b) => (inner ? a.ax - b.ax : b.ax - a.ax))
+  const n = Math.max(6, Math.min(hits.length, Math.floor(hits.length * frac) || 6))
+  const c = new Vector3()
+  let r = 0
+  for (let k = 0; k < n; k++) {
+    const i = hits[k].i
+    c.x += pos.getX(i)
+    c.y += pos.getY(i)
+    c.z += pos.getZ(i)
+  }
+  if (n) c.multiplyScalar(1 / n)
+  for (let k = 0; k < n; k++) {
+    const i = hits[k].i
+    const dy = pos.getY(i) - c.y
+    const dz = pos.getZ(i) - c.z
+    r += Math.hypot(dy, dz)
+  }
+  if (n) r /= n
+  return { c, r, n }
+}
+
+function meshKindRing(mesh: SkinnedMesh, kindsWant: BoneKind[], side: 1 | -1, inner: boolean) {
+  const kinds = kindsFromGeo(mesh.geometry, mesh.skeleton.bones)
+  const pos = mesh.geometry.attributes.position
+  return ringCentroid(
+    pos,
+    (i) => kindsWant.includes(kinds[i]) && (side > 0 ? pos.getX(i) >= 0 : pos.getX(i) < 0),
+    inner,
+    0.22,
+  )
+}
+
+function geoSideRing(geo: BufferGeometry, side: 1 | -1, inner: boolean) {
+  const pos = geo.attributes.position
+  return ringCentroid(pos, (i) => (side > 0 ? pos.getX(i) >= 0 : pos.getX(i) < 0), inner, 0.2)
+}
+
+/**
+ * Thicken and sink Remy neck-bone verts only (still on Remy skinIndex).
+ * Y-band flares also grabbed the jaw and turned into a ruff.
+ */
+function buryNeckStump(geo: BufferGeometry, donorBones: Bone[]) {
+  const kinds = kindsFromGeo(geo, donorBones)
+  const pos = geo.attributes.position
+  let cx = 0
+  let cz = 0
+  let n = 0
+  let minY = Infinity
+  let maxY = -Infinity
+  for (let i = 0; i < pos.count; i++) {
+    if (kinds[i] !== 'neck') continue
+    cx += pos.getX(i)
+    cz += pos.getZ(i)
+    minY = Math.min(minY, pos.getY(i))
+    maxY = Math.max(maxY, pos.getY(i))
+    n++
+  }
+  if (!n) return
+  cx /= n
+  cz /= n
+  const span = Math.max(1e-4, maxY - minY)
+  for (let i = 0; i < pos.count; i++) {
+    if (kinds[i] !== 'neck') continue
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const t = 1 - (y - minY) / span
+    const k = Math.min(1, Math.max(0, t))
+    const dx = x - cx
+    const dz = z - cz
+    const r = Math.hypot(dx, dz) || 1e-4
+    const nextR = r * (1 + 0.4 * k)
+    pos.setXYZ(i, cx + (dx / r) * nextR, y - 0.036 * k, cz + (dz / r) * nextR)
+  }
+  pos.needsUpdate = true
+}
+
+function matchWristRadius(geo: BufferGeometry, side: 1 | -1, target: Vector3, targetR: number) {
+  const pos = geo.attributes.position
+  let minAx = Infinity
+  let maxAx = -Infinity
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    if (side > 0 && x < 0) continue
+    if (side < 0 && x >= 0) continue
+    const ax = Math.abs(x)
+    minAx = Math.min(minAx, ax)
+    maxAx = Math.max(maxAx, ax)
+  }
+  const span = Math.max(1e-4, maxAx - minAx)
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    if (side > 0 && x < 0) continue
+    if (side < 0 && x >= 0) continue
+    const t = 1 - (Math.abs(x) - minAx) / span
+    if (t < 0.08) continue
+    const k = Math.min(1, (t - 0.08) / 0.92)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const dy = y - target.y
+    const dz = z - target.z
+    const r = Math.hypot(dy, dz) || 1e-4
+    const want = r * (1 - k) + targetR * k
+    pos.setXYZ(i, x, target.y + (dy / r) * want, target.z + (dz / r) * want)
+  }
+  pos.needsUpdate = true
+}
+
+/** Same GPU material on MH body, Remy head and Remy hands so lighting matches. */
+function unifyBodySkin(body: SkinnedMesh, skin: string) {
+  const src = (Array.isArray(body.material) ? body.material[0] : body.material) as MeshPhysicalMaterial
+  src.map = null
+  src.normalMap = null
+  src.roughnessMap = null
+  src.metalnessMap = null
+  src.aoMap = null
+  src.emissiveMap = null
+  src.color = new Color(skin)
+  src.emissive = new Color(0x000000)
+  src.roughness = 0.62
+  src.metalness = 0.02
+  src.sheen = 0.08
+  src.sheenColor = new Color(skin).lerp(new Color('#fff0e0'), 0.35)
+  src.sheenRoughness = 0.78
+  src.envMapIntensity = 0.22
+  src.specularIntensity = 0.2
+  src.clearcoat = 0
+  src.side = FrontSide
+  src.vertexColors = false
+  src.flatShading = false
+  src.needsUpdate = true
+  return src
+}
+
+function copyNearestOnMask(
+  src: SkinnedMesh,
+  dstGeo: BufferGeometry,
+  mask: (i: number) => boolean,
+  copy: { skin?: boolean; normal?: boolean },
+) {
+  const sp = src.geometry.attributes.position
+  const sn = src.geometry.attributes.normal
+  const sidx = src.geometry.attributes.skinIndex
+  const swt = src.geometry.attributes.skinWeight
+  const dp = dstGeo.attributes.position
+  const dn = dstGeo.attributes.normal
+  const didx = dstGeo.attributes.skinIndex
+  const dwt = dstGeo.attributes.skinWeight
+  const step = Math.max(0.05, heightOf(src).h * 0.025)
+  const buckets = new Map<number, number[]>()
+  for (let j = 0; j < sp.count; j++) {
+    const key = Math.floor(sp.getY(j) / step)
+    const arr = buckets.get(key)
+    if (arr) arr.push(j)
+    else buckets.set(key, [j])
+  }
+  for (let i = 0; i < dp.count; i++) {
+    if (!mask(i)) continue
+    const x = dp.getX(i)
+    const y = dp.getY(i)
+    const z = dp.getZ(i)
+    const key = Math.floor(y / step)
+    let best = 0
+    let bestD = Infinity
+    for (let k = key - 2; k <= key + 2; k++) {
+      const arr = buckets.get(k)
+      if (!arr) continue
+      for (const j of arr) {
+        const dx = x - sp.getX(j)
+        const dy = y - sp.getY(j)
+        const dz = z - sp.getZ(j)
+        const d = dx * dx + dy * dy + dz * dz
+        if (d < bestD) {
+          bestD = d
+          best = j
+        }
+      }
+    }
+    if (copy.skin && didx && dwt && sidx && swt) {
+      didx.setXYZW(i, sidx.getX(best), sidx.getY(best), sidx.getZ(best), sidx.getW(best))
+      dwt.setXYZW(i, swt.getX(best), swt.getY(best), swt.getZ(best), swt.getW(best))
+    }
+    if (copy.normal && dn && sn) {
+      dn.setXYZ(i, sn.getX(best), sn.getY(best), sn.getZ(best))
+    }
+  }
+  if (copy.skin && didx) didx.needsUpdate = true
+  if (copy.skin && dwt) dwt.needsUpdate = true
+  if (copy.normal && dn) dn.needsUpdate = true
+}
+
 function transferByBodyScale(geo: BufferGeometry, src: SkinnedMesh, dst: SkinnedMesh, scaleFrom: SkinnedMesh = src) {
   const srcBox = new Box3().setFromBufferAttribute(scaleFrom.geometry.attributes.position as never)
   const dstBox = new Box3().setFromBufferAttribute(dst.geometry.attributes.position as never)
@@ -1015,7 +1245,7 @@ function geoSpan(geo: BufferGeometry) {
 }
 
 function attachGraft(dst: SkinnedMesh, geo: BufferGeometry, mat: MeshPhysicalMaterial, name: string, slot: string) {
-  geo.computeVertexNormals()
+  if (!geo.attributes.normal) geo.computeVertexNormals()
   geo.computeBoundingBox()
   geo.computeBoundingSphere()
   const mesh = new SkinnedMesh(geo, mat)
@@ -1041,15 +1271,58 @@ function attachGraft(dst: SkinnedMesh, geo: BufferGeometry, mat: MeshPhysicalMat
 function pinHandsBySide(body: SkinnedMesh, geo: BufferGeometry) {
   const left = boneIndexNamed(body, /LeftHand$/)
   const right = boneIndexNamed(body, /RightHand$/)
+  const leftArm = boneIndexNamed(body, /LeftForeArm$/)
+  const rightArm = boneIndexNamed(body, /RightForeArm$/)
   const pos = geo.attributes.position
   const ids: number[] = []
   const ws: number[] = []
-  const l = Math.max(0, left)
-  const r = Math.max(0, right)
+  let minL = Infinity
+  let maxL = -Infinity
+  let minR = Infinity
+  let maxR = -Infinity
   for (let i = 0; i < pos.count; i++) {
-    const bone = pos.getX(i) >= 0 ? l : r
-    ids.push(bone, 0, 0, 0)
-    ws.push(1, 0, 0, 0)
+    const ax = Math.abs(pos.getX(i))
+    if (pos.getX(i) >= 0) {
+      minL = Math.min(minL, ax)
+      maxL = Math.max(maxL, ax)
+    } else {
+      minR = Math.min(minR, ax)
+      maxR = Math.max(maxR, ax)
+    }
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const leftSide = pos.getX(i) >= 0
+    const ax = Math.abs(pos.getX(i))
+    const minAx = leftSide ? minL : minR
+    const span = Math.max(1e-4, (leftSide ? maxL : maxR) - minAx)
+    const inner = 1 - (ax - minAx) / span
+    const wrist = Math.min(1, Math.max(0, (inner - 0.35) / 0.65))
+    const hand = Math.max(0, leftSide ? left : right)
+    const arm = Math.max(0, leftSide ? leftArm : rightArm)
+    ids.push(hand, arm, 0, 0)
+    ws.push(1 - wrist * 0.9, wrist * 0.9, 0, 0)
+  }
+  geo.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4))
+  geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
+}
+
+function pinHeadGraded(body: SkinnedMesh, geo: BufferGeometry) {
+  const head = Math.max(0, boneIndexNamed(body, /Head$/))
+  const neck = Math.max(0, boneIndexNamed(body, /Neck$/))
+  const pos = geo.attributes.position
+  let minY = Infinity
+  let maxY = -Infinity
+  for (let i = 0; i < pos.count; i++) {
+    minY = Math.min(minY, pos.getY(i))
+    maxY = Math.max(maxY, pos.getY(i))
+  }
+  const cut = minY + (maxY - minY) * 0.46
+  const ids: number[] = []
+  const ws: number[] = []
+  for (let i = 0; i < pos.count; i++) {
+    const t = smoothstep(minY, cut, pos.getY(i))
+    ids.push(head, neck, 0, 0)
+    ws.push(t, 1 - t, 0, 0)
   }
   geo.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4))
   geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
@@ -1063,12 +1336,11 @@ function cropReplacedParts(root: Object3D) {
     filterTriangles(body.geometry, (a, b, c) => {
       const skull = (i: number) =>
         kinds[i] === 'head' && pos.getY(i) > 1.48 && Math.abs(pos.getX(i)) < 0.13
-      const palm = (i: number) => kinds[i] === 'hand' && Math.abs(pos.getX(i)) > 0.26
+      const palm = (i: number) => kinds[i] === 'hand'
       const dropSkull = skull(a) && skull(b) && skull(c)
       const dropPalm = palm(a) && palm(b) && palm(c)
       return !dropSkull && !dropPalm
     })
-    body.geometry.computeVertexNormals()
   }
   for (const mesh of skinnedMeshes(root)) {
     if (/^(eyes|teeth|tongue)$/i.test(mesh.name)) mesh.visible = false
@@ -1095,47 +1367,72 @@ export function graftDonorHeadAndHands(
   mh.updateMatrixWorld(true)
   donor.updateMatrixWorld(true)
   const mhHead = kindCentroid(mh, 'head')
-  const mhHandL = kindCentroid(mh, 'hand', 1)
-  const mhHandR = kindCentroid(mh, 'hand', -1)
-  cropReplacedParts(mhRoot)
+  const mhWristL = meshKindRing(mh, ['forearm'], 1, false)
+  const mhWristR = meshKindRing(mh, ['forearm'], -1, false)
+  const skinMat = unifyBodySkin(mh, skin)
+  const inset = 0.024
 
   const headDelta = new Vector3()
   const headGeo = extractKindGeo(donor, ['head', 'neck'])
   if (headGeo) {
-    console.log('[graft-extract-head]', JSON.stringify(geoSpan(headGeo)), 'itemSize', headGeo.attributes.position.itemSize)
     const scale = transferByBodyScale(headGeo, donor, mh)
     const donHead = geoCentroid(headGeo)
     if (mhHead.n && donHead.n) headDelta.copy(mhHead.c).sub(donHead.c)
+    headDelta.y -= 0.026
+    headDelta.z -= 0.008
     translateGeo(headGeo, headDelta)
-    pinToBone(mh, headGeo, 'mixamorigHead')
-    console.log('[graft-scale]', +scale.toFixed(3), 'mhHead', mhHead.n, 'donHead', donHead.n, 'delta', headDelta.toArray().map((n) => +n.toFixed(3)))
-    const srcMat = (Array.isArray(donor.material) ? donor.material[0] : donor.material) as MeshPhysicalMaterial
-    const mapped = srcMat.map ?? null
-    const mat = new MeshPhysicalMaterial({
-      map: mapped,
-      color: mapped ? new Color(skin).lerp(new Color('#ffffff'), 0.7) : skin,
-      roughness: 0.52,
-      metalness: 0,
-      sheen: 0.18,
-      sheenColor: new Color(skin),
-      envMapIntensity: 0.42,
-      side: FrontSide,
-    })
-    attachGraft(mh, headGeo, mat, 'DonorHead', 'body')
+    buryNeckStump(headGeo, donor.skeleton.bones)
+    pinHeadGraded(mh, headGeo)
+    console.log('[graft-scale]', +scale.toFixed(3), 'mhHead', mhHead.n, 'wrists', mhWristL.n, mhWristR.n)
+    attachGraft(mh, headGeo, skinMat, 'DonorHead', 'body')
   }
 
   const handGeo = extractKindGeo(donor, 'hand', 'forearm')
   if (handGeo) {
     transferByBodyScale(handGeo, donor, mh)
-    const donL = geoCentroid(handGeo, 1)
-    const donR = geoCentroid(handGeo, -1)
-    if (mhHandL.n && donL.n) translateGeo(handGeo, mhHandL.c.clone().sub(donL.c), 1)
-    if (mhHandR.n && donR.n) translateGeo(handGeo, mhHandR.c.clone().sub(donR.c), -1)
+    const donL = geoSideRing(handGeo, 1, true)
+    const donR = geoSideRing(handGeo, -1, true)
+    const axisL = mhWristL.c.clone()
+    axisL.x -= inset
+    const axisR = mhWristR.c.clone()
+    axisR.x += inset
+    if (mhWristL.n && donL.n) translateGeo(handGeo, axisL.clone().sub(donL.c), 1)
+    if (mhWristR.n && donR.n) translateGeo(handGeo, axisR.clone().sub(donR.c), -1)
+    if (mhWristL.n && mhWristL.r > 0) matchWristRadius(handGeo, 1, axisL, mhWristL.r * 1.06)
+    if (mhWristR.n && mhWristR.r > 0) matchWristRadius(handGeo, -1, axisR, mhWristR.r * 1.06)
     pinHandsBySide(mh, handGeo)
-    const handMat = skinMaterial(skin)
-    handMat.side = FrontSide
-    attachGraft(mh, handGeo, handMat, 'DonorHands', 'body')
+    const pos = handGeo.attributes.position
+    let minL = Infinity
+    let maxL = -Infinity
+    let minR = Infinity
+    let maxR = -Infinity
+    for (let i = 0; i < pos.count; i++) {
+      const ax = Math.abs(pos.getX(i))
+      if (pos.getX(i) >= 0) {
+        minL = Math.min(minL, ax)
+        maxL = Math.max(maxL, ax)
+      } else {
+        minR = Math.min(minR, ax)
+        maxR = Math.max(maxR, ax)
+      }
+    }
+    copyNearestOnMask(
+      mh,
+      handGeo,
+      (i) => {
+        const left = pos.getX(i) >= 0
+        const ax = Math.abs(pos.getX(i))
+        const minAx = left ? minL : minR
+        const span = Math.max(1e-4, (left ? maxL : maxR) - minAx)
+        return (ax - minAx) / span < 0.32
+      },
+      { skin: true, normal: true },
+    )
+    attachGraft(mh, handGeo, skinMat, 'DonorHands', 'body')
   }
+
+  cropReplacedParts(mhRoot)
+  flattenThoracicShelf(mhRoot)
 
   for (const mesh of skinnedMeshes(donorRoot)) {
     if (!/^(eyes|eyelashes)$/i.test(mesh.name)) continue
