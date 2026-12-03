@@ -373,6 +373,82 @@ export function fillShoulderSeam(root: Object3D) {
   geo.computeVertexNormals()
 }
 
+function smoothstep(a: number, b: number, x: number) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+
+function writeSkin(
+  idx: { setComponent: (i: number, k: number, v: number) => void },
+  wt: { setComponent: (i: number, k: number, v: number) => void },
+  i: number,
+  map: Map<number, number>,
+) {
+  const top = [...map.entries()].filter((e) => e[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4)
+  while (top.length < 4) top.push([0, 0])
+  const sum = top.reduce((s, e) => s + e[1], 0) || 1
+  for (let k = 0; k < 4; k++) {
+    idx.setComponent(i, k, top[k][0])
+    wt.setComponent(i, k, top[k][1] / sum)
+  }
+}
+
+/** Fill the waist pinch so the lumbar does not sit as a shelf on the hips. */
+export function flattenLumbarShelf(root: Object3D) {
+  const body = findBody(root)
+  if (!body) return
+  const geo = body.geometry
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    if (y < 0.96 || y > 1.14 || z > 0.01) continue
+    const t = smoothstep(0.96, 1.14, y)
+    const curveZ = -0.086 * (1 - t) + -0.056 * t
+    const pinch = Math.sin(Math.min(1, Math.max(0, (y - 0.97) / 0.14)) * Math.PI)
+    const k = 0.62 * pinch
+    if (k <= 0) continue
+    pos.setZ(i, z * (1 - k) + curveZ * k)
+  }
+  pos.needsUpdate = true
+  geo.computeVertexNormals()
+}
+
+/** Soften the hip/spine weight cliff that folds into a waist crease when walking. */
+export function blendLumbarSkin(root: Object3D) {
+  const body = findBody(root)
+  if (!body) return
+  const bones = body.skeleton.bones
+  const hip = bones.findIndex((b) => /Hips$/.test(b.name))
+  const spine = bones.findIndex((b) => /^mixamorig:?Spine$/.test(b.name))
+  if (hip < 0 || spine < 0) return
+  const geo = body.geometry
+  const pos = geo.attributes.position
+  const idx = geo.attributes.skinIndex
+  const wt = geo.attributes.skinWeight
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    if (y < 0.95 || y > 1.16 || z > 0.04) continue
+    const t = smoothstep(0.97, 1.13, y)
+    const map = new Map<number, number>()
+    for (let k = 0; k < 4; k++) {
+      const id = idx.getComponent(i, k)
+      const w = wt.getComponent(i, k)
+      if (w > 0) map.set(id, (map.get(id) ?? 0) + w)
+    }
+    const hipW = map.get(hip) ?? 0
+    const spineW = map.get(spine) ?? 0
+    const pool = hipW + spineW
+    if (pool < 0.12) continue
+    map.set(hip, pool * (1 - t))
+    map.set(spine, pool * t)
+    writeSkin(idx, wt, i, map)
+  }
+  idx.needsUpdate = true
+  wt.needsUpdate = true
+}
+
 function mixSkin(geo: BufferGeometry, a: number, b: number) {
   const idx = geo.attributes.skinIndex
   const wt = geo.attributes.skinWeight
@@ -1686,6 +1762,8 @@ export function dressOutfit(
   if (!body) return
   reshapeHands(root)
   fillShoulderSeam(root)
+  flattenLumbarShelf(root)
+  blendLumbarSkin(root)
 
   const hairMat = new MeshPhysicalMaterial({
     color: colors.hair,

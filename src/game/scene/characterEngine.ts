@@ -13,7 +13,7 @@ export const MIXAMO_TEMPLATE_URL = '/models/mixamo/anims/Neutral_Idle.glb'
 
 export const LOCO_URLS = {
   idle: '/models/mixamo/anims/Neutral_Idle.glb',
-  walk: '/models/mixamo/anims/Walking.glb',
+  walk: '/models/mixamo/anims/Sword_And_Shield_Walk.glb',
   run: '/models/mixamo/anims/Slow_Run.glb',
   jump: '/models/mixamo/anims/Jump.glb',
   crouch: '/models/mixamo/anims/Crouch_Idle.glb',
@@ -26,7 +26,7 @@ export const LOCO_NAMES = Object.keys(LOCO_URLS) as LocoName[]
 
 const LOCO_RATE: Record<LocoName, number> = {
   idle: 1,
-  walk: 1,
+  walk: 1.08,
   run: 1.08,
   jump: 1.42,
   crouch: 1,
