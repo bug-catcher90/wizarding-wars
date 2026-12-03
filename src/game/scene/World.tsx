@@ -3,6 +3,7 @@ import { ToneMappingMode } from 'postprocessing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { Color, Group, Mesh, Vector3 } from 'three'
+import { COLLIDERS } from '../../data/map'
 import { LOOT_BY_ID } from '../../data/loot'
 import type { GameEngine } from '../engine'
 import { Atmosphere } from './Castle'
@@ -19,7 +20,7 @@ function Actors({ engine }: { engine: GameEngine }) {
       const sh = shields.current[i]
       if (sh) {
         sh.visible = a.alive && a.blocking
-        sh.position.set(a.x, 1.15, a.z)
+        sh.position.set(a.x, 1.42, a.z)
       }
     })
   })
@@ -34,7 +35,7 @@ function Actors({ engine }: { engine: GameEngine }) {
             }}
             visible={false}
           >
-            <sphereGeometry args={[1.15, 32, 24]} />
+            <sphereGeometry args={[1.05, 32, 24]} />
             <meshPhysicalMaterial
               color="#f0d48a"
               transparent
@@ -137,22 +138,41 @@ function ZoneRing({ engine }: { engine: GameEngine }) {
   )
 }
 
+function insideSolid(x: number, z: number, r: number) {
+  for (const c of COLLIDERS) {
+    const hx = c.w / 2 + r
+    const hz = c.d / 2 + r
+    if (Math.abs(x - c.x) < hx && Math.abs(z - c.z) < hz) return true
+  }
+  return false
+}
+
 function CameraRig({ engine }: { engine: GameEngine }) {
   const { camera } = useThree()
+  const booted = useRef(false)
   useFrame((_, dt) => {
     engine.step(dt)
     const p = engine.player
     const pitch = engine.cameraPitch
     const yaw = engine.cameraYaw
-    const dist = 5.9
-    const shoulder = 1.35
-    _cam.set(
-      p.x - Math.sin(yaw) * Math.cos(pitch) * dist + Math.cos(yaw) * shoulder,
-      p.y + 2.05 + Math.sin(pitch) * 2.8,
-      p.z - Math.cos(yaw) * Math.cos(pitch) * dist - Math.sin(yaw) * shoulder,
-    )
-    camera.position.lerp(_cam, 0.18)
-    _look.set(p.x + Math.sin(yaw) * 2.8, p.y + 1.15, p.z + Math.cos(yaw) * 2.8)
+    const shoulder = 0.48
+    const eye = 1.58
+    let dist = 4.15
+    for (; dist >= 1.05; dist -= 0.2) {
+      const x = p.x - Math.sin(yaw) * Math.cos(pitch) * dist + Math.cos(yaw) * shoulder
+      const z = p.z - Math.cos(yaw) * Math.cos(pitch) * dist - Math.sin(yaw) * shoulder
+      if (!insideSolid(x, z, 0.45)) {
+        _cam.set(x, eye + Math.sin(pitch) * 1.2, z)
+        break
+      }
+    }
+    if (!booted.current) {
+      camera.position.copy(_cam)
+      booted.current = true
+    } else {
+      camera.position.lerp(_cam, 0.28)
+    }
+    _look.set(p.x + Math.sin(yaw) * 5.2, eye - 0.12 + Math.sin(pitch) * 0.18, p.z + Math.cos(yaw) * 5.2)
     camera.lookAt(_look)
   })
   return null

@@ -9,7 +9,7 @@ export const MAP = {
 
 export const COLLIDERS: Collider[] = [
   // Central keep
-  { x: 0, z: 0, w: 10, d: 10, h: 14 },
+  { x: 0, z: 0, w: 16.4, d: 16.4, h: 22 },
   // Dorm wings
   { x: -32, z: 0, w: 12, d: 10, h: 8 },
   { x: 32, z: 0, w: 12, d: 10, h: 8 },

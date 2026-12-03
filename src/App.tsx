@@ -1,9 +1,22 @@
+import { useEffect } from 'react'
 import { useGame } from './state/store'
 import { CharacterSelect, GameSelect, ServerSelect, TeamSorting, TitleScreen } from './ui/Lobby'
 import { Results } from './ui/Results'
 import { GameCanvas } from './game/GameCanvas'
 
 export default function App() {
+  useEffect(() => {
+    const hash = window.location.hash.replace('#', '')
+    const store = useGame.getState()
+    if (hash === 'frost') store.selectArchetype('frost-binder')
+    if (hash === 'cinder' || hash === 'frost' || hash === 'match') {
+      if (hash === 'frost') store.selectArchetype('frost-binder')
+      else store.selectArchetype('cinder-warden')
+      store.beginSorting()
+      store.finishSorting()
+      store.startMatch()
+    }
+  }, [])
   const phase = useGame((s) => s.phase)
   if (phase === 'title') return <TitleScreen />
   if (phase === 'gameSelect') return <GameSelect />

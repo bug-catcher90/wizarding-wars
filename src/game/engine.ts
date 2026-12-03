@@ -221,7 +221,7 @@ function countItem(inv: InventoryItem[], defId: string) {
 
 function spawnOffset(teamId: string, slot: number) {
   const t = TEAM_BY_ID[teamId]
-  const toward = { x: -Math.sign(t.spawn.x) * 7, z: -Math.sign(t.spawn.z) * 7 }
+  const toward = { x: -Math.sign(t.spawn.x) * 14, z: -Math.sign(t.spawn.z) * 14 }
   const side = (slot - 1.5) * 2.4
   if (Math.abs(t.spawn.x) > Math.abs(t.spawn.z)) {
     return { x: t.spawn.x + toward.x, z: t.spawn.z + side }
@@ -251,7 +251,7 @@ function makeActor(opts: {
     x: p.x,
     y: 0,
     z: p.z,
-    yaw: Math.atan2(-p.x, -p.z),
+    yaw: Math.atan2(-p.x, -p.z) + 0.62,
     hp: arch.maxHp,
     maxHp: arch.maxHp,
     stamina: arch.maxStamina,
@@ -363,7 +363,7 @@ export class GameEngine {
   }
 
   float(x: number, z: number, text: string, color: string) {
-    this.floats.push({ id: `f-${this.pid++}`, x, z, y: 2.1, text, color, life: 1.1 })
+    this.floats.push({ id: `f-${this.pid++}`, x, z, y: 2.05, text, color, life: 1.1 })
   }
 
   inputKey(code: string, down: boolean) {
@@ -562,9 +562,9 @@ export class GameEngine {
       ownerId: a.id,
       teamId: a.teamId,
       spellId: spell.id,
-      x: a.x + fx * 1.2,
-      y: 1.3,
-      z: a.z + fz * 1.2,
+      x: a.x + fx * 1.15,
+      y: 1.52,
+      z: a.z + fz * 1.15,
       vx: fx * spell.speed,
       vz: fz * spell.speed,
       life: spell.range / Math.max(8, spell.speed),

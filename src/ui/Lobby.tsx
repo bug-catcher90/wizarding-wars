@@ -13,10 +13,10 @@ function Stage({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <div className="bg-3d">
-        <Canvas camera={{ position: [22, 9, 28], fov: 38 }} dpr={[1, 1.5]} shadows>
+        <Canvas camera={{ position: [30, 13, 38], fov: 38 }} dpr={[1, 1.5]} shadows>
           <Suspense fallback={null}>
             <Atmosphere />
-            <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.28} target={[0, 3.2, 0]} />
+            <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.18} target={[0, 7.4, 0]} />
           </Suspense>
         </Canvas>
       </div>

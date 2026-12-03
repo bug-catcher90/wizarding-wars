@@ -81,7 +81,7 @@ export function GameCanvas() {
     <div className="app">
       <div className="bg-3d">
         <Canvas
-          camera={{ fov: 50, near: 0.08, far: 140, position: [0, 8, 12] }}
+          camera={{ fov: 45, near: 0.08, far: 160, position: [-18, 1.7, 4] }}
           dpr={[1, 1.5]}
           shadows
           gl={{ antialias: true, powerPreference: 'high-performance' }}
