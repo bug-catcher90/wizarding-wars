@@ -140,11 +140,27 @@ export function LookingGlass() {
       }
       if (e.code === 'KeyW' || e.code === 'ArrowUp') {
         e.preventDefault()
-        setLoco('walk')
+        setLoco(e.shiftKey ? 'run' : 'walk')
       }
       if (e.code === 'KeyS' || e.code === 'ArrowDown') {
         e.preventDefault()
         setLoco('idle')
+      }
+      if (e.code === 'KeyR') {
+        e.preventDefault()
+        setLoco('run')
+      }
+      if (e.code === 'KeyC') {
+        e.preventDefault()
+        setLoco('crouch')
+      }
+      if (e.code === 'Space') {
+        e.preventDefault()
+        setLoco('jump')
+      }
+      if (e.code === 'KeyQ') {
+        e.preventDefault()
+        setLoco('roll')
       }
       if (e.code === 'Escape') {
         if (openSlot) setOpenSlot(null)
@@ -227,7 +243,7 @@ export function LookingGlass() {
       <p className="lg-hint">
         {openSlot
           ? 'Hover a cut to read it. Click to wear it.'
-          : 'A / D turn · W walk · S stand · hair is an asset on this body'}
+          : 'A / D turn · W walk · Shift+W run · S stand · C crouch · Space jump · Q roll'}
       </p>
 
       <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>
@@ -316,25 +332,31 @@ export function LookingGlass() {
         </>
       )}
 
+      <div className="lg-loco">
+        {(
+          [
+            ['idle', 'Stand'],
+            ['walk', 'Walk'],
+            ['run', 'Run'],
+            ['crouch', 'Crouch'],
+            ['jump', 'Jump'],
+            ['roll', 'Roll'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            className={`btn ghost ${loco === id ? 'on' : ''}`}
+            onClick={() => {
+              sfx.ui()
+              setLoco(id)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <footer className="lg-foot">
-        <button
-          className={`btn ghost ${loco === 'idle' ? 'on' : ''}`}
-          onClick={() => {
-            sfx.ui()
-            setLoco('idle')
-          }}
-        >
-          Stand
-        </button>
-        <button
-          className={`btn ghost ${loco === 'walk' ? 'on' : ''}`}
-          onClick={() => {
-            sfx.ui()
-            setLoco('walk')
-          }}
-        >
-          Walk
-        </button>
         <button
           className="btn ghost"
           onClick={() => {

@@ -488,85 +488,90 @@ function headCloud(body: SkinnedMesh): HeadCloud[] {
   return pts
 }
 
-/** Sit the cut on the crown. Keep authored Z so the cap covers the back. */
+/** Wrap the hair shell onto the cranium so the crown is covered, not the face. */
 function fitHairToHead(body: SkinnedMesh, geo: BufferGeometry) {
-  const pts = headCloud(body)
-  if (!pts.length) return
+  const skull = headCloud(body).filter((p) => p.y > 1.58 || (p.y > 1.5 && p.z < 0.05))
+  if (skull.length < 20) return
+  let cx = 0
+  let cy = 0
+  let cz = 0
   let top = -Infinity
-  let minX = Infinity
-  let maxX = -Infinity
-  for (const p of pts) {
+  for (const p of skull) {
+    cx += p.x
+    cy += p.y
+    cz += p.z
     if (p.y > top) top = p.y
-    if (p.y < 1.52) continue
-    minX = Math.min(minX, p.x)
-    maxX = Math.max(maxX, p.x)
   }
-  const headW = Math.max(0.04, maxX - minX)
+  cx /= skull.length
+  cy /= skull.length
+  cz /= skull.length
   const pos = geo.attributes.position
   let hTop = -Infinity
-  let hMinX = Infinity
-  let hMaxX = -Infinity
+  for (let i = 0; i < pos.count; i++) if (pos.getY(i) > hTop) hTop = pos.getY(i)
+  const dy = top + 0.006 - hTop
   for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i)
-    const x = pos.getX(i)
-    if (y > hTop) hTop = y
-    hMinX = Math.min(hMinX, x)
-    hMaxX = Math.max(hMaxX, x)
-  }
-  const s = (headW * 1.08) / Math.max(0.04, hMaxX - hMinX)
-  const dy = top + 0.008 - hTop
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i) * s
-    const y = pos.getY(i) + dy
+    let x = pos.getX(i)
+    let y = pos.getY(i) + dy
     let z = pos.getZ(i)
-    if (z > 0.11 && y < top - 0.09) z = 0.055 + (z - 0.11) * 0.25
+    let nearest = skull[0]
+    let best = Infinity
+    for (const p of skull) {
+      const d = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2
+      if (d < best) {
+        best = d
+        nearest = p
+      }
+    }
+    const vx = x - cx
+    const vy = y - cy
+    const vz = z - cz
+    const r = Math.hypot(vx, vy, vz) || 1e-4
+    const sr = Math.hypot(nearest.x - cx, nearest.y - cy, nearest.z - cz)
+    const target = sr * 1.09
+    if (r < target) {
+      const k = target / r
+      x = cx + vx * k
+      y = cy + vy * k
+      z = cz + vz * k
+    }
+    if (z > 0.1 && y < 1.62) {
+      y = Math.max(y, 1.628)
+      z = 0.072 + (z - 0.1) * 0.2
+    }
     pos.setXYZ(i, x, y, z)
   }
   pos.needsUpdate = true
 }
 
-/** Snap the brow mesh onto the body's brow ridge. */
+/** Sit the brow mesh on the ridge above the eyes, not on the nose or cheeks. */
 function fitBrowsToHead(body: SkinnedMesh, geo: BufferGeometry) {
-  const pts = headCloud(body).filter((p) => p.y > 1.548 && p.y < 1.575 && p.z > 0.03 && Math.abs(p.x) > 0.016)
-  if (pts.length < 8) return
-  let cx = 0
+  const ridge = headCloud(body).filter(
+    (p) => p.y > 1.586 && p.y < 1.62 && p.z > 0.1 && Math.abs(p.x) > 0.02 && Math.abs(p.x) < 0.078,
+  )
+  if (ridge.length < 6) return
   let cy = 0
   let cz = 0
-  let minX = Infinity
-  let maxX = -Infinity
-  for (const p of pts) {
-    cx += p.x
+  let maxZ = -Infinity
+  for (const p of ridge) {
     cy += p.y
     cz += p.z
-    minX = Math.min(minX, p.x)
-    maxX = Math.max(maxX, p.x)
+    if (p.z > maxZ) maxZ = p.z
   }
-  cx /= pts.length
-  cy /= pts.length
-  cz /= pts.length
+  cy /= ridge.length
+  cz = maxZ + 0.003
   const pos = geo.attributes.position
-  let bx = 0
   let by = 0
   let bz = 0
-  let bMinX = Infinity
-  let bMaxX = -Infinity
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    bx += x
     by += pos.getY(i)
     bz += pos.getZ(i)
-    bMinX = Math.min(bMinX, x)
-    bMaxX = Math.max(bMaxX, x)
   }
-  bx /= pos.count
   by /= pos.count
   bz /= pos.count
-  const s = Math.max(0.08, maxX - minX) / Math.max(0.02, bMaxX - bMinX)
-  const dx = cx - bx
   const dy = cy - by
   const dz = cz - bz
   for (let i = 0; i < pos.count; i++) {
-    pos.setXYZ(i, cx + (pos.getX(i) + dx - cx) * s, pos.getY(i) + dy, pos.getZ(i) + dz)
+    pos.setXYZ(i, pos.getX(i), pos.getY(i) + dy, pos.getZ(i) + dz)
   }
   pos.needsUpdate = true
 }

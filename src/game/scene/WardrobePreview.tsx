@@ -21,16 +21,29 @@ import {
   captureWorldBind,
   fitHeightScale,
   measureStandingHeight,
-  poseNaturalStand,
+  poseCrouch,
+  poseIdleNarrow,
+  poseJump,
+  poseRoll,
   poseWalkArms,
   retargetLocalCopy,
   sanitizeMixamoClip,
   stripMixamoNames,
+  tightenStance,
   type BindPose,
 } from './mixamoRig'
 import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
 
-export type Locomotion = 'idle' | 'walk'
+export type Locomotion = 'idle' | 'walk' | 'run' | 'jump' | 'crouch' | 'roll'
+
+const CLIP_FOR: Record<Locomotion, string> = {
+  idle: 'idle',
+  walk: 'walk',
+  run: 'run',
+  jump: 'idle',
+  crouch: 'idle',
+  roll: 'idle',
+}
 
 type Pack = {
   gltf: GLTF
@@ -136,6 +149,7 @@ export function buildWardrobeFigure(url: string, archetypeId: string, loadout: W
   holder.add(cloned)
   holder.scale.setScalar(fit)
   holder.position.set(0, -dim.minY * fit, 0)
+  holder.userData.baseY = -dim.minY * fit
   holder.userData.wardrobeFigure = true
   cloned.traverse((o) => {
     const mesh = o as Mesh
@@ -184,6 +198,7 @@ export function WardrobeFigure({
     return map
   }, [rig.clips, mixer])
   const current = useRef<string>('')
+  const clock = useRef(0)
 
   useEffect(() => {
     const idle = clipAction(actions, 'idle')
@@ -196,21 +211,37 @@ export function WardrobeFigure({
   }, [actions, mixer])
 
   useEffect(() => {
-    const want = locomotion === 'walk' ? 'walk' : 'idle'
+    clock.current = 0
+    const want = CLIP_FOR[locomotion]
     if (want === current.current) return
     const next = clipAction(actions, want)
     const prev = current.current ? clipAction(actions, current.current) : undefined
     if (!next) return
-    next.reset().setLoop(LoopRepeat, Infinity).setEffectiveTimeScale(want === 'idle' ? 0.85 : 1).fadeIn(0.16).play()
+    const rate = want === 'idle' ? 0.85 : want === 'run' ? 1.15 : 1
+    next.reset().setLoop(LoopRepeat, Infinity).setEffectiveTimeScale(rate).fadeIn(0.16).play()
     prev?.fadeOut(0.14)
     current.current = want
   }, [actions, locomotion])
 
   useFrame((_, dt) => {
     mixer.update(dt)
+    clock.current += dt
     retargetLocalCopy(rig.driver, rig.cloned, rig.srcBind, rig.dstBind)
-    if (locomotion === 'walk') poseWalkArms(rig.cloned, rig.driver)
-    else poseNaturalStand(rig.cloned)
+    let extraY = 0
+    if (locomotion === 'idle') poseIdleNarrow(rig.cloned)
+    else if (locomotion === 'walk') {
+      tightenStance(rig.cloned, 0.4)
+      poseWalkArms(rig.cloned, rig.driver, 0.85, 0.74)
+    } else if (locomotion === 'run') {
+      tightenStance(rig.cloned, 0.48)
+      poseWalkArms(rig.cloned, rig.driver, 1.2, 0.62)
+    } else if (locomotion === 'crouch') {
+      poseCrouch(rig.cloned)
+      extraY = -0.34
+    } else if (locomotion === 'jump') extraY = poseJump(rig.cloned, clock.current)
+    else if (locomotion === 'roll') extraY = poseRoll(rig.cloned, clock.current)
+    const baseY = typeof rig.holder.userData.baseY === 'number' ? rig.holder.userData.baseY : 0
+    rig.holder.position.y = baseY + extraY
     rig.holder.rotation.y = yaw
   })
   return <primitive object={rig.holder} />

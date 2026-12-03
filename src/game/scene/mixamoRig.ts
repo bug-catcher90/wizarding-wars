@@ -204,45 +204,128 @@ export function retargetLocalCopy(
   }
 }
 
-/**
- * Relaxed stand for the Looking-glass mannequin. Local arm rotations drop the
- * T-pose bind mesh to the sides. Keep this modest — large Z rotations fold
- * the arms across the body.
- */
+function mixamoBone(root: Object3D, name: string) {
+  return root.getObjectByName(`mixamorig${name}`)
+}
+
+function setEuler(root: Object3D, name: string, x: number, y: number, z: number) {
+  const bone = mixamoBone(root, name)
+  if (bone) bone.rotation.set(x, y, z)
+}
+
+/** Arms close to the ribs. This body's bind is already an A-pose. */
+export function poseHangArms(root: Object3D, inward = 0.84) {
+  setEuler(root, 'LeftShoulder', 0.02, 0, 0.02)
+  setEuler(root, 'RightShoulder', 0.02, 0, -0.02)
+  setEuler(root, 'LeftArm', 0.06, 0.05, -inward)
+  setEuler(root, 'RightArm', 0.06, -0.05, inward)
+  setEuler(root, 'LeftForeArm', 0.14, -0.06, 0.04)
+  setEuler(root, 'RightForeArm', 0.14, 0.06, -0.04)
+  setEuler(root, 'LeftHand', 0.04, 0.02, -0.03)
+  setEuler(root, 'RightHand', 0.04, -0.02, 0.03)
+}
+
+/** Standing: feet under the hips, arms at the sides. Ignores Mixamo idle spread. */
+export function poseIdleNarrow(root: Object3D) {
+  setEuler(root, 'Spine', 0.02, 0, 0)
+  setEuler(root, 'Spine1', 0.01, 0, 0)
+  setEuler(root, 'LeftUpLeg', -0.04, 0.018, 0.02)
+  setEuler(root, 'RightUpLeg', -0.04, -0.018, -0.02)
+  setEuler(root, 'LeftLeg', 0.1, 0, 0)
+  setEuler(root, 'RightLeg', 0.1, 0, 0)
+  setEuler(root, 'LeftFoot', 0.02, 0, 0)
+  setEuler(root, 'RightFoot', 0.02, 0, 0)
+  poseHangArms(root, 0.86)
+}
+
 export function poseNaturalStand(root: Object3D) {
-  const set = (name: string, x: number, y: number, z: number) => {
-    const bone = root.getObjectByName(`mixamorig${name}`)
-    if (bone) bone.rotation.set(x, y, z)
-  }
-  set('Spine', 0.03, 0, 0)
-  set('Spine1', 0.015, 0, 0)
-  set('LeftShoulder', 0.02, 0, 0.03)
-  set('RightShoulder', 0.02, 0, -0.03)
-  set('LeftArm', 0.05, 0.03, -0.48)
-  set('RightArm', 0.05, -0.03, 0.48)
-  set('LeftForeArm', 0.1, -0.1, 0.02)
-  set('RightForeArm', 0.1, 0.1, -0.02)
-  set('LeftHand', 0.05, 0.03, -0.05)
-  set('RightHand', 0.05, -0.03, 0.05)
+  poseIdleNarrow(root)
   root.updateMatrixWorld(true)
 }
 
-/** Opposite-arm swing driven by the walk clip's left thigh. */
-export function poseWalkArms(target: Object3D, source: Object3D) {
-  const srcLeg = source.getObjectByName('mixamorigLeftUpLeg')
-  const phase = srcLeg?.rotation.x ?? 0
-  const set = (name: string, x: number, y: number, z: number) => {
-    const bone = target.getObjectByName(`mixamorig${name}`)
-    if (bone) bone.rotation.set(x, y, z)
+/** Shrink Mixamo's wide hip/thigh spread after a clip copy. */
+export function tightenStance(root: Object3D, scale: number) {
+  for (const name of ['LeftUpLeg', 'RightUpLeg']) {
+    const bone = mixamoBone(root, name)
+    if (!bone) continue
+    bone.rotation.y *= scale
+    bone.rotation.z *= scale
   }
-  set('LeftShoulder', 0.02, 0, 0.03)
-  set('RightShoulder', 0.02, 0, -0.03)
-  set('LeftArm', 0.05 + phase * 1.15, 0.03, -0.42)
-  set('RightArm', 0.05 - phase * 1.15, -0.03, 0.42)
-  set('LeftForeArm', 0.12 + Math.max(0, -phase) * 0.35, -0.08, 0.02)
-  set('RightForeArm', 0.12 + Math.max(0, phase) * 0.35, 0.08, -0.02)
-  set('LeftHand', 0.05, 0.03, -0.05)
-  set('RightHand', 0.05, -0.03, 0.05)
+}
+
+/** Opposite-arm swing driven by the walk/run clip's left thigh. */
+export function poseWalkArms(target: Object3D, source: Object3D, swing = 1, inward = 0.72) {
+  const srcLeg = mixamoBone(source, 'LeftUpLeg')
+  const phase = (srcLeg?.rotation.x ?? 0) * swing
+  setEuler(target, 'LeftShoulder', 0.02, 0, 0.02)
+  setEuler(target, 'RightShoulder', 0.02, 0, -0.02)
+  setEuler(target, 'LeftArm', 0.05 + phase * 0.9, 0.04, -inward)
+  setEuler(target, 'RightArm', 0.05 - phase * 0.9, -0.04, inward)
+  setEuler(target, 'LeftForeArm', 0.12 + Math.max(0, -phase) * 0.28, -0.06, 0.03)
+  setEuler(target, 'RightForeArm', 0.12 + Math.max(0, phase) * 0.28, 0.06, -0.03)
+  setEuler(target, 'LeftHand', 0.04, 0.02, -0.03)
+  setEuler(target, 'RightHand', 0.04, -0.02, 0.03)
+}
+
+/** Held squat. Caller should drop the holder so the feet stay on the floor. */
+export function poseCrouch(root: Object3D) {
+  setEuler(root, 'Spine', 0.4, 0, 0)
+  setEuler(root, 'Spine1', 0.22, 0, 0)
+  setEuler(root, 'Spine2', 0.1, 0, 0)
+  setEuler(root, 'LeftUpLeg', -1.18, 0.025, 0.03)
+  setEuler(root, 'RightUpLeg', -1.18, -0.025, -0.03)
+  setEuler(root, 'LeftLeg', 1.48, 0, 0)
+  setEuler(root, 'RightLeg', 1.48, 0, 0)
+  setEuler(root, 'LeftFoot', 0.32, 0, 0)
+  setEuler(root, 'RightFoot', 0.32, 0, 0)
+  poseHangArms(root, 0.52)
+  setEuler(root, 'LeftArm', 0.38, 0.1, -0.52)
+  setEuler(root, 'RightArm', 0.38, -0.1, 0.52)
+}
+
+/** Looping jump. Returns extra holder Y so the figure leaves the floor. */
+export function poseJump(root: Object3D, time: number) {
+  const t = (time % 0.92) / 0.92
+  let up = 0
+  let tuck = 0
+  if (t < 0.18) tuck = t / 0.18
+  else if (t < 0.36) {
+    tuck = 1 - (t - 0.18) / 0.18
+    up = (t - 0.18) / 0.18
+  } else if (t < 0.72) {
+    up = 1 - ((t - 0.36) / 0.36) * 0.12
+    tuck = 0.12
+  } else {
+    const k = (t - 0.72) / 0.28
+    up = 0.88 * (1 - k)
+    tuck = k * 0.4
+  }
+  setEuler(root, 'Spine', 0.16 * tuck - 0.1 * up, 0, 0)
+  setEuler(root, 'Spine1', 0.08 * tuck, 0, 0)
+  setEuler(root, 'LeftUpLeg', -0.12 - 0.85 * tuck - 0.32 * up, 0.03, 0.03)
+  setEuler(root, 'RightUpLeg', -0.12 - 0.85 * tuck - 0.3 * up, -0.03, -0.03)
+  setEuler(root, 'LeftLeg', 0.18 + 1.05 * tuck + 0.38 * up, 0, 0)
+  setEuler(root, 'RightLeg', 0.18 + 1.05 * tuck + 0.36 * up, 0, 0)
+  setEuler(root, 'LeftFoot', 0.1 * tuck, 0, 0)
+  setEuler(root, 'RightFoot', 0.1 * tuck, 0, 0)
+  poseHangArms(root, 0.62)
+  setEuler(root, 'LeftArm', -0.58 * up + 0.22 * tuck, 0.08, -0.55)
+  setEuler(root, 'RightArm', -0.58 * up + 0.22 * tuck, -0.08, 0.55)
+  return 0.72 * Math.max(0, up)
+}
+
+/** Looping tucked barrel roll. Returns extra holder Y. */
+export function poseRoll(root: Object3D, time: number) {
+  const t = (time % 1.12) / 1.12
+  poseCrouch(root)
+  setEuler(root, 'LeftUpLeg', -1.38, 0.04, 0.08)
+  setEuler(root, 'RightUpLeg', -1.38, -0.04, -0.08)
+  setEuler(root, 'LeftLeg', 1.62, 0, 0)
+  setEuler(root, 'RightLeg', 1.62, 0, 0)
+  setEuler(root, 'Spine', 0.55, 0, 0)
+  const hips = mixamoBone(root, 'Hips')
+  if (hips) hips.rotation.x = t * Math.PI * 2
+  return 0.1 + 0.2 * Math.sin(t * Math.PI)
 }
 
 export function measureStandingHeight(root: Object3D) {
