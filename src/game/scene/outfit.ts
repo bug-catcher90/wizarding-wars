@@ -18,14 +18,13 @@ import { combatLoadout } from '../../data/wardrobe'
 import { makeProfileCloth } from './gown'
 
 /**
- * Layered outfit slots, inside → out, using authored skinned meshes.
+ * Layered outfit slots, inside → out, on the Mixamo kit skeleton.
  *
- * Mixamo characters ship as a kit on one skeleton: Body (head/arms/tank) plus
- * Shirt/Tops, Trousers, Shoes. Those garment meshes ARE the torso and legs —
- * there is no separate nude. Runtime only shows, hides, and tints them.
- *
- * Robes are the same garment meshes cloned and inflated so they sit outside
- * the outfit, still deforming on the shared skeleton.
+ * Mixamo Body has no thorax — chest lives on Tops/Shirt, thighs on Bottoms,
+ * feet on Shoes. All-None fills that hole with a skin-tinted sleeveless copy
+ * of the shirt mesh plus brief-cut underlinen. Outfit is the shirt (hem
+ * dropped over the waist) and tucked trousers. Robes are a long open coat:
+ * Mixamo sleeves, hanging hood, floor-length flared skirt.
  *
  * Never call `mesh.bind(skeleton)` without the source bindMatrix — that
  * rebuilds inverse binds from the current pose and explodes every mesh on
@@ -446,6 +445,8 @@ type GarmentOpts = {
   keepHands?: boolean
   /** Scale torso XZ toward the spine so a street hoodie reads as a coat. */
   slimTorso?: number
+  /** Triangle keep threshold. 3 = every vertex must match (tight cuts). */
+  keepVotes?: number
 }
 
 function bindLike(source: SkinnedMesh, dest: SkinnedMesh) {
@@ -844,7 +845,7 @@ function addClothFolds(geo: BufferGeometry, amt: number, dim: Dim) {
 
 function attachHood(body: SkinnedMesh, mat: MeshPhysicalMaterial, dim: Dim) {
   const y = (t: number) => yAt(dim, t)
-  const neckR = dim.h * 0.09
+  const neckR = dim.h * 0.072
   const mesh = attachLathe(
     body,
     mat,
@@ -852,11 +853,11 @@ function attachHood(body: SkinnedMesh, mat: MeshPhysicalMaterial, dim: Dim) {
     'robe',
     dim,
     [
-      { y: y(0.9), r: neckR * 0.55 },
-      { y: y(0.86), r: neckR * 1.05 },
-      { y: y(0.8), r: neckR * 1.35 },
-      { y: y(0.72), r: neckR * 1.05 },
-      { y: y(0.64), r: neckR * 0.38 },
+      { y: y(0.88), r: neckR * 0.5 },
+      { y: y(0.84), r: neckR * 0.95 },
+      { y: y(0.78), r: neckR * 1.18 },
+      { y: y(0.7), r: neckR * 0.9 },
+      { y: y(0.64), r: neckR * 0.32 },
     ],
     0.88,
     0.68,
@@ -890,7 +891,8 @@ function attachHood(body: SkinnedMesh, mat: MeshPhysicalMaterial, dim: Dim) {
 }
 
 /**
- * Open Hogwarts robe: one hanging cloth shell, Mixamo arm sleeves, hood at rest.
+ * Open Hogwarts / travelling robe: fitted Mixamo bodice, hanging cloth skirt
+ * to the floor, Mixamo arm sleeves, hood at rest. Open down the front.
  */
 function attachFittedCoat(
   body: SkinnedMesh,
@@ -900,52 +902,63 @@ function attachFittedCoat(
 ) {
   const y = (t: number) => yAt(dim, t)
   const chestR =
-    (thorax ? torsoBandRadius(thorax, y(0.68), y(0.78), 0.55) : 0) || dim.h * 0.11
-  const hipR = Math.max(chestR * 1.08, dim.h * 0.135)
-  const robe = attachLathe(
-    body,
-    mat.clone(),
-    'OutfitRobe',
-    'robe',
-    dim,
-      [
-        { y: y(0.855), r: dim.h * 0.058 },
-        { y: y(0.8), r: chestR * 1.28 },
-        { y: y(0.7), r: chestR * 1.22 },
-        { y: y(0.55), r: hipR * 1.1 },
-      { y: y(0.38), r: hipR * 1.22 },
-      { y: y(0.2), r: hipR * 1.38 },
-      { y: y(0.06), r: hipR * 1.5 },
-      { y: y(0.002), r: hipR * 1.56 },
-    ],
-    0.72,
-    0.01,
-    Math.PI / 2 + 0.2,
-    Math.PI * 2 - 0.4,
-    13,
-    dim.h * 0.02,
-  )
-  addClothFolds(robe.geometry, dim.h * 0.012, dim)
+    (thorax ? torsoBandRadius(thorax, y(0.66), y(0.76), 0.55) : 0) || dim.h * 0.11
+  const waistR =
+    (thorax ? torsoBandRadius(thorax, y(0.52), y(0.62), 0.6) : 0) || chestR * 0.96
+  const hipR = Math.max(chestR * 1.1, dim.h * 0.135)
   if (thorax) {
+    makeGarment(thorax, mat.clone(), {
+      name: 'OutfitRobeBodice',
+      slot: 'robe',
+      keep: (kind, yy, d) => {
+        const t = (yy - d.minY) / d.h
+        if (t > 0.92) return false
+        return kind === 'spine' || kind === 'hip' || kind === 'neck' || kind === 'shoulder'
+      },
+      inflate: () => 0.012 * dim.h,
+      openFront: true,
+      openScale: 0.3,
+      subdiv: 1,
+    })
     makeGarment(thorax, mat.clone(), {
       name: 'OutfitRobeShoulders',
       slot: 'robe',
       keep: (kind) => kind === 'arm' || kind === 'shoulder' || kind === 'forearm',
-      inflate: () => 0.014 * dim.h,
+      inflate: () => 0.016 * dim.h,
       subdiv: 1,
     })
   }
   makeGarment(body, mat.clone(), {
     name: 'OutfitRobeSleeves',
     slot: 'robe',
-    keep: (kind, _y, d, x) =>
-      kind === 'arm' ||
-      kind === 'forearm' ||
-      kind === 'shoulder' ||
-      (kind === 'hand' && Math.abs(x) < d.h * 0.43),
-    inflate: (kind) => (kind === 'hand' ? 0.008 : 0.014) * dim.h,
+    keep: (kind) => kind === 'arm' || kind === 'forearm' || kind === 'shoulder',
+    inflate: () => 0.018 * dim.h,
     subdiv: 1,
   })
+  const robe = attachLathe(
+    body,
+    mat.clone(),
+    'OutfitRobe',
+    'robe',
+    dim,
+    [
+      { y: y(0.8), r: chestR * 1.14 },
+      { y: y(0.72), r: chestR * 1.08 },
+      { y: y(0.58), r: waistR * 1.06 },
+      { y: y(0.46), r: hipR * 1.1 },
+      { y: y(0.32), r: hipR * 1.24 },
+      { y: y(0.18), r: hipR * 1.4 },
+      { y: y(0.06), r: hipR * 1.5 },
+      { y: y(0.002), r: hipR * 1.56 },
+    ],
+    0.7,
+    0.01,
+    Math.PI / 2 + 0.16,
+    Math.PI * 2 - 0.32,
+    14,
+    dim.h * 0.018,
+  )
+  addClothFolds(robe.geometry, dim.h * 0.014, dim)
   attachHood(body, mat.clone(), dim)
 }
 
@@ -972,7 +985,7 @@ function makeGarment(source: SkinnedMesh, mat: MeshPhysicalMaterial, opts: Garme
     if (!opts.keepHands && votes(kinds, a, b, c, KIND_HAND) >= 2) return false
     if (votes(kinds, a, b, c, KIND_FOOT) >= 2) return false
     const kept = (i: number) => opts.keep(kinds[i], pos.getY(i), dim, pos.getX(i), pos.getZ(i))
-    return (kept(a) ? 1 : 0) + (kept(b) ? 1 : 0) + (kept(c) ? 1 : 0) >= 2
+    return (kept(a) ? 1 : 0) + (kept(b) ? 1 : 0) + (kept(c) ? 1 : 0) >= (opts.keepVotes ?? 2)
   })
   if (!firstKeep) {
     geo.dispose()
@@ -1069,23 +1082,19 @@ function removeGenerated(root: Object3D) {
   }
 }
 
-function overlayAsset(
-  source: SkinnedMesh,
-  mat: MeshPhysicalMaterial,
-  name: string,
-  slot: string,
-  inflate: number,
-) {
-  return makeGarment(source, mat, {
-    name,
-    slot,
-    keep: () => true,
-    inflate: () => inflate,
-    keepHands: true,
-  })
+function pullHemDown(mesh: SkinnedMesh, drop: number, bandFrac = 0.28) {
+  const pos = mesh.geometry.attributes.position
+  const dim = heightOf(mesh)
+  const band = dim.h * bandFrac
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    const d = y - dim.minY
+    if (d < band) pos.setY(i, y - drop * (1 - d / band))
+  }
+  mesh.geometry.computeVertexNormals()
 }
 
-/** Dress a cloned Mixamo kit: Body always on, then authored garments, then robe overlays. */
+/** Dress a cloned Mixamo kit: skin base, outfit, then a long open robe. */
 export function dressOutfit(
   root: Object3D,
   colors: OutfitColors,
@@ -1118,23 +1127,48 @@ export function dressOutfit(
   const shirtMesh = bySlot.shirt
   const trousersMesh = bySlot.trousers
   const shoesMesh = bySlot.shoes
+  const dim = body ? heightOf(body) : { minY: 0, maxY: 1, h: 1 }
 
+  if (!wantOutfit) {
+    if (shirtMesh) {
+      makeGarment(shirtMesh, skinMaterial(skin), {
+        name: 'OutfitSkinTorso',
+        slot: 'body',
+        keep: (kind, yy, d) => {
+          const t = (yy - d.minY) / d.h
+          if (t > 0.9 || t < 0.05) return false
+          return kind === 'spine' || kind === 'hip' || kind === 'neck' || kind === 'shoulder'
+        },
+        inflate: () => 0.006 * dim.h,
+      })
+    }
+  }
+
+  let shirtHem = dim.minY + dim.h * 0.48
   if (shirtMesh) {
+    shirtMesh.visible = false
     if (wantOutfit) {
-      shirtMesh.visible = true
-      replaceMaterial(
+      const shirt = makeGarment(
         shirtMesh,
-        clothMaterial(colors.shirt, { diff: maps.cottonDiff, nor: maps.fabricNor }, 0.22, false, -1),
+        clothMaterial(colors.shirt, { diff: maps.cottonDiff, nor: maps.fabricNor }, 0.22, true, -1),
+        {
+          name: 'OutfitShirt',
+          slot: 'shirt',
+          keep: () => true,
+          inflate: () => 0.005 * dim.h,
+        },
       )
-    } else {
-      shirtMesh.visible = false
+      if (shirt) {
+        pullHemDown(shirt, dim.h * 0.08, 0.4)
+        shirtHem = heightOf(shirt).minY + dim.h * 0.012
+      }
     }
   }
 
   if (trousersMesh) {
-    trousersMesh.visible = true
+    trousersMesh.visible = false
     if (wantOutfit) {
-      replaceMaterial(
+      makeGarment(
         trousersMesh,
         clothMaterial(
           colors.trousers,
@@ -1143,9 +1177,18 @@ export function dressOutfit(
           false,
           -2,
         ),
+        {
+          name: 'OutfitTrousers',
+          slot: 'trousers',
+          keep: (_kind, yy) => yy < shirtHem,
+          inflate: () => 0.002 * dim.h,
+        },
       )
     } else {
-      replaceMaterial(trousersMesh, clothMaterial('#2a1814', {}, 0.1, true, -1))
+      // Remy/Megan thighs live on this mesh — hiding it leaves holes.
+      // Skin-tint so the cargo-short cut reads as a body, not black shorts.
+      trousersMesh.visible = true
+      replaceMaterial(trousersMesh, skinMaterial(skin))
     }
   }
 
@@ -1155,7 +1198,6 @@ export function dressOutfit(
   }
 
   if (wantGloves && body) {
-    const dim = heightOf(body)
     const gloveMat = clothMaterial('#2a1810', { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.1, false, -1)
     makeGarment(body, gloveMat, {
       name: 'OutfitGloves',
@@ -1167,11 +1209,8 @@ export function dressOutfit(
     })
   }
 
-  if (wantRobes) {
-    const robeMat = robeMaterial(colors.robe, maps)
-    const dim = body ? heightOf(body) : shirtMesh ? heightOf(shirtMesh) : { minY: 0, maxY: 1, h: 1 }
-    if (shirtMesh) overlayAsset(shirtMesh, robeMat.clone(), 'OutfitRobe', 'robe', dim.h * 0.012)
-    if (trousersMesh) overlayAsset(trousersMesh, robeMat.clone(), 'OutfitRobeLower', 'robe', dim.h * 0.018)
+  if (wantRobes && body) {
+    attachFittedCoat(body, shirtMesh, robeMaterial(colors.robe, maps), dim)
   }
 }
 

@@ -166,7 +166,7 @@ export function buildWardrobeFigure(url: string, archetypeId: string, loadout: W
     size: [_size.x, _size.y, _size.z].map((n) => +n.toFixed(3)),
     s: +s.toFixed(3),
     minY: +_box.min.y.toFixed(3),
-    children: holder.children.length,
+    children: holder.children.map((c) => c.name),
     unskinnedH: measureStandingHeight(cloned).height,
   })
   return holder
