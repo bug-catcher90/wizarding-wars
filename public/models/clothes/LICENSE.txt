@@ -1,0 +1,12 @@
+Authored clothes are MakeHuman CC0 meshes (hm08), exported as GLB by
+kblood/CharacterCreator (MIT / CC0 assets):
+
+- shirt.glb  — male_casualsuit03 long-sleeve shirt
+- trousers.glb — male_casualsuit04 jeans (tinted black in-engine)
+- shoes.glb — MakeHuman shoes01
+- robe.glb — male_casualsuit05 jacket with a long coat skirt
+
+Hair (human/hair.glb) is MakeHuman short02 (CC0).
+Eyebrows (human/eyebrows.glb) are the hm08 eyebrow proxy from the same base.
+
+No attribution is required; it is credited here as good citizenship.

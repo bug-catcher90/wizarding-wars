@@ -157,6 +157,29 @@ export function retargetBindDelta(
   }
 }
 
+/**
+ * Relaxed stand for the Looking-glass mannequin. Local arm rotations drop the
+ * T-pose bind mesh to the sides. Keep this modest — large Z rotations fold
+ * the arms across the body.
+ */
+export function poseNaturalStand(root: Object3D) {
+  const set = (name: string, x: number, y: number, z: number) => {
+    const bone = root.getObjectByName(`mixamorig${name}`)
+    if (bone) bone.rotation.set(x, y, z)
+  }
+  set('Spine', 0.03, 0, 0)
+  set('Spine1', 0.015, 0, 0)
+  set('LeftShoulder', 0.02, 0, 0.03)
+  set('RightShoulder', 0.02, 0, -0.03)
+  set('LeftArm', 0.05, 0.03, -0.48)
+  set('RightArm', 0.05, -0.03, 0.48)
+  set('LeftForeArm', 0.1, -0.1, 0.02)
+  set('RightForeArm', 0.1, 0.1, -0.02)
+  set('LeftHand', 0.05, 0.03, -0.05)
+  set('RightHand', 0.05, -0.03, 0.05)
+  root.updateMatrixWorld(true)
+}
+
 export function measureStandingHeight(root: Object3D) {
   root.updateMatrixWorld(true)
   _box.setFromObject(root)

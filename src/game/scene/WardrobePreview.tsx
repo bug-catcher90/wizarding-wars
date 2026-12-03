@@ -2,7 +2,6 @@ import { useFrame } from '@react-three/fiber'
 import {
   Box3,
   BufferGeometry,
-  Float32BufferAttribute,
   Group,
   Mesh,
   Object3D,
@@ -18,12 +17,14 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import type { WardrobeLoadout } from '../../data/wardrobe'
-import { measureStandingHeight, stripMixamoNames } from './mixamoRig'
+import { loadClothesKit, type ClothesKit } from './clothesKit'
+import { measureStandingHeight, poseNaturalStand, stripMixamoNames } from './mixamoRig'
 import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
 
 type Pack = {
   gltf: GLTF
   xbot: GLTF
+  kit: ClothesKit
   maps: {
     leatherDiff: Texture
     leatherNor: Texture
@@ -54,16 +55,18 @@ export function loadWardrobePack(url: string): Promise<Pack> {
   return Promise.all([
     gltfLoader.loadAsync(url),
     gltfLoader.loadAsync('/models/xbot.glb'),
+    loadClothesKit(),
     tex.loadAsync('/textures/leather_diff.jpg'),
     tex.loadAsync('/textures/leather_nor.jpg'),
     tex.loadAsync('/textures/fabric_nor.jpg'),
     tex.loadAsync('/textures/fabric_rough.jpg'),
     tex.loadAsync('/textures/wool_diff.jpg'),
     tex.loadAsync('/textures/cotton_diff.jpg'),
-  ]).then(([gltf, xbot, leatherDiff, leatherNor, fabricNor, fabricRough, woolDiff, cottonDiff]) => {
+  ]).then(([gltf, xbot, kit, leatherDiff, leatherNor, fabricNor, fabricRough, woolDiff, cottonDiff]) => {
     const next: Pack = {
       gltf,
       xbot,
+      kit,
       maps: {
         leatherDiff: tile(leatherDiff, true, 2),
         leatherNor: tile(leatherNor, false, 2),
@@ -77,6 +80,8 @@ export function loadWardrobePack(url: string): Promise<Pack> {
     return next
   })
 }
+
+const _bakeV = new Vector3()
 
 function bakeMesh(sk: Mesh | SkinnedMesh): Mesh | null {
   if (!sk.visible) return null
@@ -101,14 +106,25 @@ function bakeMesh(sk: Mesh | SkinnedMesh): Mesh | null {
       pos.setXYZ(i, x, y, z)
     }
   }
+  if (skinned.isSkinnedMesh && skinned.skeleton && skinned.geometry.attributes.skinIndex) {
+    skinned.skeleton.update()
+    const src = inf && morphs?.length ? pos : skinned.geometry.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      _bakeV.fromBufferAttribute(src, i)
+      skinned.applyBoneTransform(i, _bakeV)
+      pos.setXYZ(i, _bakeV.x, _bakeV.y, _bakeV.z)
+    }
+  }
   geo.deleteAttribute('skinIndex')
   geo.deleteAttribute('skinWeight')
+  geo.morphAttributes = {}
   geo.applyMatrix4(sk.matrixWorld)
   geo.computeVertexNormals()
   const srcMat = Array.isArray(sk.material) ? sk.material[0] : sk.material
   const mesh = new Mesh(geo, srcMat.clone())
   mesh.frustumCulled = false
   mesh.name = sk.name
+  mesh.renderOrder = sk.renderOrder
   return mesh
 }
 
@@ -128,14 +144,16 @@ export function buildWardrobeFigure(url: string, archetypeId: string, loadout: W
     {
       hair: arch.hair,
       skin: arch.skin,
-      shirt: frost ? '#f4f6f8' : '#f4f1ea',
-      trousers: frost ? '#1a2436' : '#2c2a32',
-      shoes: '#2a1810',
+      shirt: frost ? '#f4f6f8' : '#f7f7f4',
+      trousers: '#111113',
+      shoes: '#1c1410',
       robe: arch.cloak,
     },
     pack.maps,
     loadout,
+    pack.kit,
   )
+  poseNaturalStand(cloned)
   cloned.updateMatrixWorld(true)
 
   const holder = new Group()

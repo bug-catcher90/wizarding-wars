@@ -1,6 +1,6 @@
 import { useGLTF, useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AnimationMixer,
   Color,
@@ -30,10 +30,12 @@ import {
   type BindPose,
 } from './mixamoRig'
 import { combatLoadout } from '../../data/wardrobe'
+import { loadClothesKit, type ClothesKit } from './clothesKit'
 import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
 
 useGLTF.preload('/models/xbot.glb')
 useGLTF.preload('/models/human/body.glb')
+void loadClothesKit()
 
 const BONE = {
   hips: 'Hips',
@@ -209,8 +211,18 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const maps = useGarmentMaps()
   const cloak = actor.isPlayer ? arch.cloak : team.colors.cloth
   const frost = arch.id === 'frost-binder'
-  const shirt = frost ? '#f4f6f8' : '#f4f1ea'
-  const trousers = frost ? '#1a2436' : '#2c2a32'
+  const shirt = frost ? '#f4f6f8' : '#f7f7f4'
+  const trousers = '#111113'
+  const [kit, setKit] = useState<ClothesKit | null>(null)
+  useEffect(() => {
+    let live = true
+    loadClothesKit().then((next) => {
+      if (live) setKit(next)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
 
   const rig = useMemo(() => {
     const cloned = cloneSkinned(scene)
@@ -275,10 +287,11 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       },
       maps,
       combatLoadout(arch.hat),
+      kit ?? undefined,
     )
     // Texture wrapper identity changes every R3F frame; do not re-skin on it.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dress on rig/colors, not map wrapper identity
-  }, [rig, arch.hair, arch.skin, arch.hat, shirt, trousers, cloak])
+  }, [rig, arch.hair, arch.skin, arch.hat, shirt, trousers, cloak, kit])
 
   useLayoutEffect(() => {
     const idle = actions.idle

@@ -1,29 +1,34 @@
 import {
   BufferGeometry,
   Color,
+  CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
   FrontSide,
   Matrix4,
+  Mesh,
   MeshPhysicalMaterial,
   Object3D,
+  Quaternion,
   SkinnedMesh,
+  SphereGeometry,
   Uint16BufferAttribute,
   Vector3,
   type Bone,
   type Texture,
 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { WardrobeLoadout } from '../../data/wardrobe'
 import { combatLoadout } from '../../data/wardrobe'
+import type { ClothesKit } from './clothesKit'
 import { makeProfileCloth } from './gown'
 
 /**
  * Layered outfit on a complete human body (MakeHuman hm08, Mixamo-rigged).
  *
- * Base layer is always the full skinned body. Clothes are extra skinned
- * meshes on the same skeleton (inflated copies of body regions, or authored
- * garments). Mixamo Remy/Megan are a street outfit split into parts — they
- * are not a nude and must not be used as the body.
+ * Layer 1: the nude body, hair and eyebrows (always on).
+ * Layer 2: authored clothes except robes (shirt, trousers, shoes, gloves).
+ * Layer 3: robes / open coat.
  *
  * Never call `mesh.bind(skeleton)` without the source bindMatrix — that
  * rebuilds inverse binds from the current pose and explodes every mesh on
@@ -458,12 +463,10 @@ export function copyNearestSkin(src: SkinnedMesh, dstGeo: BufferGeometry) {
   const sp = src.geometry.attributes.position
   const sidx = src.geometry.attributes.skinIndex
   const swt = src.geometry.attributes.skinWeight
-  const kinds = kindsFromGeo(src.geometry, src.skeleton.bones)
   const dp = dstGeo.attributes.position
-  const step = Math.max(0.08, heightOf(src).h * 0.04)
+  const step = Math.max(0.06, heightOf(src).h * 0.03)
   const buckets = new Map<number, number[]>()
   for (let j = 0; j < sp.count; j++) {
-    if (kinds[j] === 'head' || kinds[j] === 'hand') continue
     const key = Math.floor(sp.getY(j) / step)
     const arr = buckets.get(key)
     if (arr) arr.push(j)
@@ -1093,6 +1096,273 @@ function pullHemDown(mesh: SkinnedMesh, drop: number, bandFrac = 0.28) {
   mesh.geometry.computeVertexNormals()
 }
 
+const UE_SIMPLE: Record<string, string> = {
+  root: 'mixamorigHips',
+  pelvis: 'mixamorigHips',
+  spine_01: 'mixamorigSpine',
+  spine_02: 'mixamorigSpine1',
+  spine_03: 'mixamorigSpine2',
+  neck_01: 'mixamorigNeck',
+  head: 'mixamorigHead',
+}
+
+const UE_SIDED: Record<string, string> = {
+  clavicle: 'Shoulder',
+  upperarm: 'Arm',
+  lowerarm: 'ForeArm',
+  hand: 'Hand',
+  thigh: 'UpLeg',
+  calf: 'Leg',
+  foot: 'Foot',
+  ball: 'ToeBase',
+}
+
+const UE_FINGER: Record<string, string> = {
+  index: 'HandIndex',
+  middle: 'HandMiddle',
+  pinky: 'HandPinky',
+  ring: 'HandRing',
+  thumb: 'HandThumb',
+}
+
+function ueBoneToMixamo(name: string): string | null {
+  const n = name.toLowerCase()
+  if (UE_SIMPLE[n]) return UE_SIMPLE[n]
+  const finger = n.match(/^(index|middle|pinky|ring|thumb)_0?(\d+)_([lr])$/)
+  if (finger) {
+    const side = finger[3] === 'l' ? 'Left' : 'Right'
+    return `mixamorig${side}${UE_FINGER[finger[1]]}${finger[2]}`
+  }
+  const sided = n.match(/^(clavicle|upperarm|lowerarm|hand|thigh|calf|foot|ball)_([lr])$/)
+  if (sided) {
+    const side = sided[2] === 'l' ? 'Left' : 'Right'
+    return `mixamorig${side}${UE_SIDED[sided[1]]}`
+  }
+  return null
+}
+
+function firstMesh(root: Object3D): Mesh | null {
+  let found: Mesh | null = null
+  root.traverse((o) => {
+    const mesh = o as Mesh
+    if (!found && mesh.isMesh && mesh.geometry?.attributes.position) found = mesh
+  })
+  return found
+}
+
+function isUeSkinned(mesh: Mesh): mesh is SkinnedMesh {
+  const sk = mesh as SkinnedMesh
+  return Boolean(sk.isSkinnedMesh && sk.skeleton?.bones.some((b) => /pelvis|spine_01|upperarm_l/i.test(b.name)))
+}
+
+function detachSkinAttrs(geo: BufferGeometry) {
+  const idx = geo.attributes.skinIndex
+  const wgt = geo.attributes.skinWeight
+  if (!idx || !wgt) return
+  const ids: number[] = []
+  const ws: number[] = []
+  for (let i = 0; i < idx.count; i++) {
+    ids.push(idx.getX(i), idx.getY(i), idx.getZ(i), idx.getW(i))
+    ws.push(wgt.getX(i), wgt.getY(i), wgt.getZ(i), wgt.getW(i))
+  }
+  geo.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4))
+  geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
+}
+
+function remapUeSkin(src: SkinnedMesh, body: SkinnedMesh, geo: BufferGeometry) {
+  detachSkinAttrs(geo)
+  const destIndex = new Map(body.skeleton.bones.map((b, i) => [b.name, i]))
+  const hips = destIndex.get('mixamorigHips') ?? 0
+  const map = src.skeleton.bones.map((b) => destIndex.get(ueBoneToMixamo(b.name) ?? '') ?? hips)
+  const idx = geo.attributes.skinIndex
+  if (!idx) return false
+  for (let i = 0; i < idx.count; i++) {
+    idx.setXYZW(i, map[idx.getX(i)] ?? hips, map[idx.getY(i)] ?? hips, map[idx.getZ(i)] ?? hips, map[idx.getW(i)] ?? hips)
+  }
+  return true
+}
+
+function scaleAboutCentroid(geo: BufferGeometry, scale: number, axes: 'xyz' | 'xz' = 'xyz') {
+  const pos = geo.attributes.position
+  let cx = 0
+  let cy = 0
+  let cz = 0
+  for (let i = 0; i < pos.count; i++) {
+    cx += pos.getX(i)
+    cy += pos.getY(i)
+    cz += pos.getZ(i)
+  }
+  cx /= pos.count
+  cy /= pos.count
+  cz /= pos.count
+  const sy = axes === 'xz' ? 1 : scale
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(i, cx + (pos.getX(i) - cx) * scale, cy + (pos.getY(i) - cy) * sy, cz + (pos.getZ(i) - cz) * scale)
+  }
+}
+
+function attachAuthored(
+  body: SkinnedMesh,
+  sourceRoot: Object3D | undefined,
+  mat: MeshPhysicalMaterial,
+  name: string,
+  slot: string,
+  layer: 2 | 3,
+  opts?: {
+    scale?: number
+    scaleAxes?: 'xyz' | 'xz'
+    lift?: number
+    nudgeZ?: number
+    inflate?: number
+    clipFace?: boolean
+  },
+) {
+  if (!sourceRoot) return null
+  const src = firstMesh(sourceRoot)
+  if (!src) return null
+  src.updateWorldMatrix(true, false)
+  const geo = src.geometry.clone()
+  if (isUeSkinned(src) && geo.attributes.skinIndex) remapUeSkin(src, body, geo)
+  else copyNearestSkin(body, geo)
+  if (opts?.scale && opts.scale !== 1) scaleAboutCentroid(geo, opts.scale, opts.scaleAxes ?? 'xyz')
+  if (opts?.inflate) {
+    geo.computeVertexNormals()
+    const p = geo.attributes.position
+    const n = geo.attributes.normal
+    for (let i = 0; i < p.count; i++) {
+      p.setXYZ(i, p.getX(i) + n.getX(i) * opts.inflate, p.getY(i) + n.getY(i) * opts.inflate, p.getZ(i) + n.getZ(i) * opts.inflate)
+    }
+  }
+  if (opts?.lift || opts?.nudgeZ) {
+    const p = geo.attributes.position
+    const lift = opts.lift ?? 0
+    const nudgeZ = opts.nudgeZ ?? 0
+    for (let i = 0; i < p.count; i++) {
+      p.setXYZ(i, p.getX(i), p.getY(i) + lift, p.getZ(i) + nudgeZ)
+    }
+  }
+  if (opts?.clipFace) {
+    const p = geo.attributes.position
+    const front = (i: number) => p.getZ(i) > 0.01 && p.getY(i) < 1.61
+    if (!geo.index) geo.setIndex([...Array(p.count).keys()])
+    filterTriangles(geo, (a, b, c) => !(front(a) && front(b) && front(c)))
+  }
+  const mesh = new SkinnedMesh(geo, mat)
+  mesh.name = name
+  mesh.userData.outfitSlot = slot
+  mesh.userData.generatedOutfit = true
+  mesh.userData.clothLayer = layer
+  mesh.renderOrder = layer
+  mesh.frustumCulled = false
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  mesh.position.copy(body.position)
+  mesh.quaternion.copy(body.quaternion)
+  mesh.scale.copy(body.scale)
+  body.parent?.add(mesh)
+  bindLike(body, mesh)
+  return mesh
+}
+
+const _gloveUp = new Vector3(0, 1, 0)
+const _gloveDir = new Vector3()
+const _gloveQuat = new Quaternion()
+const _gloveMat = new Matrix4()
+
+function tubeBetween(a: Vector3, b: Vector3, r0: number, r1: number, radial = 12) {
+  _gloveDir.copy(b).sub(a)
+  const len = _gloveDir.length()
+  if (len < 0.004) return null
+  const geo = new CylinderGeometry(r1, r0, len, radial, 1, false)
+  geo.translate(0, len / 2, 0)
+  _gloveQuat.setFromUnitVectors(_gloveUp, _gloveDir.normalize())
+  geo.applyMatrix4(_gloveMat.makeRotationFromQuaternion(_gloveQuat))
+  geo.translate(a.x, a.y, a.z)
+  return geo
+}
+
+/** Smooth leather gloves on the T-pose mesh hands — not a body-vert copy. */
+function makeLeatherGloves(body: SkinnedMesh, _searchRoot: Object3D, mat: MeshPhysicalMaterial) {
+  const kinds = kindsFromGeo(body.geometry, body.skeleton.bones)
+  const pos = body.geometry.attributes.position
+  const parts: BufferGeometry[] = []
+  const push = (geo: BufferGeometry | null) => {
+    if (geo) parts.push(geo)
+  }
+  for (const side of [1, -1]) {
+    let minX = Infinity
+    let maxX = -Infinity
+    let minY = Infinity
+    let maxY = -Infinity
+    let minZ = Infinity
+    let maxZ = -Infinity
+    let n = 0
+    let cx = 0
+    let cy = 0
+    let cz = 0
+    for (let i = 0; i < pos.count; i++) {
+      if (kinds[i] !== 'hand') continue
+      const x = pos.getX(i)
+      if (side > 0 ? x < 0.05 : x > -0.05) continue
+      const y = pos.getY(i)
+      const z = pos.getZ(i)
+      minX = Math.min(minX, x)
+      maxX = Math.max(maxX, x)
+      minY = Math.min(minY, y)
+      maxY = Math.max(maxY, y)
+      minZ = Math.min(minZ, z)
+      maxZ = Math.max(maxZ, z)
+      cx += x
+      cy += y
+      cz += z
+      n++
+    }
+    if (n < 8) continue
+    cx /= n
+    cy /= n
+    cz /= n
+    const wristX = side > 0 ? minX : maxX
+    const tipX = side > 0 ? maxX : minX
+    const wrist = new Vector3(wristX, cy, cz)
+    const palm = new Vector3(cx, cy, cz)
+    const tip = new Vector3(tipX + side * 0.012, cy - 0.004, cz)
+    push(tubeBetween(wrist, palm, 0.03, 0.034, 14))
+    const palmBall = new SphereGeometry(1, 14, 10)
+    palmBall.scale(0.038, 0.028, 0.032)
+    palmBall.translate(palm.x, palm.y, palm.z)
+    parts.push(palmBall)
+    const zSpread = [0.018, 0.006, -0.006, -0.016]
+    const ySpread = [0.006, 0.01, 0.008, 0.002]
+    const radii = [0.011, 0.012, 0.011, 0.009]
+    for (let f = 0; f < 4; f++) {
+      const base = new Vector3(cx + side * 0.01, cy + ySpread[f], cz + zSpread[f])
+      const end = new Vector3(tip.x, cy + ySpread[f] - 0.004, cz + zSpread[f])
+      push(tubeBetween(base, end, radii[f], radii[f] * 0.72))
+    }
+    const thumbBase = new Vector3(cx - side * 0.004, cy - 0.004, cz + 0.02)
+    const thumbTip = new Vector3(cx + side * 0.02, cy - 0.018, cz + 0.038)
+    push(tubeBetween(thumbBase, thumbTip, 0.013, 0.01))
+  }
+  if (!parts.length) return null
+  const merged = mergeGeometries(parts, false)
+  parts.forEach((g) => g.dispose())
+  if (!merged) return null
+  merged.computeVertexNormals()
+  copyNearestSkin(body, merged)
+  const mesh = new SkinnedMesh(merged, mat)
+  mesh.name = 'OutfitGloves'
+  mesh.userData.outfitSlot = 'handwear'
+  mesh.userData.generatedOutfit = true
+  mesh.userData.clothLayer = 2
+  mesh.renderOrder = 2
+  mesh.frustumCulled = false
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  body.parent?.add(mesh)
+  bindLike(body, mesh)
+  return mesh
+}
+
 export function applyBodyShape(
   root: Object3D,
   shape: { masculine?: number; feminine?: number; muscular?: number },
@@ -1141,12 +1411,18 @@ export function bakeBodyMorphs(root: Object3D) {
   })
 }
 
-/** Dress a complete human: body always on, then underwear / outfit / coat. */
+/**
+ * Dress a complete human.
+ * Layer 1: nude body + hair + eyebrows.
+ * Layer 2: outfit (shirt, trousers), shoes, gloves.
+ * Layer 3: robes.
+ */
 export function dressOutfit(
   root: Object3D,
   colors: OutfitColors,
   maps: OutfitMaps,
   loadout: WardrobeLoadout = combatLoadout(false),
+  kit?: ClothesKit,
 ) {
   removeGenerated(root)
   const body = findBody(root)
@@ -1168,85 +1444,67 @@ export function dressOutfit(
 
   if (!body) return
 
-  const wantOutfit = Boolean(loadout.outfit)
-  const wantRobes = Boolean(loadout.robes)
-  const wantShoes = Boolean(loadout.shoes)
-  const wantGloves = Boolean(loadout.handwear)
-  const dim = heightOf(body)
-
-  makeGarment(body, clothMaterial('#1a1214', {}, 0.12, true, -1), {
-    name: 'OutfitUnderwear',
-    slot: 'trousers',
-    keep: (kind, yy, d) => {
-      const t = (yy - d.minY) / d.h
-      return kind === 'hip' && t >= 0.48 && t <= 0.58
-    },
-    inflate: () => 0.01 * dim.h,
+  const hairMat = new MeshPhysicalMaterial({
+    color: colors.hair,
+    roughness: 0.48,
+    metalness: 0,
+    sheen: 0.35,
+    sheenColor: new Color(colors.hair).lerp(new Color('#4a3020'), 0.3),
+    sheenRoughness: 0.62,
+    side: FrontSide,
   })
+  const browMat = new MeshPhysicalMaterial({
+    color: new Color(colors.hair).lerp(new Color('#120c08'), 0.45),
+    roughness: 0.7,
+    metalness: 0,
+    side: FrontSide,
+  })
+  attachAuthored(body, kit?.hair, hairMat, 'OutfitHair', 'hair', 2, { inflate: 0.03, lift: 0.028, clipFace: true })
+  attachAuthored(body, kit?.eyebrows, browMat, 'OutfitBrows', 'hair', 2, { scale: 1.12, lift: 0.012 })
 
-  if (wantOutfit) {
-    makeGarment(
+  if (loadout.outfit) {
+    attachAuthored(
       body,
-      clothMaterial(colors.shirt, { diff: maps.cottonDiff, nor: maps.fabricNor }, 0.22, true, -1),
-      {
-        name: 'OutfitShirt',
-        slot: 'shirt',
-        keep: (kind, yy, d) => {
-          const t = (yy - d.minY) / d.h
-          if (kind === 'leg' || kind === 'foot' || kind === 'head') return false
-          if (kind === 'hip') return t > 0.5
-          return t > 0.46 && t < 0.82
-        },
-        inflate: () => 0.008 * dim.h,
-      },
+      kit?.shirt,
+      clothMaterial(colors.shirt, { diff: maps.cottonDiff, nor: maps.fabricNor }, 0.18, false, -1),
+      'OutfitShirt',
+      'shirt',
+      2,
+      { scale: 1.04 },
     )
-    makeGarment(
+    attachAuthored(
       body,
-      clothMaterial(
-        colors.trousers,
-        { diff: maps.woolDiff, nor: maps.fabricNor, rough: maps.fabricRough },
-        0.22,
-        false,
-        -2,
-      ),
-      {
-        name: 'OutfitTrousers',
-        slot: 'trousers',
-        keep: (kind, yy, d) => {
-          const t = (yy - d.minY) / d.h
-          return (kind === 'hip' || kind === 'leg') && t < 0.54 && t > 0.07
-        },
-        inflate: () => 0.012 * dim.h,
-      },
+      kit?.trousers,
+      clothMaterial(colors.trousers, { diff: maps.woolDiff, nor: maps.fabricNor, rough: maps.fabricRough }, 0.16, false, -2),
+      'OutfitTrousers',
+      'trousers',
+      2,
+      { scale: 1.02 },
     )
   }
 
-  if (wantShoes) {
-    makeGarment(body, clothMaterial(colors.shoes, { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.08, false, -1), {
-      name: 'OutfitShoes',
-      slot: 'shoes',
-      keep: (kind) => kind === 'foot',
-      inflate: () => 0.012 * dim.h,
-    })
-  }
-
-  if (wantGloves) {
-    makeGarment(
+  if (loadout.shoes) {
+    attachAuthored(
       body,
-      clothMaterial('#2a1810', { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.1, false, -1),
-      {
-        name: 'OutfitGloves',
-        slot: 'handwear',
-        keep: (kind) => kind === 'hand',
-        inflate: () => 0.012 * dim.h,
-        keepHands: true,
-        subdiv: 1,
-      },
+      kit?.shoes,
+      clothMaterial(colors.shoes, { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.08, false, -1),
+      'OutfitShoes',
+      'shoes',
+      2,
+      { scale: 1.06 },
     )
   }
 
-  if (wantRobes) {
-    attachFittedCoat(body, body, robeMaterial(colors.robe, maps), dim)
+  if (loadout.handwear) {
+    makeLeatherGloves(
+      body,
+      root,
+      clothMaterial('#2c1c16', { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.1, false, -1),
+    )
+  }
+
+  if (loadout.robes) {
+    attachAuthored(body, kit?.robe, robeMaterial(colors.robe, maps, -4), 'OutfitRobe', 'robe', 3, { scale: 1.035 })
   }
 }
 

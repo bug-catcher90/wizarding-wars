@@ -88,7 +88,7 @@ function AssetTile({
       <div className="lg-asset-mark">{asset ? '◆' : '○'}</div>
       <div>
         <strong>{asset ? asset.name : 'None'}</strong>
-        <p>{asset ? asset.blurb : 'Unequip this slot. With every slot empty the figure wears only underlinen.'}</p>
+        <p>{asset ? asset.blurb : 'Unequip this slot. Empty every slot and the figure stands nude.'}</p>
       </div>
     </button>
   )
@@ -261,7 +261,7 @@ export function LookingGlass() {
               <>
                 <div className="tag">{SLOT_LABEL[openSlot]}</div>
                 <h2>None</h2>
-                <p>Clear this slot. Empty every slot and the figure stands in underlinen only.</p>
+                <p>Clear this slot. Empty every slot and the figure stands nude, hair and brows only.</p>
               </>
             ) : (
               <>
