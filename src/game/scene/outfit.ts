@@ -162,15 +162,15 @@ export function robeMaterial(color: string, maps: OutfitMaps, zOffset = -3) {
 function skinMaterial(color: string) {
   return new MeshPhysicalMaterial({
     color,
-    roughness: 0.56,
+    roughness: 0.62,
     metalness: 0.02,
-    sheen: 0.12,
+    sheen: 0.08,
     sheenColor: new Color(color).lerp(new Color('#fff0e0'), 0.35),
-    sheenRoughness: 0.7,
-    side: DoubleSide,
+    sheenRoughness: 0.78,
+    side: FrontSide,
     transparent: false,
     opacity: 1,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.22,
   })
 }
 
@@ -285,6 +285,92 @@ function kindsFromGeo(geo: BufferGeometry, bones: Bone[]): BoneKind[] {
     kinds[i] = classifyBone(bones[primaryFromGeo(geo, i)]?.name ?? '')
   }
   return kinds
+}
+
+/** Shorten Mixamo-stretched fingers and give the palms a human thickness. */
+export function reshapeHands(root: Object3D) {
+  const body = findBody(root)
+  if (!body) return
+  body.updateMatrixWorld(true)
+  const geo = body.geometry
+  const pos = geo.attributes.position
+  const bones = body.skeleton.bones
+  const palmL = bones.find((b) => /LeftHand$/.test(b.name))
+  const palmR = bones.find((b) => /RightHand$/.test(b.name))
+  if (!palmL || !palmR) return
+  const toLocal = body.matrixWorld.clone().invert()
+  const L = palmL.getWorldPosition(new Vector3()).applyMatrix4(toLocal)
+  const R = palmR.getWorldPosition(new Vector3()).applyMatrix4(toLocal)
+  const bp = new Vector3()
+  const cp = new Vector3()
+  const axis = new Vector3()
+  const p = new Vector3()
+  const along = new Vector3()
+  const radial = new Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    const bone = bones[primaryFromGeo(geo, i)]
+    if (!bone) continue
+    const n = bone.name
+    if (!/Hand|Thumb|Index|Middle|Ring|Pinky/.test(n)) continue
+    p.set(pos.getX(i), pos.getY(i), pos.getZ(i))
+    const palm = /Left/.test(n) ? L : R
+    const isFinger = /Thumb|Index|Middle|Ring|Pinky/.test(n)
+    if (isFinger) {
+      p.lerp(palm, 0.26)
+      bone.getWorldPosition(bp).applyMatrix4(toLocal)
+      const child = bone.children.find((c) => (c as { isBone?: boolean }).isBone)
+      if (child) {
+        child.getWorldPosition(cp).applyMatrix4(toLocal)
+        axis.copy(cp).sub(bp)
+      } else {
+        axis.copy(bp).sub(palm)
+      }
+      if (axis.lengthSq() < 1e-8) axis.set(0, -1, 0)
+      axis.normalize()
+      along.copy(axis).multiplyScalar(p.clone().sub(bp).dot(axis))
+      radial.copy(p).sub(bp).sub(along)
+      const r = radial.length()
+      if (r > 1e-5) radial.multiplyScalar(1.62)
+      else radial.set(0, 0, 0)
+      p.copy(bp).add(along).add(radial)
+    } else {
+      p.sub(palm).multiplyScalar(1.1).add(palm)
+    }
+    pos.setXYZ(i, p.x, p.y, p.z)
+  }
+  pos.needsUpdate = true
+  geo.computeVertexNormals()
+}
+
+/** Push the deltoid/arm seam out so the T-pose rebind does not pinch a hollow. */
+export function fillShoulderSeam(root: Object3D) {
+  const body = findBody(root)
+  if (!body) return
+  const geo = body.geometry
+  const pos = geo.attributes.position
+  const bones = body.skeleton.bones
+  const idx = geo.attributes.skinIndex
+  const wt = geo.attributes.skinWeight
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    if (y < 1.26 || y > 1.48) continue
+    let shoulder = 0
+    let arm = 0
+    for (let k = 0; k < 4; k++) {
+      const kind = classifyBone(bones[idx.getComponent(i, k)]?.name ?? '')
+      const w = wt.getComponent(i, k)
+      if (kind === 'shoulder') shoulder += w
+      if (kind === 'arm' || kind === 'forearm') arm += w
+    }
+    if (shoulder < 0.14 || arm < 0.12) continue
+    const x = pos.getX(i)
+    const z = pos.getZ(i)
+    const blend = Math.min(shoulder, arm) * 0.028
+    pos.setX(i, x + Math.sign(x || 1) * blend)
+    pos.setZ(i, z * (1 - blend * 2) + blend * 0.02)
+  }
+  pos.needsUpdate = true
+  geo.computeVertexNormals()
 }
 
 function mixSkin(geo: BufferGeometry, a: number, b: number) {
@@ -1598,6 +1684,8 @@ export function dressOutfit(
   }
 
   if (!body) return
+  reshapeHands(root)
+  fillShoulderSeam(root)
 
   const hairMat = new MeshPhysicalMaterial({
     color: colors.hair,

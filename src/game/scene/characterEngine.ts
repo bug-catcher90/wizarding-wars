@@ -24,6 +24,15 @@ export type LocoName = keyof typeof LOCO_URLS
 
 export const LOCO_NAMES = Object.keys(LOCO_URLS) as LocoName[]
 
+const LOCO_RATE: Record<LocoName, number> = {
+  idle: 1,
+  walk: 1,
+  run: 1.08,
+  jump: 1.42,
+  crouch: 1,
+  roll: 4.2,
+}
+
 const loader = new GLTFLoader()
 
 let templatePromise: Promise<Object3D> | null = null
@@ -104,7 +113,7 @@ export function playLoco(
   current: { name: string },
   want: LocoName,
   fade = 0.18,
-  opts?: { loop?: boolean },
+  opts?: { loop?: boolean; timeScale?: number },
 ) {
   if (want === current.name) return actions[want]
   const next = actions[want]
@@ -112,7 +121,7 @@ export function playLoco(
   if (!next) return prev
   const loop = opts?.loop ?? (want !== 'jump' && want !== 'roll')
   next.reset()
-  next.setEffectiveTimeScale(want === 'run' ? 1.05 : 1)
+  next.setEffectiveTimeScale(opts?.timeScale ?? LOCO_RATE[want] ?? 1)
   if (loop) {
     next.setLoop(LoopRepeat, Infinity)
     next.clampWhenFinished = false

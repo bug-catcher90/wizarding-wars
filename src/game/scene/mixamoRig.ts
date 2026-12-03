@@ -37,7 +37,9 @@ export function sanitizeMixamoClip(clip: AnimationClip) {
   const c = clip.clone()
   c.tracks = c.tracks.filter((track) => {
     track.name = track.name.replace(/:/g, '')
-    return !track.name.endsWith('.scale')
+    if (track.name.endsWith('.scale')) return false
+    if (/Thumb|Index|Middle|Ring|Pinky/.test(track.name)) return false
+    return true
   })
   return c
 }
@@ -110,28 +112,15 @@ export function poseMixamoTPose(root: Object3D, template: Object3D) {
   const pairs: [string, string][] = [
     ['Spine', 'Spine1'],
     ['Spine1', 'Spine2'],
-    ['Spine2', 'Neck'],
-    ['LeftShoulder', 'LeftArm'],
     ['LeftArm', 'LeftForeArm'],
     ['LeftForeArm', 'LeftHand'],
-    ['LeftHand', 'LeftHandMiddle1'],
-    ['RightShoulder', 'RightArm'],
     ['RightArm', 'RightForeArm'],
     ['RightForeArm', 'RightHand'],
-    ['RightHand', 'RightHandMiddle1'],
     ['LeftUpLeg', 'LeftLeg'],
     ['LeftLeg', 'LeftFoot'],
-    ['LeftFoot', 'LeftToeBase'],
     ['RightUpLeg', 'RightLeg'],
     ['RightLeg', 'RightFoot'],
-    ['RightFoot', 'RightToeBase'],
   ]
-  for (const side of ['Left', 'Right'] as const) {
-    for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'] as const) {
-      pairs.push([`${side}Hand${finger}1`, `${side}Hand${finger}2`])
-      pairs.push([`${side}Hand${finger}2`, `${side}Hand${finger}3`])
-    }
-  }
   for (const [a, c] of pairs) {
     const dir = templateChildDir(template, a, c)
     const bone = namedNode(root, a)
@@ -173,6 +162,7 @@ function bakeSkinnedPositions(mesh: SkinnedMesh) {
   }
   geo.setAttribute('position', pos)
   pos.needsUpdate = true
+  geo.computeVertexNormals()
 }
 
 /**
@@ -202,8 +192,9 @@ export function rebindToMixamoTemplate(body: Object3D, template: Object3D) {
 
   const hips = bones.find((b) => /Hips$/.test(normalizeBoneName(b.name))) ?? bones[0]
   const walk = (bone: Object3D) => {
-    const mx = mxBy.get(normalizeBoneName(bone.name))
-    if (mx) bone.quaternion.copy(mx.quaternion)
+    const name = normalizeBoneName(bone.name)
+    const mx = mxBy.get(name)
+    if (mx && !/Thumb|Index|Middle|Ring|Pinky/.test(name)) bone.quaternion.copy(mx.quaternion)
     else bone.quaternion.identity()
     bone.rotation.setFromQuaternion(bone.quaternion)
     bone.scale.set(1, 1, 1)
@@ -385,6 +376,26 @@ export function retargetLocalCopy(
 
 function mixamoBone(root: Object3D, name: string) {
   return root.getObjectByName(`mixamorig${name}`)
+}
+
+function setQuat(root: Object3D, name: string, x: number, y: number, z: number, w: number) {
+  const bone = mixamoBone(root, name)
+  if (!bone) return
+  bone.quaternion.set(x, y, z, w)
+  bone.rotation.setFromQuaternion(bone.quaternion)
+}
+
+/**
+ * After a Mixamo crouch clip: keep the squat, replace the rifle-aim arms
+ * with a one-handed wand guard (right) and a free off-hand (left).
+ */
+export function poseWandGuard(root: Object3D) {
+  setQuat(root, 'RightArm', 0.458, 0.218, -0.368, 0.779)
+  setQuat(root, 'RightForeArm', 0.008, -0.013, -0.4, 0.916)
+  setQuat(root, 'RightHand', -0.088, 0.794, 0.195, 0.57)
+  setQuat(root, 'LeftArm', 0.55, 0.03, 0.208, 0.808)
+  setQuat(root, 'LeftForeArm', 0.069, 0.081, 0.106, 0.989)
+  setQuat(root, 'LeftHand', -0.144, -0.004, 0.014, 0.99)
 }
 
 function setEuler(root: Object3D, name: string, x: number, y: number, z: number) {
