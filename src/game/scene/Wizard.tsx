@@ -1,17 +1,18 @@
-import { useAnimations, useGLTF, useTexture } from '@react-three/drei'
+import { useGLTF, useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
+  AnimationMixer,
   Color,
   DoubleSide,
   Group,
   LoopOnce,
   LoopRepeat,
-  Mesh,
-  MeshStandardMaterial,
   Object3D,
   Quaternion,
   RepeatWrapping,
+  Skeleton,
+  SkinnedMesh,
   SRGBColorSpace,
   Vector3,
   type Texture,
@@ -21,9 +22,12 @@ import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import { TEAM_BY_ID } from '../../data/teams'
 import { applyCombatPose, type BoneMap } from '../combatPose'
 import type { Actor, GameEngine } from '../engine'
-import { WizardFace } from './Face'
+import { makeGownGeometry, makeShoulderCloak } from './gown'
+import { dressHogwarts, makeHatGeometry } from './hogwartsRobe'
 
 useGLTF.preload('/models/xbot.glb')
+useGLTF.preload('/models/mixamo/Remy.glb')
+useGLTF.preload('/models/mixamo/Megan.glb')
 
 const BONE = {
   hips: 'Hips',
@@ -60,6 +64,35 @@ function clipFor(action: Actor['action']) {
   if (action === 'walk') return 'walk'
   if (action === 'dead' || action === 'hitHeavy') return 'sad_pose'
   return 'idle'
+}
+
+function bodyUrlFor(id: string) {
+  return id === 'frost-binder' ? '/models/mixamo/Megan.glb' : '/models/mixamo/Remy.glb'
+}
+
+function skinnedSkeleton(root: Object3D): Skeleton | null {
+  let bones = 0
+  let skeleton: Skeleton | null = null
+  root.traverse((o) => {
+    const m = o as SkinnedMesh
+    if (!('skeleton' in m) || !m.skeleton) return
+    if (m.skeleton.bones.length > bones) {
+      bones = m.skeleton.bones.length
+      skeleton = m.skeleton
+    }
+  })
+  return skeleton
+}
+
+function copyPose(from: Object3D, to: Object3D) {
+  const src = skinnedSkeleton(from)
+  const dst = skinnedSkeleton(to)
+  if (!src || !dst) return
+  const byName = new Map(src.bones.map((b) => [b.name.replace(/:/g, ''), b]))
+  for (const bone of dst.bones) {
+    const match = byName.get(bone.name.replace(/:/g, ''))
+    if (match) bone.quaternion.copy(match.quaternion)
+  }
 }
 
 function BoneFollow({
@@ -134,7 +167,7 @@ function Cloth({
       color={color}
       roughness={0.5}
       metalness={0.04}
-      sheen={0.5}
+      sheen={0.55}
       sheenColor={color}
       sheenRoughness={0.38}
       side={DoubleSide}
@@ -151,8 +184,6 @@ function Wardrobe({
   trim,
   accent,
   pointed,
-  skin,
-  hair,
   ducking,
   casting,
   leatherDiff,
@@ -165,8 +196,6 @@ function Wardrobe({
   trim: string
   accent: string
   pointed: boolean
-  skin: string
-  hair: string
   ducking: boolean
   casting: boolean
   leatherDiff: Texture
@@ -175,57 +204,67 @@ function Wardrobe({
   fabricRough: Texture
 }) {
   const accentCol = useMemo(() => new Color(accent), [accent])
+  const hatGeo = useMemo(() => makeHatGeometry(), [])
+  const gownOpen = useMemo(() => makeGownGeometry(true), [])
+  const cloakGeo = useMemo(() => makeShoulderCloak(), [])
+
   return (
     <>
-      <BoneFollow root={root} bone={BONE.head} orient="up">
-        <WizardFace skin={skin} hair={hair} accent={accent} longHair={pointed} />
-        {pointed && (
-          <mesh position={[0, 0.24, -0.04]} rotation={[0.18, 0, 0]} castShadow>
-            <coneGeometry args={[0.12, 0.34, 8]} />
-            <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
+      {pointed && (
+        <BoneFollow root={root} bone={BONE.head} orient="up">
+          <mesh geometry={hatGeo} position={[0, 0.12, -0.03]} scale={0.82} rotation={[0.08, 0, 0]} castShadow>
+            <meshPhysicalMaterial
+              color={cloak}
+              roughness={0.48}
+              metalness={0.04}
+              sheen={0.55}
+              sheenColor={cloak}
+              envMapIntensity={0.65}
+            />
           </mesh>
-        )}
-      </BoneFollow>
+        </BoneFollow>
+      )}
 
       <BoneFollow root={root} bone={BONE.neck} orient="up">
-        <mesh position={[0, -0.02, -0.02]} rotation={[0.55, 0, 0]} castShadow>
-          <torusGeometry args={[0.09, 0.045, 8, 18, Math.PI * 1.35]} />
-          <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
+        <mesh position={[0, -0.02, 0.01]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.07, 0.018, 8, 18]} />
+          <meshStandardMaterial color="#f2ebe0" roughness={0.55} />
         </mesh>
-      </BoneFollow>
-
-      <BoneFollow root={root} bone={BONE.spine2} orient="up">
-        <mesh position={[0, -0.35, -0.12]} rotation={[0.15, Math.PI / 2, 0]} castShadow>
-          <cylinderGeometry args={[0.2, 0.28, 0.95, 12, 1, true, 0, Math.PI]} />
-          <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
+        <mesh position={[0, -0.05, 0.025]} rotation={[0.2, 0, 0]} castShadow>
+          <boxGeometry args={[0.028, 0.14, 0.012]} />
+          <meshStandardMaterial color={accent} roughness={0.4} metalness={0.08} />
         </mesh>
       </BoneFollow>
 
       <BoneFollow root={root} bone={BONE.hips} orient="up">
-        <mesh position={[0, ducking ? -0.38 : -0.55, 0]} scale={[1, ducking ? 0.62 : 1, 1]} castShadow>
-          <cylinderGeometry args={[0.17, 0.36, 0.95, 18]} />
-          <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
-        </mesh>
-        <mesh position={[0, 0.04, 0]} castShadow>
-          <cylinderGeometry args={[0.16, 0.17, 0.08, 14]} />
-          <meshStandardMaterial
-            map={leatherDiff}
-            normalMap={leatherNor}
-            color="#4a3020"
-            roughness={0.5}
-            metalness={0.12}
-          />
-        </mesh>
-        <mesh position={[0, 0.04, 0.16]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.03, 0.012, 8, 14]} />
-          <meshStandardMaterial color={trim} metalness={0.82} roughness={0.25} />
-        </mesh>
+        <group scale={[1, ducking ? 0.78 : 1, 1]}>
+          <mesh geometry={cloakGeo} position={[0, 0.02, -0.03]} castShadow>
+            <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
+          </mesh>
+          <mesh geometry={gownOpen} castShadow>
+            <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
+          </mesh>
+          <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <torusGeometry args={[0.13, 0.022, 10, 24]} />
+            <meshStandardMaterial
+              map={leatherDiff}
+              normalMap={leatherNor}
+              color="#3a2416"
+              roughness={0.48}
+              metalness={0.14}
+            />
+          </mesh>
+          <mesh position={[0, 0.02, 0.13]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.028, 0.01, 8, 16]} />
+            <meshStandardMaterial color={trim} metalness={0.85} roughness={0.22} />
+          </mesh>
+        </group>
       </BoneFollow>
 
       {([BONE.leftArm, BONE.rightArm] as const).map((bone) => (
         <BoneFollow key={bone} root={root} bone={bone}>
-          <mesh position={[0.12, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.07, 0.055, 0.26, 10]} />
+          <mesh position={[0.16, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.06, 0.095, 0.36, 14]} />
             <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
           </mesh>
         </BoneFollow>
@@ -233,8 +272,8 @@ function Wardrobe({
 
       {([BONE.leftFoot, BONE.rightFoot] as const).map((bone) => (
         <BoneFollow key={bone} root={root} bone={bone} orient="up">
-          <mesh position={[0, 0.04, 0.05]} castShadow>
-            <boxGeometry args={[0.1, 0.1, 0.22]} />
+          <mesh position={[0, 0.045, 0.055]} castShadow>
+            <boxGeometry args={[0.11, 0.1, 0.24]} />
             <meshStandardMaterial
               map={leatherDiff}
               normalMap={leatherNor}
@@ -247,7 +286,7 @@ function Wardrobe({
       ))}
 
       <BoneFollow root={root} bone={BONE.rightHand}>
-        <group rotation={[Math.PI / 2, 0, 0]} position={[0.03, 0.07, 0]}>
+        <group rotation={[Math.PI / 2, 0, 0]} position={[0.08, 0.02, 0]}>
           <mesh castShadow>
             <cylinderGeometry args={[0.01, 0.015, 0.42, 8]} />
             <meshStandardMaterial color="#3a2414" roughness={0.42} metalness={0.08} />
@@ -271,17 +310,31 @@ function Wardrobe({
 export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine }) {
   const arch = ARCHETYPE_BY_ID[actor.archetypeId]
   const team = TEAM_BY_ID[actor.teamId]
-  const { scene, animations } = useGLTF('/models/xbot.glb')
-  const cloned = useMemo(() => cloneSkinned(scene), [scene])
+  const url = bodyUrlFor(arch.id)
+  const { scene } = useGLTF(url)
+  const { scene: xbotScene, animations } = useGLTF('/models/xbot.glb')
+  const cloned = useMemo(() => {
+    const c = cloneSkinned(scene)
+    c.traverse((o) => {
+      if (o.name.includes(':')) o.name = o.name.replace(/:/g, '')
+    })
+    return c
+  }, [scene])
+  const driver = useMemo(() => cloneSkinned(xbotScene), [xbotScene])
   const group = useRef<Group>(null)
   const body = useRef<Group>(null)
-  const { actions } = useAnimations(animations, group)
+  const mixer = useMemo(() => new AnimationMixer(driver), [driver])
+  const actions = useMemo(() => {
+    const map: Record<string, ReturnType<AnimationMixer['clipAction']>> = {}
+    for (const clip of animations) map[clip.name] = mixer.clipAction(clip)
+    return map
+  }, [animations, mixer])
   const current = useRef('idle')
   const bones = useRef<BoneMap | null>(null)
   const maps = useGarmentMaps()
   const cloak = actor.isPlayer ? arch.cloak : team.colors.cloth
   const trim = team.colors.secondary
-  const bulk = arch.id === 'cinder-warden' ? 1.045 : 0.98
+  const bulk = arch.id === 'cinder-warden' ? 1.02 : 0.98
 
   useLayoutEffect(() => {
     bones.current = {
@@ -300,23 +353,11 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       leftLeg: findBone(cloned, BONE.leftLeg),
       rightLeg: findBone(cloned, BONE.rightLeg),
     }
-    const head = findBone(cloned, BONE.head)
-    if (head) head.scale.setScalar(0.01)
-    cloned.traverse((o) => {
-      const mesh = o as Mesh
-      mesh.frustumCulled = false
-      if (!mesh.isMesh) return
-      mesh.castShadow = true
-      mesh.receiveShadow = true
-      const src = mesh.material as MeshStandardMaterial
-      const mat = src.clone()
-      mesh.material = mat
-      mat.color.set(cloak).multiplyScalar(0.72)
-      mat.metalness = 0.04
-      mat.roughness = 0.62
-      mat.envMapIntensity = 0.45
+    dressHogwarts(cloned, {
+      hair: arch.hair,
+      frost: arch.id === 'frost-binder',
     })
-  }, [cloned, cloak])
+  }, [cloned, arch.hair, arch.id])
 
   useLayoutEffect(() => {
     const idle = actions.idle
@@ -335,6 +376,9 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     g.position.set(actor.x, actor.airY, actor.z)
     g.rotation.y = actor.yaw
 
+    mixer.update(dt)
+    copyPose(driver, cloned)
+    cloned.updateMatrixWorld(true)
     const want = clipFor(actor.action)
     if (want !== current.current) {
       const next = actions[want]
@@ -352,10 +396,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       current.current = want
     }
 
-    if (bones.current) {
-      if (bones.current.head) bones.current.head.scale.setScalar(0.01)
-      applyCombatPose(bones.current, actor, engine.time)
-    }
+    if (bones.current) applyCombatPose(bones.current, actor, engine.time)
 
     if (b) {
       const dead = !actor.alive || actor.action === 'dead' || actor.action === 'hitHeavy'
@@ -375,8 +416,6 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
           trim={trim}
           accent={arch.accent}
           pointed={arch.hat}
-          skin={arch.skin}
-          hair={arch.hair}
           ducking={actor.ducking || actor.action === 'duck'}
           casting={actor.action === 'cast' || actor.action === 'combo'}
           leatherDiff={maps.leatherDiff}

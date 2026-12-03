@@ -1,12 +1,18 @@
 Character rig
 -------------
-xbot.glb — Mixamo X Bot (Adobe Mixamo), adult-proportioned humanoid with Idle / Walk / Run
-            clips. Loaded from the three.js examples pack. Used as the skinned body for
-            Cinder Warden and Frost Binder; original mannequin mesh is tinted as an
-            under-layer and dressed with original hooded robes, cloaks, boots, and wands.
+Remy.glb / Megan.glb — Adobe Mixamo base characters (Remy, Megan). Adult-proportioned
+            skinned humans with faces and hair. Used as Cinder Warden and Frost Binder.
+            Mixamo license: free for use in personal and commercial projects; do not
+            redistribute the raw character files as a standalone pack.
 
-soldier.glb — Mixamo Vanguard (same three.js pack). Kept as a Mixamo animation spare; not
-              used in-match this pass.
+xbot.glb — Mixamo X Bot (Adobe Mixamo / three.js examples pack). Animation clips
+            (Idle / Walk / Run) drive Remy and Megan via quaternion retarget.
+
+LeePerrySmith.glb — Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0
+            (www.ir-ltd.net / triplegangers). Kept on disk from an earlier face pass;
+            playable bodies now use Mixamo heads.
+
+soldier.glb — Mixamo Vanguard (same three.js pack). Spare; not used in-match this pass.
 
 KayKit Adventurers (mage.glb / knight.glb) are no longer used in the match. They remain on
 disk unused so we do not ship a chibi kit as the playable look.
