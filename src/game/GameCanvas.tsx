@@ -15,8 +15,9 @@ export function GameCanvas() {
         archetypeId: cfg.selectedArchetype,
         teamId: cfg.assignedTeam,
         serverId: cfg.selectedServer,
+        mode: cfg.selectedGame === 'duel-circle' ? 'duel' : 'wardfall',
       }),
-    [cfg.playerName, cfg.selectedArchetype, cfg.assignedTeam, cfg.selectedServer],
+    [cfg.playerName, cfg.selectedArchetype, cfg.assignedTeam, cfg.selectedServer, cfg.selectedGame],
   )
   const [hud, setHud] = useState(() => engine.hud())
   const [locked, setLocked] = useState(false)

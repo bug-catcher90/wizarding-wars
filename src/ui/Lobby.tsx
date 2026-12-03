@@ -98,7 +98,8 @@ export function GameSelect() {
             className="btn primary"
             onClick={() => {
               sfx.confirm()
-              setPhase('serverSelect')
+              if (selected === 'duel-circle') setPhase('characterSelect')
+              else setPhase('serverSelect')
             }}
           >
             Continue
@@ -168,14 +169,18 @@ export function CharacterSelect() {
   const selected = useGame((s) => s.selectedArchetype)
   const select = useGame((s) => s.selectArchetype)
   const begin = useGame((s) => s.beginSorting)
+  const start = useGame((s) => s.startMatch)
+  const duel = useGame((s) => s.selectedGame) === 'duel-circle'
   const setPhase = useGame((s) => s.setPhase)
   return (
     <Stage>
       <div className="overlay" style={{ justifyContent: 'flex-start', paddingTop: 36, overflow: 'auto' }}>
         <div className="nav">
-          <button className="btn ghost" onClick={() => setPhase('serverSelect')}>Back</button>
+          <button className="btn ghost" onClick={() => setPhase(duel ? 'gameSelect' : 'serverSelect')}>Back</button>
           <h2>Choose an archetype</h2>
-          <span className="muted">Two finished loadouts this showing</span>
+          <span className="muted">
+            {duel ? 'You take one. The CPU takes the other.' : 'Two finished loadouts this showing'}
+          </span>
         </div>
         <div className="grid chars">
           {ARCHETYPES.map((a) => (
@@ -215,11 +220,16 @@ export function CharacterSelect() {
             className="btn primary"
             disabled={!PLAYABLE_IDS.includes(selected)}
             onClick={() => {
-              sfx.sort()
-              begin()
+              if (duel) {
+                sfx.confirm()
+                start()
+              } else {
+                sfx.sort()
+                begin()
+              }
             }}
           >
-            Step to the Wardstone
+            {duel ? 'Enter the Circle' : 'Step to the Wardstone'}
           </button>
         </div>
       </div>

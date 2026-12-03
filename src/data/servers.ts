@@ -12,9 +12,10 @@ export const GAME_MODES: GameModeDef[] = [
   {
     id: 'duel-circle',
     name: 'Duel Circle',
-    tag: 'Coming later',
-    description: 'Formal one-on-one under the Rune Circle. Not in this demonstration.',
-    locked: true,
+    tag: '1v1 sandbox · courtyard',
+    description:
+      'You pick Cinder Warden or Frost Binder. The other walks as the CPU. Same courtyard, no veil, no loot — faces, movement, and spellwork only.',
+    locked: false,
   },
   {
     id: 'skirmish',
@@ -24,6 +25,17 @@ export const GAME_MODES: GameModeDef[] = [
     locked: true,
   },
 ]
+
+export const DUEL_YARD: ServerDef = {
+  id: 'duel-yard',
+  name: 'Courtyard of Veils',
+  region: 'Aetherhold',
+  ping: 3,
+  listedPlayers: 0,
+  maxPlayers: 2,
+  mode: 'Duel Circle',
+  flavor: 'The existing night courtyard. Two desks. One ring.',
+}
 
 export const SERVERS: ServerDef[] = [
   {

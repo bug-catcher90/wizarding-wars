@@ -19,12 +19,16 @@ import {
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import { TEAM_BY_ID } from '../../data/teams'
-import type { Actor } from '../engine'
+import { applyCombatPose, type BoneMap } from '../combatPose'
+import type { Actor, GameEngine } from '../engine'
+import { WizardFace } from './Face'
 
 useGLTF.preload('/models/xbot.glb')
 
 const BONE = {
   hips: 'Hips',
+  spine: 'Spine',
+  spine1: 'Spine1',
   spine2: 'Spine2',
   neck: 'Neck',
   head: 'Head',
@@ -34,6 +38,10 @@ const BONE = {
   rightFore: 'RightForeArm',
   leftHand: 'LeftHand',
   rightHand: 'RightHand',
+  leftUpLeg: 'LeftUpLeg',
+  rightUpLeg: 'RightUpLeg',
+  leftLeg: 'LeftLeg',
+  rightLeg: 'RightLeg',
   leftFoot: 'LeftFoot',
   rightFoot: 'RightFoot',
 } as const
@@ -50,8 +58,7 @@ function findBone(root: Object3D, key: string) {
 function clipFor(action: Actor['action']) {
   if (action === 'run') return 'run'
   if (action === 'walk') return 'walk'
-  if (action === 'dodge') return 'sneak_pose'
-  if (action === 'dead') return 'sad_pose'
+  if (action === 'dead' || action === 'hitHeavy') return 'sad_pose'
   return 'idle'
 }
 
@@ -144,6 +151,10 @@ function Wardrobe({
   trim,
   accent,
   pointed,
+  skin,
+  hair,
+  ducking,
+  casting,
   leatherDiff,
   leatherNor,
   fabricNor,
@@ -154,6 +165,10 @@ function Wardrobe({
   trim: string
   accent: string
   pointed: boolean
+  skin: string
+  hair: string
+  ducking: boolean
+  casting: boolean
   leatherDiff: Texture
   leatherNor: Texture
   fabricNor: Texture
@@ -163,16 +178,20 @@ function Wardrobe({
   return (
     <>
       <BoneFollow root={root} bone={BONE.head} orient="up">
-        <mesh position={[0, 0.04, -0.07]} rotation={[0.7, 0, 0]} castShadow>
-          <sphereGeometry args={[0.12, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.7]} />
-          <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
-        </mesh>
+        <WizardFace skin={skin} hair={hair} accent={accent} longHair={pointed} />
         {pointed && (
-          <mesh position={[0, 0.2, -0.08]} rotation={[0.25, 0, 0]} castShadow>
-            <coneGeometry args={[0.09, 0.28, 8]} />
+          <mesh position={[0, 0.24, -0.04]} rotation={[0.18, 0, 0]} castShadow>
+            <coneGeometry args={[0.12, 0.34, 8]} />
             <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
           </mesh>
         )}
+      </BoneFollow>
+
+      <BoneFollow root={root} bone={BONE.neck} orient="up">
+        <mesh position={[0, -0.02, -0.02]} rotation={[0.55, 0, 0]} castShadow>
+          <torusGeometry args={[0.09, 0.045, 8, 18, Math.PI * 1.35]} />
+          <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
+        </mesh>
       </BoneFollow>
 
       <BoneFollow root={root} bone={BONE.spine2} orient="up">
@@ -183,7 +202,7 @@ function Wardrobe({
       </BoneFollow>
 
       <BoneFollow root={root} bone={BONE.hips} orient="up">
-        <mesh position={[0, -0.55, 0]} castShadow>
+        <mesh position={[0, ducking ? -0.38 : -0.55, 0]} scale={[1, ducking ? 0.62 : 1, 1]} castShadow>
           <cylinderGeometry args={[0.17, 0.36, 0.95, 18]} />
           <Cloth color={cloak} fabricNor={fabricNor} fabricRough={fabricRough} />
         </mesh>
@@ -234,21 +253,22 @@ function Wardrobe({
             <meshStandardMaterial color="#3a2414" roughness={0.42} metalness={0.08} />
           </mesh>
           <mesh position={[0, 0.22, 0]}>
-            <sphereGeometry args={[0.022, 10, 10]} />
+            <sphereGeometry args={[casting ? 0.038 : 0.022, 10, 10]} />
             <meshStandardMaterial
               color={accentCol}
               emissive={accentCol}
-              emissiveIntensity={3.2}
+              emissiveIntensity={casting ? 6.5 : 3.2}
               toneMapped={false}
             />
           </mesh>
+          {casting && <pointLight color={accent} intensity={7} distance={3.4} position={[0, 0.22, 0]} />}
         </group>
       </BoneFollow>
     </>
   )
 }
 
-export function WizardRig({ actor }: { actor: Actor }) {
+export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine }) {
   const arch = ARCHETYPE_BY_ID[actor.archetypeId]
   const team = TEAM_BY_ID[actor.teamId]
   const { scene, animations } = useGLTF('/models/xbot.glb')
@@ -257,12 +277,31 @@ export function WizardRig({ actor }: { actor: Actor }) {
   const body = useRef<Group>(null)
   const { actions } = useAnimations(animations, group)
   const current = useRef('idle')
+  const bones = useRef<BoneMap | null>(null)
   const maps = useGarmentMaps()
   const cloak = actor.isPlayer ? arch.cloak : team.colors.cloth
   const trim = team.colors.secondary
   const bulk = arch.id === 'cinder-warden' ? 1.045 : 0.98
 
   useLayoutEffect(() => {
+    bones.current = {
+      hips: findBone(cloned, BONE.hips),
+      spine: findBone(cloned, BONE.spine),
+      spine1: findBone(cloned, BONE.spine1),
+      spine2: findBone(cloned, BONE.spine2),
+      neck: findBone(cloned, BONE.neck),
+      head: findBone(cloned, BONE.head),
+      leftArm: findBone(cloned, BONE.leftArm),
+      rightArm: findBone(cloned, BONE.rightArm),
+      leftFore: findBone(cloned, BONE.leftFore),
+      rightFore: findBone(cloned, BONE.rightFore),
+      leftUpLeg: findBone(cloned, BONE.leftUpLeg),
+      rightUpLeg: findBone(cloned, BONE.rightUpLeg),
+      leftLeg: findBone(cloned, BONE.leftLeg),
+      rightLeg: findBone(cloned, BONE.rightLeg),
+    }
+    const head = findBone(cloned, BONE.head)
+    if (head) head.scale.setScalar(0.01)
     cloned.traverse((o) => {
       const mesh = o as Mesh
       mesh.frustumCulled = false
@@ -293,7 +332,7 @@ export function WizardRig({ actor }: { actor: Actor }) {
     const b = body.current
     if (!g) return
     g.visible = actor.alive || actor.action === 'dead'
-    g.position.set(actor.x, 0, actor.z)
+    g.position.set(actor.x, actor.airY, actor.z)
     g.rotation.y = actor.yaw
 
     const want = clipFor(actor.action)
@@ -313,21 +352,16 @@ export function WizardRig({ actor }: { actor: Actor }) {
       current.current = want
     }
 
-    const arm = findBone(cloned, BONE.rightArm)
-    const fore = findBone(cloned, BONE.rightFore)
-    const cast = actor.action === 'cast' ? 1 : actor.action === 'block' ? 0.45 : 0
-    if (arm && cast) {
-      arm.rotation.z -= cast * 1.15
-      arm.rotation.y += cast * 0.28
-    }
-    if (fore && cast) {
-      fore.rotation.y += cast * 0.55
+    if (bones.current) {
+      if (bones.current.head) bones.current.head.scale.setScalar(0.01)
+      applyCombatPose(bones.current, actor, engine.time)
     }
 
     if (b) {
-      const dead = !actor.alive || actor.action === 'dead'
-      b.rotation.x += ((dead ? -Math.PI / 2 : 0) - b.rotation.x) * Math.min(1, dt * 6)
-      b.position.y += ((dead ? 0.12 : 0) - b.position.y) * Math.min(1, dt * 6)
+      const dead = !actor.alive || actor.action === 'dead' || actor.action === 'hitHeavy'
+      const flop = dead ? -Math.PI / 2 : 0
+      b.rotation.x += (flop - b.rotation.x) * Math.min(1, dt * 5)
+      b.position.y += ((dead ? 0.12 : 0) - b.position.y) * Math.min(1, dt * 5)
     }
   })
 
@@ -341,6 +375,10 @@ export function WizardRig({ actor }: { actor: Actor }) {
           trim={trim}
           accent={arch.accent}
           pointed={arch.hat}
+          skin={arch.skin}
+          hair={arch.hair}
+          ducking={actor.ducking || actor.action === 'duck'}
+          casting={actor.action === 'cast' || actor.action === 'combo'}
           leatherDiff={maps.leatherDiff}
           leatherNor={maps.leatherNor}
           fabricNor={maps.fabricNor}

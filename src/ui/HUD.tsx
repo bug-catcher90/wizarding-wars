@@ -76,10 +76,12 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       <div className="topleft">
         <div className="house" style={{ color: team.colors.secondary }}>{team.name}</div>
         <div>{hud.playerName}</div>
-        <div className="muted">{hud.kills} felled · {hud.alive} remain</div>
+        <div className="muted">
+          {engine.mode === 'duel' ? `${hud.kills ? 'Rival down' : '1v1'} · combo ${engine.player.combo}` : `${hud.kills} felled · ${hud.alive} remain`}
+        </div>
       </div>
       <div className="topright">
-        <div>Veil {hud.zoneRadius.toFixed(0)}</div>
+        <div>{engine.mode === 'duel' ? 'Duel Circle' : `Veil ${hud.zoneRadius.toFixed(0)}`}</div>
         <div className="muted">
           {Object.entries(hud.teamAlive).map(([id, n]) => (
             <span key={id} style={{ color: TEAM_BY_ID[id].colors.primary, marginLeft: 8 }}>{n}</span>
@@ -89,11 +91,23 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       {help && (
         <div className="help panel">
           <h4>How to play</h4>
-          <div><kbd>WASD</kbd> walk · <kbd>Shift</kbd> sprint</div>
-          <div><kbd>LMB</kbd> light · hold for heavy</div>
-          <div><kbd>RMB</kbd> Aegis Veil</div>
-          <div><kbd>Space</kbd> dodge · <kbd>1-4</kbd> spells</div>
-          <div><kbd>E</kbd> loot / stations · <kbd>R</kbd> potion · <kbd>G</kbd> trap</div>
+          {engine.mode === 'duel' ? (
+            <>
+              <div><kbd>WASD</kbd> walk · <kbd>Shift</kbd> sprint</div>
+              <div><kbd>LMB</kbd> wandstrike · hold for heavy · combos chain</div>
+              <div><kbd>RMB</kbd> ward / block</div>
+              <div><kbd>Space</kbd> jump · <kbd>C</kbd> duck · <kbd>Q</kbd> dodge</div>
+              <div><kbd>1-3</kbd> spells · three cast styles cycle</div>
+            </>
+          ) : (
+            <>
+              <div><kbd>WASD</kbd> walk · <kbd>Shift</kbd> sprint</div>
+              <div><kbd>LMB</kbd> light · hold for heavy</div>
+              <div><kbd>RMB</kbd> Aegis Veil</div>
+              <div><kbd>Space</kbd> dodge · <kbd>1-4</kbd> spells</div>
+              <div><kbd>E</kbd> loot / stations · <kbd>R</kbd> potion · <kbd>G</kbd> trap</div>
+            </>
+          )}
           <div><kbd>H</kbd> hide this</div>
           <button className="btn ghost" style={{ marginTop: 8, padding: '6px 10px' }} onClick={() => toggle(false)}>Close</button>
         </div>

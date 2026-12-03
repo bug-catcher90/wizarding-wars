@@ -58,7 +58,8 @@ export const useGame = create<Store>((set, get) => ({
     set({ phase: 'teamSorting', assignedTeam: bias, sortingDone: false })
   },
   finishSorting: () => set({ sortingDone: true }),
-  startMatch: () => set({ phase: 'match', matchResult: null, helpOpen: true }),
+  startMatch: () =>
+    set({ phase: 'match', matchResult: null, helpOpen: get().selectedGame !== 'duel-circle' }),
   endMatch: (matchResult) => set({ phase: 'results', matchResult }),
   playAgain: () =>
     set({

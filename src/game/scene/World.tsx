@@ -20,7 +20,7 @@ function Actors({ engine }: { engine: GameEngine }) {
       const sh = shields.current[i]
       if (sh) {
         sh.visible = a.alive && a.blocking
-        sh.position.set(a.x, 1.42, a.z)
+        sh.position.set(a.x + Math.sin(a.yaw) * 0.55, 1.28 + a.airY, a.z + Math.cos(a.yaw) * 0.55)
       }
     })
   })
@@ -28,24 +28,24 @@ function Actors({ engine }: { engine: GameEngine }) {
     <group>
       {engine.actors.map((a, i) => (
         <group key={a.id}>
-          <WizardRig actor={a} />
+          <WizardRig actor={a} engine={engine} />
           <mesh
             ref={(el) => {
               if (el) shields.current[i] = el
             }}
             visible={false}
           >
-            <sphereGeometry args={[1.05, 32, 24]} />
+            <sphereGeometry args={[0.62, 24, 18]} />
             <meshPhysicalMaterial
               color="#f0d48a"
               transparent
-              opacity={0.18}
+              opacity={0.22}
               emissive="#d4b15a"
-              emissiveIntensity={1.8}
-              roughness={0.15}
-              metalness={0.2}
-              transmission={0.35}
-              thickness={0.4}
+              emissiveIntensity={1.4}
+              roughness={0.18}
+              metalness={0.22}
+              transmission={0.45}
+              thickness={0.28}
             />
           </mesh>
         </group>
@@ -155,16 +155,25 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     const p = engine.player
     const pitch = engine.cameraPitch
     const yaw = engine.cameraYaw
-    const shoulder = 0.48
-    const eye = 1.58
-    let dist = 4.15
-    for (; dist >= 1.05; dist -= 0.2) {
-      const x = p.x - Math.sin(yaw) * Math.cos(pitch) * dist + Math.cos(yaw) * shoulder
-      const z = p.z - Math.cos(yaw) * Math.cos(pitch) * dist - Math.sin(yaw) * shoulder
-      if (!insideSolid(x, z, 0.45)) {
-        _cam.set(x, eye + Math.sin(pitch) * 1.2, z)
-        break
+    const baseShoulder = engine.mode === 'duel' ? 0.82 : 0.48
+    const eye = 1.62 + p.airY
+    let dist = engine.mode === 'duel' ? 3.55 : 4.15
+    let placed = false
+    for (; dist >= 0.85; dist -= 0.18) {
+      for (const shMul of [1, 0.45, 0]) {
+        const shoulder = baseShoulder * shMul
+        const x = p.x - Math.sin(yaw) * Math.cos(pitch) * dist + Math.cos(yaw) * shoulder
+        const z = p.z - Math.cos(yaw) * Math.cos(pitch) * dist - Math.sin(yaw) * shoulder
+        if (!insideSolid(x, z, 0.5)) {
+          _cam.set(x, eye + Math.sin(pitch) * 1.2, z)
+          placed = true
+          break
+        }
       }
+      if (placed) break
+    }
+    if (!placed) {
+      _cam.set(p.x, eye + 0.4, p.z)
     }
     if (!booted.current) {
       camera.position.copy(_cam)
@@ -172,10 +181,29 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     } else {
       camera.position.lerp(_cam, 0.28)
     }
-    _look.set(p.x + Math.sin(yaw) * 5.2, eye - 0.12 + Math.sin(pitch) * 0.18, p.z + Math.cos(yaw) * 5.2)
+    _look.set(p.x + Math.sin(yaw) * 4.6, eye + 0.08 + Math.sin(pitch) * 0.18, p.z + Math.cos(yaw) * 4.6)
     camera.lookAt(_look)
   })
   return null
+}
+
+function DuelRing() {
+  return (
+    <group position={[18, 0.04, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[8.35, 8.85, 72]} />
+        <meshBasicMaterial color="#f0d48a" transparent opacity={0.55} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+        <ringGeometry args={[2.1, 2.28, 48]} />
+        <meshBasicMaterial color="#d4b15a" transparent opacity={0.4} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
+        <circleGeometry args={[8.4, 64]} />
+        <meshBasicMaterial color="#f0d48a" transparent opacity={0.05} />
+      </mesh>
+    </group>
+  )
 }
 
 export function MatchWorld({ engine }: { engine: GameEngine }) {
@@ -185,11 +213,12 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
       <CameraRig engine={engine} />
       <Actors engine={engine} />
       <SpellVfx engine={engine} />
-      <LootView engine={engine} />
-      <TrapsView engine={engine} />
-      <ZoneRing engine={engine} />
+      {engine.mode === 'duel' && <DuelRing />}
+      {engine.mode !== 'duel' && <LootView engine={engine} />}
+      {engine.mode !== 'duel' && <TrapsView engine={engine} />}
+      {engine.mode !== 'duel' && <ZoneRing engine={engine} />}
       <EffectComposer enableNormalPass={false} multisampling={0}>
-        <Bloom luminanceThreshold={0.55} intensity={0.85} mipmapBlur luminanceSmoothing={0.2} />
+        <Bloom luminanceThreshold={0.38} intensity={engine.mode === 'duel' ? 1.15 : 0.85} mipmapBlur luminanceSmoothing={0.18} />
         <Vignette eskil={false} offset={0.22} darkness={0.62} />
         <SMAA />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

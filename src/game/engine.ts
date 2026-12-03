@@ -61,8 +61,26 @@ export type Actor = {
   wardUntil: number
   speedUntil: number
   speed: number
-  action: 'idle' | 'walk' | 'run' | 'cast' | 'dodge' | 'block' | 'dead'
+  action:
+    | 'idle'
+    | 'walk'
+    | 'run'
+    | 'cast'
+    | 'combo'
+    | 'dodge'
+    | 'block'
+    | 'duck'
+    | 'jump'
+    | 'hitHigh'
+    | 'hitLow'
+    | 'hitHeavy'
+    | 'dead'
   actionUntil: number
+  actionStart: number
+  castStyle: number
+  ducking: boolean
+  airY: number
+  vy: number
   ai: { kind: 'loot' | 'fight' | 'zone' | 'wander'; tx: number; tz: number; think: number }
 }
 
@@ -80,6 +98,8 @@ export type Projectile = {
   radius: number
   color: string
   element: ElementKind
+  height: 'high' | 'mid' | 'low'
+  heavy: boolean
 }
 
 export type LootNode = {
@@ -124,11 +144,21 @@ export type Zone = {
 
 export type Toast = { id: string; text: string; life: number }
 
+export type ImpactFx = {
+  id: string
+  x: number
+  y: number
+  z: number
+  color: string
+  life: number
+}
+
 export type EngineConfig = {
   playerName: string
   archetypeId: string
   teamId: string
   serverId: string
+  mode?: 'wardfall' | 'duel'
 }
 
 export type HudSnap = {
@@ -277,19 +307,26 @@ function makeActor(opts: {
     speed: 0,
     action: 'idle',
     actionUntil: 0,
+    actionStart: 0,
+    castStyle: 0,
+    ducking: false,
+    airY: 0,
+    vy: 0,
     ai: { kind: 'wander', tx: p.x, tz: p.z, think: rand(0.2, 0.8) },
   }
 }
 
 export class GameEngine {
   time = 0
-  player: Actor
+  mode: 'wardfall' | 'duel' = 'wardfall'
+  player!: Actor
   actors: Actor[] = []
   projectiles: Projectile[] = []
   loot: LootNode[] = []
   traps: Trap[] = []
   floats: FloatText[] = []
   toasts: Toast[] = []
+  impacts: ImpactFx[] = []
   zone: Zone = { x: 0, z: 0, radius: 58, target: 58, pause: 18, shrinking: false, dps: 4, phase: 0 }
   cameraYaw = 0
   cameraPitch = 0.12
@@ -309,6 +346,53 @@ export class GameEngine {
   private lmbWas = false
 
   constructor(cfg: EngineConfig) {
+    this.mode = cfg.mode ?? (cfg.serverId === 'duel-yard' ? 'duel' : 'wardfall')
+    if (this.mode === 'duel') this.setupDuel(cfg)
+    else this.setupWardfall(cfg)
+    this.cameraYaw = this.player.yaw
+  }
+
+  private setupDuel(cfg: EngineConfig) {
+    const playerArch = cfg.archetypeId
+    const cpuArch = PLAYABLE_IDS.find((id) => id !== playerArch) ?? 'frost-binder'
+    const playerTeam = playerArch === 'cinder-warden' ? 'vesperlyn' : 'caelith'
+    const cpuTeam = playerTeam === 'vesperlyn' ? 'caelith' : 'vesperlyn'
+
+    this.player = makeActor({
+      id: 'player',
+      name: cfg.playerName || 'Adept',
+      isPlayer: true,
+      teamId: playerTeam,
+      archetypeId: playerArch,
+      slot: 0,
+    })
+    this.player.x = 18
+    this.player.z = 6.4
+    this.player.yaw = Math.PI
+    this.actors.push(this.player)
+
+    const cpu = makeActor({
+      id: 'cpu',
+      name: 'Rival Adept',
+      isPlayer: false,
+      teamId: cpuTeam,
+      archetypeId: cpuArch,
+      slot: 0,
+    })
+    cpu.x = 18
+    cpu.z = -6.4
+    cpu.yaw = 0
+    cpu.ai = { kind: 'fight', tx: 18, tz: 6.4, think: 0.12 }
+    this.actors.push(cpu)
+
+    this.player.maxHp = Math.round(this.player.maxHp * 2.4)
+    this.player.hp = this.player.maxHp
+    this.loot = []
+    this.zone = { x: 0, z: 0, radius: 80, target: 80, pause: 999, shrinking: false, dps: 0, phase: 0 }
+    this.toast('Duel Circle. One rival. Finish them.')
+  }
+
+  private setupWardfall(cfg: EngineConfig) {
     const archIds = PLAYABLE_IDS.length ? PLAYABLE_IDS : Object.keys(ARCHETYPE_BY_ID)
     const teams = TEAMS.map((t) => t.id)
     const slots: Record<string, number> = { vesperlyn: 0, caelith: 0, briarholt: 0, noxara: 0 }
@@ -352,8 +436,6 @@ export class GameEngine {
         kind: s.pool,
       }
     })
-
-    this.cameraYaw = this.player.yaw
     this.toast('The Aegis Veil holds. Loot, brew, and last.')
   }
 
@@ -376,7 +458,11 @@ export class GameEngine {
     if (down && code === 'Digit2') this.castSlot(1)
     if (down && code === 'Digit3') this.castSlot(2)
     if (down && code === 'Digit4') this.castSlot(3)
-    if (down && code === 'Space') this.dodge(this.player)
+    if (down && code === 'Space') {
+      if (this.mode === 'duel') this.jump(this.player)
+      else this.dodge(this.player)
+    }
+    if (down && code === 'KeyQ') this.dodge(this.player)
     if (down && code === 'Escape') this.station = null
   }
 
@@ -480,14 +566,27 @@ export class GameEngine {
     this.toast(`Placed ${LOOT_BY_ID[have].name}`)
   }
 
+  private beginAction(a: Actor, action: Actor['action'], duration: number) {
+    a.action = action
+    a.actionStart = this.time
+    a.actionUntil = this.time + duration
+  }
+
+  private jump(a: Actor) {
+    if (!a.alive || a.airY > 0.08 || a.stamina < 10) return
+    if (this.time < a.actionUntil && (a.action === 'hitHeavy' || a.action === 'cast' || a.action === 'combo')) return
+    a.stamina -= 10
+    a.vy = 6.6
+    this.beginAction(a, 'jump', 0.72)
+  }
+
   private dodge(a: Actor) {
     if (this.time < a.dodgeUntil || a.stamina < 18 || !a.alive) return
     a.stamina -= 18
     a.dodgeUntil = this.time + 0.55
     a.invulnUntil = this.time + 0.32
-    a.action = 'dodge'
-    a.actionUntil = this.time + 0.4
-    const sp = 7
+    this.beginAction(a, 'dodge', 0.42)
+    const sp = this.mode === 'duel' ? 4.2 : 7
     const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, 0.6)
     a.x = n.x
     a.z = n.z
@@ -519,7 +618,14 @@ export class GameEngine {
     return m
   }
 
-  private hurt(target: Actor, amount: number, src: Actor, element: ElementKind, control = 0) {
+  private hurt(
+    target: Actor,
+    amount: number,
+    src: Actor,
+    element: ElementKind,
+    control = 0,
+    opts?: { height?: Projectile['height']; heavy?: boolean },
+  ) {
     if (!target.alive) return
     if (this.time < target.invulnUntil) {
       this.float(target.x, target.z, 'miss', '#aaa')
@@ -536,6 +642,7 @@ export class GameEngine {
       target.wardUntil = 0
       this.float(target.x, target.z, 'ward', '#a78bfa')
     }
+    if (this.mode === 'duel' && target.isPlayer) dmg *= 0.52
     dmg = Math.max(1, Math.round(dmg))
     target.hp -= dmg
     target.lastHitBy = src.id
@@ -548,22 +655,30 @@ export class GameEngine {
     if (target.hp <= 0) {
       target.hp = 0
       target.alive = false
+      this.beginAction(target, 'dead', 2.4)
       src.kills += 1
       this.toast(`${src.name} felled ${target.name}`)
       this.checkEnd()
+      return
     }
+    const heavy = Boolean(opts?.heavy) || dmg >= 24
+    const kind: Actor['action'] = heavy ? 'hitHeavy' : opts?.height === 'low' ? 'hitLow' : 'hitHigh'
+    this.beginAction(target, kind, heavy ? 1.05 : 0.42)
+    if (heavy) target.rootUntil = Math.max(target.rootUntil, this.time + 0.7)
   }
 
   private spawnBolt(a: Actor, spell: SpellDef, yaw = a.yaw) {
     const fx = Math.sin(yaw)
     const fz = Math.cos(yaw)
+    const height: Projectile['height'] = a.castStyle === 0 ? 'high' : a.castStyle === 2 ? 'low' : 'mid'
+    const y = a.airY + (height === 'high' ? 1.72 : height === 'low' ? 1.12 : 1.48)
     this.projectiles.push({
       id: `p-${this.pid++}`,
       ownerId: a.id,
       teamId: a.teamId,
       spellId: spell.id,
       x: a.x + fx * 1.15,
-      y: 1.52,
+      y,
       z: a.z + fz * 1.15,
       vx: fx * spell.speed,
       vz: fz * spell.speed,
@@ -571,6 +686,8 @@ export class GameEngine {
       radius: spell.radius,
       color: spell.color,
       element: spell.element,
+      height,
+      heavy: spell.damage >= 24 || a.combo >= 3,
     })
   }
 
@@ -608,9 +725,17 @@ export class GameEngine {
       return
     }
     a.stamina -= spell.stamina
-    a.cds[spell.id] = spell.cooldown
-    a.action = 'cast'
-    a.actionUntil = this.time + 0.5
+    a.cds[spell.id] = this.mode === 'duel' ? spell.cooldown * 0.42 : spell.cooldown
+    if (this.time <= a.comboUntil && a.combo >= 1) {
+      a.combo += 1
+      a.castStyle = (a.castStyle + 1) % 3
+      this.beginAction(a, 'combo', 0.58)
+    } else {
+      a.combo = 1
+      a.castStyle = Math.floor(Math.random() * 3)
+      this.beginAction(a, 'cast', 0.52)
+    }
+    a.comboUntil = this.time + (this.mode === 'duel' ? 1.85 : 1.15)
     if (spell.kind === 'projectile' || spell.kind === 'control') {
       this.spawnBolt(a, spell)
     } else if (spell.kind === 'aoe' || spell.kind === 'heal') {
@@ -633,11 +758,11 @@ export class GameEngine {
     const arch = ARCHETYPE_BY_ID[a.archetypeId]
     if (this.time > a.comboUntil) a.combo = 0
     a.combo = (a.combo % 3) + 1
-    a.comboUntil = this.time + 1.05
+    a.comboUntil = this.time + (this.mode === 'duel' ? 1.6 : 1.05)
     a.attackCd = a.combo === 3 ? 0.55 : 0.32
     a.stamina = Math.max(0, a.stamina - 4)
-    a.action = 'cast'
-    a.actionUntil = this.time + 0.38
+    a.castStyle = (a.combo - 1) % 3
+    this.beginAction(a, a.combo >= 2 ? 'combo' : 'cast', a.combo >= 2 ? 0.5 : 0.4)
     const bolt = { ...SPELL_BY_ID['basic-bolt'] }
     bolt.element = arch.element
     bolt.color = arch.accent
@@ -650,8 +775,8 @@ export class GameEngine {
     a.attackCd = 0.85
     a.stamina = Math.max(0, a.stamina - 10)
     a.combo = 0
-    a.action = 'cast'
-    a.actionUntil = this.time + 0.55
+    a.castStyle = 0
+    this.beginAction(a, 'cast', 0.58)
     const arch = ARCHETYPE_BY_ID[a.archetypeId]
     const bolt = { ...SPELL_BY_ID['heavy-bolt'] }
     bolt.element = arch.element
@@ -729,9 +854,29 @@ export class GameEngine {
 
     if (loot && ld < 1.8) this.pickup(a, loot)
 
-    if (nearest && nd < 12 && Math.random() < 0.55) {
+    if (this.mode === 'duel' && nearest) {
+      a.ai.kind = 'fight'
       a.yaw = Math.atan2(nearest.x - a.x, nearest.z - a.z)
-      if (nd < 4 && Math.random() < 0.2) this.dodge(a)
+      const desired = 8.2
+      if (nd < desired) {
+        const ang = Math.atan2(a.x - nearest.x, a.z - nearest.z)
+        a.ai.tx = nearest.x + Math.sin(ang) * desired
+        a.ai.tz = nearest.z + Math.cos(ang) * desired
+      } else {
+        a.ai.tx = nearest.x
+        a.ai.tz = nearest.z
+      }
+    }
+
+    const reach = this.mode === 'duel' ? 18 : 12
+    if (nearest && nd < reach && Math.random() < (this.mode === 'duel' ? 0.82 : 0.55)) {
+      a.yaw = Math.atan2(nearest.x - a.x, nearest.z - a.z)
+      if (this.mode === 'duel') {
+        if (nd < 5 && Math.random() < 0.16) this.dodge(a)
+        if (Math.random() < 0.1) this.jump(a)
+        a.ducking = Math.random() < 0.1
+        a.blocking = Math.random() < 0.22
+      } else if (nd < 4 && Math.random() < 0.2) this.dodge(a)
       if (a.hp < a.maxHp * 0.35 && Math.random() < 0.25) {
         const heal = a.spells.map((s) => SPELL_BY_ID[s]).find((s) => s.kind === 'heal' || s.kind === 'buff')
         if (heal) this.cast(a, heal)
@@ -769,12 +914,24 @@ export class GameEngine {
     } else {
       a.speed = 0
     }
+    const locked =
+      this.time < a.actionUntil &&
+      (a.action === 'cast' ||
+        a.action === 'combo' ||
+        a.action === 'jump' ||
+        a.action === 'hitHigh' ||
+        a.action === 'hitLow' ||
+        a.action === 'hitHeavy' ||
+        a.action === 'dodge' ||
+        a.action === 'dead')
     if (!a.alive) a.action = 'dead'
+    else if (locked) {
+      /* hold posed action */
+    } else if (a.ducking) a.action = 'duck'
+    else if (a.airY > 0.12) a.action = 'jump'
     else if (this.time < a.dodgeUntil) a.action = 'dodge'
     else if (a.blocking) a.action = 'block'
-    else if (this.time < a.actionUntil && a.action === 'cast') {
-      /* hold cast */
-    } else if (a.speed > 9.5) a.action = 'run'
+    else if (a.speed > 9.5) a.action = 'run'
     else if (a.speed > 0.6) a.action = 'walk'
     else a.action = 'idle'
   }
@@ -791,8 +948,10 @@ export class GameEngine {
     this.mouseDy = 0
 
     const p = this.player
+    p.ducking = this.mode === 'duel' && (this.keys.has('KeyC') || this.keys.has('ControlLeft')) && p.airY < 0.08
     p.blocking = this.rmb && p.stamina > 4
     if (p.blocking) p.stamina -= 18 * dt
+    if (p.ducking) p.stamina = Math.max(0, p.stamina - 6 * dt)
 
     const yaw = this.cameraYaw
     p.yaw = yaw
@@ -816,6 +975,12 @@ export class GameEngine {
     this.lmbWas = this.lmb
 
     for (const a of this.actors) {
+      a.vy -= 18 * dt
+      a.airY += a.vy * dt
+      if (a.airY <= 0) {
+        a.airY = 0
+        a.vy = 0
+      }
       if (!a.alive) continue
       a.attackCd = Math.max(0, a.attackCd - dt)
       for (const k of Object.keys(a.cds)) a.cds[k] = Math.max(0, a.cds[k] - dt)
@@ -833,14 +998,19 @@ export class GameEngine {
         }
       }
       if (!a.isPlayer) {
-        a.ai.think -= dt
-        if (a.ai.think <= 0) {
-          a.ai.think = rand(0.25, 0.7)
-          this.thinkBot(a)
+        if (this.mode === 'duel' && this.time < 1.6) {
+          a.action = 'idle'
+          a.speed = 0
+        } else {
+          a.ai.think -= dt
+          if (a.ai.think <= 0) {
+            a.ai.think = this.mode === 'duel' ? rand(0.38, 0.7) : rand(0.25, 0.7)
+            this.thinkBot(a)
+          }
+          const dx = a.ai.tx - a.x
+          const dz = a.ai.tz - a.z
+          this.moveActor(a, dx, dz, dt, a.ai.kind === 'zone' || a.ai.kind === 'fight')
         }
-        const dx = a.ai.tx - a.x
-        const dz = a.ai.tz - a.z
-        this.moveActor(a, dx, dz, dt, a.ai.kind === 'zone' || a.ai.kind === 'fight')
       }
     }
 
@@ -853,14 +1023,30 @@ export class GameEngine {
       for (const t of this.actors) {
         if (!t.alive || t.teamId === pr.teamId) continue
         if (dist(t.x, t.z, pr.x, pr.z) < 0.85 + pr.radius) {
-          if (owner) this.hurt(t, spell.damage, owner, pr.element, spell.control)
+          if (t.ducking && pr.height === 'high') {
+            this.float(t.x, t.z, 'under', '#c9d6e8')
+            continue
+          }
+          if (t.airY > 0.55 && pr.height === 'low') {
+            this.float(t.x, t.z, 'over', '#c9d6e8')
+            continue
+          }
+          const dmg = pr.heavy ? spell.damage * 1.15 : spell.damage
+          if (owner) this.hurt(t, dmg, owner, pr.element, spell.control, { height: pr.height, heavy: pr.heavy })
           if (spell.kind === 'control') this.aoe(owner ?? t, spell, t.x, t.z)
           pr.life = 0
           break
         }
       }
     }
+    for (const pjt of this.projectiles) {
+      if (pjt.life <= 0) this.impacts.push({ id: `i-${this.pid++}`, x: pjt.x, y: pjt.y, z: pjt.z, color: pjt.color, life: 0.32 })
+    }
     this.projectiles = this.projectiles.filter((pjt) => pjt.life > 0)
+    this.impacts = this.impacts.filter((im) => {
+      im.life -= dt
+      return im.life > 0
+    })
 
     for (const tr of this.traps) {
       tr.life -= dt
@@ -918,6 +1104,16 @@ export class GameEngine {
     if (this.ended) return
     const living = this.actors.filter((a) => a.alive)
     const teams = new Set(living.map((a) => a.teamId))
+    if (this.mode === 'duel') {
+      if (!this.player.alive) {
+        this.finish(false, 'Beaten', 'The rival holds the Circle.')
+        return
+      }
+      if (living.length === 1 && living[0].id === 'player') {
+        this.finish(true, 'Circle held', `${this.player.name} stands. The rival is down.`)
+      }
+      return
+    }
     if (!this.player.alive) {
       this.finish(false, 'Fallen', `${this.player.name} was undone in the Courtyard of Veils.`)
       return
