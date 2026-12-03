@@ -14,7 +14,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import type { WardrobeLoadout } from '../../data/wardrobe'
-import { loadClothesKit, type ClothesKit } from './clothesKit'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { loadClothesKit, loadDonorScene, type ClothesKit } from './clothesKit'
 import {
   bindBodyToMixamo,
   loadLocoKit,
@@ -31,7 +32,7 @@ import {
   stripMixamoNames,
   uniqueSkinnedGeometry,
 } from './mixamoRig'
-import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
+import { applyBodyShape, bakeBodyMorphs, dressOutfit, graftDonorHeadAndHands } from './outfit'
 
 export type Locomotion = LocoName
 
@@ -120,7 +121,7 @@ export async function buildWardrobeFigure(url: string, archetypeId: string, load
   const cloned = await parseBody(pack.bodyBuffer)
   applyBodyShape(
     cloned,
-    frost ? { feminine: 1, masculine: 0 } : { masculine: 1, feminine: 0, muscular: 0.35 },
+    frost ? { feminine: 1, masculine: 0 } : { masculine: 1, feminine: 0, muscular: 0.1 },
   )
   bakeBodyMorphs(cloned)
   cloned.updateMatrixWorld(true)
@@ -139,6 +140,11 @@ export async function buildWardrobeFigure(url: string, archetypeId: string, load
     pack.kit,
   )
   const clips = bindBodyToMixamo(cloned, pack.loco)
+  const donor = cloneSkinned(await loadDonorScene(frost))
+  uniqueSkinnedGeometry(donor)
+  stripMixamoNames(donor)
+  donor.updateMatrixWorld(true)
+  graftDonorHeadAndHands(cloned, donor, arch.skin, { hair: !!loadout.hair })
   cloned.updateMatrixWorld(true)
   const dim = measureStandingHeight(cloned)
   const targetH = frost ? 1.68 : 1.78

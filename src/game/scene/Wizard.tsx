@@ -35,8 +35,8 @@ import {
   stripMixamoNames,
 } from './mixamoRig'
 import { combatLoadout } from '../../data/wardrobe'
-import { loadClothesKit, type ClothesKit } from './clothesKit'
-import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
+import { loadClothesKit, loadDonorScene, type ClothesKit } from './clothesKit'
+import { applyBodyShape, bakeBodyMorphs, dressOutfit, graftDonorHeadAndHands } from './outfit'
 
 useGLTF.preload('/models/human/body.glb')
 void loadClothesKit()
@@ -220,6 +220,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const trousers = '#111113'
   const [kit, setKit] = useState<ClothesKit | null>(null)
   const [loco, setLoco] = useState<LocoKit | null>(null)
+  const [donorScene, setDonorScene] = useState<Object3D | null>(null)
   useEffect(() => {
     let live = true
     loadClothesKit().then((next) => {
@@ -228,13 +229,16 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     loadLocoKit().then((next) => {
       if (live) setLoco(next)
     })
+    loadDonorScene(frost).then((next) => {
+      if (live) setDonorScene(next)
+    })
     return () => {
       live = false
     }
-  }, [])
+  }, [frost])
 
   const rig = useMemo(() => {
-    if (!loco) return null
+    if (!loco || !donorScene) return null
     const cloned = cloneSkinned(scene)
     uniqueSkinnedGeometry(cloned)
     stripMixamoNames(cloned)
@@ -242,7 +246,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       cloned,
       arch.id === 'frost-binder'
         ? { feminine: 1, masculine: 0 }
-        : { masculine: 1, feminine: 0, muscular: 0.35 },
+        : { masculine: 1, feminine: 0, muscular: 0.1 },
     )
     bakeBodyMorphs(cloned)
     cloned.updateMatrixWorld(true)
@@ -261,13 +265,18 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       kit ?? undefined,
     )
     const clips = bindBodyToMixamo(cloned, loco)
+    const donor = cloneSkinned(donorScene)
+    uniqueSkinnedGeometry(donor)
+    stripMixamoNames(donor)
+    donor.updateMatrixWorld(true)
+    graftDonorHeadAndHands(cloned, donor, arch.skin, { hair: true })
     const dim = measureStandingHeight(cloned)
     const targetH = arch.id === 'frost-binder' ? 1.68 : 1.78
     const fit = fitHeightScale(dim.height, targetH)
     return { cloned, clips, fit, minY: dim.minY }
     // Texture wrapper identity changes every R3F frame; do not re-skin on it.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dress on rig/colors, not map wrapper identity
-  }, [scene, loco, kit, arch.id, arch.hair, arch.skin, arch.hat, shirt, trousers, cloak])
+  }, [scene, loco, kit, donorScene, arch.id, arch.hair, arch.skin, arch.hat, shirt, trousers, cloak])
 
   const mixer = useMemo(() => (rig ? new AnimationMixer(rig.cloned) : null), [rig])
   const actions = useMemo(() => {

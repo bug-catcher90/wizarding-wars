@@ -17,6 +17,21 @@ function sceneOf(gltf: GLTF) {
   return gltf.scene
 }
 
+const donorCache: Record<string, Promise<Object3D>> = {}
+
+export function donorUrlFor(frost: boolean) {
+  return frost ? '/models/mixamo/Megan.glb' : '/models/mixamo/Remy.glb'
+}
+
+/** Cached Mixamo donor scene. Clone + uniqueSkinnedGeometry before mutating. */
+export function loadDonorScene(frost: boolean): Promise<Object3D> {
+  const url = donorUrlFor(frost)
+  if (!donorCache[url]) {
+    donorCache[url] = new GLTFLoader().loadAsync(url).then((gltf) => gltf.scene)
+  }
+  return donorCache[url]
+}
+
 export function loadClothesKit(): Promise<ClothesKit> {
   if (kitPromise) return kitPromise
   const loader = new GLTFLoader()

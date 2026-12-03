@@ -1,7 +1,6 @@
 import {
+  Box3,
   BufferGeometry,
-  CanvasTexture,
-  CircleGeometry,
   Color,
   CylinderGeometry,
   DoubleSide,
@@ -14,7 +13,6 @@ import {
   Quaternion,
   SkinnedMesh,
   SphereGeometry,
-  SRGBColorSpace,
   Uint16BufferAttribute,
   Vector3,
   type Bone,
@@ -23,6 +21,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { WardrobeLoadout } from '../../data/wardrobe'
 import { combatLoadout } from '../../data/wardrobe'
+import { normalizeBoneName } from './mixamoRig'
 import type { ClothesKit } from './clothesKit'
 import { makeProfileCloth } from './gown'
 
@@ -290,44 +289,124 @@ function kindsFromGeo(geo: BufferGeometry, bones: Bone[]): BoneKind[] {
   return kinds
 }
 
-/** Pull only the phalanges toward the palm. Leave the palm and knuckles so they do not crumple. */
-export function reshapeHands(root: Object3D) {
+/** Soften the Spine2/Shoulder weight cliff that folds into a shelf when Mixamo idle contracts the traps. */
+export function blendThoracicSkin(root: Object3D) {
   const body = findBody(root)
   if (!body) return
-  body.updateMatrixWorld(true)
+  const bones = body.skeleton.bones
+  const spine1 = bones.findIndex((b) => /Spine1$/.test(b.name))
+  const spine2 = bones.findIndex((b) => /Spine2$/.test(b.name))
+  const lSh = bones.findIndex((b) => /LeftShoulder$/.test(b.name))
+  const rSh = bones.findIndex((b) => /RightShoulder$/.test(b.name))
+  if (spine2 < 0) return
   const geo = body.geometry
   const pos = geo.attributes.position
-  const bones = body.skeleton.bones
-  const palmL = bones.find((b) => /LeftHand$/.test(b.name))
-  const palmR = bones.find((b) => /RightHand$/.test(b.name))
-  if (!palmL || !palmR) return
-  const toLocal = body.matrixWorld.clone().invert()
-  const L = palmL.getWorldPosition(new Vector3()).applyMatrix4(toLocal)
-  const R = palmR.getWorldPosition(new Vector3()).applyMatrix4(toLocal)
-  const p = new Vector3()
-  const fromPalm = new Vector3()
+  const idx = geo.attributes.skinIndex
+  const wt = geo.attributes.skinWeight
   for (let i = 0; i < pos.count; i++) {
-    const bone = bones[primaryFromGeo(geo, i)]
-    if (!bone) continue
-    const n = bone.name
-    if (!/Thumb|Index|Middle|Ring|Pinky/.test(n)) continue
-    p.set(pos.getX(i), pos.getY(i), pos.getZ(i))
-    const palm = /Left/.test(n) ? L : R
-    fromPalm.copy(p).sub(palm)
-    const dist = fromPalm.length()
-    if (dist < 0.04) continue
-    const t = smoothstep(0.04, 0.14, dist)
-    const k = 1 - t * (/Thumb/.test(n) ? 0.16 : 0.48)
-    p.copy(palm).addScaledVector(fromPalm, k)
-    const axis = fromPalm.normalize()
-    const alongLen = p.clone().sub(palm).dot(axis)
-    const radial = p.clone().sub(palm).addScaledVector(axis, -alongLen)
-    const r = radial.length()
-    if (r > 1e-5 && t > 0.2) {
-      radial.multiplyScalar(1 + 0.2 * t)
-      p.copy(palm).addScaledVector(axis, alongLen).add(radial)
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    if (y < 1.2 || y > 1.46 || z > 0.05) continue
+    const map = new Map<number, number>()
+    for (let k = 0; k < 4; k++) {
+      const id = idx.getComponent(i, k)
+      const w = wt.getComponent(i, k)
+      if (w > 0) map.set(id, (map.get(id) ?? 0) + w)
     }
-    pos.setXYZ(i, p.x, p.y, p.z)
+    const s2 = map.get(spine2) ?? 0
+    const sid = x < 0 ? lSh : rSh
+    const sh = sid >= 0 ? (map.get(sid) ?? 0) : 0
+    if (sid >= 0 && s2 > 0.18 && z < 0.03) {
+      const band = Math.sin(Math.min(1, Math.max(0, (y - 1.22) / 0.2)) * Math.PI)
+      const leak = s2 * 0.28 * band
+      map.set(spine2, s2 - leak)
+      map.set(sid, sh + leak)
+    }
+    if (spine1 >= 0 && y < 1.34) {
+      const s1 = map.get(spine1) ?? 0
+      const pool = s1 + (map.get(spine2) ?? 0)
+      if (pool > 0.12) {
+        const t = smoothstep(1.2, 1.34, y)
+        map.set(spine1, pool * (1 - t))
+        map.set(spine2, pool * t)
+      }
+    }
+    writeSkin(idx, wt, i, map)
+  }
+  idx.needsUpdate = true
+  wt.needsUpdate = true
+}
+
+/** Shave the remaining thoracic shelf without laplacian (which punched holes). */
+export function flattenThoracicShelf(root: Object3D) {
+  const body = findBody(root)
+  if (!body) return
+  const pos = body.geometry.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    if (y < 1.28 || y > 1.42 || z > -0.02 || Math.abs(x) > 0.13) continue
+    pos.setZ(i, z * 0.62 + -0.028 * 0.38)
+  }
+  pos.needsUpdate = true
+  body.geometry.computeVertexNormals()
+}
+
+/** Average the trap/shoulder band so Mixamo idle cannot fold a hard shelf. */
+export function smoothUpperBack(root: Object3D) {
+  const body = findBody(root)
+  if (!body) return
+  const geo = body.geometry
+  const pos = geo.attributes.position
+  const index = geo.index
+  if (!index) return
+  const n = pos.count
+  const adj: number[][] = Array.from({ length: n }, () => [])
+  for (let t = 0; t < index.count; t += 3) {
+    const a = index.getX(t)
+    const b = index.getX(t + 1)
+    const c = index.getX(t + 2)
+    adj[a].push(b, c)
+    adj[b].push(a, c)
+    adj[c].push(a, b)
+  }
+  const back = new Uint8Array(n)
+  for (let i = 0; i < n; i++) {
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    if (y > 1.22 && y < 1.44 && z < 0.02) back[i] = 1
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    const nx = new Float32Array(n)
+    const ny = new Float32Array(n)
+    const nz = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      if (!back[i] || adj[i].length === 0) {
+        nx[i] = pos.getX(i)
+        ny[i] = pos.getY(i)
+        nz[i] = pos.getZ(i)
+        continue
+      }
+      let ax = 0
+      let ay = 0
+      let az = 0
+      const neigh = adj[i]
+      for (const j of neigh) {
+        ax += pos.getX(j)
+        ay += pos.getY(j)
+        az += pos.getZ(j)
+      }
+      const m = neigh.length
+      const k = 0.28
+      nx[i] = pos.getX(i) * (1 - k) + (ax / m) * k
+      ny[i] = pos.getY(i) * (1 - k) + (ay / m) * k
+      nz[i] = pos.getZ(i) * (1 - k) + (az / m) * k
+    }
+    for (let i = 0; i < n; i++) {
+      if (back[i]) pos.setXYZ(i, nx[i], ny[i], nz[i])
+    }
   }
   pos.needsUpdate = true
   geo.computeVertexNormals()
@@ -454,27 +533,17 @@ export function blendLumbarSkin(root: Object3D) {
   wt.needsUpdate = true
 }
 
-/** Unhunch the neck slightly and shave the trap/thoracic shelf just below the shoulders. */
+/** Unhunch the neck slightly. The trap shelf is handled by blendThoracicSkin + smoothUpperBack. */
 export function straightenUpperBack(root: Object3D) {
   const body = findBody(root)
   if (!body) return
   const geo = body.geometry
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
     const y = pos.getY(i)
-    let z = pos.getZ(i)
-    if (y > 1.48) {
-      const k = smoothstep(1.48, 1.64, y)
-      z -= 0.008 * k
-    }
-    if (y > 1.18 && y < 1.42 && z < -0.02 && Math.abs(x) < 0.16) {
-      const k = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.24)) * Math.PI)
-      const side = smoothstep(0.16, 0.04, Math.abs(x))
-      const target = -0.028
-      if (z < target) z += (target - z) * 0.32 * k * side
-    }
-    pos.setXYZ(i, x, y, z)
+    if (y <= 1.48) continue
+    const k = smoothstep(1.48, 1.64, y)
+    pos.setZ(i, pos.getZ(i) - 0.008 * k)
   }
   pos.needsUpdate = true
   geo.computeVertexNormals()
@@ -767,175 +836,364 @@ function fitBrowsToHead(body: SkinnedMesh, geo: BufferGeometry) {
   pos.needsUpdate = true
 }
 
-function irisFromHair(hair: string) {
-  const c = new Color(hair)
-  const lum = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
-  if (lum > 0.5) return new Color('#3e5d74')
-  return new Color('#2a160e').lerp(c, 0.18)
-}
-
-function makeIrisTexture(iris: Color) {
-  if (typeof document === 'undefined') return null
-  const c = document.createElement('canvas')
-  c.width = 256
-  c.height = 256
-  const g = c.getContext('2d')
-  if (!g) return null
-  const cx = 128
-  const cy = 128
-  const dark = iris.clone().multiplyScalar(0.28)
-  const light = iris.clone().lerp(new Color('#c4a070'), 0.3)
-  g.fillStyle = `#${dark.getHexString()}`
-  g.fillRect(0, 0, 256, 256)
-  const rad = g.createRadialGradient(cx, cy, 14, cx, cy, 128)
-  rad.addColorStop(0, '#09070a')
-  rad.addColorStop(0.16, '#09070a')
-  rad.addColorStop(0.2, `#${iris.getHexString()}`)
-  rad.addColorStop(0.46, `#${light.getHexString()}`)
-  rad.addColorStop(0.72, `#${iris.getHexString()}`)
-  rad.addColorStop(0.9, `#${dark.getHexString()}`)
-  rad.addColorStop(1, '#120c0a')
-  g.fillStyle = rad
-  g.fillRect(0, 0, 256, 256)
-  g.save()
-  g.globalAlpha = 0.34
-  g.strokeStyle = `#${light.getHexString()}`
-  g.lineWidth = 2
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + 0.18
-    g.beginPath()
-    g.moveTo(cx + Math.cos(a) * 40, cy + Math.sin(a) * 40)
-    g.lineTo(cx + Math.cos(a) * 124, cy + Math.sin(a) * 124)
-    g.stroke()
+function compactIndexedGeometry(geo: BufferGeometry) {
+  const index = geo.index
+  if (!index) return
+  const pos = geo.attributes.position
+  const used = new Uint8Array(pos.count)
+  for (let i = 0; i < index.count; i++) used[index.getX(i)] = 1
+  const remap = new Int32Array(pos.count)
+  remap.fill(-1)
+  let n = 0
+  for (let i = 0; i < pos.count; i++) if (used[i]) remap[i] = n++
+  if (n === 0 || n === pos.count) return
+  const names = Object.keys(geo.attributes)
+  for (const name of names) {
+    const attr = geo.attributes[name]
+    const packed = new Float32Array(n * attr.itemSize)
+    let w = 0
+    for (let i = 0; i < attr.count; i++) {
+      if (!used[i]) continue
+      for (let k = 0; k < attr.itemSize; k++) packed[w++] = attr.getComponent(i, k)
+    }
+    if (name === 'skinIndex') {
+      const ids = new Uint16Array(packed.length)
+      ids.set(packed)
+      geo.setAttribute(name, new Uint16BufferAttribute(ids, attr.itemSize))
+    } else {
+      geo.setAttribute(name, new Float32BufferAttribute(packed, attr.itemSize))
+    }
   }
-  g.restore()
-  g.fillStyle = '#07060a'
-  g.beginPath()
-  g.arc(cx, cy, 30, 0, Math.PI * 2)
-  g.fill()
-  g.fillStyle = 'rgba(255,255,255,0.9)'
-  g.beginPath()
-  g.arc(cx - 24, cy - 28, 12, 0, Math.PI * 2)
-  g.fill()
-  const tex = new CanvasTexture(c)
-  tex.colorSpace = SRGBColorSpace
-  tex.needsUpdate = true
-  return tex
+  const next: number[] = []
+  for (let i = 0; i < index.count; i++) next.push(remap[index.getX(i)])
+  geo.setIndex(next)
 }
 
-function addSkinnedDisc(
-  body: SkinnedMesh,
-  geo: BufferGeometry,
-  mat: MeshPhysicalMaterial,
-  name: string,
-) {
-  pinToBone(body, geo, 'mixamorigHead')
+function extractKindGeo(
+  mesh: SkinnedMesh,
+  want: BoneKind | BoneKind[],
+  extra?: BoneKind | BoneKind[],
+): BufferGeometry | null {
+  const geo = mesh.geometry.clone()
+  const kinds = kindsFromGeo(geo, mesh.skeleton.bones)
+  const set = Array.isArray(want) ? want : [want]
+  const more = extra ? (Array.isArray(extra) ? extra : [extra]) : []
+  if (
+    !filterTriangles(geo, (a, b, c) => {
+      if (votes(kinds, a, b, c, set) >= 2) return true
+      if (!more.length) return false
+      return votes(kinds, a, b, c, set) >= 1 && votes(kinds, a, b, c, more) >= 1
+    })
+  ) {
+    return null
+  }
+  compactIndexedGeometry(geo)
+  return geo
+}
+
+function boneIndexMap(src: SkinnedMesh, dst: SkinnedMesh): number[] {
+  const dstBy = new Map(dst.skeleton.bones.map((b, i) => [normalizeBoneName(b.name), i]))
+  const head = dstBy.get('mixamorigHead') ?? 0
+  return src.skeleton.bones.map((b) => {
+    let cur: Object3D | null = b
+    while (cur) {
+      const hit = dstBy.get(normalizeBoneName(cur.name))
+      if (hit != null) return hit
+      cur = cur.parent
+    }
+    return head
+  })
+}
+
+function namedMixamo(root: Object3D, name: string) {
+  let found: Object3D | null = null
+  const want = new Set([`mixamorig${name}`, name, `mixamorig:${name}`])
+  root.traverse((o) => {
+    if (want.has(o.name) || want.has(normalizeBoneName(o.name))) found = o
+  })
+  return found
+}
+
+function kindCentroid(mesh: SkinnedMesh, kind: BoneKind, side: -1 | 0 | 1 = 0) {
+  const kinds = kindsFromGeo(mesh.geometry, mesh.skeleton.bones)
+  const pos = mesh.geometry.attributes.position
+  const c = new Vector3()
+  let n = 0
+  for (let i = 0; i < pos.count; i++) {
+    if (kinds[i] !== kind) continue
+    const x = pos.getX(i)
+    if (side < 0 && x >= 0) continue
+    if (side > 0 && x < 0) continue
+    c.x += x
+    c.y += pos.getY(i)
+    c.z += pos.getZ(i)
+    n++
+  }
+  if (n) c.multiplyScalar(1 / n)
+  return { c, n }
+}
+
+function geoCentroid(geo: BufferGeometry, side: -1 | 0 | 1 = 0) {
+  const pos = geo.attributes.position
+  const index = geo.index
+  const c = new Vector3()
+  let n = 0
+  const visit = (i: number) => {
+    const x = pos.getX(i)
+    if (side < 0 && x >= 0) return
+    if (side > 0 && x < 0) return
+    c.x += x
+    c.y += pos.getY(i)
+    c.z += pos.getZ(i)
+    n++
+  }
+  if (index) {
+    const seen = new Uint8Array(pos.count)
+    for (let i = 0; i < index.count; i++) {
+      const vi = index.getX(i)
+      if (seen[vi]) continue
+      seen[vi] = 1
+      visit(vi)
+    }
+  } else {
+    for (let i = 0; i < pos.count; i++) visit(i)
+  }
+  if (n) c.multiplyScalar(1 / n)
+  return { c, n }
+}
+
+function translateGeo(geo: BufferGeometry, delta: Vector3, side: -1 | 0 | 1 = 0) {
+  if (delta.lengthSq() < 1e-10) return
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    if (side < 0 && x >= 0) continue
+    if (side > 0 && x < 0) continue
+    pos.setXYZ(i, x + delta.x, pos.getY(i) + delta.y, pos.getZ(i) + delta.z)
+  }
+  pos.needsUpdate = true
+}
+
+function transferByBodyScale(geo: BufferGeometry, src: SkinnedMesh, dst: SkinnedMesh, scaleFrom: SkinnedMesh = src) {
+  const srcBox = new Box3().setFromBufferAttribute(scaleFrom.geometry.attributes.position as never)
+  const dstBox = new Box3().setFromBufferAttribute(dst.geometry.attributes.position as never)
+  const srcH = Math.max(1e-4, srcBox.max.y - srcBox.min.y)
+  const dstH = dstBox.max.y - dstBox.min.y
+  const scale = dstH / srcH
+  const pos = geo.attributes.position
+  const v = new Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i)
+    v.x *= scale
+    v.z *= scale
+    v.y = (v.y - srcBox.min.y) * scale + dstBox.min.y
+    pos.setXYZ(i, v.x, v.y, v.z)
+  }
+  pos.needsUpdate = true
+  return scale
+}
+
+function geoSpan(geo: BufferGeometry) {
+  const pos = geo.attributes.position
+  let minY = Infinity
+  let maxY = -Infinity
+  let minX = Infinity
+  let maxX = -Infinity
+  for (let i = 0; i < pos.count; i++) {
+    minX = Math.min(minX, pos.getX(i))
+    maxX = Math.max(maxX, pos.getX(i))
+    minY = Math.min(minY, pos.getY(i))
+    maxY = Math.max(maxY, pos.getY(i))
+  }
+  return {
+    v: pos.count,
+    minX: +minX.toFixed(3),
+    maxX: +maxX.toFixed(3),
+    minY: +minY.toFixed(3),
+    maxY: +maxY.toFixed(3),
+  }
+}
+
+function attachGraft(dst: SkinnedMesh, geo: BufferGeometry, mat: MeshPhysicalMaterial, name: string, slot: string) {
+  geo.computeVertexNormals()
+  geo.computeBoundingBox()
+  geo.computeBoundingSphere()
   const mesh = new SkinnedMesh(geo, mat)
   mesh.name = name
   mesh.userData.generatedOutfit = true
-  mesh.userData.outfitSlot = 'eyes'
-  mesh.renderOrder = 3
+  mesh.userData.outfitSlot = slot
   mesh.frustumCulled = false
-  mesh.castShadow = false
-  mesh.receiveShadow = false
-  ;(body.parent ?? body).add(mesh)
-  bindLike(body, mesh)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  mesh.renderOrder = slot === 'eyes' ? 4 : slot === 'hair' ? 3 : 2
+  ;(dst.parent ?? dst).add(mesh)
+  bindLike(dst, mesh)
+  const box = geo.boundingBox
+  console.log('[graft-box]', name, JSON.stringify({
+    v: geo.attributes.position.count,
+    idx: geo.index?.count ?? 0,
+    min: box ? [+box.min.x.toFixed(3), +box.min.y.toFixed(3), +box.min.z.toFixed(3)] : null,
+    max: box ? [+box.max.x.toFixed(3), +box.max.y.toFixed(3), +box.max.z.toFixed(3)] : null,
+  }))
   return mesh
 }
 
-/** MakeHuman Eyes are a brown-gray atlas island. Paint a real sclera and iris. */
-function paintEyes(root: Object3D, hair: string) {
+function pinHandsBySide(body: SkinnedMesh, geo: BufferGeometry) {
+  const left = boneIndexNamed(body, /LeftHand$/)
+  const right = boneIndexNamed(body, /RightHand$/)
+  const pos = geo.attributes.position
+  const ids: number[] = []
+  const ws: number[] = []
+  const l = Math.max(0, left)
+  const r = Math.max(0, right)
+  for (let i = 0; i < pos.count; i++) {
+    const bone = pos.getX(i) >= 0 ? l : r
+    ids.push(bone, 0, 0, 0)
+    ws.push(1, 0, 0, 0)
+  }
+  geo.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4))
+  geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
+}
+
+function cropReplacedParts(root: Object3D) {
   const body = findBody(root)
-  if (!body) return
-  let eyes: SkinnedMesh | null = null
+  if (body) {
+    const kinds = kindsFromGeo(body.geometry, body.skeleton.bones)
+    const pos = body.geometry.attributes.position
+    filterTriangles(body.geometry, (a, b, c) => {
+      const skull = (i: number) =>
+        kinds[i] === 'head' && pos.getY(i) > 1.48 && Math.abs(pos.getX(i)) < 0.13
+      const palm = (i: number) => kinds[i] === 'hand' && Math.abs(pos.getX(i)) > 0.26
+      const dropSkull = skull(a) && skull(b) && skull(c)
+      const dropPalm = palm(a) && palm(b) && palm(c)
+      return !dropSkull && !dropPalm
+    })
+    body.geometry.computeVertexNormals()
+  }
   for (const mesh of skinnedMeshes(root)) {
-    if (!/^eyes$/i.test(mesh.name)) continue
-    eyes = mesh
-    mesh.userData.outfitSlot = 'eyes'
-    mesh.renderOrder = 1
+    if (/^(eyes|teeth|tongue)$/i.test(mesh.name)) mesh.visible = false
   }
-  if (!eyes) return
-  const pos = eyes.geometry.attributes.position
-  const L = { x: 0, y: 0, z: 0, n: 0 }
-  const R = { x: 0, y: 0, z: 0, n: 0 }
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const z = pos.getZ(i)
-    const c = x < 0 ? L : R
-    c.x += x
-    c.y += y
-    c.z += z
-    c.n++
+}
+
+/**
+ * Mixamo Remy/Megan already have a real head, eyes and hands on the same
+ * Mixamo skeleton. After both figures share that rest, copy those parts onto
+ * the MakeHuman body and drop the broken MH head/hands.
+ */
+export function graftDonorHeadAndHands(
+  mhRoot: Object3D,
+  donorRoot: Object3D,
+  skin: string,
+  opts: { hair?: boolean } = {},
+) {
+  const mh = findBody(mhRoot)
+  const donor = findBody(donorRoot)
+  if (!mh || !donor) {
+    console.warn('[graft] missing body', !!mh, !!donor)
+    return
   }
-  if (!L.n || !R.n) return
-  L.x /= L.n
-  L.y /= L.n
-  L.z /= L.n
-  R.x /= R.n
-  R.y /= R.n
-  R.z /= R.n
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const z = pos.getZ(i)
-    const c = x < 0 ? L : R
-    pos.setXYZ(i, c.x + (x - c.x) * 0.9, c.y + (y - c.y) * 0.9, c.z + (z - c.z) * 0.9 - 0.0034)
-  }
-  pos.needsUpdate = true
-  L.z -= 0.0034
-  R.z -= 0.0034
-  const iris = irisFromHair(hair)
-  const sclera = new Color('#efe6d8')
-  const socket = new Color('#7a5848')
-  const pupil = new Color('#0b090c')
-  const cols = new Float32Array(pos.count * 3)
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const z = pos.getZ(i)
-    const c = x < 0 ? L : R
-    const dx = x - c.x
-    const dy = y - c.y
-    const dz = z - c.z
-    const len = Math.hypot(dx, dy, dz) || 1e-5
-    const nz = dz / len
-    const polar = Math.acos(Math.min(1, Math.max(-1, nz)))
-    const col = nz < 0.16 ? socket : polar < 0.28 ? pupil : polar < 0.68 ? iris : sclera
-    cols[i * 3] = col.r
-    cols[i * 3 + 1] = col.g
-    cols[i * 3 + 2] = col.b
-  }
-  eyes.geometry.setAttribute('color', new Float32BufferAttribute(cols, 3))
-  replaceMaterial(
-    eyes,
-    new MeshPhysicalMaterial({
-      vertexColors: true,
-      roughness: 0.2,
+  mh.updateMatrixWorld(true)
+  donor.updateMatrixWorld(true)
+  const mhHead = kindCentroid(mh, 'head')
+  const mhHandL = kindCentroid(mh, 'hand', 1)
+  const mhHandR = kindCentroid(mh, 'hand', -1)
+  cropReplacedParts(mhRoot)
+
+  const headDelta = new Vector3()
+  const headGeo = extractKindGeo(donor, ['head', 'neck'])
+  if (headGeo) {
+    console.log('[graft-extract-head]', JSON.stringify(geoSpan(headGeo)), 'itemSize', headGeo.attributes.position.itemSize)
+    const scale = transferByBodyScale(headGeo, donor, mh)
+    const donHead = geoCentroid(headGeo)
+    if (mhHead.n && donHead.n) headDelta.copy(mhHead.c).sub(donHead.c)
+    translateGeo(headGeo, headDelta)
+    pinToBone(mh, headGeo, 'mixamorigHead')
+    console.log('[graft-scale]', +scale.toFixed(3), 'mhHead', mhHead.n, 'donHead', donHead.n, 'delta', headDelta.toArray().map((n) => +n.toFixed(3)))
+    const srcMat = (Array.isArray(donor.material) ? donor.material[0] : donor.material) as MeshPhysicalMaterial
+    const mapped = srcMat.map ?? null
+    const mat = new MeshPhysicalMaterial({
+      map: mapped,
+      color: mapped ? new Color(skin).lerp(new Color('#ffffff'), 0.7) : skin,
+      roughness: 0.52,
       metalness: 0,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.2,
+      sheen: 0.18,
+      sheenColor: new Color(skin),
       envMapIntensity: 0.42,
       side: FrontSide,
-    }),
-  )
-  const map = makeIrisTexture(iris)
-  for (const c of [L, R]) {
-    const irisMat = new MeshPhysicalMaterial({
-      color: map ? '#ffffff' : iris,
-      map,
-      roughness: 0.26,
-      metalness: 0,
-      envMapIntensity: 0.35,
-      side: FrontSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
     })
-    const disc = new CircleGeometry(0.0098, 32)
-    disc.translate(c.x + Math.sign(c.x) * 0.0004, c.y - 0.0004, c.z + 0.0128)
-    addSkinnedDisc(body, disc, irisMat, 'OutfitIris')
+    attachGraft(mh, headGeo, mat, 'DonorHead', 'body')
   }
+
+  const handGeo = extractKindGeo(donor, 'hand', 'forearm')
+  if (handGeo) {
+    transferByBodyScale(handGeo, donor, mh)
+    const donL = geoCentroid(handGeo, 1)
+    const donR = geoCentroid(handGeo, -1)
+    if (mhHandL.n && donL.n) translateGeo(handGeo, mhHandL.c.clone().sub(donL.c), 1)
+    if (mhHandR.n && donR.n) translateGeo(handGeo, mhHandR.c.clone().sub(donR.c), -1)
+    pinHandsBySide(mh, handGeo)
+    const handMat = skinMaterial(skin)
+    handMat.side = FrontSide
+    attachGraft(mh, handGeo, handMat, 'DonorHands', 'body')
+  }
+
+  for (const mesh of skinnedMeshes(donorRoot)) {
+    if (!/^(eyes|eyelashes)$/i.test(mesh.name)) continue
+    const geo = mesh.geometry.clone()
+    transferByBodyScale(geo, mesh, mh, donor)
+    translateGeo(geo, headDelta)
+    pinToBone(mh, geo, 'mixamorigHead')
+    const srcMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as MeshPhysicalMaterial
+    const mapped = srcMat.map ?? null
+    const isLash = /lash/i.test(mesh.name)
+    const mat = new MeshPhysicalMaterial({
+      map: mapped,
+      color: isLash ? '#1a1210' : mapped ? '#ffffff' : '#f2ebe3',
+      roughness: isLash ? 0.7 : 0.18,
+      metalness: 0,
+      clearcoat: isLash ? 0 : 0.55,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 0.45,
+      side: FrontSide,
+    })
+    attachGraft(mh, geo, mat, isLash ? 'DonorLashes' : 'DonorEyes', isLash ? 'facewear' : 'eyes')
+  }
+
+  if (opts.hair !== false) {
+    const hairSrc = skinnedMeshes(donorRoot).find((m) => /^hair$/i.test(m.name))
+    if (hairSrc) {
+      const geo = hairSrc.geometry.clone()
+      transferByBodyScale(geo, hairSrc, mh, donor)
+      translateGeo(geo, headDelta)
+      pinToBone(mh, geo, 'mixamorigHead')
+      const srcMat = (Array.isArray(hairSrc.material) ? hairSrc.material[0] : hairSrc.material) as MeshPhysicalMaterial
+      const mapped = srcMat.map ?? null
+      const mat = new MeshPhysicalMaterial({
+        map: mapped,
+        color: mapped ? '#ffffff' : '#1a1410',
+        roughness: 0.68,
+        metalness: 0,
+        sheen: 0.16,
+        sheenColor: new Color('#2a1810'),
+        envMapIntensity: 0.35,
+        side: FrontSide,
+      })
+      attachGraft(mh, geo, mat, 'DonorHair', 'hair')
+      mhRoot.traverse((o) => {
+        if (o.name === 'OutfitHair' || o.name === 'OutfitBrows') o.visible = false
+      })
+    }
+  }
+
+  mhRoot.traverse((o) => {
+    if (o.name === 'OutfitBrows') o.visible = false
+  })
+
+  console.log('[graft]', JSON.stringify({
+    head: headGeo ? geoSpan(headGeo) : null,
+    hands: handGeo ? geoSpan(handGeo) : null,
+    eyes: skinnedMeshes(donorRoot).some((m) => /^eyes$/i.test(m.name)),
+  }))
 }
 
 function attachHeadAsset(
@@ -1964,12 +2222,11 @@ export function dressOutfit(
   }
 
   if (!body) return
-  fillShoulderSeam(root)
   flattenLumbarShelf(root)
   blendLumbarSkin(root)
+  blendThoracicSkin(root)
+  flattenThoracicShelf(root)
   straightenUpperBack(root)
-  reshapeHands(root)
-  paintEyes(root, colors.hair)
 
   const hairMat = new MeshPhysicalMaterial({
     color: colors.hair,
