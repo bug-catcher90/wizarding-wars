@@ -1,6 +1,8 @@
 import {
   AnimationClip,
   Box3,
+  BufferAttribute,
+  Matrix4,
   Object3D,
   Quaternion,
   Skeleton,
@@ -52,6 +54,183 @@ export function skinnedSkeleton(root: Object3D): Skeleton | null {
     }
   })
   return skeleton
+}
+
+function namedNode(root: Object3D, name: string) {
+  return (
+    root.getObjectByName(`mixamorig${name}`) ??
+    root.getObjectByName(`mixamorig:${name}`) ??
+    root.getObjectByName(name) ??
+    null
+  )
+}
+
+function worldChildDir(from: Object3D, to: Object3D, out: Vector3) {
+  const a = from.getWorldPosition(new Vector3())
+  const b = to.getWorldPosition(new Vector3())
+  return out.copy(b).sub(a).normalize()
+}
+
+function rotateBoneToAimChild(bone: Object3D, child: Object3D, worldTarget: Vector3) {
+  bone.updateWorldMatrix(true, false)
+  child.updateWorldMatrix(true, false)
+  const current = worldChildDir(bone, child, new Vector3())
+  const target = worldTarget.clone().normalize()
+  if (current.dot(target) > 0.9995) return
+  const q = new Quaternion().setFromUnitVectors(current, target)
+  const worldQ = bone.getWorldQuaternion(new Quaternion())
+  worldQ.premultiply(q)
+  if (bone.parent) {
+    const parentQ = bone.parent.getWorldQuaternion(new Quaternion())
+    bone.quaternion.copy(parentQ.invert().multiply(worldQ))
+  } else {
+    bone.quaternion.copy(worldQ)
+  }
+  bone.updateMatrix()
+  bone.updateWorldMatrix(true, true)
+}
+
+function templateChildDir(template: Object3D, a: string, c: string) {
+  const bone = namedNode(template, a)
+  const child = namedNode(template, c)
+  if (!bone || !child) return null
+  template.updateMatrixWorld(true)
+  return worldChildDir(bone, child, new Vector3())
+}
+
+/**
+ * MakeHuman's Mixamo bind is an A-pose stored as identity quats + hanging
+ * child offsets. Mixamo FBX clips assume a T-pose whose bones still point
+ * along local +Y, with rest quats swinging them into world T-pose.
+ * Rotate the live pose so world limb axes match that T-pose, including fingers.
+ */
+export function poseMixamoTPose(root: Object3D, template: Object3D) {
+  root.updateMatrixWorld(true)
+  template.updateMatrixWorld(true)
+  const pairs: [string, string][] = [
+    ['Spine', 'Spine1'],
+    ['Spine1', 'Spine2'],
+    ['Spine2', 'Neck'],
+    ['LeftShoulder', 'LeftArm'],
+    ['LeftArm', 'LeftForeArm'],
+    ['LeftForeArm', 'LeftHand'],
+    ['LeftHand', 'LeftHandMiddle1'],
+    ['RightShoulder', 'RightArm'],
+    ['RightArm', 'RightForeArm'],
+    ['RightForeArm', 'RightHand'],
+    ['RightHand', 'RightHandMiddle1'],
+    ['LeftUpLeg', 'LeftLeg'],
+    ['LeftLeg', 'LeftFoot'],
+    ['LeftFoot', 'LeftToeBase'],
+    ['RightUpLeg', 'RightLeg'],
+    ['RightLeg', 'RightFoot'],
+    ['RightFoot', 'RightToeBase'],
+  ]
+  for (const side of ['Left', 'Right'] as const) {
+    for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'] as const) {
+      pairs.push([`${side}Hand${finger}1`, `${side}Hand${finger}2`])
+      pairs.push([`${side}Hand${finger}2`, `${side}Hand${finger}3`])
+    }
+  }
+  for (const [a, c] of pairs) {
+    const dir = templateChildDir(template, a, c)
+    const bone = namedNode(root, a)
+    const child = namedNode(root, c)
+    if (dir && bone && child) rotateBoneToAimChild(bone, child, dir)
+  }
+  root.updateMatrixWorld(true)
+}
+
+function bakeSkinnedPositions(mesh: SkinnedMesh) {
+  mesh.updateMatrixWorld(true)
+  mesh.skeleton.update()
+  const geo = mesh.geometry
+  const pos = geo.attributes.position.clone()
+  const skinIndex = geo.attributes.skinIndex as BufferAttribute
+  const skinWeight = geo.attributes.skinWeight as BufferAttribute
+  const bindMatrix = mesh.bindMatrix
+  const bindMatrixInverse = mesh.bindMatrixInverse
+  const bones = mesh.skeleton.bones
+  const inverses = mesh.skeleton.boneInverses
+  const vertex = new Vector3()
+  const skinned = new Vector3()
+  const temp = new Vector3()
+  const boneMat = new Matrix4()
+  for (let i = 0; i < pos.count; i++) {
+    vertex.fromBufferAttribute(pos, i)
+    vertex.applyMatrix4(bindMatrix)
+    skinned.set(0, 0, 0)
+    for (let k = 0; k < 4; k++) {
+      const weight = skinWeight.getComponent(i, k)
+      if (!weight) continue
+      const idx = skinIndex.getComponent(i, k)
+      boneMat.multiplyMatrices(bones[idx].matrixWorld, inverses[idx])
+      temp.copy(vertex).applyMatrix4(boneMat).multiplyScalar(weight)
+      skinned.add(temp)
+    }
+    skinned.applyMatrix4(bindMatrixInverse)
+    pos.setXYZ(i, skinned.x, skinned.y, skinned.z)
+  }
+  geo.setAttribute('position', pos)
+  pos.needsUpdate = true
+}
+
+/**
+ * Bake the current (T-pose) skin into the meshes, then replace the rest pose
+ * with a Mixamo FBX template: local +Y bone axes and the template's rest quats.
+ * After this, deevid/FBX2glTF Mixamo clips play as local copies — no retarget.
+ */
+export function rebindToMixamoTemplate(body: Object3D, template: Object3D) {
+  poseMixamoTPose(body, template)
+  body.updateMatrixWorld(true)
+  template.updateMatrixWorld(true)
+
+  const meshes: SkinnedMesh[] = []
+  const bones: Object3D[] = []
+  body.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (mesh.isSkinnedMesh) meshes.push(mesh)
+    if ((o as { isBone?: boolean }).isBone) bones.push(o)
+  })
+  for (const mesh of meshes) bakeSkinnedPositions(mesh)
+
+  const worldP = new Map(bones.map((b) => [b, b.getWorldPosition(new Vector3())]))
+  const mxBy = new Map<string, Object3D>()
+  template.traverse((o) => {
+    if (o.name.startsWith('mixamorig')) mxBy.set(normalizeBoneName(o.name), o)
+  })
+
+  const hips = bones.find((b) => /Hips$/.test(normalizeBoneName(b.name))) ?? bones[0]
+  const walk = (bone: Object3D) => {
+    const mx = mxBy.get(normalizeBoneName(bone.name))
+    if (mx) bone.quaternion.copy(mx.quaternion)
+    else bone.quaternion.identity()
+    bone.rotation.setFromQuaternion(bone.quaternion)
+    bone.scale.set(1, 1, 1)
+    const target = worldP.get(bone)
+    if (target) {
+      if (bone.parent) {
+        bone.position.copy(target)
+        bone.parent.worldToLocal(bone.position)
+      } else {
+        bone.position.copy(target)
+      }
+    }
+    bone.updateMatrix()
+    bone.updateWorldMatrix(false, false)
+    for (const child of bone.children) {
+      if ((child as { isBone?: boolean }).isBone) walk(child)
+    }
+  }
+  if (hips) walk(hips)
+  body.updateMatrixWorld(true)
+
+  for (const mesh of meshes) {
+    mesh.bindMatrix.copy(mesh.matrixWorld)
+    mesh.bindMatrixInverse.copy(mesh.bindMatrix).invert()
+    mesh.skeleton.calculateInverses()
+    mesh.bind(mesh.skeleton, mesh.bindMatrix)
+  }
 }
 
 export function captureWorldBind(root: Object3D): BindPose {

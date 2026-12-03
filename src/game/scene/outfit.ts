@@ -101,7 +101,7 @@ export function classifyMesh(meshName: string): OutfitPart {
   return 'other'
 }
 
-function isStreetHoodie(meshName: string) {
+export function isStreetHoodie(meshName: string) {
   return /^(tops|hoodie)$/i.test(meshName.trim())
 }
 
@@ -135,7 +135,7 @@ function clothMaterial(
   })
 }
 
-function robeMaterial(color: string, maps: OutfitMaps, zOffset = -3) {
+export function robeMaterial(color: string, maps: OutfitMaps, zOffset = -3) {
   return new MeshPhysicalMaterial({
     color,
     map: maps.woolDiff ?? null,
@@ -245,7 +245,7 @@ function boneIndexNamed(mesh: SkinnedMesh, re: RegExp): number {
  * Mixamo Body is a textured tank + a real head, arms and calves.
  * Drop the tank (Head-weighted cloth on the chest). Keep the human bits.
  */
-function keepOrganicLimbs(body: SkinnedMesh, dim: Dim, dropLegs: boolean) {
+export function keepOrganicLimbs(body: SkinnedMesh, dim: Dim, dropLegs: boolean) {
   body.geometry = body.geometry.clone()
   const geo = body.geometry
   const kinds = kindsFromGeo(geo, body.skeleton.bones)
@@ -543,22 +543,20 @@ function fitHairToHead(body: SkinnedMesh, geo: BufferGeometry) {
   pos.needsUpdate = true
 }
 
-/** Sit the brow mesh on the ridge above the eyes, not on the nose or cheeks. */
+/** Sit the brow mesh on the ridge above the eyes, not on the eyelids. */
 function fitBrowsToHead(body: SkinnedMesh, geo: BufferGeometry) {
   const ridge = headCloud(body).filter(
-    (p) => p.y > 1.586 && p.y < 1.62 && p.z > 0.1 && Math.abs(p.x) > 0.02 && Math.abs(p.x) < 0.078,
+    (p) => p.y > 1.638 && p.y < 1.668 && p.z > 0.07 && Math.abs(p.x) > 0.02 && Math.abs(p.x) < 0.085,
   )
   if (ridge.length < 6) return
   let cy = 0
   let cz = 0
-  let maxZ = -Infinity
   for (const p of ridge) {
     cy += p.y
     cz += p.z
-    if (p.z > maxZ) maxZ = p.z
   }
   cy /= ridge.length
-  cz = maxZ + 0.003
+  cz = cz / ridge.length + 0.004
   const pos = geo.attributes.position
   let by = 0
   let bz = 0
@@ -821,7 +819,7 @@ function bindBonePos(body: SkinnedMesh, re: RegExp): { i: number; p: Vector3 } |
   return { i, p }
 }
 
-function tubeAlong(points: Vector3[], boneIds: number[], r0: number, r1: number, segPhi = 12) {
+export function tubeAlong(points: Vector3[], boneIds: number[], r0: number, r1: number, segPhi = 12) {
   const n = points.length
   const positions: number[] = []
   const uvs: number[] = []
@@ -878,7 +876,7 @@ function tubeAlong(points: Vector3[], boneIds: number[], r0: number, r1: number,
   return geo
 }
 
-function attachBareFeet(body: SkinnedMesh, mat: MeshPhysicalMaterial, dim: Dim) {
+export function attachBareFeet(body: SkinnedMesh, mat: MeshPhysicalMaterial, dim: Dim) {
   const h = dim.h
   for (const side of ['Left', 'Right'] as const) {
     const ankle = bindBonePos(body, new RegExp(`^${side}Foot$`, 'i'))
@@ -941,7 +939,7 @@ function attachBareFeet(body: SkinnedMesh, mat: MeshPhysicalMaterial, dim: Dim) 
   }
 }
 
-function attachShirtCollar(body: SkinnedMesh, shirt: SkinnedMesh | undefined, mat: MeshPhysicalMaterial, dim: Dim) {
+export function attachShirtCollar(body: SkinnedMesh, shirt: SkinnedMesh | undefined, mat: MeshPhysicalMaterial, dim: Dim) {
   const y = (t: number) => yAt(dim, t)
   const neckY = y(0.848)
   const sampled =
@@ -1052,7 +1050,7 @@ function attachHood(body: SkinnedMesh, mat: MeshPhysicalMaterial, dim: Dim) {
  * Open Hogwarts / travelling robe: fitted Mixamo bodice, hanging cloth skirt
  * to the floor, Mixamo arm sleeves, hood at rest. Open down the front.
  */
-function attachFittedCoat(
+export function attachFittedCoat(
   body: SkinnedMesh,
   thorax: SkinnedMesh | undefined,
   mat: MeshPhysicalMaterial,
@@ -1240,7 +1238,7 @@ function removeGenerated(root: Object3D) {
   }
 }
 
-function pullHemDown(mesh: SkinnedMesh, drop: number, bandFrac = 0.28) {
+export function pullHemDown(mesh: SkinnedMesh, drop: number, bandFrac = 0.28) {
   const pos = mesh.geometry.attributes.position
   const dim = heightOf(mesh)
   const band = dim.h * bandFrac
@@ -1357,7 +1355,7 @@ function scaleAboutCentroid(geo: BufferGeometry, scale: number, axes: 'xyz' | 'x
   }
 }
 
-function attachAuthored(
+export function attachAuthored(
   body: SkinnedMesh,
   sourceRoot: Object3D | undefined,
   mat: MeshPhysicalMaterial,
@@ -1438,7 +1436,7 @@ function tubeBetween(a: Vector3, b: Vector3, r0: number, r1: number, radial = 12
 }
 
 /** Smooth leather gloves on the T-pose mesh hands — not a body-vert copy. */
-function makeLeatherGloves(body: SkinnedMesh, _searchRoot: Object3D, mat: MeshPhysicalMaterial) {
+export function makeLeatherGloves(body: SkinnedMesh, _searchRoot: Object3D, mat: MeshPhysicalMaterial) {
   const kinds = kindsFromGeo(body.geometry, body.skeleton.bones)
   const pos = body.geometry.attributes.position
   const parts: BufferGeometry[] = []
@@ -1544,6 +1542,7 @@ export function bakeBodyMorphs(root: Object3D) {
     const geo = mesh.geometry
     const pos = geo.attributes.position
     const morphs = geo.morphAttributes.position
+    if (!morphs) return
     const inf = mesh.morphTargetInfluences
     const next = pos.clone()
     for (let i = 0; i < pos.count; i++) {
@@ -1552,10 +1551,11 @@ export function bakeBodyMorphs(root: Object3D) {
       let z = pos.getZ(i)
       for (let m = 0; m < inf.length; m++) {
         const w = inf[m]
-        if (!w || !morphs[m]) continue
-        x += morphs[m].getX(i) * w
-        y += morphs[m].getY(i) * w
-        z += morphs[m].getZ(i) * w
+        const attr = morphs[m]
+        if (!w || !attr) continue
+        x += attr.getX(i) * w
+        y += attr.getY(i) * w
+        z += attr.getZ(i) * w
       }
       next.setXYZ(i, x, y, z)
     }

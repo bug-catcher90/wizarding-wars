@@ -5,8 +5,6 @@ import {
   AnimationMixer,
   Color,
   Group,
-  LoopOnce,
-  LoopRepeat,
   Object3D,
   Quaternion,
   RepeatWrapping,
@@ -17,28 +15,24 @@ import {
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import { TEAM_BY_ID } from '../../data/teams'
-import { applyCombatPose, applyIdleStance, type BoneMap } from '../combatPose'
+import { applyCombatPose, type BoneMap } from '../combatPose'
 import type { Actor, GameEngine } from '../engine'
 import { makeHatGeometry } from './gown'
 import {
-  captureWorldBind,
-  fitHeightScale,
-  measureStandingHeight,
-  poseNaturalStand,
-  poseWalkArms,
-  retargetBindDelta,
-  tightenStance,
-  sanitizeMixamoClip,
-  stripMixamoNames,
-  type BindPose,
-} from './mixamoRig'
+  bindBodyToMixamo,
+  loadLocoKit,
+  playLoco,
+  type LocoKit,
+  type LocoName,
+} from './characterEngine'
+import { fitHeightScale, measureStandingHeight, stripMixamoNames } from './mixamoRig'
 import { combatLoadout } from '../../data/wardrobe'
 import { loadClothesKit, type ClothesKit } from './clothesKit'
 import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
 
-useGLTF.preload('/models/xbot.glb')
 useGLTF.preload('/models/human/body.glb')
 void loadClothesKit()
+void loadLocoKit()
 
 const BONE = {
   hips: 'Hips',
@@ -70,9 +64,10 @@ function findBone(root: Object3D, key: string) {
   )
 }
 
-function clipFor(actor: Actor) {
-  if (actor.action === 'dead' || actor.action === 'hitHeavy') return 'sad_pose'
-  if (actor.action === 'jump' || actor.action === 'dodge') return 'idle'
+function clipFor(actor: Actor): LocoName {
+  if (actor.action === 'jump') return 'jump'
+  if (actor.action === 'dodge') return 'roll'
+  if (actor.action === 'duck') return 'crouch'
   if (actor.action === 'run' || actor.speed > 9.5) return 'run'
   if (actor.action === 'walk' || actor.speed > 0.6) return 'walk'
   return 'idle'
@@ -208,7 +203,6 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const team = TEAM_BY_ID[actor.teamId]
   const url = bodyUrlFor(arch.id)
   const { scene } = useGLTF(url)
-  const { scene: xbotScene, animations } = useGLTF('/models/xbot.glb')
   const group = useRef<Group>(null)
   const body = useRef<Group>(null)
   const maps = useGarmentMaps()
@@ -217,10 +211,14 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const shirt = frost ? '#f4f6f8' : '#f7f7f4'
   const trousers = '#111113'
   const [kit, setKit] = useState<ClothesKit | null>(null)
+  const [loco, setLoco] = useState<LocoKit | null>(null)
   useEffect(() => {
     let live = true
     loadClothesKit().then((next) => {
       if (live) setKit(next)
+    })
+    loadLocoKit().then((next) => {
+      if (live) setLoco(next)
     })
     return () => {
       live = false
@@ -228,10 +226,9 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   }, [])
 
   const rig = useMemo(() => {
+    if (!loco) return null
     const cloned = cloneSkinned(scene)
-    const driver = cloneSkinned(xbotScene)
     stripMixamoNames(cloned)
-    stripMixamoNames(driver)
     applyBodyShape(
       cloned,
       arch.id === 'frost-binder'
@@ -239,47 +236,9 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
         : { masculine: 1, feminine: 0, muscular: 0.35 },
     )
     bakeBodyMorphs(cloned)
-    const clips = animations.map(sanitizeMixamoClip)
     cloned.updateMatrixWorld(true)
-    driver.updateMatrixWorld(true)
-    const dstBind = captureWorldBind(cloned)
-    const srcBind = captureWorldBind(driver)
-    const dim = measureStandingHeight(cloned)
-    const targetH = arch.id === 'frost-binder' ? 1.68 : 1.78
-    const fit = fitHeightScale(dim.height, targetH)
-    return { cloned, driver, clips, dstBind, srcBind, fit, minY: dim.minY }
-  }, [scene, xbotScene, animations, arch.id])
-
-  const mixer = useMemo(() => new AnimationMixer(rig.driver), [rig.driver])
-  const actions = useMemo(() => {
-    const map: Record<string, ReturnType<AnimationMixer['clipAction']>> = {}
-    for (const clip of rig.clips) map[clip.name] = mixer.clipAction(clip)
-    return map
-  }, [rig.clips, mixer])
-  const current = useRef('idle')
-  const bones = useRef<BoneMap | null>(null)
-  const binds = useRef<{ src: BindPose; dst: BindPose } | null>(null)
-
-  useLayoutEffect(() => {
-    bones.current = {
-      hips: findBone(rig.driver, BONE.hips),
-      spine: findBone(rig.driver, BONE.spine),
-      spine1: findBone(rig.driver, BONE.spine1),
-      spine2: findBone(rig.driver, BONE.spine2),
-      neck: findBone(rig.driver, BONE.neck),
-      head: findBone(rig.driver, BONE.head),
-      leftArm: findBone(rig.driver, BONE.leftArm),
-      rightArm: findBone(rig.driver, BONE.rightArm),
-      leftFore: findBone(rig.driver, BONE.leftFore),
-      rightFore: findBone(rig.driver, BONE.rightFore),
-      leftUpLeg: findBone(rig.driver, BONE.leftUpLeg),
-      rightUpLeg: findBone(rig.driver, BONE.rightUpLeg),
-      leftLeg: findBone(rig.driver, BONE.leftLeg),
-      rightLeg: findBone(rig.driver, BONE.rightLeg),
-    }
-    binds.current = { src: rig.srcBind, dst: rig.dstBind }
     dressOutfit(
-      rig.cloned,
+      cloned,
       {
         hair: arch.hair,
         skin: arch.skin,
@@ -292,48 +251,62 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       combatLoadout(arch.hat),
       kit ?? undefined,
     )
+    const clips = bindBodyToMixamo(cloned, loco)
+    const dim = measureStandingHeight(cloned)
+    const targetH = arch.id === 'frost-binder' ? 1.68 : 1.78
+    const fit = fitHeightScale(dim.height, targetH)
+    return { cloned, clips, fit, minY: dim.minY }
     // Texture wrapper identity changes every R3F frame; do not re-skin on it.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dress on rig/colors, not map wrapper identity
-  }, [rig, arch.hair, arch.skin, arch.hat, shirt, trousers, cloak, kit])
+  }, [scene, loco, kit, arch.id, arch.hair, arch.skin, arch.hat, shirt, trousers, cloak])
+
+  const mixer = useMemo(() => (rig ? new AnimationMixer(rig.cloned) : null), [rig])
+  const actions = useMemo(() => {
+    const map: Record<string, ReturnType<AnimationMixer['clipAction']>> = {}
+    if (!rig || !mixer) return map
+    for (const [name, clip] of Object.entries(rig.clips)) map[name] = mixer.clipAction(clip)
+    return map
+  }, [rig, mixer])
+  const current = useRef({ name: '' })
+  const bones = useRef<BoneMap | null>(null)
 
   useLayoutEffect(() => {
-    const idle = actions.idle
-    idle?.reset().setLoop(LoopRepeat, Infinity).fadeIn(0.18).play()
-    current.current = 'idle'
-    return () => {
-      idle?.fadeOut(0.08)
+    if (!rig) return
+    bones.current = {
+      hips: findBone(rig.cloned, BONE.hips),
+      spine: findBone(rig.cloned, BONE.spine),
+      spine1: findBone(rig.cloned, BONE.spine1),
+      spine2: findBone(rig.cloned, BONE.spine2),
+      neck: findBone(rig.cloned, BONE.neck),
+      head: findBone(rig.cloned, BONE.head),
+      leftArm: findBone(rig.cloned, BONE.leftArm),
+      rightArm: findBone(rig.cloned, BONE.rightArm),
+      leftFore: findBone(rig.cloned, BONE.leftFore),
+      rightFore: findBone(rig.cloned, BONE.rightFore),
+      leftUpLeg: findBone(rig.cloned, BONE.leftUpLeg),
+      rightUpLeg: findBone(rig.cloned, BONE.rightUpLeg),
+      leftLeg: findBone(rig.cloned, BONE.leftLeg),
+      rightLeg: findBone(rig.cloned, BONE.rightLeg),
     }
-  }, [actions])
+    current.current.name = ''
+    if (mixer) playLoco(mixer, actions, current.current, 'idle', 0)
+  }, [rig, mixer, actions])
 
   useFrame((_, dt) => {
     const g = group.current
     const b = body.current
-    if (!g) return
+    if (!g || !rig || !mixer) return
     g.visible = actor.alive || actor.action === 'dead'
 
     mixer.update(dt)
     const want = clipFor(actor)
-    if (want !== current.current) {
-      const next = actions[want]
-      const prev = actions[current.current]
-      if (next) {
-        const scale = want === 'idle' ? 0.85 : want === 'run' ? 1.12 : 1
-        next.reset().setEffectiveTimeScale(scale).fadeIn(0.16).play()
-        if (actor.action === 'dodge' || actor.action === 'dead') {
-          next.setLoop(LoopOnce, 1)
-          next.clampWhenFinished = true
-        } else {
-          next.setLoop(LoopRepeat, Infinity)
-        }
-      }
-      prev?.fadeOut(0.16)
-      current.current = want
-    }
+    playLoco(mixer, actions, current.current, want)
 
     if (bones.current) {
       const a = actor.action
-      if (a === 'idle') applyIdleStance(bones.current, engine.time)
-      else if (a !== 'walk' && a !== 'run') applyCombatPose(bones.current, actor, engine.time)
+      if (a === 'cast' || a === 'combo' || a === 'block' || a === 'hitHigh' || a === 'hitLow' || a === 'hitHeavy') {
+        applyCombatPose(bones.current, actor, engine.time)
+      }
     }
 
     const flopX = b?.rotation.x ?? 0
@@ -345,14 +318,6 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       b.rotation.x = 0
       b.position.y = 0
     }
-    if (binds.current) retargetBindDelta(rig.driver, rig.cloned, binds.current.src, binds.current.dst)
-    if (want === 'walk') {
-      tightenStance(rig.cloned, 0.4)
-      poseWalkArms(rig.cloned, rig.driver, 0.85, 0.74)
-    } else if (want === 'run') {
-      tightenStance(rig.cloned, 0.48)
-      poseWalkArms(rig.cloned, rig.driver, 1.2, 0.62)
-    } else if (want === 'idle') poseNaturalStand(rig.cloned)
 
     g.position.set(actor.x, actor.airY, actor.z)
     g.rotation.y = actor.yaw
@@ -363,6 +328,8 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       b.position.y = flopY + ((dead ? 0.12 : 0) - flopY) * Math.min(1, dt * 5)
     }
   }, 0)
+
+  if (!rig) return <group ref={group} dispose={null} />
 
   return (
     <group ref={group} dispose={null}>

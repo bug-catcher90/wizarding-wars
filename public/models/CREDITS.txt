@@ -5,8 +5,14 @@ Remy.glb / Megan.glb — Adobe Mixamo base characters (Remy, Megan). Adult-propo
             Mixamo license: free for use in personal and commercial projects; do not
             redistribute the raw character files as a standalone pack.
 
-xbot.glb — Mixamo X Bot (Adobe Mixamo / three.js examples pack). Animation clips
-            (Idle / Walk / Run) drive Remy and Megan via quaternion retarget.
+xbot.glb — Mixamo X Bot (Adobe Mixamo / three.js examples pack). Kept on disk
+            as a T-pose reference. Playable locomotion now uses Mixamo X-Bot
+            clips in public/models/mixamo/anims/ played on the MakeHuman body
+            after a Mixamo-FBX rest rebind (see src/game/scene/characterEngine.ts).
+
+mixamo/anims — Neutral_Idle, Walking, Slow_Run, Jump, Crouch_Idle, Dive_Roll
+            from Mixamo X-Bot (FBX2glTF / deevid-mixamo-assets). Character
+            engine drops further Mixamo clips from that pack onto the same bind.
 
 LeePerrySmith.glb — Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0
             (www.ir-ltd.net / triplegangers). Kept on disk from an earlier face pass;

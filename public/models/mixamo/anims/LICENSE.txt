@@ -1,0 +1,9 @@
+Mixamo X-Bot locomotion clips (Neutral_Idle, Walking, Slow_Run, Jump,
+Crouch_Idle, Dive_Roll).
+
+Source: Adobe Mixamo, redistributed as GLB via the deevid-mixamo-assets
+pack (FBX2glTF conversion of Mixamo X-Bot “without skin” FBX files).
+
+Adobe Mixamo: free for use in personal and commercial projects. Do not
+redistribute the raw animation files as a standalone pack.
+https://www.mixamo.com
