@@ -1,0 +1,4 @@
+MakeHuman hm08 base mesh, Mixamo-rigged.
+Licence: CC0 1.0 Universal (MakeHuman project / Data Collection AB, Joel Palmius, Jonas Hauquier).
+Source mesh: MakeHuman community; Mixamo-named bind from MPFB2.
+No attribution is required; it is credited here as good citizenship.

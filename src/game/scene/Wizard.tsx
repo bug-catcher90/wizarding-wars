@@ -30,11 +30,10 @@ import {
   type BindPose,
 } from './mixamoRig'
 import { combatLoadout } from '../../data/wardrobe'
-import { dressOutfit } from './outfit'
+import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
 
 useGLTF.preload('/models/xbot.glb')
-useGLTF.preload('/models/mixamo/Remy.glb')
-useGLTF.preload('/models/mixamo/Megan.glb')
+useGLTF.preload('/models/human/body.glb')
 
 const BONE = {
   hips: 'Hips',
@@ -74,8 +73,8 @@ function clipFor(actor: Actor) {
   return 'idle'
 }
 
-function bodyUrlFor(id: string) {
-  return id === 'frost-binder' ? '/models/mixamo/Megan.glb' : '/models/mixamo/Remy.glb'
+function bodyUrlFor(_id: string) {
+  return '/models/human/body.glb'
 }
 
 /** Rigid props only (wand, hat). Clothes must be skinned slots, not BoneFollow. */
@@ -218,6 +217,13 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     const driver = cloneSkinned(xbotScene)
     stripMixamoNames(cloned)
     stripMixamoNames(driver)
+    applyBodyShape(
+      cloned,
+      arch.id === 'frost-binder'
+        ? { feminine: 1, masculine: 0 }
+        : { masculine: 1, feminine: 0, muscular: 0.35 },
+    )
+    bakeBodyMorphs(cloned)
     const clips = animations.map(sanitizeMixamoClip)
     cloned.updateMatrixWorld(true)
     driver.updateMatrixWorld(true)

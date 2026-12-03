@@ -106,7 +106,7 @@ export function LookingGlass() {
   const [hovered, setHovered] = useState<WardrobeAsset | null | 'none'>(null)
   const [yaw, setYaw] = useState(0)
   const [figure, setFigure] = useState<Group | null>(null)
-  const bodyUrl = arch.id === 'frost-binder' ? '/models/mixamo/Megan.glb' : '/models/mixamo/Remy.glb'
+  const bodyUrl = '/models/human/body.glb'
 
   useEffect(() => {
     let dead = false

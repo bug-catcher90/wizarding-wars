@@ -18,13 +18,12 @@ import { combatLoadout } from '../../data/wardrobe'
 import { makeProfileCloth } from './gown'
 
 /**
- * Layered outfit slots, inside → out, on the Mixamo kit skeleton.
+ * Layered outfit on a complete human body (MakeHuman hm08, Mixamo-rigged).
  *
- * Mixamo Body has no thorax — chest lives on Tops/Shirt, thighs on Bottoms,
- * feet on Shoes. All-None fills that hole with a skin-tinted sleeveless copy
- * of the shirt mesh plus brief-cut underlinen. Outfit is the shirt (hem
- * dropped over the waist) and tucked trousers. Robes are a long open coat:
- * Mixamo sleeves, hanging hood, floor-length flared skirt.
+ * Base layer is always the full skinned body. Clothes are extra skinned
+ * meshes on the same skeleton (inflated copies of body regions, or authored
+ * garments). Mixamo Remy/Megan are a street outfit split into parts — they
+ * are not a nude and must not be used as the body.
  *
  * Never call `mesh.bind(skeleton)` without the source bindMatrix — that
  * rebuilds inverse binds from the current pose and explodes every mesh on
@@ -1094,7 +1093,55 @@ function pullHemDown(mesh: SkinnedMesh, drop: number, bandFrac = 0.28) {
   mesh.geometry.computeVertexNormals()
 }
 
-/** Dress a cloned Mixamo kit: skin base, outfit, then a long open robe. */
+export function applyBodyShape(
+  root: Object3D,
+  shape: { masculine?: number; feminine?: number; muscular?: number },
+) {
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (!mesh.isMesh || !mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return
+    const set = (name: string, v: number) => {
+      const i = mesh.morphTargetDictionary![name]
+      if (i != null) mesh.morphTargetInfluences![i] = v
+    }
+    if (shape.masculine != null) set('bodyMasculine', shape.masculine)
+    if (shape.feminine != null) set('bodyFeminine', shape.feminine)
+    if (shape.muscular != null) set('bodyMuscular', shape.muscular)
+  })
+}
+
+/** Collapse morph targets into bind-pose positions so clothes sample the shaped body. */
+export function bakeBodyMorphs(root: Object3D) {
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (!mesh.isMesh || !mesh.morphTargetInfluences || !mesh.geometry.morphAttributes.position) return
+    const geo = mesh.geometry
+    const pos = geo.attributes.position
+    const morphs = geo.morphAttributes.position
+    const inf = mesh.morphTargetInfluences
+    const next = pos.clone()
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i)
+      let y = pos.getY(i)
+      let z = pos.getZ(i)
+      for (let m = 0; m < inf.length; m++) {
+        const w = inf[m]
+        if (!w || !morphs[m]) continue
+        x += morphs[m].getX(i) * w
+        y += morphs[m].getY(i) * w
+        z += morphs[m].getZ(i) * w
+      }
+      next.setXYZ(i, x, y, z)
+    }
+    geo.setAttribute('position', next)
+    geo.morphAttributes = {}
+    mesh.morphTargetInfluences = []
+    mesh.morphTargetDictionary = {}
+    geo.computeVertexNormals()
+  })
+}
+
+/** Dress a complete human: body always on, then underwear / outfit / coat. */
 export function dressOutfit(
   root: Object3D,
   colors: OutfitColors,
@@ -1103,7 +1150,6 @@ export function dressOutfit(
 ) {
   removeGenerated(root)
   const body = findBody(root)
-  const bySlot: Partial<Record<OutfitPart, SkinnedMesh>> = {}
 
   for (const mesh of skinnedMeshes(root)) {
     mesh.frustumCulled = false
@@ -1111,106 +1157,96 @@ export function dressOutfit(
     mesh.receiveShadow = true
     const part = classifyMesh(mesh.name)
     mesh.userData.outfitSlot = part
-    bySlot[part] = mesh
     if (part === 'hair') tintMesh(mesh, colors.hair, maps, part)
-    else if (part === 'body') {
+    else if (part === 'shirt' || part === 'trousers' || part === 'shoes') {
+      mesh.visible = false
+    } else if (part === 'body') {
       mesh.visible = true
-      tintMesh(mesh, colors.skin ?? '#c4a07a', maps, part)
+      replaceMaterial(mesh, skinMaterial(colors.skin ?? '#c4a07a'))
     }
   }
+
+  if (!body) return
 
   const wantOutfit = Boolean(loadout.outfit)
   const wantRobes = Boolean(loadout.robes)
   const wantShoes = Boolean(loadout.shoes)
   const wantGloves = Boolean(loadout.handwear)
-  const skin = colors.skin ?? '#c4a07a'
-  const shirtMesh = bySlot.shirt
-  const trousersMesh = bySlot.trousers
-  const shoesMesh = bySlot.shoes
-  const dim = body ? heightOf(body) : { minY: 0, maxY: 1, h: 1 }
+  const dim = heightOf(body)
 
-  if (!wantOutfit) {
-    if (shirtMesh) {
-      makeGarment(shirtMesh, skinMaterial(skin), {
-        name: 'OutfitSkinTorso',
-        slot: 'body',
+  makeGarment(body, clothMaterial('#1a1214', {}, 0.12, true, -1), {
+    name: 'OutfitUnderwear',
+    slot: 'trousers',
+    keep: (kind, yy, d) => {
+      const t = (yy - d.minY) / d.h
+      return kind === 'hip' && t >= 0.48 && t <= 0.58
+    },
+    inflate: () => 0.01 * dim.h,
+  })
+
+  if (wantOutfit) {
+    makeGarment(
+      body,
+      clothMaterial(colors.shirt, { diff: maps.cottonDiff, nor: maps.fabricNor }, 0.22, true, -1),
+      {
+        name: 'OutfitShirt',
+        slot: 'shirt',
         keep: (kind, yy, d) => {
           const t = (yy - d.minY) / d.h
-          if (t > 0.9 || t < 0.05) return false
-          return kind === 'spine' || kind === 'hip' || kind === 'neck' || kind === 'shoulder'
+          if (kind === 'leg' || kind === 'foot' || kind === 'head') return false
+          if (kind === 'hip') return t > 0.5
+          return t > 0.46 && t < 0.82
         },
-        inflate: () => 0.006 * dim.h,
-      })
-    }
-  }
-
-  let shirtHem = dim.minY + dim.h * 0.48
-  if (shirtMesh) {
-    shirtMesh.visible = false
-    if (wantOutfit) {
-      const shirt = makeGarment(
-        shirtMesh,
-        clothMaterial(colors.shirt, { diff: maps.cottonDiff, nor: maps.fabricNor }, 0.22, true, -1),
-        {
-          name: 'OutfitShirt',
-          slot: 'shirt',
-          keep: () => true,
-          inflate: () => 0.005 * dim.h,
+        inflate: () => 0.008 * dim.h,
+      },
+    )
+    makeGarment(
+      body,
+      clothMaterial(
+        colors.trousers,
+        { diff: maps.woolDiff, nor: maps.fabricNor, rough: maps.fabricRough },
+        0.22,
+        false,
+        -2,
+      ),
+      {
+        name: 'OutfitTrousers',
+        slot: 'trousers',
+        keep: (kind, yy, d) => {
+          const t = (yy - d.minY) / d.h
+          return (kind === 'hip' || kind === 'leg') && t < 0.54 && t > 0.07
         },
-      )
-      if (shirt) {
-        pullHemDown(shirt, dim.h * 0.08, 0.4)
-        shirtHem = heightOf(shirt).minY + dim.h * 0.012
-      }
-    }
+        inflate: () => 0.012 * dim.h,
+      },
+    )
   }
 
-  if (trousersMesh) {
-    trousersMesh.visible = false
-    if (wantOutfit) {
-      makeGarment(
-        trousersMesh,
-        clothMaterial(
-          colors.trousers,
-          { diff: maps.woolDiff, nor: maps.fabricNor, rough: maps.fabricRough },
-          0.22,
-          false,
-          -2,
-        ),
-        {
-          name: 'OutfitTrousers',
-          slot: 'trousers',
-          keep: (_kind, yy) => yy < shirtHem,
-          inflate: () => 0.002 * dim.h,
-        },
-      )
-    } else {
-      // Remy/Megan thighs live on this mesh — hiding it leaves holes.
-      // Skin-tint so the cargo-short cut reads as a body, not black shorts.
-      trousersMesh.visible = true
-      replaceMaterial(trousersMesh, skinMaterial(skin))
-    }
-  }
-
-  if (shoesMesh) {
-    shoesMesh.visible = wantShoes
-    if (wantShoes) tintMesh(shoesMesh, colors.shoes, maps, 'shoes')
-  }
-
-  if (wantGloves && body) {
-    const gloveMat = clothMaterial('#2a1810', { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.1, false, -1)
-    makeGarment(body, gloveMat, {
-      name: 'OutfitGloves',
-      slot: 'handwear',
-      keep: (kind) => kind === 'hand',
-      inflate: () => 0.014 * dim.h,
-      keepHands: true,
-      subdiv: 1,
+  if (wantShoes) {
+    makeGarment(body, clothMaterial(colors.shoes, { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.08, false, -1), {
+      name: 'OutfitShoes',
+      slot: 'shoes',
+      keep: (kind) => kind === 'foot',
+      inflate: () => 0.012 * dim.h,
     })
   }
 
-  if (wantRobes && body) {
-    attachFittedCoat(body, shirtMesh, robeMaterial(colors.robe, maps), dim)
+  if (wantGloves) {
+    makeGarment(
+      body,
+      clothMaterial('#2a1810', { diff: maps.leatherDiff, nor: maps.leatherNor }, 0.1, false, -1),
+      {
+        name: 'OutfitGloves',
+        slot: 'handwear',
+        keep: (kind) => kind === 'hand',
+        inflate: () => 0.012 * dim.h,
+        keepHands: true,
+        subdiv: 1,
+      },
+    )
+  }
+
+  if (wantRobes) {
+    attachFittedCoat(body, body, robeMaterial(colors.robe, maps), dim)
   }
 }
 

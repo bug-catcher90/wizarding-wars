@@ -1,11 +1,9 @@
 import { useFrame } from '@react-three/fiber'
 import {
-  AnimationMixer,
   Box3,
   BufferGeometry,
   Float32BufferAttribute,
   Group,
-  LoopRepeat,
   Mesh,
   Object3D,
   RepeatWrapping,
@@ -20,14 +18,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import type { WardrobeLoadout } from '../../data/wardrobe'
-import {
-  captureWorldBind,
-  measureStandingHeight,
-  retargetBindDelta,
-  sanitizeMixamoClip,
-  stripMixamoNames,
-} from './mixamoRig'
-import { dressOutfit } from './outfit'
+import { measureStandingHeight, stripMixamoNames } from './mixamoRig'
+import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
 
 type Pack = {
   gltf: GLTF
@@ -90,21 +82,27 @@ function bakeMesh(sk: Mesh | SkinnedMesh): Mesh | null {
   if (!sk.visible) return null
   sk.updateWorldMatrix(true, false)
   const geo = sk.geometry.clone() as BufferGeometry
+  const pos = geo.attributes.position
   const skinned = sk as SkinnedMesh
-  if (skinned.isSkinnedMesh && geo.attributes.skinIndex && geo.attributes.position) {
-    const pos = geo.attributes.position
-    const baked = new Float32Array(pos.count * 3)
+  const inf = skinned.morphTargetInfluences
+  const morphs = geo.morphAttributes.position
+  if (inf && morphs?.length) {
     for (let i = 0; i < pos.count; i++) {
-      _v.fromBufferAttribute(pos, i)
-      skinned.applyBoneTransform(i, _v)
-      baked[i * 3] = _v.x
-      baked[i * 3 + 1] = _v.y
-      baked[i * 3 + 2] = _v.z
+      let x = pos.getX(i)
+      let y = pos.getY(i)
+      let z = pos.getZ(i)
+      for (let m = 0; m < inf.length; m++) {
+        const w = inf[m]
+        if (!w || !morphs[m]) continue
+        x += morphs[m].getX(i) * w
+        y += morphs[m].getY(i) * w
+        z += morphs[m].getZ(i) * w
+      }
+      pos.setXYZ(i, x, y, z)
     }
-    geo.setAttribute('position', new Float32BufferAttribute(baked, 3))
-    geo.deleteAttribute('skinIndex')
-    geo.deleteAttribute('skinWeight')
   }
+  geo.deleteAttribute('skinIndex')
+  geo.deleteAttribute('skinWeight')
   geo.applyMatrix4(sk.matrixWorld)
   geo.computeVertexNormals()
   const srcMat = Array.isArray(sk.material) ? sk.material[0] : sk.material
@@ -118,13 +116,13 @@ export function buildWardrobeFigure(url: string, archetypeId: string, loadout: W
   const arch = ARCHETYPE_BY_ID[archetypeId] ?? ARCHETYPE_BY_ID['cinder-warden']
   const frost = arch.id === 'frost-binder'
   const cloned = cloneSkinned(pack.gltf.scene)
-  const driver = cloneSkinned(pack.xbot.scene)
   stripMixamoNames(cloned)
-  stripMixamoNames(driver)
+  applyBodyShape(
+    cloned,
+    frost ? { feminine: 1, masculine: 0 } : { masculine: 1, feminine: 0, muscular: 0.35 },
+  )
+  bakeBodyMorphs(cloned)
   cloned.updateMatrixWorld(true)
-  driver.updateMatrixWorld(true)
-  const dstBind = captureWorldBind(cloned)
-  const srcBind = captureWorldBind(driver)
   dressOutfit(
     cloned,
     {
@@ -138,12 +136,6 @@ export function buildWardrobeFigure(url: string, archetypeId: string, loadout: W
     pack.maps,
     loadout,
   )
-  const clips = pack.xbot.animations.map(sanitizeMixamoClip)
-  const mixer = new AnimationMixer(driver)
-  const clip = clips.find((c) => /idle/i.test(c.name)) ?? clips[0]
-  if (clip) mixer.clipAction(clip).setLoop(LoopRepeat, Infinity).play()
-  mixer.update(0.35)
-  retargetBindDelta(driver, cloned, srcBind, dstBind)
   cloned.updateMatrixWorld(true)
 
   const holder = new Group()
