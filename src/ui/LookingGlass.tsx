@@ -116,9 +116,17 @@ export function LookingGlass() {
     let current: WardrobeRig | null = null
     loadWardrobePack(bodyUrl)
       .then((pack) => {
-        if (dead) return
-        current = buildWardrobeFigure(bodyUrl, arch.id, loadout, pack)
-        setRig(current)
+        if (dead) return null
+        return buildWardrobeFigure(bodyUrl, arch.id, loadout, pack)
+      })
+      .then((rig) => {
+        if (!rig) return
+        if (dead) {
+          disposeRig(rig)
+          return
+        }
+        current = rig
+        setRig(rig)
       })
       .catch((err) => console.error('[wardrobe-load]', err))
     return () => {

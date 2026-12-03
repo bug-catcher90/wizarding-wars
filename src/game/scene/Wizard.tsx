@@ -29,6 +29,7 @@ import {
   fitHeightScale,
   measureStandingHeight,
   poseUnhunch,
+  uniqueSkinnedGeometry,
   poseWandCarry,
   poseWandGuard,
   stripMixamoNames,
@@ -235,6 +236,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const rig = useMemo(() => {
     if (!loco) return null
     const cloned = cloneSkinned(scene)
+    uniqueSkinnedGeometry(cloned)
     stripMixamoNames(cloned)
     applyBodyShape(
       cloned,

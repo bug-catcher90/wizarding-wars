@@ -287,7 +287,7 @@ function kindsFromGeo(geo: BufferGeometry, bones: Bone[]): BoneKind[] {
   return kinds
 }
 
-/** Shorten Mixamo-stretched fingers and give the palms a human thickness. */
+/** Shorten MakeHuman fingers toward the palm and give them human thickness. */
 export function reshapeHands(root: Object3D) {
   const body = findBody(root)
   if (!body) return
@@ -307,6 +307,7 @@ export function reshapeHands(root: Object3D) {
   const p = new Vector3()
   const along = new Vector3()
   const radial = new Vector3()
+  const fromPalm = new Vector3()
   for (let i = 0; i < pos.count; i++) {
     const bone = bones[primaryFromGeo(geo, i)]
     if (!bone) continue
@@ -316,7 +317,8 @@ export function reshapeHands(root: Object3D) {
     const palm = /Left/.test(n) ? L : R
     const isFinger = /Thumb|Index|Middle|Ring|Pinky/.test(n)
     if (isFinger) {
-      p.lerp(palm, 0.12)
+      fromPalm.copy(p).sub(palm)
+      p.copy(palm).addScaledVector(fromPalm, 0.78)
       bone.getWorldPosition(bp).applyMatrix4(toLocal)
       const child = bone.children.find((c) => (c as { isBone?: boolean }).isBone)
       if (child) {
@@ -330,11 +332,13 @@ export function reshapeHands(root: Object3D) {
       along.copy(axis).multiplyScalar(p.clone().sub(bp).dot(axis))
       radial.copy(p).sub(bp).sub(along)
       const r = radial.length()
-      if (r > 1e-5) radial.multiplyScalar(1.18)
-      else radial.set(0, 0, 0)
+      if (r > 1e-5) {
+        const fat = Math.max(1.55, 0.009 / r)
+        radial.multiplyScalar(Math.min(fat, 2.1))
+      } else radial.set(0, 0, 0)
       p.copy(bp).add(along).add(radial)
     } else {
-      p.sub(palm).multiplyScalar(1.04).add(palm)
+      p.sub(palm).multiplyScalar(1.06).add(palm)
     }
     pos.setXYZ(i, p.x, p.y, p.z)
   }
@@ -1796,7 +1800,6 @@ export function dressOutfit(
   }
 
   if (!body) return
-  reshapeHands(root)
   fillShoulderSeam(root)
   flattenLumbarShelf(root)
   blendLumbarSkin(root)

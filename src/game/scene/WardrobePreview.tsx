@@ -11,7 +11,6 @@ import {
   type Texture,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import type { WardrobeLoadout } from '../../data/wardrobe'
@@ -30,13 +29,15 @@ import {
   poseWandCarry,
   poseWandGuard,
   stripMixamoNames,
+  uniqueSkinnedGeometry,
 } from './mixamoRig'
 import { applyBodyShape, bakeBodyMorphs, dressOutfit } from './outfit'
 
 export type Locomotion = LocoName
 
 type Pack = {
-  gltf: GLTF
+  bodyUrl: string
+  bodyBuffer: ArrayBuffer
   kit: ClothesKit
   loco: LocoKit
   maps: {
@@ -67,10 +68,9 @@ function tile(t: Texture, srgb = false, rep = 4) {
 
 export function loadWardrobePack(url: string): Promise<Pack> {
   if (packCache[url]) return Promise.resolve(packCache[url])
-  const gltfLoader = new GLTFLoader()
   const tex = new TextureLoader()
   return Promise.all([
-    gltfLoader.loadAsync(url),
+    fetch(url).then((r) => r.arrayBuffer()),
     loadClothesKit(),
     loadLocoKit(),
     tex.loadAsync('/textures/leather_diff.jpg'),
@@ -79,9 +79,10 @@ export function loadWardrobePack(url: string): Promise<Pack> {
     tex.loadAsync('/textures/fabric_rough.jpg'),
     tex.loadAsync('/textures/wool_diff.jpg'),
     tex.loadAsync('/textures/cotton_diff.jpg'),
-  ]).then(([gltf, kit, loco, leatherDiff, leatherNor, fabricNor, fabricRough, woolDiff, cottonDiff]) => {
+  ]).then(([bodyBuffer, kit, loco, leatherDiff, leatherNor, fabricNor, fabricRough, woolDiff, cottonDiff]) => {
     const next: Pack = {
-      gltf,
+      bodyUrl: url,
+      bodyBuffer,
       kit,
       loco,
       maps: {
@@ -98,11 +99,25 @@ export function loadWardrobePack(url: string): Promise<Pack> {
   })
 }
 
-export function buildWardrobeFigure(url: string, archetypeId: string, loadout: WardrobeLoadout, pack: Pack): WardrobeRig {
+function parseBody(buffer: ArrayBuffer): Promise<Object3D> {
+  return new Promise((resolve, reject) => {
+    new GLTFLoader().parse(
+      buffer.slice(0),
+      '',
+      (gltf: GLTF) => {
+        uniqueSkinnedGeometry(gltf.scene)
+        stripMixamoNames(gltf.scene)
+        resolve(gltf.scene)
+      },
+      reject,
+    )
+  })
+}
+
+export async function buildWardrobeFigure(url: string, archetypeId: string, loadout: WardrobeLoadout, pack: Pack): Promise<WardrobeRig> {
   const arch = ARCHETYPE_BY_ID[archetypeId] ?? ARCHETYPE_BY_ID['cinder-warden']
   const frost = arch.id === 'frost-binder'
-  const cloned = cloneSkinned(pack.gltf.scene)
-  stripMixamoNames(cloned)
+  const cloned = await parseBody(pack.bodyBuffer)
   applyBodyShape(
     cloned,
     frost ? { feminine: 1, masculine: 0 } : { masculine: 1, feminine: 0, muscular: 0.35 },

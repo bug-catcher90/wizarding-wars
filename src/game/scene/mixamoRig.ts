@@ -2,6 +2,7 @@ import {
   AnimationClip,
   Box3,
   BufferAttribute,
+  BufferGeometry,
   Matrix4,
   Object3D,
   Quaternion,
@@ -30,6 +31,36 @@ export function normalizeBoneName(name: string) {
 export function stripMixamoNames(root: Object3D) {
   root.traverse((o) => {
     if (o.name.includes(':')) o.name = o.name.replace(/:/g, '')
+  })
+}
+
+function cloneAttr(attr: { itemSize: number; count: number; normalized: boolean; array: ArrayLike<number>; getComponent: (i: number, k: number) => number }) {
+  const ArrayType = (attr.array as Float32Array).constructor as { new (n: number): Float32Array }
+  const arr = new ArrayType(attr.count * attr.itemSize)
+  for (let i = 0; i < attr.count; i++) {
+    for (let k = 0; k < attr.itemSize; k++) arr[i * attr.itemSize + k] = attr.getComponent(i, k)
+  }
+  return new BufferAttribute(arr, attr.itemSize, attr.normalized)
+}
+
+/** SkeletonUtils.clone shares geometry. MakeHuman GLBs are interleaved; a shallow clone corrupts the source. */
+export function uniqueSkinnedGeometry(root: Object3D) {
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (!mesh.isMesh || !mesh.geometry) return
+    const src = mesh.geometry
+    const g = new BufferGeometry()
+    for (const name of Object.keys(src.attributes)) g.setAttribute(name, cloneAttr(src.attributes[name]))
+    if (src.index) {
+      const idx = src.index
+      const ArrayType = (idx.array as Uint16Array).constructor as { new (a: ArrayLike<number>): Uint16Array }
+      g.setIndex(new BufferAttribute(new ArrayType(idx.array), 1))
+    }
+    if (src.morphAttributes.position) {
+      g.morphAttributes.position = src.morphAttributes.position.map((a) => cloneAttr(a))
+      g.morphTargetsRelative = src.morphTargetsRelative
+    }
+    mesh.geometry = g
   })
 }
 
@@ -103,7 +134,8 @@ function templateChildDir(template: Object3D, a: string, c: string) {
  * MakeHuman's Mixamo bind is an A-pose stored as identity quats + hanging
  * child offsets. Mixamo FBX clips assume a T-pose whose bones still point
  * along local +Y, with rest quats swinging them into world T-pose.
- * Rotate the live pose so world limb axes match that T-pose, including fingers.
+ * Rotate the live pose so world limb axes match that T-pose.
+ * Fingers stay MakeHuman length — Mixamo T-pose stretch turns them into claws.
  */
 export function poseMixamoTPose(root: Object3D, template: Object3D) {
   root.updateMatrixWorld(true)
@@ -115,21 +147,13 @@ export function poseMixamoTPose(root: Object3D, template: Object3D) {
     ['Neck', 'Head'],
     ['LeftArm', 'LeftForeArm'],
     ['LeftForeArm', 'LeftHand'],
-    ['LeftHand', 'LeftHandMiddle1'],
     ['RightArm', 'RightForeArm'],
     ['RightForeArm', 'RightHand'],
-    ['RightHand', 'RightHandMiddle1'],
     ['LeftUpLeg', 'LeftLeg'],
     ['LeftLeg', 'LeftFoot'],
     ['RightUpLeg', 'RightLeg'],
     ['RightLeg', 'RightFoot'],
   ]
-  for (const side of ['Left', 'Right'] as const) {
-    for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'] as const) {
-      pairs.push([`${side}Hand${finger}1`, `${side}Hand${finger}2`])
-      pairs.push([`${side}Hand${finger}2`, `${side}Hand${finger}3`])
-    }
-  }
   for (const [a, c] of pairs) {
     const dir = templateChildDir(template, a, c)
     const bone = namedNode(root, a)
@@ -395,13 +419,13 @@ function setQuat(root: Object3D, name: string, x: number, y: number, z: number, 
 }
 
 /**
- * After a Mixamo crouch clip: keep the squat, replace the rifle-aim arms
- * with a one-handed wand guard (right) and a free off-hand (left).
+ * After a Mixamo crouch clip: keep the squat. Right arm is Mixamo's torch hold
+ * (one-handed, elbow bent) lifted into a wand point. Left hangs for balance.
  */
 export function poseWandGuard(root: Object3D) {
-  setQuat(root, 'RightArm', 0.458, 0.218, -0.368, 0.779)
-  setQuat(root, 'RightForeArm', 0.008, -0.013, -0.4, 0.916)
-  setQuat(root, 'RightHand', -0.088, 0.794, 0.195, 0.57)
+  setQuat(root, 'RightArm', 0.364, -0.15, -0.486, 0.78)
+  setQuat(root, 'RightForeArm', -0.045, 0.055, -0.808, 0.584)
+  setQuat(root, 'RightHand', -0.196, 0.328, 0.312, 0.87)
   setQuat(root, 'LeftArm', 0.55, 0.03, 0.208, 0.808)
   setQuat(root, 'LeftForeArm', 0.069, 0.081, 0.106, 0.989)
   setQuat(root, 'LeftHand', -0.144, -0.004, 0.014, 0.99)
@@ -420,13 +444,10 @@ function addLocalPitch(root: Object3D, name: string, radians: number) {
   bone.rotation.setFromQuaternion(bone.quaternion)
 }
 
-/** Lift the gaze and open the chest so idle/walk is not a Mixamo slump. */
+/** Open the chest slightly without throwing the head back. */
 export function poseUnhunch(root: Object3D) {
-  addLocalPitch(root, 'Spine', -0.02)
-  addLocalPitch(root, 'Spine1', -0.025)
-  addLocalPitch(root, 'Spine2', -0.03)
-  addLocalPitch(root, 'Neck', -0.04)
-  addLocalPitch(root, 'Head', -0.03)
+  addLocalPitch(root, 'Spine', 0.012)
+  addLocalPitch(root, 'Spine1', 0.008)
 }
 
 function setEuler(root: Object3D, name: string, x: number, y: number, z: number) {
