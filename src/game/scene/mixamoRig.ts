@@ -136,6 +136,7 @@ function templateChildDir(template: Object3D, a: string, c: string) {
  * along local +Y, with rest quats swinging them into world T-pose.
  * Rotate the live pose so world limb axes match that T-pose.
  * Fingers stay MakeHuman length — Mixamo T-pose stretch turns them into claws.
+ * Mesh length is shortened in `reshapeHands` (A-pose, tips only).
  */
 export function poseMixamoTPose(root: Object3D, template: Object3D) {
   root.updateMatrixWorld(true)

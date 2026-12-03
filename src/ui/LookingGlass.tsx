@@ -22,14 +22,28 @@ import { useGame } from '../state/store'
 
 const BASE_SLOTS: WardrobeSlot[] = ['hair']
 
+type DebugCam = { pos: [number, number, number]; look: [number, number, number]; fov?: number }
+
 function WardrobeCamera() {
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
   const aim = () => {
+    const debug = (window as Window & { __WW_CAM__?: DebugCam }).__WW_CAM__
+    const persp = camera as PerspectiveCamera
+    if (debug) {
+      camera.position.set(debug.pos[0], debug.pos[1], debug.pos[2])
+      camera.lookAt(debug.look[0], debug.look[1], debug.look[2])
+      camera.near = 0.04
+      camera.far = 50
+      if (persp.isPerspectiveCamera) {
+        persp.fov = debug.fov ?? 28
+        persp.updateProjectionMatrix()
+      }
+      return
+    }
     camera.position.set(0, 1.08, 4.35)
     camera.near = 0.08
     camera.far = 50
-    const persp = camera as PerspectiveCamera
     if (persp.isPerspectiveCamera) {
       persp.fov = 28
       persp.updateProjectionMatrix()

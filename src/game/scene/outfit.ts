@@ -1,5 +1,7 @@
 import {
   BufferGeometry,
+  CanvasTexture,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   DoubleSide,
@@ -12,6 +14,7 @@ import {
   Quaternion,
   SkinnedMesh,
   SphereGeometry,
+  SRGBColorSpace,
   Uint16BufferAttribute,
   Vector3,
   type Bone,
@@ -287,7 +290,7 @@ function kindsFromGeo(geo: BufferGeometry, bones: Bone[]): BoneKind[] {
   return kinds
 }
 
-/** Shorten MakeHuman fingers toward the palm and give them human thickness. */
+/** Pull only the phalanges toward the palm. Leave the palm and knuckles so they do not crumple. */
 export function reshapeHands(root: Object3D) {
   const body = findBody(root)
   if (!body) return
@@ -301,44 +304,28 @@ export function reshapeHands(root: Object3D) {
   const toLocal = body.matrixWorld.clone().invert()
   const L = palmL.getWorldPosition(new Vector3()).applyMatrix4(toLocal)
   const R = palmR.getWorldPosition(new Vector3()).applyMatrix4(toLocal)
-  const bp = new Vector3()
-  const cp = new Vector3()
-  const axis = new Vector3()
   const p = new Vector3()
-  const along = new Vector3()
-  const radial = new Vector3()
   const fromPalm = new Vector3()
   for (let i = 0; i < pos.count; i++) {
     const bone = bones[primaryFromGeo(geo, i)]
     if (!bone) continue
     const n = bone.name
-    if (!/Hand|Thumb|Index|Middle|Ring|Pinky/.test(n)) continue
+    if (!/Thumb|Index|Middle|Ring|Pinky/.test(n)) continue
     p.set(pos.getX(i), pos.getY(i), pos.getZ(i))
     const palm = /Left/.test(n) ? L : R
-    const isFinger = /Thumb|Index|Middle|Ring|Pinky/.test(n)
-    if (isFinger) {
-      fromPalm.copy(p).sub(palm)
-      p.copy(palm).addScaledVector(fromPalm, 0.78)
-      bone.getWorldPosition(bp).applyMatrix4(toLocal)
-      const child = bone.children.find((c) => (c as { isBone?: boolean }).isBone)
-      if (child) {
-        child.getWorldPosition(cp).applyMatrix4(toLocal)
-        axis.copy(cp).sub(bp)
-      } else {
-        axis.copy(bp).sub(palm)
-      }
-      if (axis.lengthSq() < 1e-8) axis.set(0, -1, 0)
-      axis.normalize()
-      along.copy(axis).multiplyScalar(p.clone().sub(bp).dot(axis))
-      radial.copy(p).sub(bp).sub(along)
-      const r = radial.length()
-      if (r > 1e-5) {
-        const fat = Math.max(1.55, 0.009 / r)
-        radial.multiplyScalar(Math.min(fat, 2.1))
-      } else radial.set(0, 0, 0)
-      p.copy(bp).add(along).add(radial)
-    } else {
-      p.sub(palm).multiplyScalar(1.06).add(palm)
+    fromPalm.copy(p).sub(palm)
+    const dist = fromPalm.length()
+    if (dist < 0.04) continue
+    const t = smoothstep(0.04, 0.14, dist)
+    const k = 1 - t * (/Thumb/.test(n) ? 0.16 : 0.48)
+    p.copy(palm).addScaledVector(fromPalm, k)
+    const axis = fromPalm.normalize()
+    const alongLen = p.clone().sub(palm).dot(axis)
+    const radial = p.clone().sub(palm).addScaledVector(axis, -alongLen)
+    const r = radial.length()
+    if (r > 1e-5 && t > 0.2) {
+      radial.multiplyScalar(1 + 0.2 * t)
+      p.copy(palm).addScaledVector(axis, alongLen).add(radial)
     }
     pos.setXYZ(i, p.x, p.y, p.z)
   }
@@ -467,23 +454,27 @@ export function blendLumbarSkin(root: Object3D) {
   wt.needsUpdate = true
 }
 
-/** Shift the head and upper back back so the bind is not a forward slump. */
+/** Unhunch the neck slightly and shave the trap/thoracic shelf just below the shoulders. */
 export function straightenUpperBack(root: Object3D) {
   const body = findBody(root)
   if (!body) return
   const geo = body.geometry
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
     const y = pos.getY(i)
-    const z = pos.getZ(i)
-    if (y > 1.36) {
-      const k = smoothstep(1.36, 1.58, y)
-      pos.setZ(i, z - 0.012 * k)
+    let z = pos.getZ(i)
+    if (y > 1.48) {
+      const k = smoothstep(1.48, 1.64, y)
+      z -= 0.008 * k
     }
-    if (y > 1.18 && y < 1.42 && z < 0.02) {
-      const k = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.24)) * Math.PI) * 0.006
-      pos.setZ(i, pos.getZ(i) - k)
+    if (y > 1.18 && y < 1.42 && z < -0.02 && Math.abs(x) < 0.16) {
+      const k = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.24)) * Math.PI)
+      const side = smoothstep(0.16, 0.04, Math.abs(x))
+      const target = -0.028
+      if (z < target) z += (target - z) * 0.32 * k * side
     }
+    pos.setXYZ(i, x, y, z)
   }
   pos.needsUpdate = true
   geo.computeVertexNormals()
@@ -774,6 +765,177 @@ function fitBrowsToHead(body: SkinnedMesh, geo: BufferGeometry) {
     pos.setXYZ(i, pos.getX(i), pos.getY(i) + dy, pos.getZ(i) + dz)
   }
   pos.needsUpdate = true
+}
+
+function irisFromHair(hair: string) {
+  const c = new Color(hair)
+  const lum = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+  if (lum > 0.5) return new Color('#3e5d74')
+  return new Color('#2a160e').lerp(c, 0.18)
+}
+
+function makeIrisTexture(iris: Color) {
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const g = c.getContext('2d')
+  if (!g) return null
+  const cx = 128
+  const cy = 128
+  const dark = iris.clone().multiplyScalar(0.28)
+  const light = iris.clone().lerp(new Color('#c4a070'), 0.3)
+  g.fillStyle = `#${dark.getHexString()}`
+  g.fillRect(0, 0, 256, 256)
+  const rad = g.createRadialGradient(cx, cy, 14, cx, cy, 128)
+  rad.addColorStop(0, '#09070a')
+  rad.addColorStop(0.16, '#09070a')
+  rad.addColorStop(0.2, `#${iris.getHexString()}`)
+  rad.addColorStop(0.46, `#${light.getHexString()}`)
+  rad.addColorStop(0.72, `#${iris.getHexString()}`)
+  rad.addColorStop(0.9, `#${dark.getHexString()}`)
+  rad.addColorStop(1, '#120c0a')
+  g.fillStyle = rad
+  g.fillRect(0, 0, 256, 256)
+  g.save()
+  g.globalAlpha = 0.34
+  g.strokeStyle = `#${light.getHexString()}`
+  g.lineWidth = 2
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 + 0.18
+    g.beginPath()
+    g.moveTo(cx + Math.cos(a) * 40, cy + Math.sin(a) * 40)
+    g.lineTo(cx + Math.cos(a) * 124, cy + Math.sin(a) * 124)
+    g.stroke()
+  }
+  g.restore()
+  g.fillStyle = '#07060a'
+  g.beginPath()
+  g.arc(cx, cy, 30, 0, Math.PI * 2)
+  g.fill()
+  g.fillStyle = 'rgba(255,255,255,0.9)'
+  g.beginPath()
+  g.arc(cx - 24, cy - 28, 12, 0, Math.PI * 2)
+  g.fill()
+  const tex = new CanvasTexture(c)
+  tex.colorSpace = SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+function addSkinnedDisc(
+  body: SkinnedMesh,
+  geo: BufferGeometry,
+  mat: MeshPhysicalMaterial,
+  name: string,
+) {
+  pinToBone(body, geo, 'mixamorigHead')
+  const mesh = new SkinnedMesh(geo, mat)
+  mesh.name = name
+  mesh.userData.generatedOutfit = true
+  mesh.userData.outfitSlot = 'eyes'
+  mesh.renderOrder = 3
+  mesh.frustumCulled = false
+  mesh.castShadow = false
+  mesh.receiveShadow = false
+  ;(body.parent ?? body).add(mesh)
+  bindLike(body, mesh)
+  return mesh
+}
+
+/** MakeHuman Eyes are a brown-gray atlas island. Paint a real sclera and iris. */
+function paintEyes(root: Object3D, hair: string) {
+  const body = findBody(root)
+  if (!body) return
+  let eyes: SkinnedMesh | null = null
+  for (const mesh of skinnedMeshes(root)) {
+    if (!/^eyes$/i.test(mesh.name)) continue
+    eyes = mesh
+    mesh.userData.outfitSlot = 'eyes'
+    mesh.renderOrder = 1
+  }
+  if (!eyes) return
+  const pos = eyes.geometry.attributes.position
+  const L = { x: 0, y: 0, z: 0, n: 0 }
+  const R = { x: 0, y: 0, z: 0, n: 0 }
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const c = x < 0 ? L : R
+    c.x += x
+    c.y += y
+    c.z += z
+    c.n++
+  }
+  if (!L.n || !R.n) return
+  L.x /= L.n
+  L.y /= L.n
+  L.z /= L.n
+  R.x /= R.n
+  R.y /= R.n
+  R.z /= R.n
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const c = x < 0 ? L : R
+    pos.setXYZ(i, c.x + (x - c.x) * 0.9, c.y + (y - c.y) * 0.9, c.z + (z - c.z) * 0.9 - 0.0034)
+  }
+  pos.needsUpdate = true
+  L.z -= 0.0034
+  R.z -= 0.0034
+  const iris = irisFromHair(hair)
+  const sclera = new Color('#efe6d8')
+  const socket = new Color('#7a5848')
+  const pupil = new Color('#0b090c')
+  const cols = new Float32Array(pos.count * 3)
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const c = x < 0 ? L : R
+    const dx = x - c.x
+    const dy = y - c.y
+    const dz = z - c.z
+    const len = Math.hypot(dx, dy, dz) || 1e-5
+    const nz = dz / len
+    const polar = Math.acos(Math.min(1, Math.max(-1, nz)))
+    const col = nz < 0.16 ? socket : polar < 0.28 ? pupil : polar < 0.68 ? iris : sclera
+    cols[i * 3] = col.r
+    cols[i * 3 + 1] = col.g
+    cols[i * 3 + 2] = col.b
+  }
+  eyes.geometry.setAttribute('color', new Float32BufferAttribute(cols, 3))
+  replaceMaterial(
+    eyes,
+    new MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.2,
+      metalness: 0,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 0.42,
+      side: FrontSide,
+    }),
+  )
+  const map = makeIrisTexture(iris)
+  for (const c of [L, R]) {
+    const irisMat = new MeshPhysicalMaterial({
+      color: map ? '#ffffff' : iris,
+      map,
+      roughness: 0.26,
+      metalness: 0,
+      envMapIntensity: 0.35,
+      side: FrontSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+    const disc = new CircleGeometry(0.0098, 32)
+    disc.translate(c.x + Math.sign(c.x) * 0.0004, c.y - 0.0004, c.z + 0.0128)
+    addSkinnedDisc(body, disc, irisMat, 'OutfitIris')
+  }
 }
 
 function attachHeadAsset(
@@ -1793,6 +1955,8 @@ export function dressOutfit(
     if (part === 'hair') tintMesh(mesh, colors.hair, maps, part)
     else if (part === 'shirt' || part === 'trousers' || part === 'shoes') {
       mesh.visible = false
+    } else if (part === 'eyes') {
+      mesh.visible = true
     } else if (part === 'body') {
       mesh.visible = true
       replaceMaterial(mesh, skinMaterial(colors.skin ?? '#c4a07a'))
@@ -1804,6 +1968,8 @@ export function dressOutfit(
   flattenLumbarShelf(root)
   blendLumbarSkin(root)
   straightenUpperBack(root)
+  reshapeHands(root)
+  paintEyes(root, colors.hair)
 
   const hairMat = new MeshPhysicalMaterial({
     color: colors.hair,
