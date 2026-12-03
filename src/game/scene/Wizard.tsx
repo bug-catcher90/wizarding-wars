@@ -210,7 +210,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const maps = useGarmentMaps()
   const cloak = actor.isPlayer ? arch.cloak : team.colors.cloth
   const frost = arch.id === 'frost-binder'
-  const shirt = frost ? '#d7e2ee' : '#e6d7c4'
+  const shirt = frost ? '#f4f6f8' : '#f4f1ea'
   const trousers = frost ? '#1a2436' : '#2c2a32'
 
   const rig = useMemo(() => {

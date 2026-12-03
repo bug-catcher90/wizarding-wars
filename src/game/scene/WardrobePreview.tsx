@@ -130,7 +130,7 @@ export function buildWardrobeFigure(url: string, archetypeId: string, loadout: W
     {
       hair: arch.hair,
       skin: arch.skin,
-      shirt: frost ? '#d7e2ee' : '#e6d7c4',
+      shirt: frost ? '#f4f6f8' : '#f4f1ea',
       trousers: frost ? '#1a2436' : '#2c2a32',
       shoes: '#2a1810',
       robe: arch.cloak,
