@@ -1083,10 +1083,7 @@ function geoSideRing(geo: BufferGeometry, side: 1 | -1, inner: boolean) {
 
 type OpeningSample = { a: number; x: number; y: number; z: number }
 
-/**
- * Collar where the MH neck meets the chest. After that neck is deleted,
- * Remy’s neck base sits on this ring — not on a leftover MH neck stump.
- */
+/** MH neck span and collar ring. The neck itself stays; Remy sits on the top. */
 function mhTorsoOpening(mesh: SkinnedMesh) {
   const kinds = kindsFromGeo(mesh.geometry, mesh.skeleton.bones)
   const pos = mesh.geometry.attributes.position
@@ -1151,225 +1148,59 @@ function mhTorsoOpening(mesh: SkinnedMesh) {
       r: +meanR.toFixed(3),
     }),
   )
-  return { c, samples, r: meanR, cut }
-}
-
-function boundaryLoops(geo: BufferGeometry): number[][] {
-  const idx = geo.index
-  if (!idx) return []
-  const counts = new Map<string, number>()
-  const pair = new Map<string, [number, number]>()
-  const add = (a: number, b: number) => {
-    const key = a < b ? `${a},${b}` : `${b},${a}`
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-    pair.set(key, a < b ? [a, b] : [b, a])
-  }
-  for (let i = 0; i < idx.count; i += 3) {
-    add(idx.getX(i), idx.getX(i + 1))
-    add(idx.getX(i + 1), idx.getX(i + 2))
-    add(idx.getX(i + 2), idx.getX(i))
-  }
-  const adj = new Map<number, number[]>()
-  for (const [key, n] of counts) {
-    if (n !== 1) continue
-    const [a, b] = pair.get(key)!
-    if (!adj.has(a)) adj.set(a, [])
-    if (!adj.has(b)) adj.set(b, [])
-    adj.get(a)!.push(b)
-    adj.get(b)!.push(a)
-  }
-  const seen = new Set<number>()
-  const loops: number[][] = []
-  for (const start of adj.keys()) {
-    if (seen.has(start)) continue
-    const loop: number[] = []
-    let cur = start
-    let prev = -1
-    while (cur >= 0 && !seen.has(cur)) {
-      seen.add(cur)
-      loop.push(cur)
-      const nbrs = adj.get(cur) ?? []
-      const next = nbrs.find((v) => v !== prev && !seen.has(v)) ?? nbrs.find((v) => v !== prev)
-      prev = cur
-      cur = next === undefined ? -1 : next
-    }
-    if (loop.length >= 8) loops.push(loop)
-  }
-  return loops
-}
-
-function neckRingHit(opening: { c: Vector3 }, x: number, z: number) {
-  const dx = x - opening.c.x
-  const dz = z - opening.c.z
-  const theta = Math.atan2(dx, dz)
-  const back = Math.min(1, Math.max(0, 0.5 * (1 - Math.cos(theta))))
-  const r = 0.064 + 0.02 * back
-  return {
-    x: opening.c.x + Math.sin(theta) * r,
-    y: opening.c.y,
-    z: opening.c.z + Math.cos(theta) * r,
-    r,
-    back,
-  }
+  return { c, samples, r: meanR, cut, minY: minNeckY, maxY: maxNeckY }
 }
 
 /**
- * Pull Remy’s tank-top bib into a human neck column. Wider than the inner
- * MH hole so it does not read as a stick on the traps; not as wide as the
- * shoulder silhouette (that made a shawl).
+ * Remy’s tank top has no front throat. Keep MakeHuman’s neck as the only
+ * neck, and drop Remy’s neck-bone triangles so the join sits under the jaw.
  */
-function sleeveDonorNape(geo: BufferGeometry, opening: { c: Vector3; r: number }) {
+function dropDonorNeckColumn(geo: BufferGeometry, kinds: BoneKind[], neckTopY: number) {
   const pos = geo.attributes.position
-  let minY = Infinity
-  for (let i = 0; i < pos.count; i++) minY = Math.min(minY, pos.getY(i))
-  const cx = opening.c.x
-  const cz = opening.c.z
-  const neckR = 0.064
-  const band = 0.12
-  let n = 0
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const z = pos.getZ(i)
-    if (y > minY + band || y > 1.575) continue
-    const dx = x - cx
-    const dz = z - cz
-    const r = Math.hypot(dx, dz) || 1e-4
-    const low = Math.min(1, Math.max(0, 1 - (y - minY) / band))
-    if (z > cz + 0.02) {
-      if (low < 0.4) continue
-      const k = (low - 0.4) / 0.6
-      pos.setXYZ(i, x, y * (1 - k * 0.35) + opening.c.y * (k * 0.35), z)
-      n++
-      continue
-    }
-    const back = Math.min(1, Math.max(0, (cz - z) / 0.07))
-    const targetR = neckR * (1 + 0.48 * back * low)
-    const wide = Math.min(1, Math.max(0, (r - targetR) / 0.045))
-    const thin = Math.min(1, Math.max(0, (targetR - r) / 0.028))
-    const k = wide > 0.2 ? Math.min(1, 0.7 + wide * 0.3) : Math.min(1, Math.max(low * 0.45, thin * (0.4 + 0.6 * low)))
-    if (k < 0.05) continue
-    const nx = cx + (dx / r) * targetR
-    const nz = cz + (dz / r) * targetR - 0.01 * back * low * low
-    const ny = y * (1 - k * 0.4) + opening.c.y * (k * 0.4)
-    pos.setXYZ(i, x * (1 - k) + nx * k, ny, z * (1 - k) + nz * k)
-    n++
-  }
-  pos.needsUpdate = true
-  console.log('[graft-sleeve]', n, 'r', neckR, 'minY', +minY.toFixed(3))
-}
-
-/**
- * Snap only the cut rim onto a human-width collar ring — not the inner
- * 4.4cm hole. Skip the front tank edge so the jaw is not pulled to the pecs.
- */
-function weldNeckRim(geo: BufferGeometry, opening: { c: Vector3; r: number }) {
-  const pos = geo.attributes.position
-  let minY = Infinity
-  for (let i = 0; i < pos.count; i++) minY = Math.min(minY, pos.getY(i))
-  const loops = boundaryLoops(geo)
-  const rimIdx: number[] = []
-  const seen = new Set<number>()
-  for (const loop of loops) {
-    for (const i of loop) {
-      if (seen.has(i)) continue
-      const x = pos.getX(i)
+  const kept = filterTriangles(geo, (a, b, c) => {
+    const drop = (i: number) => {
       const y = pos.getY(i)
       const z = pos.getZ(i)
-      if (y > 1.56) continue
-      if (z > opening.c.z + 0.012) continue
-      if (y > minY + 0.038) continue
-      if (Math.hypot(x, z) > 0.14) continue
-      seen.add(i)
-      rimIdx.push(i)
+      if (y > neckTopY + 0.025) return false
+      if (kinds[i] === 'neck' && y < neckTopY + 0.012) return true
+      if (z < -0.012 && y < neckTopY + 0.01) return true
+      return false
     }
-  }
-  if (rimIdx.length < 6) {
-    console.log('[graft-weld]', 'no rim', { minY, loops: loops.map((l) => l.length) })
-    return
-  }
-  const orig = rimIdx.map((i) => {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const z = pos.getZ(i)
-    return { i, x, y, z, hit: neckRingHit(opening, x, z) }
+    return (drop(a) ? 1 : 0) + (drop(b) ? 1 : 0) + (drop(c) ? 1 : 0) < 2
   })
-  let rimY = 0
-  for (const o of orig) {
-    rimY += o.y
-    pos.setXYZ(o.i, o.hit.x, o.hit.y, o.hit.z)
-  }
-  rimY /= orig.length
-  const reach = 0.05
-  const rim = new Set(rimIdx)
-  let pulled = 0
-  for (let i = 0; i < pos.count; i++) {
-    if (rim.has(i)) continue
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    const z = pos.getZ(i)
-    if (y > minY + 0.055) continue
-    let bestD = Infinity
-    let bestHit = orig[0].hit
-    for (const o of orig) {
-      const d = Math.hypot(x - o.x, y - o.y, z - o.z)
-      if (d < bestD) {
-        bestD = d
-        bestHit = o.hit
-      }
-    }
-    const k = 1 - bestD / reach
-    if (k <= 0) continue
-    const w = k * k
-    pos.setXYZ(i, x * (1 - w) + bestHit.x * w, y * (1 - w) + bestHit.y * w, z * (1 - w) + bestHit.z * w)
-    pulled++
-  }
-  pos.needsUpdate = true
+  if (kept) compactIndexedGeometry(geo)
   geo.computeVertexNormals()
-  console.log(
-    '[graft-weld]',
-    JSON.stringify({ minY: +minY.toFixed(3), rim: rimIdx.length, rimY: +rimY.toFixed(3), pulled }),
-  )
+  console.log('[graft-drop-neck]', JSON.stringify({ neckTopY: +neckTopY.toFixed(3), kept, head: geoSpan(geo) }))
 }
 
-/** Collapse the MH neck cylinder inside Remy’s neck so it cannot read as a second neck. */
-function tuckMhNeck(mesh: SkinnedMesh) {
+/** Pull leftover MH jaw/skull crop inside Remy’s chin so it fills the hole without a sawtooth silhouette. */
+function tuckMhJawStub(mesh: SkinnedMesh) {
   const kinds = kindsFromGeo(mesh.geometry, mesh.skeleton.bones)
   const pos = mesh.geometry.attributes.position
   let cx = 0
   let cz = 0
   let n = 0
-  let minY = Infinity
-  let maxY = -Infinity
   for (let i = 0; i < pos.count; i++) {
     if (kinds[i] !== 'neck') continue
     cx += pos.getX(i)
     cz += pos.getZ(i)
-    minY = Math.min(minY, pos.getY(i))
-    maxY = Math.max(maxY, pos.getY(i))
     n++
   }
   if (!n) return
   cx /= n
   cz /= n
-  const span = Math.max(1e-4, maxY - minY)
-  let tucked = 0
+  let m = 0
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
+    if (kinds[i] !== 'head') continue
     const y = pos.getY(i)
+    if (y < 1.48 || y > 1.56) continue
+    const x = pos.getX(i)
     const z = pos.getZ(i)
-    const rr = Math.hypot(x - cx, z - cz)
-    const neckish =
-      kinds[i] === 'neck' || (kinds[i] === 'head' && y < maxY + 0.02 && rr < 0.11)
-    if (!neckish) continue
-    const k = Math.min(1, Math.max(0, (y - minY) / span))
-    const front = Math.min(1, Math.max(0, (z - cz) / 0.05))
-    const s = 1 - 0.7 * k * k * (1 - 0.85 * front)
-    pos.setXYZ(i, cx + (x - cx) * s, y - 0.012 * k * (1 - front), cz + (z - cz) * s)
-    tucked++
+    pos.setXYZ(i, cx + (x - cx) * 0.72, y, cz + (z - cz) * 0.72)
+    m++
   }
   pos.needsUpdate = true
-  console.log('[graft-tuck]', tucked, 'neck', n, 'y', +minY.toFixed(3), +maxY.toFixed(3))
+  console.log('[graft-jaw-stub]', m)
 }
 
 function matchWristRadius(geo: BufferGeometry, side: 1 | -1, target: Vector3, targetR: number) {
@@ -1588,28 +1419,6 @@ function pinHandsBySide(body: SkinnedMesh, geo: BufferGeometry) {
   geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
 }
 
-function pinHeadGraded(body: SkinnedMesh, geo: BufferGeometry) {
-  const head = Math.max(0, boneIndexNamed(body, /Head$/))
-  const neck = Math.max(0, boneIndexNamed(body, /Neck$/))
-  const pos = geo.attributes.position
-  let minY = Infinity
-  let maxY = -Infinity
-  for (let i = 0; i < pos.count; i++) {
-    minY = Math.min(minY, pos.getY(i))
-    maxY = Math.max(maxY, pos.getY(i))
-  }
-  const cut = minY + (maxY - minY) * 0.46
-  const ids: number[] = []
-  const ws: number[] = []
-  for (let i = 0; i < pos.count; i++) {
-    const t = smoothstep(minY, cut, pos.getY(i))
-    ids.push(head, neck, 0, 0)
-    ws.push(t, 1 - t, 0, 0)
-  }
-  geo.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4))
-  geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
-}
-
 function cropReplacedParts(root: Object3D) {
   const body = findBody(root)
   if (body) {
@@ -1617,7 +1426,7 @@ function cropReplacedParts(root: Object3D) {
     const pos = body.geometry.attributes.position
     filterTriangles(body.geometry, (a, b, c) => {
       const skull = (i: number) =>
-        kinds[i] === 'head' && pos.getY(i) > 1.44 && Math.abs(pos.getX(i)) < 0.14
+        kinds[i] === 'head' && pos.getY(i) > 1.545 && Math.abs(pos.getX(i)) < 0.14
       const palm = (i: number) => kinds[i] === 'hand'
       const dropSkull = skull(a) && skull(b) && skull(c)
       const dropPalm = palm(a) && palm(b) && palm(c)
@@ -1662,23 +1471,24 @@ export function graftDonorHeadAndHands(
     const donHead = geoCentroid(headGeo)
     if (mhHead.n && donHead.n) headDelta.copy(mhHead.c).sub(donHead.c)
     headDelta.z -= 0.004
-    headDelta.y -= 0.018
+    headDelta.y -= 0.034
+    const kinds0 = kindsFromGeo(headGeo, donor.skeleton.bones)
     console.log(
       '[graft-seat]',
       JSON.stringify({
         mh: mhHead.c.toArray().map((n) => +n.toFixed(3)),
         don: donHead.c.toArray().map((n) => +n.toFixed(3)),
         d: headDelta.toArray().map((n) => +n.toFixed(3)),
+        neckTop: Number.isFinite(torsoOpen.maxY) ? +torsoOpen.maxY.toFixed(3) : null,
       }),
     )
     translateGeo(headGeo, headDelta)
-    sleeveDonorNape(headGeo, torsoOpen)
-    weldNeckRim(headGeo, torsoOpen)
-    pinHeadGraded(mh, headGeo)
+    if (Number.isFinite(torsoOpen.maxY)) dropDonorNeckColumn(headGeo, kinds0, torsoOpen.maxY)
+    pinToBone(mh, headGeo, 'mixamorigHead')
     const hp = headGeo.attributes.position
     let seatY = Infinity
     for (let i = 0; i < hp.count; i++) seatY = Math.min(seatY, hp.getY(i))
-    copyNearestOnMask(mh, headGeo, (i) => hp.getY(i) < seatY + 0.04, { skin: true })
+    copyNearestOnMask(mh, headGeo, (i) => hp.getY(i) < seatY + 0.03, { skin: true })
     console.log('[graft-scale]', +scale.toFixed(3), 'mhHead', mhHead.n, 'wrists', mhWristL.n, mhWristR.n)
     const headMat = skinMat.clone()
     headMat.polygonOffset = true
@@ -1732,7 +1542,7 @@ export function graftDonorHeadAndHands(
   }
 
   cropReplacedParts(mhRoot)
-  tuckMhNeck(mh)
+  tuckMhJawStub(mh)
 
   for (const mesh of skinnedMeshes(donorRoot)) {
     if (!/^(eyes|eyelashes)$/i.test(mesh.name)) continue
@@ -1763,14 +1573,9 @@ export function graftDonorHeadAndHands(
       transferByBodyScale(geo, hairSrc, mh, donor)
       translateGeo(geo, headDelta)
       const hp = geo.attributes.position
-      const collarY = torsoOpen.c.y
       filterTriangles(geo, (a, b, c) => {
-        const spike = (i: number) => {
-          const y = hp.getY(i)
-          const z = hp.getZ(i)
-          return (y < collarY + 0.16 && z < -0.045) || (y < 1.63 && z < -0.1)
-        }
-        return !(spike(a) && spike(b) && spike(c))
+        const throughBack = (i: number) => hp.getY(i) < 1.5 && hp.getZ(i) < -0.04
+        return !(throughBack(a) && throughBack(b) && throughBack(c))
       })
       pinToBone(mh, geo, 'mixamorigHead')
       const srcMat = (Array.isArray(hairSrc.material) ? hairSrc.material[0] : hairSrc.material) as MeshPhysicalMaterial
