@@ -419,113 +419,170 @@ function setQuat(root: Object3D, name: string, x: number, y: number, z: number, 
   bone.rotation.setFromQuaternion(bone.quaternion)
 }
 
-const _fwd = new Vector3()
-const _right = new Vector3()
-const _aim = new Vector3()
-const _up = new Vector3(0, 1, 0)
-const _palm = new Vector3()
-const _along = new Vector3()
-const _cur = new Vector3()
-const _tgt = new Vector3()
-const _twistQ = new Quaternion()
-const _worldQ = new Quaternion()
-
-/** Facing from the figure root so a crouch hip tilt does not aim the wand at the floor. */
-function characterAxes(root: Object3D) {
-  root.updateWorldMatrix(true, false)
-  _fwd.set(0, 0, 1).transformDirection(root.matrixWorld)
-  _fwd.y = 0
-  if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, 1)
-  else _fwd.normalize()
-  _right.crossVectors(_up, _fwd)
-  if (_right.lengthSq() < 1e-6) _right.set(1, 0, 0)
-  else _right.normalize()
+function addEuler(root: Object3D, name: string, x: number, y: number, z: number) {
+  const bone = mixamoBone(root, name)
+  if (!bone) return
+  bone.rotation.x += x
+  bone.rotation.y += y
+  bone.rotation.z += z
 }
 
-function localToWorldDir(x: number, y: number, z: number, out: Vector3) {
-  return out.copy(_right).multiplyScalar(x).addScaledVector(_up, y).addScaledVector(_fwd, z).normalize()
-}
+const _ikP0 = new Vector3()
+const _ikP1 = new Vector3()
+const _ikP2 = new Vector3()
+const _ikTarget = new Vector3()
+const _ikPole = new Vector3()
+const _ikTo = new Vector3()
+const _ikN = new Vector3()
+const _ikBend = new Vector3()
+const _ikMid = new Vector3()
+const _ikEnd = new Vector3()
+const _ikLeft = new Vector3()
+const _ikUp = new Vector3()
+const _ikFwd = new Vector3()
+const _ikChest = new Vector3()
+const _ikWand = new Vector3()
+const _ikCur = new Vector3()
+const _ikQ = new Quaternion()
+const _ikWorldQ = new Quaternion()
+const _ikParentQ = new Quaternion()
+const _ikPoleDir = new Vector3()
+const _ikAim = new Vector3()
 
-/** Roll the bone so a local axis lines up with a world direction, keeping the aim. */
-function twistBone(bone: Object3D, localAxis: Vector3, worldTarget: Vector3) {
+function aimLocalY(bone: Object3D, worldDir: Vector3) {
   bone.updateWorldMatrix(true, false)
-  _along.set(0, 1, 0).transformDirection(bone.matrixWorld).normalize()
-  _cur.copy(localAxis).transformDirection(bone.matrixWorld)
-  _cur.addScaledVector(_along, -_cur.dot(_along))
-  _tgt.copy(worldTarget).addScaledVector(_along, -worldTarget.dot(_along))
-  if (_cur.lengthSq() < 1e-6 || _tgt.lengthSq() < 1e-6) return
-  _cur.normalize()
-  _tgt.normalize()
-  _twistQ.setFromUnitVectors(_cur, _tgt)
-  _worldQ.copy(bone.getWorldQuaternion(new Quaternion())).premultiply(_twistQ)
+  _ikCur.set(0, 1, 0).transformDirection(bone.matrixWorld).normalize()
+  _ikAim.copy(worldDir).normalize()
+  if (_ikCur.dot(_ikAim) > 0.9995) return
+  _ikQ.setFromUnitVectors(_ikCur, _ikAim)
+  bone.getWorldQuaternion(_ikWorldQ).premultiply(_ikQ)
   if (bone.parent) {
-    bone.quaternion.copy(bone.parent.getWorldQuaternion(new Quaternion()).invert().multiply(_worldQ))
+    bone.parent.getWorldQuaternion(_ikParentQ)
+    bone.quaternion.copy(_ikParentQ.invert().multiply(_ikWorldQ))
   } else {
-    bone.quaternion.copy(_worldQ)
+    bone.quaternion.copy(_ikWorldQ)
   }
+  bone.rotation.setFromQuaternion(bone.quaternion)
   bone.updateMatrix()
   bone.updateWorldMatrix(true, true)
 }
 
-export type WandAim = {
-  /** Radians, + sweeps the wand toward the figure's left. */
-  yaw?: number
-  /** Extra lift of the wand tip. */
-  lift?: number
-  /** Reach the left arm forward too (thrust / two-hand). */
-  twoHand?: boolean
+/** After +Y points along the wand, roll so `localAxis` matches worldTarget (thumb up). */
+function rollLocalAxisToward(bone: Object3D, localAxis: Vector3, worldTarget: Vector3) {
+  bone.updateWorldMatrix(true, false)
+  _ikCur.set(0, 1, 0).transformDirection(bone.matrixWorld).normalize()
+  _ikAim.copy(localAxis).transformDirection(bone.matrixWorld)
+  _ikAim.addScaledVector(_ikCur, -_ikAim.dot(_ikCur))
+  _ikWand.copy(worldTarget).addScaledVector(_ikCur, -worldTarget.dot(_ikCur))
+  if (_ikAim.lengthSq() < 1e-6 || _ikWand.lengthSq() < 1e-6) return
+  _ikAim.normalize()
+  _ikWand.normalize()
+  let angle = Math.acos(Math.min(1, Math.max(-1, _ikAim.dot(_ikWand))))
+  _ikN.crossVectors(_ikAim, _ikWand)
+  if (_ikN.dot(_ikCur) < 0) angle = -angle
+  bone.quaternion.multiply(_ikQ.setFromAxisAngle(_ikPoleDir.set(0, 1, 0), angle))
+  bone.rotation.setFromQuaternion(bone.quaternion)
+  bone.updateMatrix()
+  bone.updateWorldMatrix(true, true)
 }
 
 /**
- * Point the wand at a world-space aim, on top of whatever clip just ran.
- * Legs, spine, neck, head stay on the clip — same overlay a studio uses for
- * a weapon. Elbow stays bent so it is not a straight rod.
+ * Mixamo hips: +X = character left, +Y = up, +Z = forward. Flatten to world up
+ * so Mixamo crouch's twisted hips don't aim the wand into the floor.
  */
-export function poseWandGuard(root: Object3D, aim: WandAim = {}) {
-  const yaw = aim.yaw ?? 0
-  const lift = aim.lift ?? 0
-  characterAxes(root)
-  const sy = Math.sin(yaw)
-  const cy = Math.cos(yaw)
+function characterBasis(root: Object3D) {
+  const spine2 = mixamoBone(root, 'Spine2')
+  if (!spine2) return null
+  spine2.updateWorldMatrix(true, false)
+  const e = spine2.matrixWorld.elements
+  _ikFwd.set(e[8], 0, e[10])
+  if (_ikFwd.lengthSq() < 0.04) _ikFwd.set(0, 0, 1)
+  else _ikFwd.normalize()
+  _ikUp.set(0, 1, 0)
+  _ikLeft.crossVectors(_ikUp, _ikFwd).normalize()
+  _ikFwd.crossVectors(_ikLeft, _ikUp).normalize()
+  return { left: _ikLeft, up: _ikUp, fwd: _ikFwd }
+}
 
+function twoBoneIK(upper: Object3D, mid: Object3D, end: Object3D, target: Vector3, pole: Vector3) {
+  upper.updateWorldMatrix(true, true)
+  const p0 = upper.getWorldPosition(_ikP0)
+  const p1 = mid.getWorldPosition(_ikP1)
+  const p2 = end.getWorldPosition(_ikP2)
+  const len1 = p0.distanceTo(p1)
+  const len2 = p1.distanceTo(p2)
+  if (len1 < 0.01 || len2 < 0.01) return
+
+  _ikTo.copy(target).sub(p0)
+  let dist = _ikTo.length()
+  dist = Math.min(len1 + len2 - 0.004, Math.max(Math.abs(len1 - len2) + 0.004, dist))
+  _ikTo.normalize()
+
+  _ikN.crossVectors(_ikTo, _ikPoleDir.copy(pole).sub(p0))
+  if (_ikN.lengthSq() < 1e-8) _ikN.set(0, 1, 0).cross(_ikTo)
+  _ikN.normalize()
+  _ikBend.crossVectors(_ikN, _ikTo).normalize()
+
+  const cosA = (len1 * len1 + dist * dist - len2 * len2) / (2 * len1 * dist)
+  const a = Math.acos(Math.min(1, Math.max(-1, cosA)))
+  _ikMid.copy(p0).addScaledVector(_ikTo, Math.cos(a) * len1).addScaledVector(_ikBend, Math.sin(a) * len1)
+  _ikEnd.copy(p0).addScaledVector(_ikTo, dist)
+
+  rotateBoneToAimChild(upper, mid, _ikAim.copy(_ikMid).sub(p0))
+  mid.updateWorldMatrix(true, true)
+  rotateBoneToAimChild(mid, end, _ikAim.copy(_ikEnd).sub(mid.getWorldPosition(_ikP1)))
+}
+
+/**
+ * Neutral_Idle left chain on this Mixamo rebind. A-pose setEuler values
+ * (LeftArm z=-0.82) replace the shoulder rest and send the arm overhead.
+ */
+function hangLeftArm(root: Object3D) {
+  setQuat(root, 'LeftShoulder', -0.487, -0.564, 0.571, -0.344)
+  setQuat(root, 'LeftArm', 0.579, 0.166, 0.068, 0.795)
+  setQuat(root, 'LeftForeArm', 0, 0, 0.176, 0.984)
+  setQuat(root, 'LeftHand', 0.048, -0.039, 0.037, 0.997)
+}
+
+export type WandHandOffset = { x: number; y: number; z: number }
+
+/**
+ * Hogwarts Legacy combat ready: wand at the navel, elbow on the ribs, left
+ * hanging. Two-bone IK on the right arm — never A-pose eulers, never a far
+ * aim that turns the arm into a waiter.
+ *
+ * Offset is metres in character space (x = left, y = up, z = forward).
+ */
+export function poseWandGuard(root: Object3D, hand: WandHandOffset = { x: 0, y: 0, z: 0 }) {
+  hangLeftArm(root)
+  const basis = characterBasis(root)
+  const spine2 = mixamoBone(root, 'Spine2')
   const arm = mixamoBone(root, 'RightArm')
   const fore = mixamoBone(root, 'RightForeArm')
-  const hand = mixamoBone(root, 'RightHand')
-  const index = mixamoBone(root, 'RightHandIndex1')
-  const extend = aim.twoHand ? 1 : 0
-  if (arm && fore) {
-    localToWorldDir(0.34 + sy * 0.2 - extend * 0.08, -0.5 + extend * 0.12, 0.42 * cy + 0.28 + extend * 0.22, _aim)
-    rotateBoneToAimChild(arm, fore, _aim)
-  }
-  if (fore && hand) {
-    localToWorldDir(0.06 + sy * 0.85, 0.22 + lift - extend * 0.12, 0.82 * cy + extend * 0.12, _aim)
-    rotateBoneToAimChild(fore, hand, _aim)
-  }
-  if (hand && index) {
-    localToWorldDir(sy * 0.92, 0.06 + lift * 0.3, 0.92 * cy, _aim)
-    rotateBoneToAimChild(hand, index, _aim)
-  }
-  if (hand) {
-    localToWorldDir(-0.55, -0.2, 0.15, _palm)
-    twistBone(hand, new Vector3(0, 0, 1), _palm)
-  }
+  const wrist = mixamoBone(root, 'RightHand')
+  if (!basis || !spine2 || !arm || !fore || !wrist) return
 
-  const lArm = mixamoBone(root, 'LeftArm')
-  const lFore = mixamoBone(root, 'LeftForeArm')
-  const lHand = mixamoBone(root, 'LeftHand')
-  const lIndex = mixamoBone(root, 'LeftHandIndex1')
-  if (lArm && lFore) {
-    if (aim.twoHand) localToWorldDir(-0.28, -0.42, 0.78, _aim)
-    else localToWorldDir(-0.28, -0.84, 0.24, _aim)
-    rotateBoneToAimChild(lArm, lFore, _aim)
-  }
-  if (aim.twoHand && lFore && lHand) {
-    localToWorldDir(-0.06, 0.1, 0.94, _aim)
-    rotateBoneToAimChild(lFore, lHand, _aim)
-    if (lIndex) rotateBoneToAimChild(lHand, lIndex, _aim)
-    localToWorldDir(0.55, -0.2, 0.15, _palm)
-    twistBone(lHand, new Vector3(0, 0, 1), _palm)
-  }
+  spine2.getWorldPosition(_ikChest)
+  _ikTarget.copy(_ikChest)
+    .addScaledVector(basis.left, -0.08 + hand.x)
+    .addScaledVector(basis.up, -0.12 + hand.y)
+    .addScaledVector(basis.fwd, 0.22 + hand.z)
+  _ikPole.copy(_ikChest)
+    .addScaledVector(basis.left, -0.2)
+    .addScaledVector(basis.up, -0.12)
+    .addScaledVector(basis.fwd, 0.16)
+  twoBoneIK(arm, fore, wrist, _ikTarget, _ikPole)
+
+  _ikWand.copy(basis.fwd).addScaledVector(basis.up, 0.22).addScaledVector(basis.left, -0.04)
+  aimLocalY(wrist, _ikWand)
+  rollLocalAxisToward(wrist, _ikPoleDir.set(-1, 0, 0), basis.up)
+}
+
+/** Fast attack, slower recover. HL basic casts are ~0.4s flicks, not 1.3s sweeps. */
+function flick(t: number) {
+  const u = Math.min(1, Math.max(0, t))
+  if (u < 0.22) return (u / 0.22) ** 0.55
+  return Math.max(0, 1 - (u - 0.22) / 0.78) ** 1.45
 }
 
 /**
@@ -558,40 +615,39 @@ function addLocalAxis(root: Object3D, name: string, axis: Vector3, radians: numb
   bone.rotation.setFromQuaternion(bone.quaternion)
 }
 
-function pulse(t: number) {
-  const u = Math.min(1, Math.max(0, t))
-  return Math.sin(u * Math.PI)
-}
-
 /**
- * Wand casts on the standing idle. The clip keeps the legs/spine/neck; the
- * wand arm aims at a target that travels. Same overlay as in-game combat.
+ * Hogwarts Legacy-style casts on the standing idle.
+ * Spell 1 = Diffindo slash (left → right). Spell 2 = Accio pull (right → left).
+ * Spell 3 = Depulso shove (direct, one hand). Wrist/forearm, not a conductor.
+ * Neck/Head stay on the clip. Hand target moves; we do not addEuler on Mixamo arms.
  */
 export function poseStandCast(root: Object3D, kind: 'ltr' | 'rtl' | 'thrust', t: number) {
-  const p = pulse(t)
+  const p = flick(t)
+  const arc = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI)
   if (kind === 'thrust') {
-    poseWandGuard(root, { lift: 0.04 * p, twoHand: true })
-    addLocalPitch(root, 'Spine2', -0.06 * p)
+    poseWandGuard(root, { x: -0.03 * p, y: 0.06 * p, z: 0.2 * p })
+    addLocalPitch(root, 'Spine2', -0.1 * p)
     return
   }
-  const dir = kind === 'ltr' ? 1 : -1
-  const yaw = (-0.85 + 1.7 * t) * dir
-  poseWandGuard(root, { yaw, lift: 0.06 * p })
-  addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), yaw * 0.2)
+  const across = kind === 'ltr' ? 0.16 - 0.32 * t : -0.16 + 0.32 * t
+  poseWandGuard(root, { x: across, y: 0.05 * p, z: 0.02 + 0.1 * arc })
+  addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), across * 0.9)
 }
 
 /**
- * Cast from the open crouch. Same kneel, same neck; only the wand aim moves.
+ * Same flicks from the open crouch. One wand arm, same neck as crouch idle.
  */
 export function poseCrouchCast(root: Object3D, kind: 'sweep' | 'thrust', t: number) {
-  const p = pulse(t)
+  const p = flick(t)
+  const arc = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI)
   if (kind === 'sweep') {
-    const yaw = -0.8 + 1.6 * t
-    poseWandGuard(root, { yaw, lift: 0.04 * p })
-    addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), yaw * 0.16)
+    const across = 0.16 - 0.32 * t
+    poseWandGuard(root, { x: across, y: 0.04 * p, z: 0.02 + 0.08 * arc })
+    addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), across * 0.8)
     return
   }
-  poseWandGuard(root, { lift: 0.06 * p, twoHand: true })
+  poseWandGuard(root, { x: -0.03 * p, y: 0.05 * p, z: 0.18 * p })
+  addLocalPitch(root, 'Spine2', -0.08 * p)
 }
 
 /**

@@ -201,7 +201,14 @@ export function WardrobeFigure({
   }, [actions, mixer])
 
   useEffect(() => {
-    playLoco(mixer, actions, current.current, locomotion, 0.18, { loop: true })
+    playLoco(
+      mixer,
+      actions,
+      current.current,
+      locomotion,
+      /spell/i.test(locomotion) ? 0.06 : 0.18,
+      { loop: true },
+    )
   }, [actions, mixer, locomotion])
 
   useFrame((_, dt) => {
