@@ -432,6 +432,15 @@ export function poseWandGuard(root: Object3D) {
   setQuat(root, 'LeftHand', -0.144, -0.004, 0.014, 0.99)
 }
 
+/** Mixamo Crouch_Idle folds the thoracic spine. Open the chest and keep the squat. */
+export function poseOpenCrouch(root: Object3D) {
+  addLocalPitch(root, 'Spine', 0.22)
+  addLocalPitch(root, 'Spine1', 0.16)
+  addLocalPitch(root, 'Spine2', 0.08)
+  addLocalPitch(root, 'Neck', -0.06)
+  addLocalPitch(root, 'Head', -0.04)
+}
+
 /** Upright walk: wand in the right hand at the hip, left arm still free to swing. */
 export function poseWandCarry(root: Object3D) {
   setQuat(root, 'RightArm', 0.545, 0.161, -0.121, 0.814)

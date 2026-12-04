@@ -26,6 +26,7 @@ import {
 import {
   fitHeightScale,
   measureStandingHeight,
+  poseOpenCrouch,
   poseUnhunch,
   poseWandCarry,
   poseWandGuard,
@@ -203,7 +204,10 @@ export function WardrobeFigure({
   useFrame((_, dt) => {
     mixer.update(dt)
     if (locomotion === 'idle' || locomotion === 'walk' || locomotion === 'run') poseUnhunch(rig.cloned)
-    if (locomotion === 'crouch') poseWandGuard(rig.cloned)
+    if (locomotion === 'crouch') {
+      poseOpenCrouch(rig.cloned)
+      poseWandGuard(rig.cloned)
+    }
     if (locomotion === 'walk') poseWandCarry(rig.cloned)
     rig.holder.rotation.y = yaw
   })

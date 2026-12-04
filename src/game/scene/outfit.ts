@@ -319,7 +319,8 @@ export function blendThoracicSkin(root: Object3D) {
     const sh = sid >= 0 ? (map.get(sid) ?? 0) : 0
     if (sid >= 0 && s2 > 0.08 && z < 0.02) {
       const band = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.3)) * Math.PI)
-      const leak = s2 * 0.62 * band
+      const side = smoothstep(0.045, 0.12, Math.abs(x))
+      const leak = s2 * 0.45 * band * side
       map.set(spine2, s2 - leak)
       map.set(sid, sh + leak)
     }
@@ -374,7 +375,9 @@ export function flattenThoracicShelf(root: Object3D) {
       const y = g[k].y
       if (y < 1.26 || y > 1.48) continue
       const t = Math.sin(Math.min(1, Math.max(0, (y - 1.26) / 0.22)) * Math.PI)
-      const mix = 0.7 + 0.28 * t
+      const x = pos.getX(g[k].i)
+      const mid = 1 - smoothstep(0.03, 0.1, Math.abs(x))
+      const mix = (0.55 + 0.28 * t) * (1 - mid * 0.55)
       pos.setZ(g[k].i, g[k].z * (1 - mix) + sm[k] * mix)
     }
   }
@@ -601,6 +604,7 @@ export function straightenUpperBack(root: Object3D) {
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i)
     if (y <= 1.48) continue
+    if (pos.getZ(i) < 0.01) continue
     const k = smoothstep(1.48, 1.64, y)
     pos.setZ(i, pos.getZ(i) - 0.008 * k)
   }
@@ -1243,6 +1247,7 @@ function fitMhThroatToJaw(mesh: SkinnedMesh, donorHead: BufferGeometry) {
   }
   pos.needsUpdate = true
   mesh.geometry.computeVertexNormals()
+  pinUpperNeckToHead(mesh)
   console.log(
     '[graft-throat]',
     JSON.stringify({
@@ -1250,6 +1255,35 @@ function fitMhThroatToJaw(mesh: SkinnedMesh, donorHead: BufferGeometry) {
       chin: [+chinX.toFixed(3), +chinY.toFixed(3), +chinZ.toFixed(3)],
     }),
   )
+}
+
+/** Upper throat follows Remy’s jaw (Head). Collar stays on Neck so walk cannot split them. */
+function pinUpperNeckToHead(mesh: SkinnedMesh) {
+  const head = boneIndexNamed(mesh, /Head$/)
+  if (head < 0) return
+  const kinds = kindsFromGeo(mesh.geometry, mesh.skeleton.bones)
+  const pos = mesh.geometry.attributes.position
+  const idx = mesh.geometry.attributes.skinIndex
+  const wt = mesh.geometry.attributes.skinWeight
+  let n = 0
+  for (let i = 0; i < pos.count; i++) {
+    const k = kinds[i]
+    if (k !== 'neck' && k !== 'head') continue
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    if (y < 1.48 || y > 1.58 || Math.abs(pos.getX(i)) > 0.1) continue
+    let t = (y - 1.48) / 0.07
+    t = Math.min(1, Math.max(0, t))
+    t = t * t * (3 - 2 * t)
+    const front = Math.min(1, Math.max(0, (z + 0.02) / 0.08))
+    const w = t * (0.42 + 0.46 * front)
+    if (w < 0.05) continue
+    lerpWeightsToBone(mesh.geometry, i, head, w)
+    n++
+  }
+  idx.needsUpdate = true
+  wt.needsUpdate = true
+  console.log('[graft-neck-skin]', n)
 }
 
 function matchWristRadius(geo: BufferGeometry, side: 1 | -1, target: Vector3, targetR: number) {
