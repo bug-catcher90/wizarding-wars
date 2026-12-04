@@ -217,16 +217,22 @@ export function WardrobeFigure({
     const dur = Math.max(0.2, act?.getClip().duration ?? 1.3)
     const t = act ? (act.time % dur) / dur : 0
     if (locomotion === 'idle' || locomotion === 'walk' || locomotion === 'run') poseUnhunch(rig.cloned)
-    if (locomotion === 'crouch' || locomotion === 'crouchSpell1' || locomotion === 'crouchSpell2') {
+    if (
+      locomotion === 'crouch' ||
+      locomotion === 'crouchSpell1' ||
+      locomotion === 'crouchSpell2'
+    ) {
       poseOpenCrouch(rig.cloned)
     }
     if (locomotion === 'crouch') poseWandGuard(rig.cloned)
     if (locomotion === 'crouchWalk') poseCrouchWalk(rig.cloned, act?.time ?? 0)
     if (locomotion === 'spell1') poseStandCast(rig.cloned, 'ltr', t)
     if (locomotion === 'spell2') poseStandCast(rig.cloned, 'rtl', t)
-    if (locomotion === 'spell3') poseStandCast(rig.cloned, 'thrust', t)
-    if (locomotion === 'crouchSpell1') poseCrouchCast(rig.cloned, 'sweep', t)
-    if (locomotion === 'crouchSpell2') poseCrouchCast(rig.cloned, 'thrust', t)
+    if (locomotion === 'spell3') poseStandCast(rig.cloned, 'point', t)
+    if (locomotion === 'spell4') poseStandCast(rig.cloned, 'lift', t)
+    if (locomotion === 'spell5') poseStandCast(rig.cloned, 'slam', t)
+    if (locomotion === 'crouchSpell1') poseCrouchCast(rig.cloned, 'point', t)
+    if (locomotion === 'crouchSpell2') poseCrouchCast(rig.cloned, 'slam', t)
     if (locomotion === 'walk') poseWandCarry(rig.cloned)
     rig.holder.rotation.y = yaw
   })

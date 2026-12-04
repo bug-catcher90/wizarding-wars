@@ -198,15 +198,15 @@ export function LookingGlass() {
       }
       if (e.code === 'Digit3') {
         e.preventDefault()
-        setLoco('spell3')
+        setLoco(e.shiftKey ? 'crouchSpell1' : 'spell3')
       }
       if (e.code === 'Digit4') {
         e.preventDefault()
-        setLoco('crouchSpell1')
+        setLoco('spell4')
       }
       if (e.code === 'Digit5') {
         e.preventDefault()
-        setLoco('crouchSpell2')
+        setLoco('spell5')
       }
       if (e.code === 'Escape') {
         if (openSlot) setOpenSlot(null)
@@ -289,7 +289,7 @@ export function LookingGlass() {
       <p className="lg-hint">
         {openSlot
           ? 'Hover a cut to read it. Click to wear it.'
-          : 'A / D turn · W walk · Shift+W run · S stand · C crouch · X crouch-walk · 1/2/3 spells · 4/5 crouch spells · Space jump · Q roll'}
+          : 'A / D turn · W walk · Shift+W run · S stand · C crouch · X crouch-walk · 1–5 spells · Shift+1/3 crouch casts · Space jump · Q roll'}
       </p>
 
       <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>
@@ -390,9 +390,11 @@ export function LookingGlass() {
             ['roll', 'Roll'],
             ['spell1', 'Spell 1'],
             ['spell2', 'Spell 2'],
-            ['spell3', 'Spell 3'],
-            ['crouchSpell1', 'Crouch Spell 1'],
-            ['crouchSpell2', 'Crouch Spell 2'],
+            ['spell3', 'Point'],
+            ['spell4', 'Levioso'],
+            ['spell5', 'Descendo'],
+            ['crouchSpell1', 'Crouch Point'],
+            ['crouchSpell2', 'Crouch Descendo'],
           ] as const
         ).map(([id, label]) => (
           <button
