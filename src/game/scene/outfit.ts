@@ -319,8 +319,8 @@ export function blendThoracicSkin(root: Object3D) {
     const sh = sid >= 0 ? (map.get(sid) ?? 0) : 0
     if (sid >= 0 && s2 > 0.08 && z < 0.02) {
       const band = Math.sin(Math.min(1, Math.max(0, (y - 1.18) / 0.3)) * Math.PI)
-      const side = smoothstep(0.045, 0.12, Math.abs(x))
-      const leak = s2 * 0.45 * band * side
+      const side = smoothstep(0.08, 0.16, Math.abs(x))
+      const leak = s2 * 0.28 * band * side
       map.set(spine2, s2 - leak)
       map.set(sid, sh + leak)
     }
@@ -377,7 +377,7 @@ export function flattenThoracicShelf(root: Object3D) {
       const t = Math.sin(Math.min(1, Math.max(0, (y - 1.26) / 0.22)) * Math.PI)
       const x = pos.getX(g[k].i)
       const mid = 1 - smoothstep(0.03, 0.1, Math.abs(x))
-      const mix = (0.55 + 0.28 * t) * (1 - mid * 0.55)
+      const mix = (0.55 + 0.28 * t) * (1 - mid * 0.8)
       pos.setZ(g[k].i, g[k].z * (1 - mix) + sm[k] * mix)
     }
   }
@@ -1276,7 +1276,8 @@ function pinUpperNeckToHead(mesh: SkinnedMesh) {
     t = Math.min(1, Math.max(0, t))
     t = t * t * (3 - 2 * t)
     const front = Math.min(1, Math.max(0, (z + 0.02) / 0.08))
-    const w = t * (0.42 + 0.46 * front)
+    // Walk extends Head more than Neck; nape must follow the skull too.
+    const w = t * (0.58 + 0.3 * front)
     if (w < 0.05) continue
     lerpWeightsToBone(mesh.geometry, i, head, w)
     n++
