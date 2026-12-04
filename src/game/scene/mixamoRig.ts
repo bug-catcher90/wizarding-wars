@@ -452,10 +452,39 @@ export function poseWandCarry(root: Object3D) {
 }
 
 function addLocalPitch(root: Object3D, name: string, radians: number) {
+  addLocalAxis(root, name, new Vector3(1, 0, 0), radians)
+}
+
+function addLocalAxis(root: Object3D, name: string, axis: Vector3, radians: number) {
   const bone = mixamoBone(root, name)
   if (!bone) return
-  bone.quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), radians))
+  bone.quaternion.multiply(new Quaternion().setFromAxisAngle(axis, radians))
   bone.rotation.setFromQuaternion(bone.quaternion)
+}
+
+/**
+ * Cast from the open crouch. `sweep` is left-to-right; `thrust` opens both
+ * arms and drives the wand straight out. t is 0..1 over the flourish.
+ */
+export function poseCrouchCast(root: Object3D, kind: 'sweep' | 'thrust', t: number) {
+  poseWandGuard(root)
+  const wind = Math.min(1, t / 0.3)
+  const strike = t < 0.3 ? 0 : Math.min(1, (t - 0.3) / 0.5)
+  const recover = t < 0.8 ? 0 : (t - 0.8) / 0.2
+  if (kind === 'sweep') {
+    const yaw = -0.7 * wind + 1.45 * strike - 0.35 * recover
+    addLocalAxis(root, 'RightArm', new Vector3(0, 1, 0), yaw)
+    addLocalAxis(root, 'RightForeArm', new Vector3(0, 0, 1), -0.28 * strike)
+    addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), yaw * 0.22)
+    addLocalAxis(root, 'LeftArm', new Vector3(0, 1, 0), -0.18 * strike)
+    return
+  }
+  const open = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI)
+  addLocalAxis(root, 'RightArm', new Vector3(1, 0, 0), -0.5 * open)
+  addLocalAxis(root, 'RightForeArm', new Vector3(0, 0, 1), 0.35 * open)
+  addLocalAxis(root, 'LeftArm', new Vector3(1, 0, 0), -0.38 * open)
+  addLocalAxis(root, 'LeftForeArm', new Vector3(0, 0, 1), 0.2 * open)
+  addLocalAxis(root, 'Spine2', new Vector3(1, 0, 0), -0.1 * open)
 }
 
 /** Open the chest slightly without throwing the head back. */

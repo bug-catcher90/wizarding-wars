@@ -11,18 +11,37 @@ import { rebindToMixamoTemplate, sanitizeMixamoClip } from './mixamoRig'
  */
 export const MIXAMO_TEMPLATE_URL = '/models/mixamo/anims/Neutral_Idle.glb'
 
-export const LOCO_URLS = {
+/** Clips loaded from disk. spell2 / crouchSpell* are derived after load. */
+const CLIP_URLS = {
   idle: '/models/mixamo/anims/Neutral_Idle.glb',
   walk: '/models/mixamo/anims/Walking.glb',
   run: '/models/mixamo/anims/Slow_Run.glb',
   jump: '/models/mixamo/anims/Jump.glb',
   crouch: '/models/mixamo/anims/Crouch_Idle.glb',
   roll: '/models/mixamo/anims/Dive_Roll.glb',
+  crouchWalk: '/models/mixamo/anims/Crouch_Walk_Forward.glb',
+  spell1: '/models/mixamo/anims/Stable_Sword_Outward_Slash.glb',
+  spell3: '/models/mixamo/anims/Standing_2H_Cast_Spell_01.glb',
 } as const
 
-export type LocoName = keyof typeof LOCO_URLS
+export const LOCO_URLS = CLIP_URLS
 
-export const LOCO_NAMES = Object.keys(LOCO_URLS) as LocoName[]
+export const LOCO_NAMES = [
+  'idle',
+  'walk',
+  'run',
+  'jump',
+  'crouch',
+  'crouchWalk',
+  'roll',
+  'spell1',
+  'spell2',
+  'spell3',
+  'crouchSpell1',
+  'crouchSpell2',
+] as const
+
+export type LocoName = (typeof LOCO_NAMES)[number]
 
 const LOCO_RATE: Record<LocoName, number> = {
   idle: 1,
@@ -30,8 +49,16 @@ const LOCO_RATE: Record<LocoName, number> = {
   run: 1.08,
   jump: 1.42,
   crouch: 1,
+  crouchWalk: 1.08,
   roll: 4.2,
+  spell1: 1.05,
+  spell2: 1.05,
+  spell3: 1,
+  crouchSpell1: 1.05,
+  crouchSpell2: 1,
 }
+
+const SWEEP_BONES = /(Spine|Neck|Head|Shoulder|Arm|ForeArm|Hand)(?![A-Za-z])/
 
 const loader = new GLTFLoader()
 
@@ -48,13 +75,32 @@ export function loadMixamoTemplate() {
 export function loadLocoClips() {
   if (!clipsPromise) {
     clipsPromise = Promise.all(
-      LOCO_NAMES.map(async (name) => {
-        const gltf = await loader.loadAsync(LOCO_URLS[name])
+      (Object.keys(CLIP_URLS) as (keyof typeof CLIP_URLS)[]).map(async (name) => {
+        const gltf = await loader.loadAsync(CLIP_URLS[name])
         const clip = sanitizeMixamoClip(gltf.animations[0])
         clip.name = name
         return [name, clip] as const
       }),
-    ).then((entries) => Object.fromEntries(entries) as Record<LocoName, AnimationClip>)
+    ).then((entries) => {
+      const loaded = Object.fromEntries(entries) as Record<keyof typeof CLIP_URLS, AnimationClip>
+      const idleHipY = hipY0(loaded.idle) ?? 1
+      liftHipsToward(loaded.spell1, idleHipY, 0.35)
+      liftHipsToward(loaded.spell3, idleHipY, 0.45)
+      const spell2 = reverseHorizontal(loaded.spell1.clone())
+      spell2.name = 'spell2'
+      const crouchSpell1 = loaded.crouch.clone()
+      crouchSpell1.name = 'crouchSpell1'
+      crouchSpell1.duration = 1.4
+      const crouchSpell2 = loaded.crouch.clone()
+      crouchSpell2.name = 'crouchSpell2'
+      crouchSpell2.duration = 1.25
+      return {
+        ...loaded,
+        spell2,
+        crouchSpell1,
+        crouchSpell2,
+      } as Record<LocoName, AnimationClip>
+    })
   }
   return clipsPromise
 }
@@ -82,18 +128,55 @@ export function hipRest(root: Object3D) {
 }
 
 /** Keep bounce/crouch/jump height, plant the clip in place on our hips. */
-export function retargetClipHips(clip: AnimationClip, srcHip: Vector3, dstHip: Vector3) {
+export function retargetClipHips(clip: AnimationClip, srcHip: Vector3, dstHip: Vector3, xzKeep = 0.35) {
   const c = clip.clone()
   const track = c.tracks.find((t) => t.name.endsWith('Hips.position'))
   if (!track) return c
   const v = track.values
   for (let i = 0; i < v.length; i += 3) {
     const dy = v[i + 1] - srcHip.y
-    v[i] = dstHip.x + (v[i] - srcHip.x) * 0.35
+    v[i] = dstHip.x + (v[i] - srcHip.x) * xzKeep
     v[i + 1] = dstHip.y + dy
     v[i + 2] = dstHip.z
   }
   return c
+}
+
+function hipY0(clip: AnimationClip) {
+  const track = clip.tracks.find((t) => t.name.endsWith('Hips.position'))
+  return track ? track.values[1] : null
+}
+
+/** Mixamo magic clips often sit or lunge. Pull hip Y back toward standing. */
+function liftHipsToward(clip: AnimationClip, targetY: number, mix: number) {
+  const track = clip.tracks.find((t) => t.name.endsWith('Hips.position'))
+  if (!track) return
+  const v = track.values
+  for (let i = 1; i < v.length; i += 3) v[i] = v[i] * (1 - mix) + targetY * mix
+}
+
+/** Reverse a right-handed horizontal sweep without swapping the wand to the left hand. */
+function reverseHorizontal(clip: AnimationClip) {
+  const q = new Quaternion()
+  for (const track of clip.tracks) {
+    if (track.name.endsWith('.position')) {
+      const v = track.values
+      for (let i = 0; i < v.length; i += 3) v[i] = -v[i]
+      continue
+    }
+    if (!track.name.endsWith('.quaternion') || !SWEEP_BONES.test(track.name)) continue
+    const v = track.values
+    for (let i = 0; i < v.length; i += 4) {
+      q.set(v[i], v[i + 1], v[i + 2], v[i + 3])
+      q.y = -q.y
+      q.z = -q.z
+      v[i] = q.x
+      v[i + 1] = q.y
+      v[i + 2] = q.z
+      v[i + 3] = q.w
+    }
+  }
+  return clip
 }
 
 /** Keep the gait, shrink swaggering arm/shoulder arcs toward the clip's mean pose. */
@@ -134,7 +217,10 @@ export function bindBodyToMixamo(body: Object3D, kit: LocoKit) {
   const dst = hipRest(body)
   const clips = {} as Record<LocoName, AnimationClip>
   for (const name of LOCO_NAMES) {
-    const clip = retargetClipHips(kit.clips[name], src, dst)
+    const srcClip = kit.clips[name]
+    if (!srcClip) continue
+    const planted = name.startsWith('spell') || name.startsWith('crouchSpell') ? 0 : name === 'crouchWalk' ? 0.12 : 0.35
+    const clip = retargetClipHips(srcClip, src, dst, planted)
     if (name === 'walk') {
       dampenQuatTracks(clip, /(Shoulder|ForeArm|LeftArm|RightArm|LeftHand|RightHand)(?![A-Za-z])/, 0.62)
     }

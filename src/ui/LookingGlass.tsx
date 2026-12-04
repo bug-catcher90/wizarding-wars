@@ -174,7 +174,11 @@ export function LookingGlass() {
       }
       if (e.code === 'KeyC') {
         e.preventDefault()
-        setLoco('crouch')
+        setLoco(e.shiftKey ? 'crouchWalk' : 'crouch')
+      }
+      if (e.code === 'KeyX') {
+        e.preventDefault()
+        setLoco('crouchWalk')
       }
       if (e.code === 'Space') {
         e.preventDefault()
@@ -183,6 +187,26 @@ export function LookingGlass() {
       if (e.code === 'KeyQ') {
         e.preventDefault()
         setLoco('roll')
+      }
+      if (e.code === 'Digit1') {
+        e.preventDefault()
+        setLoco(e.shiftKey ? 'crouchSpell1' : 'spell1')
+      }
+      if (e.code === 'Digit2') {
+        e.preventDefault()
+        setLoco(e.shiftKey ? 'crouchSpell2' : 'spell2')
+      }
+      if (e.code === 'Digit3') {
+        e.preventDefault()
+        setLoco('spell3')
+      }
+      if (e.code === 'Digit4') {
+        e.preventDefault()
+        setLoco('crouchSpell1')
+      }
+      if (e.code === 'Digit5') {
+        e.preventDefault()
+        setLoco('crouchSpell2')
       }
       if (e.code === 'Escape') {
         if (openSlot) setOpenSlot(null)
@@ -265,7 +289,7 @@ export function LookingGlass() {
       <p className="lg-hint">
         {openSlot
           ? 'Hover a cut to read it. Click to wear it.'
-          : 'A / D turn · W walk · Shift+W run · S stand · C crouch · Space jump · Q roll'}
+          : 'A / D turn · W walk · Shift+W run · S stand · C crouch · X crouch-walk · 1/2/3 spells · 4/5 crouch spells · Space jump · Q roll'}
       </p>
 
       <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>
@@ -361,8 +385,14 @@ export function LookingGlass() {
             ['walk', 'Walk'],
             ['run', 'Run'],
             ['crouch', 'Crouch'],
+            ['crouchWalk', 'Crouch Walk'],
             ['jump', 'Jump'],
             ['roll', 'Roll'],
+            ['spell1', 'Spell 1'],
+            ['spell2', 'Spell 2'],
+            ['spell3', 'Spell 3'],
+            ['crouchSpell1', 'Crouch Spell 1'],
+            ['crouchSpell2', 'Crouch Spell 2'],
           ] as const
         ).map(([id, label]) => (
           <button

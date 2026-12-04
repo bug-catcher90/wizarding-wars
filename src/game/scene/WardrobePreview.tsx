@@ -26,6 +26,7 @@ import {
 import {
   fitHeightScale,
   measureStandingHeight,
+  poseCrouchCast,
   poseOpenCrouch,
   poseUnhunch,
   poseWandCarry,
@@ -204,9 +205,15 @@ export function WardrobeFigure({
   useFrame((_, dt) => {
     mixer.update(dt)
     if (locomotion === 'idle' || locomotion === 'walk' || locomotion === 'run') poseUnhunch(rig.cloned)
-    if (locomotion === 'crouch') {
+    if (locomotion === 'crouch' || locomotion === 'crouchWalk' || locomotion === 'crouchSpell1' || locomotion === 'crouchSpell2') {
       poseOpenCrouch(rig.cloned)
-      poseWandGuard(rig.cloned)
+    }
+    if (locomotion === 'crouch' || locomotion === 'crouchWalk') poseWandGuard(rig.cloned)
+    if (locomotion === 'crouchSpell1' || locomotion === 'crouchSpell2') {
+      const act = actions[locomotion]
+      const dur = Math.max(0.2, act?.getClip().duration ?? 1.3)
+      const t = act ? (act.time % dur) / dur : 0
+      poseCrouchCast(rig.cloned, locomotion === 'crouchSpell1' ? 'sweep' : 'thrust', t)
     }
     if (locomotion === 'walk') poseWandCarry(rig.cloned)
     rig.holder.rotation.y = yaw
