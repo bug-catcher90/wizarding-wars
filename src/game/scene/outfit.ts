@@ -1176,10 +1176,9 @@ function dropDonorNeckColumn(geo: BufferGeometry, kinds: BoneKind[], neckTopY: n
 }
 
 /**
- * MakeHuman already has a human neck. After the skull is cropped, push the
- * upper column forward under Remy’s mandible and hide leftover MH chin
- * inside that jaw — never toward the nape, and never by sampling Remy’s
- * tank-top hole (that grows a second chin).
+ * Positioning under Remy’s jaw stays. Slim the neck in X so it reads as a
+ * cylinder that only flares at the clavicle — do not pull the nape or the
+ * front throat in (that reopened the hole).
  */
 function fitMhThroatToJaw(mesh: SkinnedMesh, donorHead: BufferGeometry) {
   const kinds = kindsFromGeo(mesh.geometry, mesh.skeleton.bones)
@@ -1227,21 +1226,19 @@ function fitMhThroatToJaw(mesh: SkinnedMesh, donorHead: BufferGeometry) {
     const x = pos.getX(i)
     const y = pos.getY(i)
     const z = pos.getZ(i)
-    if (y < 1.43 || y > 1.575 || Math.abs(x) > 0.1) continue
-    if (k === 'head' && (z > 0.04 || y < 1.5)) continue
-    let t = (y - 1.46) / 0.095
+    if (y < 1.455 || y > 1.575 || Math.abs(x) > 0.1) continue
+    if (z < -0.02) continue
+    if (k === 'head' && z > 0.045) continue
+    let t = (y - 1.462) / 0.093
     t = Math.min(1, Math.max(0, t))
     t = t * t * (3 - 2 * t)
-    if (t < 0.05) continue
-    const ocx = cx + (chinX - cx) * t * 0.2
-    const ocz = cz + (throatZ - cz) * t
-    const dx = x - ocx
-    const dz = z - ocz
-    const r = Math.hypot(dx, dz) || 1e-4
-    const wantR = 0.052 + 0.01 * (1 - t) + (z < 0 ? 0.006 : 0)
-    const nr = r * (1 - t * 0.7) + wantR * (t * 0.7)
-    const ny = y + Math.max(0, chinY - 0.012 - y) * t * 0.4
-    pos.setXYZ(i, ocx + (dx / r) * nr, ny, ocz + (dz / r) * nr)
+    if (t < 0.04) continue
+    const ocx = cx + (chinX - cx) * t * 0.15
+    const slim = 1 - t * 0.32
+    const nx = ocx + (x - ocx) * slim
+    const nz = z + (throatZ - 0.006 - z) * t * (z > 0.012 ? 0.38 : 0.12)
+    const ny = y + (z > 0.02 ? Math.max(0, chinY - 0.012 - y) * t * 0.28 : 0)
+    pos.setXYZ(i, nx, ny, nz)
     neckN++
   }
   pos.needsUpdate = true
