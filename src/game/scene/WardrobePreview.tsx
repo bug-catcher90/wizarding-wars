@@ -206,7 +206,7 @@ export function WardrobeFigure({
       actions,
       current.current,
       locomotion,
-      /spell/i.test(locomotion) ? 0.06 : 0.18,
+      /spell/i.test(locomotion) ? 0.12 : 0.18,
       { loop: true },
     )
   }, [actions, mixer, locomotion])
@@ -221,7 +221,7 @@ export function WardrobeFigure({
     const t = debug.__WW_T__ ?? rawT
     if (locomotion === 'idle' || locomotion === 'walk' || locomotion === 'run') poseUnhunch(rig.cloned)
     if (locomotion === 'crouch' || locomotion.startsWith('crouchSpell')) poseOpenCrouch(rig.cloned)
-    if (locomotion === 'crouch') poseWandGuard(rig.cloned)
+    if (locomotion === 'crouch') poseWandGuard(rig.cloned, 0.22)
     if (locomotion === 'crouchWalk') poseCrouchWalk(rig.cloned, act?.time ?? 0)
     if (locomotion === 'spell1') poseStandCast(rig.cloned, 'ltr', t)
     if (locomotion === 'spell2') poseStandCast(rig.cloned, 'rtl', t)

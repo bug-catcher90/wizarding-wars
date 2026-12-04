@@ -427,142 +427,6 @@ function addEuler(root: Object3D, name: string, x: number, y: number, z: number)
   bone.rotation.z += z
 }
 
-const _ikP0 = new Vector3()
-const _ikP1 = new Vector3()
-const _ikP2 = new Vector3()
-const _ikTarget = new Vector3()
-const _ikPole = new Vector3()
-const _ikTo = new Vector3()
-const _ikN = new Vector3()
-const _ikBend = new Vector3()
-const _ikMid = new Vector3()
-const _ikEnd = new Vector3()
-const _ikLeft = new Vector3()
-const _ikUp = new Vector3()
-const _ikFwd = new Vector3()
-const _ikChest = new Vector3()
-const _ikWand = new Vector3()
-const _ikCur = new Vector3()
-const _ikQ = new Quaternion()
-const _ikWorldQ = new Quaternion()
-const _ikParentQ = new Quaternion()
-const _ikPoleDir = new Vector3()
-const _ikAim = new Vector3()
-
-function aimLocalY(bone: Object3D, worldDir: Vector3) {
-  bone.updateWorldMatrix(true, false)
-  _ikCur.set(0, 1, 0).transformDirection(bone.matrixWorld).normalize()
-  _ikAim.copy(worldDir).normalize()
-  if (_ikCur.dot(_ikAim) > 0.9995) return
-  _ikQ.setFromUnitVectors(_ikCur, _ikAim)
-  bone.getWorldQuaternion(_ikWorldQ).premultiply(_ikQ)
-  if (bone.parent) {
-    bone.parent.getWorldQuaternion(_ikParentQ)
-    bone.quaternion.copy(_ikParentQ.invert().multiply(_ikWorldQ))
-  } else {
-    bone.quaternion.copy(_ikWorldQ)
-  }
-  bone.rotation.setFromQuaternion(bone.quaternion)
-  bone.updateMatrix()
-  bone.updateWorldMatrix(true, true)
-}
-
-/** After +Y points along the wand, roll so `localAxis` matches worldTarget (thumb up). */
-function rollLocalAxisToward(bone: Object3D, localAxis: Vector3, worldTarget: Vector3) {
-  bone.updateWorldMatrix(true, false)
-  _ikCur.set(0, 1, 0).transformDirection(bone.matrixWorld).normalize()
-  _ikAim.copy(localAxis).transformDirection(bone.matrixWorld)
-  _ikAim.addScaledVector(_ikCur, -_ikAim.dot(_ikCur))
-  _ikWand.copy(worldTarget).addScaledVector(_ikCur, -worldTarget.dot(_ikCur))
-  if (_ikAim.lengthSq() < 1e-6 || _ikWand.lengthSq() < 1e-6) return
-  _ikAim.normalize()
-  _ikWand.normalize()
-  let angle = Math.acos(Math.min(1, Math.max(-1, _ikAim.dot(_ikWand))))
-  _ikN.crossVectors(_ikAim, _ikWand)
-  if (_ikN.dot(_ikCur) < 0) angle = -angle
-  bone.quaternion.multiply(_ikQ.setFromAxisAngle(_ikPoleDir.set(0, 1, 0), angle))
-  bone.rotation.setFromQuaternion(bone.quaternion)
-  bone.updateMatrix()
-  bone.updateWorldMatrix(true, true)
-}
-
-/**
- * Facing comes from the holder (looking-glass yaw), not Mixamo Spine2.
- * Crouch_Idle twists the torso; using that as forward aimed the wand
- * off-camera and showed the palm.
- */
-function characterBasis(root: Object3D) {
-  const space = root.parent ?? root
-  space.updateWorldMatrix(true, false)
-  const e = space.matrixWorld.elements
-  _ikFwd.set(e[8], 0, e[10])
-  if (_ikFwd.lengthSq() < 0.04) _ikFwd.set(0, 0, 1)
-  else _ikFwd.normalize()
-  _ikUp.set(0, 1, 0)
-  _ikLeft.crossVectors(_ikUp, _ikFwd).normalize()
-  _ikFwd.crossVectors(_ikLeft, _ikUp).normalize()
-  return { left: _ikLeft, up: _ikUp, fwd: _ikFwd }
-}
-
-/**
- * Wand grip after fingers (+Y) follow the blade: Mixamo's palm is local +Z.
- * Palm faces down and a little to the character's right so a camera on the
- * left sees the back of the hand. −X-toward-up was a karate chop (thumb
- * down). Rolling the palm toward `left` faced the side camera. +X-toward-up
- * is the waiter tray — do not restore it.
- */
-function gripWandPalm(wrist: Object3D, up: Vector3, left: Vector3, fwd: Vector3) {
-  wrist.updateWorldMatrix(true, false)
-  _ikCur.set(0, 1, 0).transformDirection(wrist.matrixWorld).normalize()
-  // Palm to the character's right (back of the hand toward a camera on the left).
-  _ikTo.copy(left).negate().addScaledVector(fwd, -0.25)
-  // Horizontal wand: also fold the palm toward the floor. A vertical wand
-  // cannot use world-down (it is along the blade and shows the palm).
-  if (Math.abs(_ikCur.dot(up)) < 0.62) _ikTo.addScaledVector(up, -0.95)
-  rollLocalAxisToward(wrist, _ikPoleDir.set(0, 0, 1), _ikTo)
-}
-
-/** Re-aim the wand and lock the palm. Call after any forearm overlay. */
-function finishWand(root: Object3D, aimY: number, aimX = 0) {
-  const basis = characterBasis(root)
-  const wrist = mixamoBone(root, 'RightHand')
-  if (!wrist) return
-  _ikWand.copy(basis.fwd)
-    .addScaledVector(basis.up, 0.18 + aimY)
-    .addScaledVector(basis.left, -0.1 + aimX)
-  aimLocalY(wrist, _ikWand)
-  gripWandPalm(wrist, basis.up, basis.left, basis.fwd)
-}
-
-function twoBoneIK(upper: Object3D, mid: Object3D, end: Object3D, target: Vector3, pole: Vector3) {
-  upper.updateWorldMatrix(true, true)
-  const p0 = upper.getWorldPosition(_ikP0)
-  const p1 = mid.getWorldPosition(_ikP1)
-  const p2 = end.getWorldPosition(_ikP2)
-  const len1 = p0.distanceTo(p1)
-  const len2 = p1.distanceTo(p2)
-  if (len1 < 0.01 || len2 < 0.01) return
-
-  _ikTo.copy(target).sub(p0)
-  let dist = _ikTo.length()
-  dist = Math.min(len1 + len2 - 0.004, Math.max(Math.abs(len1 - len2) + 0.004, dist))
-  _ikTo.normalize()
-
-  _ikN.crossVectors(_ikTo, _ikPoleDir.copy(pole).sub(p0))
-  if (_ikN.lengthSq() < 1e-8) _ikN.set(0, 1, 0).cross(_ikTo)
-  _ikN.normalize()
-  _ikBend.crossVectors(_ikN, _ikTo).normalize()
-
-  const cosA = (len1 * len1 + dist * dist - len2 * len2) / (2 * len1 * dist)
-  const a = Math.acos(Math.min(1, Math.max(-1, cosA)))
-  _ikMid.copy(p0).addScaledVector(_ikTo, Math.cos(a) * len1).addScaledVector(_ikBend, Math.sin(a) * len1)
-  _ikEnd.copy(p0).addScaledVector(_ikTo, dist)
-
-  rotateBoneToAimChild(upper, mid, _ikAim.copy(_ikMid).sub(p0))
-  mid.updateWorldMatrix(true, true)
-  rotateBoneToAimChild(mid, end, _ikAim.copy(_ikEnd).sub(mid.getWorldPosition(_ikP1)))
-}
-
 /**
  * Neutral_Idle left chain on this Mixamo rebind. A-pose setEuler values
  * (LeftArm z=-0.82) replace the shoulder rest and send the arm overhead.
@@ -574,49 +438,6 @@ function hangLeftArm(root: Object3D) {
   setQuat(root, 'LeftHand', 0.048, -0.039, 0.037, 0.997)
 }
 
-export type WandHandOffset = {
-  x?: number
-  y?: number
-  z?: number
-  /** Extra wand pitch: + aims up, − aims down. */
-  aimY?: number
-}
-
-/**
- * Hogwarts Legacy combat ready: wand at the navel, elbow on the ribs, left
- * hanging. Two-bone IK on the right arm — never A-pose eulers, never a far
- * aim that turns the arm into a waiter.
- *
- * Offset is metres in character space (x = left, y = up, z = forward).
- */
-export function poseWandGuard(root: Object3D, hand: WandHandOffset = {}) {
-  hangLeftArm(root)
-  const basis = characterBasis(root)
-  const spine2 = mixamoBone(root, 'Spine2')
-  const arm = mixamoBone(root, 'RightArm')
-  const fore = mixamoBone(root, 'RightForeArm')
-  const wrist = mixamoBone(root, 'RightHand')
-  if (!basis || !spine2 || !arm || !fore || !wrist) return
-
-  const hx = hand.x ?? 0
-  const hy = hand.y ?? 0
-  const hz = hand.z ?? 0
-  const aimY = hand.aimY ?? 0
-
-  spine2.getWorldPosition(_ikChest)
-  _ikTarget.copy(_ikChest)
-    .addScaledVector(basis.left, -0.08 + hx)
-    .addScaledVector(basis.up, -0.12 + hy)
-    .addScaledVector(basis.fwd, 0.22 + hz)
-  _ikPole.copy(_ikChest)
-    .addScaledVector(basis.left, -0.2)
-    .addScaledVector(basis.up, -0.12 + hy * 0.8)
-    .addScaledVector(basis.fwd, 0.12)
-  twoBoneIK(arm, fore, wrist, _ikTarget, _ikPole)
-
-  finishWand(root, aimY)
-}
-
 const AXIS_X = new Vector3(1, 0, 0)
 const AXIS_Y = new Vector3(0, 1, 0)
 const AXIS_Z = new Vector3(0, 0, 1)
@@ -625,23 +446,53 @@ function clamp01(t: number) {
   return Math.min(1, Math.max(0, t))
 }
 
-/** HL basic-cast envelope: snap out in ~16%, slight overshoot, whip back. */
-function whip(t: number) {
+function smoothstep(t: number) {
   const u = clamp01(t)
-  if (u < 0.16) return (u / 0.16) ** 0.38
-  if (u < 0.26) return 1 + 0.12 * (1 - (u - 0.16) / 0.1)
-  return Math.max(0, 1 - (u - 0.26) / 0.74) ** 1.85
+  return u * u * (3 - 2 * u)
 }
 
 /**
- * Descendo: tiny up-windup (negative), then crack down past ready (positive),
- * recover. Not a held overhead pose.
+ * Wand-ready: same RightArm/ForeArm as the accepted walk carry, then lift
+ * the wand in front of the navel. RightHand stays Neutral_Idle — standing,
+ * walking and jumping look right because Mixamo owns that wrist. Two-bone
+ * IK + palm rolls were rewriting it into the twisted overlay.
  */
-function crack(t: number) {
+export function poseWandGuard(root: Object3D, lift = 1) {
+  hangLeftArm(root)
+  setQuat(root, 'RightArm', 0.545, 0.161, -0.121, 0.814)
+  setQuat(root, 'RightForeArm', 0, 0, -0.199, 0.98)
+  setQuat(root, 'RightHand', 0.028, 0.106, 0.008, 0.994)
+  addLocalAxis(root, 'RightArm', AXIS_Z, -0.28 * Math.max(0.35, lift))
+  addLocalAxis(root, 'RightForeArm', AXIS_Z, -0.2 - 0.42 * (1 - lift))
+  addLocalAxis(root, 'RightForeArm', AXIS_Y, -0.7)
+}
+
+type WaveKey = {
+  t: number
+  arm: [number, number, number]
+  fore: [number, number, number]
+  spine?: number
+}
+
+function lerp(a: number, b: number, s: number) {
+  return a + (b - a) * s
+}
+
+function applyWave(root: Object3D, t: number, keys: WaveKey[], scale: number) {
   const u = clamp01(t)
-  if (u < 0.1) return -(u / 0.1) * 0.35
-  if (u < 0.26) return -0.35 + 1.45 * ((u - 0.1) / 0.16) ** 0.32
-  return Math.max(0, 1 - ((u - 0.26) / 0.74) ** 1.15)
+  let i = 0
+  while (i < keys.length - 2 && keys[i + 1].t < u) i++
+  const a = keys[i]
+  const b = keys[i + 1]
+  const s = smoothstep((u - a.t) / Math.max(1e-4, b.t - a.t))
+  addLocalAxis(root, 'RightArm', AXIS_X, lerp(a.arm[0], b.arm[0], s) * scale)
+  addLocalAxis(root, 'RightArm', AXIS_Y, lerp(a.arm[1], b.arm[1], s) * scale)
+  addLocalAxis(root, 'RightArm', AXIS_Z, lerp(a.arm[2], b.arm[2], s) * scale)
+  addLocalAxis(root, 'RightForeArm', AXIS_X, lerp(a.fore[0], b.fore[0], s) * scale)
+  addLocalAxis(root, 'RightForeArm', AXIS_Y, lerp(a.fore[1], b.fore[1], s) * scale)
+  addLocalAxis(root, 'RightForeArm', AXIS_Z, lerp(a.fore[2], b.fore[2], s) * scale)
+  const sp = lerp(a.spine ?? 0, b.spine ?? 0, s) * scale
+  if (sp) addLocalAxis(root, 'Spine2', AXIS_Y, sp)
 }
 
 /**
@@ -676,47 +527,60 @@ function addLocalAxis(root: Object3D, name: string, axis: Vector3, radians: numb
 
 export type StandCastKind = 'ltr' | 'rtl' | 'point' | 'lift' | 'slam'
 
-function poseCast(root: Object3D, kind: StandCastKind, t: number, scale: number) {
-  if (kind === 'point') {
-    const p = whip(t)
-    poseWandGuard(root, { x: -0.02 * p * scale, y: 0.02 * p * scale, z: 0.2 * p * scale, aimY: -0.08 * p })
-    addLocalAxis(root, 'RightForeArm', AXIS_Z, 0.28 * p)
-    finishWand(root, -0.1 * p)
-    addLocalPitch(root, 'Spine2', -0.07 * p)
-    return
-  }
-  if (kind === 'lift') {
-    const p = whip(t)
-    poseWandGuard(root, { x: -0.03 * p * scale, y: 0.06 * p * scale, z: 0.03 * p * scale, aimY: 0.45 * p })
-    addLocalAxis(root, 'RightForeArm', AXIS_X, -0.18 * p)
-    finishWand(root, 0.55 * p)
-    addLocalPitch(root, 'Spine2', -0.08 * p)
-    return
-  }
-  if (kind === 'slam') {
-    const d = crack(t)
-    const up = Math.max(0, -d)
-    const down = Math.max(0, d)
-    poseWandGuard(root, {
-      x: -0.02 * scale,
-      y: (0.04 + 0.1 * up - 0.16 * down) * scale,
-      z: 0.04 * scale,
-      aimY: 0.28 * up - 0.9 * down,
-    })
-    addLocalAxis(root, 'RightForeArm', AXIS_X, 0.18 * down - 0.12 * up)
-    finishWand(root, 0.3 * up - 0.95 * down)
-    addLocalPitch(root, 'Spine2', 0.1 * down)
-    return
-  }
-  const p = whip(t)
-  const a = Math.max(0, Math.min(1, p))
-  const arc = a * (1 - a) * 4
-  const dir = kind === 'ltr' ? -1 : 1
-  const across = dir * 0.16 * p * scale
-  poseWandGuard(root, { x: across, y: 0.03 * arc * scale, z: 0.03 + 0.04 * arc * scale, aimY: 0.04 })
-  addLocalAxis(root, 'RightForeArm', AXIS_Y, dir * 0.2 * p)
-  finishWand(root, 0.05, dir * 0.28 * p)
-  addLocalAxis(root, 'Spine2', AXIS_Y, across * 0.7)
+const ZERO: [number, number, number] = [0, 0, 0]
+
+/** Diffindo: wind up across the chest, arc through, finish out to the right. */
+const WAVE_LTR: WaveKey[] = [
+  { t: 0, arm: ZERO, fore: ZERO, spine: 0 },
+  { t: 0.16, arm: [0.55, 0.1, 0.18], fore: [0.1, 0.12, -0.14], spine: 0.16 },
+  { t: 0.42, arm: [0.12, 0.16, -0.42], fore: [0.06, 0.14, -0.2], spine: 0.02 },
+  { t: 0.64, arm: [-0.7, 0.08, -0.12], fore: [0.02, -0.1, 0.06], spine: -0.2 },
+  { t: 1, arm: ZERO, fore: ZERO, spine: 0 },
+]
+
+/** Accio: reach out right, hook inward across the chest. */
+const WAVE_RTL: WaveKey[] = [
+  { t: 0, arm: ZERO, fore: ZERO, spine: 0 },
+  { t: 0.16, arm: [-0.52, -0.06, 0.14], fore: [0.04, -0.1, 0.1], spine: -0.14 },
+  { t: 0.42, arm: [-0.1, 0.14, -0.38], fore: [0.1, 0.18, -0.22], spine: -0.02 },
+  { t: 0.64, arm: [0.62, 0.1, -0.1], fore: [0.12, 0.22, -0.16], spine: 0.18 },
+  { t: 1, arm: ZERO, fore: ZERO, spine: 0 },
+]
+
+/** Point: draw the wand back, then wave it forward — not a straight jab. */
+const WAVE_POINT: WaveKey[] = [
+  { t: 0, arm: ZERO, fore: ZERO, spine: 0 },
+  { t: 0.22, arm: [0.22, 0.08, 0.38], fore: [0.14, 0.06, -0.2], spine: 0.06 },
+  { t: 0.55, arm: [-0.08, 0.04, -0.38], fore: [-0.06, 0.06, 0.32], spine: -0.08 },
+  { t: 1, arm: ZERO, fore: ZERO, spine: 0 },
+]
+
+/** Levioso: wave up in front of the body. */
+const WAVE_LIFT: WaveKey[] = [
+  { t: 0, arm: ZERO, fore: ZERO, spine: 0 },
+  { t: 0.22, arm: [0.18, 0.12, -0.28], fore: [0.08, 0.1, -0.16], spine: 0.06 },
+  { t: 0.52, arm: [0.1, 0.16, -0.72], fore: [0.04, 0.14, -0.08], spine: 0.04 },
+  { t: 0.74, arm: [0.08, 0.12, -0.62], fore: [0.03, 0.1, -0.06], spine: 0.02 },
+  { t: 1, arm: ZERO, fore: ZERO, spine: 0 },
+]
+
+/** Descendo: lift, then a downward wave past ready. */
+const WAVE_SLAM: WaveKey[] = [
+  { t: 0, arm: ZERO, fore: ZERO, spine: 0 },
+  { t: 0.2, arm: [0.12, 0.08, -0.42], fore: [0.06, 0.08, -0.14], spine: 0.04 },
+  { t: 0.5, arm: [-0.06, -0.1, 0.48], fore: [0.16, -0.06, 0.18], spine: -0.05 },
+  { t: 1, arm: ZERO, fore: ZERO, spine: 0 },
+]
+
+function poseCast(root: Object3D, kind: StandCastKind, t: number, scale: number, lift: number) {
+  poseWandGuard(root, lift)
+  const keys =
+    kind === 'point' ? WAVE_POINT :
+    kind === 'lift' ? WAVE_LIFT :
+    kind === 'slam' ? WAVE_SLAM :
+    kind === 'rtl' ? WAVE_RTL :
+    WAVE_LTR
+  applyWave(root, t, keys, scale)
 }
 
 /**
@@ -725,12 +589,12 @@ function poseCast(root: Object3D, kind: StandCastKind, t: number, scale: number)
  * Spell 4 Levioso lift, Spell 5 Descendo slam. Neck/Head stay on the clip.
  */
 export function poseStandCast(root: Object3D, kind: StandCastKind, t: number) {
-  poseCast(root, kind, t, 1)
+  poseCast(root, kind, t, 1, 1)
 }
 
-/** Same five flicks from the open crouch. Slightly smaller so the wand clears the face. */
+/** Same five waves from the open crouch. Lower wand-ready so the arm stays at the chest. */
 export function poseCrouchCast(root: Object3D, kind: StandCastKind, t: number) {
-  poseCast(root, kind, t, 0.82)
+  poseCast(root, kind, t, 0.9, 0.22)
 }
 
 /**
@@ -740,7 +604,7 @@ export function poseCrouchCast(root: Object3D, kind: StandCastKind, t: number) {
  */
 export function poseCrouchWalk(root: Object3D, time: number) {
   poseOpenCrouch(root)
-  poseWandGuard(root)
+  poseWandGuard(root, 0.22)
   const w = time * 5.2
   const a = Math.sin(w)
   addLocalAxis(root, 'Hips', new Vector3(0, 1, 0), a * 0.1)
