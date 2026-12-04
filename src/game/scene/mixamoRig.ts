@@ -419,17 +419,113 @@ function setQuat(root: Object3D, name: string, x: number, y: number, z: number, 
   bone.rotation.setFromQuaternion(bone.quaternion)
 }
 
+const _fwd = new Vector3()
+const _right = new Vector3()
+const _aim = new Vector3()
+const _up = new Vector3(0, 1, 0)
+const _palm = new Vector3()
+const _along = new Vector3()
+const _cur = new Vector3()
+const _tgt = new Vector3()
+const _twistQ = new Quaternion()
+const _worldQ = new Quaternion()
+
+/** Facing from the figure root so a crouch hip tilt does not aim the wand at the floor. */
+function characterAxes(root: Object3D) {
+  root.updateWorldMatrix(true, false)
+  _fwd.set(0, 0, 1).transformDirection(root.matrixWorld)
+  _fwd.y = 0
+  if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, 1)
+  else _fwd.normalize()
+  _right.crossVectors(_up, _fwd)
+  if (_right.lengthSq() < 1e-6) _right.set(1, 0, 0)
+  else _right.normalize()
+}
+
+function localToWorldDir(x: number, y: number, z: number, out: Vector3) {
+  return out.copy(_right).multiplyScalar(x).addScaledVector(_up, y).addScaledVector(_fwd, z).normalize()
+}
+
+/** Roll the bone so a local axis lines up with a world direction, keeping the aim. */
+function twistBone(bone: Object3D, localAxis: Vector3, worldTarget: Vector3) {
+  bone.updateWorldMatrix(true, false)
+  _along.set(0, 1, 0).transformDirection(bone.matrixWorld).normalize()
+  _cur.copy(localAxis).transformDirection(bone.matrixWorld)
+  _cur.addScaledVector(_along, -_cur.dot(_along))
+  _tgt.copy(worldTarget).addScaledVector(_along, -worldTarget.dot(_along))
+  if (_cur.lengthSq() < 1e-6 || _tgt.lengthSq() < 1e-6) return
+  _cur.normalize()
+  _tgt.normalize()
+  _twistQ.setFromUnitVectors(_cur, _tgt)
+  _worldQ.copy(bone.getWorldQuaternion(new Quaternion())).premultiply(_twistQ)
+  if (bone.parent) {
+    bone.quaternion.copy(bone.parent.getWorldQuaternion(new Quaternion()).invert().multiply(_worldQ))
+  } else {
+    bone.quaternion.copy(_worldQ)
+  }
+  bone.updateMatrix()
+  bone.updateWorldMatrix(true, true)
+}
+
+export type WandAim = {
+  /** Radians, + sweeps the wand toward the figure's left. */
+  yaw?: number
+  /** Extra lift of the wand tip. */
+  lift?: number
+  /** Reach the left arm forward too (thrust / two-hand). */
+  twoHand?: boolean
+}
+
 /**
- * After a Mixamo crouch clip: keep the squat. Right arm is Mixamo's torch hold
- * (one-handed, elbow bent) lifted into a wand point. Left hangs for balance.
+ * Point the wand at a world-space aim, on top of whatever clip just ran.
+ * Legs, spine, neck, head stay on the clip — same overlay a studio uses for
+ * a weapon. Elbow stays bent so it is not a straight rod.
  */
-export function poseWandGuard(root: Object3D) {
-  setQuat(root, 'RightArm', 0.364, -0.15, -0.486, 0.78)
-  setQuat(root, 'RightForeArm', -0.045, 0.055, -0.808, 0.584)
-  setQuat(root, 'RightHand', -0.196, 0.328, 0.312, 0.87)
-  setQuat(root, 'LeftArm', 0.55, 0.03, 0.208, 0.808)
-  setQuat(root, 'LeftForeArm', 0.069, 0.081, 0.106, 0.989)
-  setQuat(root, 'LeftHand', -0.144, -0.004, 0.014, 0.99)
+export function poseWandGuard(root: Object3D, aim: WandAim = {}) {
+  const yaw = aim.yaw ?? 0
+  const lift = aim.lift ?? 0
+  characterAxes(root)
+  const sy = Math.sin(yaw)
+  const cy = Math.cos(yaw)
+
+  const arm = mixamoBone(root, 'RightArm')
+  const fore = mixamoBone(root, 'RightForeArm')
+  const hand = mixamoBone(root, 'RightHand')
+  const index = mixamoBone(root, 'RightHandIndex1')
+  const extend = aim.twoHand ? 1 : 0
+  if (arm && fore) {
+    localToWorldDir(0.34 + sy * 0.2 - extend * 0.08, -0.5 + extend * 0.12, 0.42 * cy + 0.28 + extend * 0.22, _aim)
+    rotateBoneToAimChild(arm, fore, _aim)
+  }
+  if (fore && hand) {
+    localToWorldDir(0.06 + sy * 0.85, 0.22 + lift - extend * 0.12, 0.82 * cy + extend * 0.12, _aim)
+    rotateBoneToAimChild(fore, hand, _aim)
+  }
+  if (hand && index) {
+    localToWorldDir(sy * 0.92, 0.06 + lift * 0.3, 0.92 * cy, _aim)
+    rotateBoneToAimChild(hand, index, _aim)
+  }
+  if (hand) {
+    localToWorldDir(-0.55, -0.2, 0.15, _palm)
+    twistBone(hand, new Vector3(0, 0, 1), _palm)
+  }
+
+  const lArm = mixamoBone(root, 'LeftArm')
+  const lFore = mixamoBone(root, 'LeftForeArm')
+  const lHand = mixamoBone(root, 'LeftHand')
+  const lIndex = mixamoBone(root, 'LeftHandIndex1')
+  if (lArm && lFore) {
+    if (aim.twoHand) localToWorldDir(-0.28, -0.42, 0.78, _aim)
+    else localToWorldDir(-0.28, -0.84, 0.24, _aim)
+    rotateBoneToAimChild(lArm, lFore, _aim)
+  }
+  if (aim.twoHand && lFore && lHand) {
+    localToWorldDir(-0.06, 0.1, 0.94, _aim)
+    rotateBoneToAimChild(lFore, lHand, _aim)
+    if (lIndex) rotateBoneToAimChild(lHand, lIndex, _aim)
+    localToWorldDir(0.55, -0.2, 0.15, _palm)
+    twistBone(lHand, new Vector3(0, 0, 1), _palm)
+  }
 }
 
 /**
@@ -462,29 +558,60 @@ function addLocalAxis(root: Object3D, name: string, axis: Vector3, radians: numb
   bone.rotation.setFromQuaternion(bone.quaternion)
 }
 
+function pulse(t: number) {
+  const u = Math.min(1, Math.max(0, t))
+  return Math.sin(u * Math.PI)
+}
+
 /**
- * Cast from the open crouch. `sweep` is left-to-right; `thrust` opens both
- * arms and drives the wand straight out. t is 0..1 over the flourish.
+ * Wand casts on the standing idle. The clip keeps the legs/spine/neck; the
+ * wand arm aims at a target that travels. Same overlay as in-game combat.
  */
-export function poseCrouchCast(root: Object3D, kind: 'sweep' | 'thrust', t: number) {
-  poseWandGuard(root)
-  const wind = Math.min(1, t / 0.3)
-  const strike = t < 0.3 ? 0 : Math.min(1, (t - 0.3) / 0.5)
-  const recover = t < 0.8 ? 0 : (t - 0.8) / 0.2
-  if (kind === 'sweep') {
-    const yaw = -0.7 * wind + 1.45 * strike - 0.35 * recover
-    addLocalAxis(root, 'RightArm', new Vector3(0, 1, 0), yaw)
-    addLocalAxis(root, 'RightForeArm', new Vector3(0, 0, 1), -0.28 * strike)
-    addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), yaw * 0.22)
-    addLocalAxis(root, 'LeftArm', new Vector3(0, 1, 0), -0.18 * strike)
+export function poseStandCast(root: Object3D, kind: 'ltr' | 'rtl' | 'thrust', t: number) {
+  const p = pulse(t)
+  if (kind === 'thrust') {
+    poseWandGuard(root, { lift: 0.04 * p, twoHand: true })
+    addLocalPitch(root, 'Spine2', -0.06 * p)
     return
   }
-  const open = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI)
-  addLocalAxis(root, 'RightArm', new Vector3(1, 0, 0), -0.5 * open)
-  addLocalAxis(root, 'RightForeArm', new Vector3(0, 0, 1), 0.35 * open)
-  addLocalAxis(root, 'LeftArm', new Vector3(1, 0, 0), -0.38 * open)
-  addLocalAxis(root, 'LeftForeArm', new Vector3(0, 0, 1), 0.2 * open)
-  addLocalAxis(root, 'Spine2', new Vector3(1, 0, 0), -0.1 * open)
+  const dir = kind === 'ltr' ? 1 : -1
+  const yaw = (-0.85 + 1.7 * t) * dir
+  poseWandGuard(root, { yaw, lift: 0.06 * p })
+  addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), yaw * 0.2)
+}
+
+/**
+ * Cast from the open crouch. Same kneel, same neck; only the wand aim moves.
+ */
+export function poseCrouchCast(root: Object3D, kind: 'sweep' | 'thrust', t: number) {
+  const p = pulse(t)
+  if (kind === 'sweep') {
+    const yaw = -0.8 + 1.6 * t
+    poseWandGuard(root, { yaw, lift: 0.04 * p })
+    addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), yaw * 0.16)
+    return
+  }
+  poseWandGuard(root, { lift: 0.06 * p, twoHand: true })
+}
+
+/**
+ * Walk while staying in our open crouch. Mixamo crouch is a kneel (rear
+ * knee down). Step that rear knee forward and rock the hips — do not hike
+ * the already-high front thigh or touch Neck/Head.
+ */
+export function poseCrouchWalk(root: Object3D, time: number) {
+  poseOpenCrouch(root)
+  poseWandGuard(root)
+  const w = time * 5.2
+  const a = Math.sin(w)
+  addLocalAxis(root, 'Hips', new Vector3(0, 1, 0), a * 0.1)
+  addLocalAxis(root, 'Hips', new Vector3(0, 0, 1), a * 0.06)
+  addLocalPitch(root, 'RightUpLeg', a * 0.38)
+  addLocalPitch(root, 'RightLeg', Math.max(0, a) * 0.42)
+  addLocalPitch(root, 'RightFoot', -a * 0.14)
+  addLocalPitch(root, 'LeftUpLeg', -a * 0.16)
+  addLocalPitch(root, 'LeftLeg', Math.max(0, -a) * 0.22)
+  addLocalPitch(root, 'LeftFoot', a * 0.08)
 }
 
 /** Open the chest slightly without throwing the head back. */

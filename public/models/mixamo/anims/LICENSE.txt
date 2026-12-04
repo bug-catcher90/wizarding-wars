@@ -1,6 +1,5 @@
 Mixamo X-Bot locomotion clips (Neutral_Idle, Walking, Slow_Run, Jump,
-Crouch_Idle, Dive_Roll, Crouch_Walk_Forward, Stable_Sword_Outward_Slash,
-Standing_2H_Cast_Spell_01).
+Crouch_Idle, Dive_Roll).
 
 Source: Adobe Mixamo, redistributed as GLB via the deevid-mixamo-assets
 pack (FBX2glTF conversion of Mixamo X-Bot “without skin” FBX files).
