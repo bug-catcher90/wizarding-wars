@@ -36,7 +36,7 @@ import {
   stripMixamoNames,
   uniqueSkinnedGeometry,
 } from './mixamoRig'
-import { applyBodyShape, bakeBodyMorphs, dressOutfit, graftDonorHeadAndHands } from './outfit'
+import { applyBodyShape, bakeBodyMorphs, blendDeltoidSkin, dressOutfit, graftDonorHeadAndHands } from './outfit'
 
 export type Locomotion = LocoName
 
@@ -144,6 +144,7 @@ export async function buildWardrobeFigure(url: string, archetypeId: string, load
     pack.kit,
   )
   const clips = bindBodyToMixamo(cloned, pack.loco)
+  blendDeltoidSkin(cloned)
   const donor = cloneSkinned(await loadDonorScene(frost))
   uniqueSkinnedGeometry(donor)
   stripMixamoNames(donor)

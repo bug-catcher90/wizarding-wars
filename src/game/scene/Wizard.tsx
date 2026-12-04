@@ -37,7 +37,7 @@ import {
 } from './mixamoRig'
 import { combatLoadout } from '../../data/wardrobe'
 import { loadClothesKit, loadDonorScene, type ClothesKit } from './clothesKit'
-import { applyBodyShape, bakeBodyMorphs, dressOutfit, graftDonorHeadAndHands } from './outfit'
+import { applyBodyShape, bakeBodyMorphs, blendDeltoidSkin, dressOutfit, graftDonorHeadAndHands } from './outfit'
 
 useGLTF.preload('/models/human/body.glb')
 void loadClothesKit()
@@ -266,6 +266,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       kit ?? undefined,
     )
     const clips = bindBodyToMixamo(cloned, loco)
+    blendDeltoidSkin(cloned)
     const donor = cloneSkinned(donorScene)
     uniqueSkinnedGeometry(donor)
     stripMixamoNames(donor)

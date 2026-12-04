@@ -340,6 +340,84 @@ export function blendThoracicSkin(root: Object3D) {
 }
 
 /**
+ * MakeHuman paints the deltoid almost entirely on the humerus, so a raised
+ * arm rips the cap off the torso and leaves a wedge. Share the cap with the
+ * clavicle (and a little Spine2 on the trap) the way Mixamo bodies are painted.
+ * Must run in the current bind pose — uses distance to the Arm joint.
+ */
+export function blendDeltoidSkin(root: Object3D) {
+  const body = findBody(root)
+  if (!body) return
+  body.updateMatrixWorld(true)
+  const bones = body.skeleton.bones
+  const spine2 = bones.findIndex((b) => /Spine2$/.test(b.name))
+  const pairs: [number, number][] = [
+    [bones.findIndex((b) => /LeftArm$/.test(b.name)), bones.findIndex((b) => /LeftShoulder$/.test(b.name))],
+    [bones.findIndex((b) => /RightArm$/.test(b.name)), bones.findIndex((b) => /RightShoulder$/.test(b.name))],
+  ]
+  const geo = body.geometry
+  const pos = geo.attributes.position
+  const idx = geo.attributes.skinIndex
+  const wt = geo.attributes.skinWeight
+  const v = new Vector3()
+  const armP = new Vector3()
+  const mw = body.matrixWorld
+
+  for (const [armId, shId] of pairs) {
+    if (armId < 0 || shId < 0) continue
+    bones[armId].getWorldPosition(armP)
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mw)
+      const dArm = v.distanceTo(armP)
+      if (dArm > 0.18) continue
+      const map = new Map<number, number>()
+      for (let k = 0; k < 4; k++) {
+        const id = idx.getComponent(i, k)
+        const w = wt.getComponent(i, k)
+        if (w > 0) map.set(id, (map.get(id) ?? 0) + w)
+      }
+      const armW = map.get(armId) ?? 0
+      if (armW < 0.16) continue
+      const fall = 1 - smoothstep(0.03, 0.175, dArm)
+      const up = v.y - armP.y
+      // Top of the deltoid follows the clavicle so a raise keeps a round cap.
+      // Armpit stays mostly on the humerus so idle does not cave.
+      // Wide falloff so the cap/shaft boundary does not tear on the back.
+      if (up > 0.006) {
+        const toSh = armW * 0.64 * fall
+        if (toSh >= 0.015) {
+          map.set(armId, armW - toSh)
+          map.set(shId, (map.get(shId) ?? 0) + toSh)
+        }
+      } else if (up > -0.008) {
+        const toSh = armW * 0.42 * fall
+        if (toSh >= 0.015) {
+          map.set(armId, armW - toSh)
+          map.set(shId, (map.get(shId) ?? 0) + toSh)
+        }
+      } else if (spine2 >= 0) {
+        const toChest = armW * 0.12 * fall
+        if (toChest >= 0.012) {
+          map.set(armId, armW - toChest)
+          map.set(spine2, (map.get(spine2) ?? 0) + toChest)
+        }
+      }
+      if (spine2 >= 0 && v.z < armP.z && up > 0.002) {
+        const remain = map.get(armId) ?? 0
+        const trap = remain * 0.12 * fall
+        if (trap > 0.01) {
+          map.set(armId, remain - trap)
+          map.set(spine2, (map.get(spine2) ?? 0) + trap)
+        }
+      }
+      writeSkin(idx, wt, i, map)
+    }
+  }
+  idx.needsUpdate = true
+  wt.needsUpdate = true
+}
+
+/**
  * The masculine MH back has two horizontal shelves under the traps.
  * Smooth Z along Y in X-columns across the full back width. Mesh laplacian
  * previously inverted the traps into holes — this never averages with the chest.
