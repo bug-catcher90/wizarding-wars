@@ -697,15 +697,15 @@ canvas.minimap-cv { width: 100%; height: 100%; display: block; }
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  max-width: 1180px;
+  max-width: 1280px;
   padding: 8px 10px;
   background: rgba(10, 8, 14, 0.78);
   border: 1px solid rgba(212, 177, 90, 0.28);
 }
 .lg-loco .btn {
-  min-width: 72px;
-  font-size: 13px;
-  padding: 8px 10px;
+  min-width: 64px;
+  font-size: 12px;
+  padding: 7px 9px;
 }
 .lg-loco .btn.on {
   border-color: var(--gold);

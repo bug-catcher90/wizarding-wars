@@ -41,6 +41,9 @@ export const LOCO_NAMES = [
   'spell5',
   'crouchSpell1',
   'crouchSpell2',
+  'crouchSpell3',
+  'crouchSpell4',
+  'crouchSpell5',
 ] as const
 
 export type LocoName = (typeof LOCO_NAMES)[number]
@@ -53,13 +56,16 @@ const LOCO_RATE: Record<LocoName, number> = {
   crouch: 1,
   crouchWalk: 1.08,
   roll: 4.2,
-  spell1: 1.28,
-  spell2: 1.28,
-  spell3: 1.38,
-  spell4: 1.02,
-  spell5: 1.22,
-  crouchSpell1: 1.28,
-  crouchSpell2: 1.4,
+  spell1: 1.55,
+  spell2: 1.55,
+  spell3: 1.7,
+  spell4: 1.48,
+  spell5: 1.58,
+  crouchSpell1: 1.55,
+  crouchSpell2: 1.55,
+  crouchSpell3: 1.7,
+  crouchSpell4: 1.48,
+  crouchSpell5: 1.58,
 }
 
 const loader = new GLTFLoader()
@@ -100,13 +106,16 @@ export function loadLocoClips() {
       return {
         ...loaded,
         crouchWalk: fromCrouch('crouchWalk', 1.15),
-        spell1: fromIdle('spell1', 0.42),
-        spell2: fromIdle('spell2', 0.42),
-        spell3: fromIdle('spell3', 0.34),
-        spell4: fromIdle('spell4', 0.72),
-        spell5: fromIdle('spell5', 0.55),
-        crouchSpell1: fromCrouch('crouchSpell1', 0.42),
-        crouchSpell2: fromCrouch('crouchSpell2', 0.32),
+        spell1: fromIdle('spell1', 0.28),
+        spell2: fromIdle('spell2', 0.28),
+        spell3: fromIdle('spell3', 0.22),
+        spell4: fromIdle('spell4', 0.32),
+        spell5: fromIdle('spell5', 0.28),
+        crouchSpell1: fromCrouch('crouchSpell1', 0.28),
+        crouchSpell2: fromCrouch('crouchSpell2', 0.28),
+        crouchSpell3: fromCrouch('crouchSpell3', 0.22),
+        crouchSpell4: fromCrouch('crouchSpell4', 0.32),
+        crouchSpell5: fromCrouch('crouchSpell5', 0.28),
       } as Record<LocoName, AnimationClip>
     })
   }

@@ -504,13 +504,34 @@ function characterBasis(root: Object3D) {
   return { left: _ikLeft, up: _ikUp, fwd: _ikFwd }
 }
 
-/** If the palm (local +Z) is looking at the camera, roll it inward. */
-function rollPalmInward(wrist: Object3D, fwd: Vector3, left: Vector3) {
+/**
+ * Wand grip after fingers (+Y) follow the blade: Mixamo's palm is local +Z.
+ * Palm faces down and a little to the character's right so a camera on the
+ * left sees the back of the hand. −X-toward-up was a karate chop (thumb
+ * down). Rolling the palm toward `left` faced the side camera. +X-toward-up
+ * is the waiter tray — do not restore it.
+ */
+function gripWandPalm(wrist: Object3D, up: Vector3, left: Vector3, fwd: Vector3) {
   wrist.updateWorldMatrix(true, false)
-  _ikAim.set(0, 0, 1).transformDirection(wrist.matrixWorld)
-  const facing = _ikAim.dot(fwd)
-  if (Math.abs(facing) < 0.32) return
-  rollLocalAxisToward(wrist, _ikPoleDir.set(0, 0, facing > 0 ? 1 : -1), left)
+  _ikCur.set(0, 1, 0).transformDirection(wrist.matrixWorld).normalize()
+  // Palm to the character's right (back of the hand toward a camera on the left).
+  _ikTo.copy(left).negate().addScaledVector(fwd, -0.25)
+  // Horizontal wand: also fold the palm toward the floor. A vertical wand
+  // cannot use world-down (it is along the blade and shows the palm).
+  if (Math.abs(_ikCur.dot(up)) < 0.62) _ikTo.addScaledVector(up, -0.95)
+  rollLocalAxisToward(wrist, _ikPoleDir.set(0, 0, 1), _ikTo)
+}
+
+/** Re-aim the wand and lock the palm. Call after any forearm overlay. */
+function finishWand(root: Object3D, aimY: number, aimX = 0) {
+  const basis = characterBasis(root)
+  const wrist = mixamoBone(root, 'RightHand')
+  if (!wrist) return
+  _ikWand.copy(basis.fwd)
+    .addScaledVector(basis.up, 0.18 + aimY)
+    .addScaledVector(basis.left, -0.1 + aimX)
+  aimLocalY(wrist, _ikWand)
+  gripWandPalm(wrist, basis.up, basis.left, basis.fwd)
 }
 
 function twoBoneIK(upper: Object3D, mid: Object3D, end: Object3D, target: Vector3, pole: Vector3) {
@@ -593,39 +614,34 @@ export function poseWandGuard(root: Object3D, hand: WandHandOffset = {}) {
     .addScaledVector(basis.fwd, 0.12)
   twoBoneIK(arm, fore, wrist, _ikTarget, _ikPole)
 
-  _ikWand.copy(basis.fwd).addScaledVector(basis.up, 0.22 + aimY).addScaledVector(basis.left, -0.04)
-  aimLocalY(wrist, _ikWand)
-  rollLocalAxisToward(wrist, _ikPoleDir.set(-1, 0, 0), basis.up)
-  rollPalmInward(wrist, basis.fwd, basis.left)
+  finishWand(root, aimY)
 }
 
-/** Fast attack, slower recover. HL basic casts are ~0.4s flicks, not 1.3s sweeps. */
-function flick(t: number) {
-  const u = Math.min(1, Math.max(0, t))
-  if (u < 0.22) return (u / 0.22) ** 0.55
-  return Math.max(0, 1 - (u - 0.22) / 0.78) ** 1.45
+const AXIS_X = new Vector3(1, 0, 0)
+const AXIS_Y = new Vector3(0, 1, 0)
+const AXIS_Z = new Vector3(0, 0, 1)
+
+function clamp01(t: number) {
+  return Math.min(1, Math.max(0, t))
 }
 
-function snap(t: number) {
-  const u = Math.min(1, Math.max(0, t))
-  if (u < 0.16) return (u / 0.16) ** 0.5
-  return Math.max(0, 1 - (u - 0.16) / 0.84) ** 1.7
+/** HL basic-cast envelope: snap out in ~16%, slight overshoot, whip back. */
+function whip(t: number) {
+  const u = clamp01(t)
+  if (u < 0.16) return (u / 0.16) ** 0.38
+  if (u < 0.26) return 1 + 0.12 * (1 - (u - 0.16) / 0.1)
+  return Math.max(0, 1 - (u - 0.26) / 0.74) ** 1.85
 }
 
-/** Levioso: rise, hold, settle. */
-function rise(t: number) {
-  const u = Math.min(1, Math.max(0, t))
-  if (u < 0.32) return (u / 0.32) ** 0.7
-  if (u < 0.82) return 1
-  return Math.max(0, 1 - (u - 0.82) / 0.18) ** 1.1
-}
-
-/** Descendo: hold high, crack down. 0 = up, 1 = down. */
-function slamDown(t: number) {
-  const u = Math.min(1, Math.max(0, t))
-  if (u < 0.22) return 0
-  if (u < 0.48) return ((u - 0.22) / 0.26) ** 0.4
-  return Math.min(1, 1 - ((u - 0.48) / 0.52) * 0.55)
+/**
+ * Descendo: tiny up-windup (negative), then crack down past ready (positive),
+ * recover. Not a held overhead pose.
+ */
+function crack(t: number) {
+  const u = clamp01(t)
+  if (u < 0.1) return -(u / 0.1) * 0.35
+  if (u < 0.26) return -0.35 + 1.45 * ((u - 0.1) / 0.16) ** 0.32
+  return Math.max(0, 1 - ((u - 0.26) / 0.74) ** 1.15)
 }
 
 /**
@@ -648,7 +664,7 @@ export function poseWandCarry(root: Object3D) {
 }
 
 function addLocalPitch(root: Object3D, name: string, radians: number) {
-  addLocalAxis(root, name, new Vector3(1, 0, 0), radians)
+  addLocalAxis(root, name, AXIS_X, radians)
 }
 
 function addLocalAxis(root: Object3D, name: string, axis: Vector3, radians: number) {
@@ -660,68 +676,61 @@ function addLocalAxis(root: Object3D, name: string, axis: Vector3, radians: numb
 
 export type StandCastKind = 'ltr' | 'rtl' | 'point' | 'lift' | 'slam'
 
+function poseCast(root: Object3D, kind: StandCastKind, t: number, scale: number) {
+  if (kind === 'point') {
+    const p = whip(t)
+    poseWandGuard(root, { x: -0.02 * p * scale, y: 0.02 * p * scale, z: 0.2 * p * scale, aimY: -0.08 * p })
+    addLocalAxis(root, 'RightForeArm', AXIS_Z, 0.28 * p)
+    finishWand(root, -0.1 * p)
+    addLocalPitch(root, 'Spine2', -0.07 * p)
+    return
+  }
+  if (kind === 'lift') {
+    const p = whip(t)
+    poseWandGuard(root, { x: -0.03 * p * scale, y: 0.06 * p * scale, z: 0.03 * p * scale, aimY: 0.45 * p })
+    addLocalAxis(root, 'RightForeArm', AXIS_X, -0.18 * p)
+    finishWand(root, 0.55 * p)
+    addLocalPitch(root, 'Spine2', -0.08 * p)
+    return
+  }
+  if (kind === 'slam') {
+    const d = crack(t)
+    const up = Math.max(0, -d)
+    const down = Math.max(0, d)
+    poseWandGuard(root, {
+      x: -0.02 * scale,
+      y: (0.04 + 0.1 * up - 0.16 * down) * scale,
+      z: 0.04 * scale,
+      aimY: 0.28 * up - 0.9 * down,
+    })
+    addLocalAxis(root, 'RightForeArm', AXIS_X, 0.18 * down - 0.12 * up)
+    finishWand(root, 0.3 * up - 0.95 * down)
+    addLocalPitch(root, 'Spine2', 0.1 * down)
+    return
+  }
+  const p = whip(t)
+  const a = Math.max(0, Math.min(1, p))
+  const arc = a * (1 - a) * 4
+  const dir = kind === 'ltr' ? -1 : 1
+  const across = dir * 0.16 * p * scale
+  poseWandGuard(root, { x: across, y: 0.03 * arc * scale, z: 0.03 + 0.04 * arc * scale, aimY: 0.04 })
+  addLocalAxis(root, 'RightForeArm', AXIS_Y, dir * 0.2 * p)
+  finishWand(root, 0.05, dir * 0.28 * p)
+  addLocalAxis(root, 'Spine2', AXIS_Y, across * 0.7)
+}
+
 /**
  * Hogwarts Legacy-style casts on the standing idle.
  * Spell 1 Diffindo L→R, Spell 2 Accio R→L, Spell 3 snap-point,
  * Spell 4 Levioso lift, Spell 5 Descendo slam. Neck/Head stay on the clip.
  */
 export function poseStandCast(root: Object3D, kind: StandCastKind, t: number) {
-  if (kind === 'point') {
-    const p = snap(t)
-    poseWandGuard(root, { x: -0.04 * p, y: 0.08 * p, z: 0.38 * p, aimY: -0.06 * p })
-    addLocalPitch(root, 'Spine2', -0.14 * p)
-    return
-  }
-  if (kind === 'lift') {
-    const p = rise(t)
-    poseWandGuard(root, { x: -0.05 * p, y: 0.62 * p, z: 0.14 * p, aimY: 0.95 * p })
-    addLocalPitch(root, 'Spine2', -0.2 * p)
-    return
-  }
-  if (kind === 'slam') {
-    const d = slamDown(t)
-    poseWandGuard(root, {
-      x: -0.05,
-      y: 0.62 - 0.82 * d,
-      z: 0.12 - 0.04 * d,
-      aimY: 0.9 - 1.85 * d,
-    })
-    addLocalPitch(root, 'Spine2', 0.22 * d)
-    return
-  }
-  const p = flick(t)
-  const arc = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI)
-  const across = kind === 'ltr' ? 0.16 - 0.32 * t : -0.16 + 0.32 * t
-  poseWandGuard(root, { x: across, y: 0.05 * p, z: 0.02 + 0.1 * arc })
-  addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), across * 0.9)
+  poseCast(root, kind, t, 1)
 }
 
-/**
- * Same flicks from the open crouch. One wand arm, same neck as crouch idle.
- */
-export function poseCrouchCast(root: Object3D, kind: 'sweep' | 'point' | 'lift' | 'slam', t: number) {
-  if (kind === 'point') {
-    const p = snap(t)
-    poseWandGuard(root, { x: -0.03 * p, y: 0.05 * p, z: 0.28 * p, aimY: -0.08 * p })
-    addLocalPitch(root, 'Spine2', -0.1 * p)
-    return
-  }
-  if (kind === 'lift') {
-    const p = rise(t)
-    poseWandGuard(root, { x: -0.04 * p, y: 0.48 * p, z: 0.1 * p, aimY: 0.75 * p })
-    return
-  }
-  if (kind === 'slam') {
-    const d = slamDown(t)
-    poseWandGuard(root, { x: -0.04, y: 0.48 - 0.62 * d, z: 0.08, aimY: 0.65 - 1.4 * d })
-    addLocalPitch(root, 'Spine2', 0.16 * d)
-    return
-  }
-  const p = flick(t)
-  const arc = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI)
-  const across = 0.16 - 0.32 * t
-  poseWandGuard(root, { x: across, y: 0.04 * p, z: 0.02 + 0.08 * arc })
-  addLocalAxis(root, 'Spine2', new Vector3(0, 1, 0), across * 0.8)
+/** Same five flicks from the open crouch. Slightly smaller so the wand clears the face. */
+export function poseCrouchCast(root: Object3D, kind: StandCastKind, t: number) {
+  poseCast(root, kind, t, 0.82)
 }
 
 /**
