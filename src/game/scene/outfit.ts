@@ -1154,6 +1154,8 @@ function mhTorsoOpening(mesh: SkinnedMesh) {
 /**
  * Remy’s tank top has no front throat. Keep MakeHuman’s neck as the only
  * neck, and drop Remy’s neck-bone triangles so the join sits under the jaw.
+ * Keep the mandible / mastoid (head-kind, not the far nape) so the jaw
+ * still has an underside.
  */
 function dropDonorNeckColumn(geo: BufferGeometry, kinds: BoneKind[], neckTopY: number) {
   const pos = geo.attributes.position
@@ -1161,9 +1163,9 @@ function dropDonorNeckColumn(geo: BufferGeometry, kinds: BoneKind[], neckTopY: n
     const drop = (i: number) => {
       const y = pos.getY(i)
       const z = pos.getZ(i)
-      if (y > neckTopY + 0.025) return false
-      if (kinds[i] === 'neck' && y < neckTopY + 0.012) return true
-      if (z < -0.012 && y < neckTopY + 0.01) return true
+      if (y > neckTopY + 0.03) return false
+      if (kinds[i] === 'neck' && y < neckTopY + 0.008) return true
+      if (z < -0.04 && y < neckTopY + 0.008) return true
       return false
     }
     return (drop(a) ? 1 : 0) + (drop(b) ? 1 : 0) + (drop(c) ? 1 : 0) < 2
@@ -1173,34 +1175,84 @@ function dropDonorNeckColumn(geo: BufferGeometry, kinds: BoneKind[], neckTopY: n
   console.log('[graft-drop-neck]', JSON.stringify({ neckTopY: +neckTopY.toFixed(3), kept, head: geoSpan(geo) }))
 }
 
-/** Pull leftover MH jaw/skull crop inside Remy’s chin so it fills the hole without a sawtooth silhouette. */
-function tuckMhJawStub(mesh: SkinnedMesh) {
+/**
+ * MakeHuman already has a human neck. After the skull is cropped, push the
+ * upper column forward under Remy’s mandible and hide leftover MH chin
+ * inside that jaw — never toward the nape, and never by sampling Remy’s
+ * tank-top hole (that grows a second chin).
+ */
+function fitMhThroatToJaw(mesh: SkinnedMesh, donorHead: BufferGeometry) {
   const kinds = kindsFromGeo(mesh.geometry, mesh.skeleton.bones)
   const pos = mesh.geometry.attributes.position
+  const dp = donorHead.attributes.position
+  let chinX = 0
+  let chinY = 0
+  let chinZ = 0
+  let chinN = 0
+  for (let i = 0; i < dp.count; i++) {
+    const y = dp.getY(i)
+    const z = dp.getZ(i)
+    if (y < 1.545 || y > 1.61 || z < 0.065) continue
+    chinX += dp.getX(i)
+    chinY += y
+    chinZ += z
+    chinN++
+  }
+  if (chinN < 6) {
+    chinX = 0.006
+    chinY = 1.558
+    chinZ = 0.086
+  } else {
+    chinX /= chinN
+    chinY /= chinN
+    chinZ /= chinN
+  }
   let cx = 0
   let cz = 0
-  let n = 0
+  let cn = 0
   for (let i = 0; i < pos.count; i++) {
     if (kinds[i] !== 'neck') continue
     cx += pos.getX(i)
     cz += pos.getZ(i)
-    n++
+    cn++
   }
-  if (!n) return
-  cx /= n
-  cz /= n
-  let m = 0
+  if (!cn) return
+  cx /= cn
+  cz /= cn
+  const throatZ = chinZ - 0.022
+  let neckN = 0
   for (let i = 0; i < pos.count; i++) {
-    if (kinds[i] !== 'head') continue
-    const y = pos.getY(i)
-    if (y < 1.48 || y > 1.56) continue
+    const k = kinds[i]
+    if (k !== 'neck' && k !== 'head') continue
     const x = pos.getX(i)
+    const y = pos.getY(i)
     const z = pos.getZ(i)
-    pos.setXYZ(i, cx + (x - cx) * 0.72, y, cz + (z - cz) * 0.72)
-    m++
+    if (y < 1.43 || y > 1.575 || Math.abs(x) > 0.1) continue
+    if (k === 'head' && (z > 0.04 || y < 1.5)) continue
+    let t = (y - 1.46) / 0.095
+    t = Math.min(1, Math.max(0, t))
+    t = t * t * (3 - 2 * t)
+    if (t < 0.05) continue
+    const ocx = cx + (chinX - cx) * t * 0.2
+    const ocz = cz + (throatZ - cz) * t
+    const dx = x - ocx
+    const dz = z - ocz
+    const r = Math.hypot(dx, dz) || 1e-4
+    const wantR = 0.052 + 0.01 * (1 - t) + (z < 0 ? 0.006 : 0)
+    const nr = r * (1 - t * 0.7) + wantR * (t * 0.7)
+    const ny = y + Math.max(0, chinY - 0.012 - y) * t * 0.4
+    pos.setXYZ(i, ocx + (dx / r) * nr, ny, ocz + (dz / r) * nr)
+    neckN++
   }
   pos.needsUpdate = true
-  console.log('[graft-jaw-stub]', m)
+  mesh.geometry.computeVertexNormals()
+  console.log(
+    '[graft-throat]',
+    JSON.stringify({
+      neckN,
+      chin: [+chinX.toFixed(3), +chinY.toFixed(3), +chinZ.toFixed(3)],
+    }),
+  )
 }
 
 function matchWristRadius(geo: BufferGeometry, side: 1 | -1, target: Vector3, targetR: number) {
@@ -1425,10 +1477,17 @@ function cropReplacedParts(root: Object3D) {
     const kinds = kindsFromGeo(body.geometry, body.skeleton.bones)
     const pos = body.geometry.attributes.position
     filterTriangles(body.geometry, (a, b, c) => {
-      const skull = (i: number) =>
-        kinds[i] === 'head' && pos.getY(i) > 1.545 && Math.abs(pos.getX(i)) < 0.14
+      const skull = (i: number) => {
+        if (kinds[i] !== 'head') return false
+        const y = pos.getY(i)
+        const z = pos.getZ(i)
+        if (y > 1.56) return true
+        if (y > 1.522 && z > 0.028) return true
+        if (y > 1.545 && z < -0.035) return true
+        return false
+      }
       const palm = (i: number) => kinds[i] === 'hand'
-      const dropSkull = skull(a) && skull(b) && skull(c)
+      const dropSkull = (skull(a) ? 1 : 0) + (skull(b) ? 1 : 0) + (skull(c) ? 1 : 0) >= 2
       const dropPalm = palm(a) && palm(b) && palm(c)
       return !dropSkull && !dropPalm
     })
@@ -1542,7 +1601,7 @@ export function graftDonorHeadAndHands(
   }
 
   cropReplacedParts(mhRoot)
-  tuckMhJawStub(mh)
+  if (headGeo) fitMhThroatToJaw(mh, headGeo)
 
   for (const mesh of skinnedMeshes(donorRoot)) {
     if (!/^(eyes|eyelashes)$/i.test(mesh.name)) continue
