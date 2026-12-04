@@ -106,16 +106,16 @@ export function loadLocoClips() {
       return {
         ...loaded,
         crouchWalk: fromCrouch('crouchWalk', 1.15),
-        spell1: fromIdle('spell1', 0.95),
-        spell2: fromIdle('spell2', 0.95),
-        spell3: fromIdle('spell3', 0.78),
-        spell4: fromIdle('spell4', 1.12),
-        spell5: fromIdle('spell5', 1.08),
-        crouchSpell1: fromCrouch('crouchSpell1', 0.95),
-        crouchSpell2: fromCrouch('crouchSpell2', 0.95),
-        crouchSpell3: fromCrouch('crouchSpell3', 0.78),
-        crouchSpell4: fromCrouch('crouchSpell4', 1.12),
-        crouchSpell5: fromCrouch('crouchSpell5', 1.08),
+        spell1: fromIdle('spell1', 1.18),
+        spell2: fromIdle('spell2', 1.18),
+        spell3: fromIdle('spell3', 0.98),
+        spell4: fromIdle('spell4', 1.78),
+        spell5: fromIdle('spell5', 1.38),
+        crouchSpell1: fromCrouch('crouchSpell1', 1.18),
+        crouchSpell2: fromCrouch('crouchSpell2', 1.18),
+        crouchSpell3: fromCrouch('crouchSpell3', 0.98),
+        crouchSpell4: fromCrouch('crouchSpell4', 1.78),
+        crouchSpell5: fromCrouch('crouchSpell5', 1.38),
       } as Record<LocoName, AnimationClip>
     })
   }

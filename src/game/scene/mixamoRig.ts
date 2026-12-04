@@ -490,13 +490,51 @@ function addXyz(root: Object3D, name: string, v: Vec3, scale: number) {
  * down (depress). Raises use −X so the shoulder cap stays on the torso.
  * Arm raise is shared ~1:2 clavicle:humerus (scapulohumeral rhythm).
  */
+const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'] as const
+
+/** Mixamo fingers hinge on local Z (bone is +Y). Same sign on both sides — rest quats already mirror. */
+function poseFingerCurl(root: Object3D, side: 'Left' | 'Right', curl: number, profile = [1, 1.04, 1.12, 1.22]) {
+  for (let f = 0; f < FINGERS.length; f++) {
+    const k = curl * profile[f]
+    addLocalAxis(root, `${side}Hand${FINGERS[f]}1`, AXIS_Z, k * 0.55)
+    addLocalAxis(root, `${side}Hand${FINGERS[f]}2`, AXIS_Z, k * 0.78)
+    addLocalAxis(root, `${side}Hand${FINGERS[f]}3`, AXIS_Z, k * 0.48)
+  }
+}
+
+/**
+ * Closed grip around a wand shaft along the palm. Index stays looser so a
+ * later wand mesh can sit in the crook; middle/ring/pinky wrap the shaft.
+ * Thumb mesh stays on the Hand bind (Mixamo Thumb joints miss Remy's thumb).
+ */
+function poseWandGrip(root: Object3D, tightness = 1) {
+  const t = Math.max(0.5, tightness)
+  poseFingerCurl(root, 'Right', 0.58 * t, [0.48, 0.78, 0.98, 1.12])
+  addLocalAxis(root, 'RightHand', AXIS_X, 0.05 * t)
+  addLocalAxis(root, 'RightHand', AXIS_Z, -0.06 * t)
+}
+
+/**
+ * Right: wand grip (wand mesh comes later). Left: relaxed curl that deepens
+ * as the elbow bends so the empty hand is not a paddle — fingers fall with
+ * the arm the way a weighted chain would.
+ */
+export function poseHands(root: Object3D) {
+  const fore = mixamoBone(root, 'LeftForeArm')
+  const bend = Math.abs(fore?.rotation.z ?? 0)
+  // Left mesh is pinned to LeftHand — Remy's rest is the hanging pose.
+  // Curl there shears because Mixamo left finger rest is ~180° off Remy.
+  addLocalAxis(root, 'LeftHand', AXIS_X, 0.04 + bend * 0.1)
+  poseWandGrip(root, 1)
+}
+
 export function poseWandGuard(root: Object3D, lift = 1, freezeLeft = true) {
   if (freezeLeft) hangLeftArm(root)
   setQuat(root, 'RightHand', 0.028, 0.106, 0.008, 0.994)
-  const k = Math.max(0.28, lift)
-  addLocalAxis(root, 'RightShoulder', AXIS_X, -0.18 * k)
-  addLocalAxis(root, 'RightArm', AXIS_Z, -0.42 * k)
-  addLocalAxis(root, 'RightForeArm', AXIS_Z, -0.28 * k)
+  const k = Math.max(0.22, lift)
+  addLocalAxis(root, 'RightShoulder', AXIS_X, -0.16 * k)
+  addLocalAxis(root, 'RightArm', AXIS_Z, -0.32 * k)
+  addLocalAxis(root, 'RightForeArm', AXIS_Z, -0.22 * k)
   addLocalAxis(root, 'RightForeArm', AXIS_Y, -0.7)
 }
 
@@ -511,6 +549,7 @@ type WaveKey = {
   s2?: Vec3
   hips?: Vec3
   left?: Vec3
+  hand?: Vec3
 }
 
 function applyWave(root: Object3D, t: number, keys: WaveKey[], scale: number) {
@@ -528,6 +567,7 @@ function applyWave(root: Object3D, t: number, keys: WaveKey[], scale: number) {
   addXyz(root, 'Spine2', lerp3(a.s2, b.s2, s), scale)
   addXyz(root, 'Hips', lerp3(a.hips, b.hips, s), scale)
   addXyz(root, 'LeftArm', lerp3(a.left, b.left, s), scale)
+  addXyz(root, 'RightHand', lerp3(a.hand, b.hand, s), scale)
 }
 
 /**
@@ -565,22 +605,32 @@ export type StandCastKind = 'ltr' | 'rtl' | 'point' | 'lift' | 'slam'
 const READY: WaveKey = { t: 0, ease: 'in', arm: Z3, fore: Z3, sh: Z3, spine: Z3, s1: Z3, s2: Z3, hips: Z3, left: Z3 }
 const REST: WaveKey = { t: 1, ease: 'inout', arm: Z3, fore: Z3, sh: Z3, spine: Z3, s1: Z3, s2: Z3, hips: Z3, left: Z3 }
 
-/** Diffindo: coil across the chest, then a slash. Arm stays in Mixamo's bind range. */
+/** Diffindo: slow coil, wide L→R slash, hold the finish. Forward raise + chest yaw, not T-pose abduction. */
 const WAVE_LTR: WaveKey[] = [
   READY,
   {
-    t: 0.34, ease: 'strike',
-    arm: [0.16, 0.02, 0.04], fore: [0.1, 0.12, -0.18],
-    sh: [-0.12, 0, 0.02],
-    spine: [-0.08, 0.1, 0.04], s1: [-0.04, 0.07, 0.02], s2: [-0.05, 0.12, 0.03],
-    hips: [0, 0.03, 0.02],
+    t: 0.3, ease: 'strike',
+    arm: [0.22, 0.1, 0.28], fore: [0.18, 0.2, -0.42],
+    sh: [-0.14, 0, 0.04],
+    spine: [-0.1, 0.16, 0.06], s1: [-0.05, 0.12, 0.04], s2: [-0.06, 0.18, 0.05],
+    hips: [0, 0.04, 0.02], left: [0.08, -0.06, 0.08],
+    hand: [0.04, 0.06, -0.08],
   },
   {
-    t: 0.5, ease: 'out',
-    arm: [0.02, 0.02, -0.58], fore: [0.04, -0.06, 0.08],
+    t: 0.46, ease: 'out',
+    arm: [0.06, 0.1, -0.98], fore: [0.06, -0.12, 0.16],
+    sh: [-0.38, 0, -0.1],
+    spine: [0.1, -0.18, -0.06], s1: [0.06, -0.12, -0.04], s2: [0.08, -0.2, -0.05],
+    hips: [0.05, -0.04, -0.02], left: [0.05, 0.05, 0.06],
+    hand: [0.1, -0.08, 0.12],
+  },
+  {
+    t: 0.66, ease: 'in',
+    arm: [0.05, 0.08, -0.86], fore: [0.04, -0.08, 0.1],
     sh: [-0.32, 0, -0.08],
-    spine: [0.08, -0.12, -0.04], s1: [0.05, -0.08, -0.02], s2: [0.06, -0.12, -0.03],
-    hips: [0.04, -0.04, -0.02],
+    spine: [0.06, -0.12, -0.04], s1: [0.04, -0.08, -0.03], s2: [0.05, -0.14, -0.03],
+    hips: [0.03, -0.03, -0.01], left: [0.04, 0.03, 0.05],
+    hand: [0.06, -0.04, 0.06],
   },
   REST,
 ]
@@ -589,92 +639,146 @@ const WAVE_LTR: WaveKey[] = [
 const WAVE_RTL: WaveKey[] = [
   READY,
   {
-    t: 0.34, ease: 'strike',
-    arm: [-0.08, -0.02, 0.06], fore: [0.04, -0.1, 0.08],
-    sh: [-0.1, 0, -0.02],
-    spine: [-0.05, -0.1, -0.03], s1: [-0.03, -0.06, -0.02], s2: [-0.04, -0.1, -0.02],
-    hips: [0, -0.03, -0.02],
-  },
-  {
-    t: 0.5, ease: 'out',
-    arm: [0.04, 0.02, -0.52], fore: [0.12, 0.18, -0.14],
-    sh: [-0.28, 0, 0.02],
-    spine: [0.06, 0.1, 0.03], s1: [0.04, 0.07, 0.02], s2: [0.05, 0.1, 0.02],
-    hips: [0.03, 0.03, 0.02],
-  },
-  REST,
-]
-
-/** Point: coil back with the chest, then a fast forward wave. */
-const WAVE_POINT: WaveKey[] = [
-  READY,
-  {
     t: 0.3, ease: 'strike',
-    arm: [0.16, 0.04, 0.32], fore: [0.12, 0.06, -0.2],
-    sh: [-0.04, 0, 0.06],
-    spine: [-0.14, 0.06, 0.04], s1: [-0.07, 0.04, 0.03], s2: [-0.08, 0.06, 0.03],
-    hips: [-0.05, 0.02, 0],
+    arm: [0.08, -0.06, 0.22], fore: [0.06, -0.16, 0.12],
+    sh: [-0.12, 0, -0.04],
+    spine: [-0.06, -0.14, -0.04], s1: [-0.04, -0.1, -0.03], s2: [-0.05, -0.14, -0.03],
+    hips: [0, -0.03, -0.02], left: [0.05, 0.04, 0.06],
+    hand: [0.06, -0.04, 0.08],
   },
   {
     t: 0.46, ease: 'out',
-    arm: [-0.08, 0.02, -0.45], fore: [-0.04, 0.04, 0.28],
-    sh: [-0.18, 0, -0.06],
-    spine: [0.16, -0.05, -0.03], s1: [0.08, -0.04, -0.02], s2: [0.1, -0.05, -0.03],
-    hips: [0.07, -0.02, 0],
+    arm: [0.1, 0.1, -0.88], fore: [0.16, 0.28, -0.22],
+    sh: [-0.34, 0, 0.04],
+    spine: [0.08, 0.16, 0.05], s1: [0.05, 0.12, 0.03], s2: [0.06, 0.16, 0.04],
+    hips: [0.04, 0.03, 0.02], left: [0.08, -0.06, 0.1],
+    hand: [0.04, 0.1, -0.1],
+  },
+  {
+    t: 0.66, ease: 'in',
+    arm: [0.08, 0.08, -0.72], fore: [0.12, 0.18, -0.14],
+    sh: [-0.26, 0, 0.02],
+    spine: [0.05, 0.1, 0.03], s1: [0.03, 0.08, 0.02], s2: [0.04, 0.1, 0.02],
+    hips: [0.02, 0.02, 0.01], left: [0.05, -0.04, 0.07],
+    hand: [0.03, 0.06, -0.06],
   },
   REST,
 ]
 
-/** Levioso: chest-led rise. Clavicle −X shrugs; arm does not go vertical. */
+/** Point: coil back, then a fast forward flick. */
+const WAVE_POINT: WaveKey[] = [
+  READY,
+  {
+    t: 0.26, ease: 'strike',
+    arm: [0.2, 0.1, 0.52], fore: [0.2, 0.1, -0.38],
+    sh: [-0.06, 0, 0.08],
+    spine: [-0.16, 0.07, 0.04], s1: [-0.08, 0.05, 0.03], s2: [-0.1, 0.07, 0.03],
+    hips: [-0.06, 0.02, 0], left: [0.06, -0.05, 0.06],
+    hand: [0.08, 0.04, -0.12],
+  },
+  {
+    t: 0.42, ease: 'out',
+    arm: [0.02, 0.06, -0.92], fore: [-0.08, 0.08, 0.38],
+    sh: [-0.28, 0, -0.1],
+    spine: [0.18, -0.06, -0.03], s1: [0.1, -0.05, -0.02], s2: [0.12, -0.06, -0.03],
+    hips: [0.08, -0.02, 0], left: [0.04, 0.04, 0.05],
+    hand: [0.16, -0.06, 0.14],
+  },
+  {
+    t: 0.62, ease: 'in',
+    arm: [0.03, 0.05, -0.78], fore: [-0.04, 0.06, 0.22],
+    sh: [-0.22, 0, -0.08],
+    spine: [0.1, -0.04, -0.02], s1: [0.06, -0.03, -0.01], s2: [0.07, -0.04, -0.02],
+    hips: [0.04, -0.01, 0], left: [0.03, 0.03, 0.04],
+    hand: [0.08, -0.03, 0.08],
+  },
+  REST,
+]
+
+/**
+ * Levioso: full swing from the hip up, not a straight line.
+ * Anticipation at the front hip, accelerating arc (humerus roll), wrist flick at the top, hold.
+ * Guard lift stays low so the wave owns the whole path.
+ */
 const WAVE_LIFT: WaveKey[] = [
   READY,
   {
-    t: 0.22, ease: 'out',
-    arm: [0.1, 0.04, 0.1], fore: [0.06, 0.04, -0.12],
-    sh: [-0.06, 0, 0.02],
-    spine: [0.06, 0.04, 0.02], s1: [0.03, 0.03, 0.02], s2: [0.03, 0.04, 0.02],
-    hips: [0.02, 0.02, 0],
+    t: 0.14, ease: 'in',
+    arm: [0.04, 0.2, 0.06], fore: [0.24, 0.16, -0.72],
+    sh: [-0.06, 0, 0.04],
+    spine: [0.1, 0.05, 0.03], s1: [0.05, 0.04, 0.02], s2: [0.05, 0.05, 0.02],
+    hips: [0.04, 0.02, 0], left: [0.05, -0.05, 0.06],
+    hand: [0.12, 0.14, -0.18],
   },
   {
-    t: 0.55, ease: 'out',
-    arm: [0.04, 0.03, -0.66], fore: [0.04, 0.08, -0.08],
-    sh: [-0.36, 0, -0.1],
-    spine: [-0.2, 0.06, 0.04], s1: [-0.1, 0.05, 0.03], s2: [-0.12, 0.05, 0.03],
-    hips: [-0.05, 0.02, 0],
+    t: 0.38, ease: 'out',
+    arm: [0.05, 0.28, -0.52], fore: [0.1, 0.22, -0.32],
+    sh: [-0.22, 0, -0.04],
+    spine: [-0.06, 0.07, 0.03], s1: [-0.04, 0.05, 0.02], s2: [-0.06, 0.06, 0.03],
+    hips: [-0.02, 0.02, 0], left: [0.08, -0.06, 0.1],
+    hand: [0.06, 0.08, -0.06],
   },
   {
-    t: 0.72, ease: 'in',
-    arm: [0.04, 0.02, -0.55], fore: [0.03, 0.06, -0.05],
-    sh: [-0.3, 0, -0.08],
-    spine: [-0.14, 0.04, 0.03], s1: [-0.07, 0.04, 0.02], s2: [-0.08, 0.04, 0.02],
-    hips: [-0.03, 0.02, 0],
+    t: 0.54, ease: 'strike',
+    arm: [0.03, 0.12, -1.08], fore: [-0.08, 0.2, 0.1],
+    sh: [-0.42, 0, -0.12],
+    spine: [-0.22, 0.08, 0.04], s1: [-0.11, 0.06, 0.03], s2: [-0.13, 0.06, 0.03],
+    hips: [-0.06, 0.03, 0], left: [0.1, -0.07, 0.12],
+    hand: [0.1, -0.04, 0.1],
+  },
+  {
+    t: 0.64, ease: 'out',
+    arm: [0.02, 0.06, -1.26], fore: [-0.16, 0.26, 0.32],
+    sh: [-0.5, 0, -0.16],
+    spine: [-0.28, 0.09, 0.05], s1: [-0.14, 0.07, 0.03], s2: [-0.16, 0.07, 0.04],
+    hips: [-0.08, 0.03, 0], left: [0.12, -0.08, 0.14],
+    hand: [0.24, -0.16, 0.22],
+  },
+  {
+    t: 0.8, ease: 'in',
+    arm: [0.03, 0.08, -1.08], fore: [-0.06, 0.16, 0.14],
+    sh: [-0.42, 0, -0.12],
+    spine: [-0.18, 0.06, 0.03], s1: [-0.09, 0.04, 0.02], s2: [-0.1, 0.05, 0.02],
+    hips: [-0.04, 0.02, 0], left: [0.06, -0.05, 0.08],
+    hand: [0.1, -0.05, 0.08],
   },
   REST,
 ]
 
-/** Descendo: slow rise (clavicle shrugs with the arm), then slam in front. */
+/** Descendo: slow rise to summon, hold, then a fast slam down in front. */
 const WAVE_SLAM: WaveKey[] = [
   READY,
   {
-    t: 0.4, ease: 'out',
-    arm: [0.08, 0.03, -0.7], fore: [0.06, 0.08, -0.14],
-    sh: [-0.38, 0, -0.12],
-    spine: [-0.24, 0.08, 0.05], s1: [-0.12, 0.06, 0.03], s2: [-0.14, 0.06, 0.03],
-    hips: [-0.07, 0.03, 0],
+    t: 0.38, ease: 'out',
+    arm: [0.1, 0.12, -1.02], fore: [0.08, 0.16, -0.22],
+    sh: [-0.44, 0, -0.14],
+    spine: [-0.26, 0.09, 0.05], s1: [-0.13, 0.07, 0.03], s2: [-0.15, 0.07, 0.03],
+    hips: [-0.08, 0.03, 0], left: [0.07, -0.05, 0.09],
+    hand: [0.08, 0.06, -0.08],
   },
   {
-    t: 0.52, ease: 'strike',
-    arm: [0.1, 0.04, -0.76], fore: [0.05, 0.06, -0.1],
-    sh: [-0.42, 0, -0.14],
-    spine: [-0.28, 0.1, 0.06], s1: [-0.14, 0.08, 0.04], s2: [-0.16, 0.08, 0.04],
-    hips: [-0.09, 0.04, 0],
+    t: 0.5, ease: 'strike',
+    arm: [0.12, 0.14, -1.12], fore: [0.04, 0.12, -0.12],
+    sh: [-0.5, 0, -0.16],
+    spine: [-0.3, 0.1, 0.06], s1: [-0.15, 0.08, 0.04], s2: [-0.17, 0.08, 0.04],
+    hips: [-0.1, 0.04, 0], left: [0.08, -0.06, 0.1],
+    hand: [0.12, -0.04, 0.06],
   },
   {
-    t: 0.64, ease: 'out',
-    arm: [0.1, -0.06, 0.12], fore: [0.14, -0.08, 0.22],
-    sh: [0.06, 0, 0.04],
-    spine: [0.28, -0.06, -0.04], s1: [0.16, -0.04, -0.03], s2: [0.14, -0.04, -0.03],
-    hips: [0.1, -0.02, 0],
+    t: 0.62, ease: 'out',
+    arm: [0.12, -0.1, 0.18], fore: [0.22, -0.12, 0.32],
+    sh: [0.04, 0, 0.06],
+    spine: [0.3, -0.07, -0.04], s1: [0.16, -0.05, -0.03], s2: [0.14, -0.04, -0.03],
+    hips: [0.12, -0.03, 0], left: [0.04, 0.04, 0.05],
+    hand: [0.16, -0.1, 0.14],
+  },
+  {
+    t: 0.76, ease: 'in',
+    arm: [0.1, -0.06, 0.08], fore: [0.14, -0.08, 0.18],
+    sh: [0.02, 0, 0.04],
+    spine: [0.16, -0.04, -0.02], s1: [0.08, -0.03, -0.02], s2: [0.08, -0.02, -0.02],
+    hips: [0.06, -0.02, 0], left: [0.03, 0.03, 0.04],
+    hand: [0.08, -0.05, 0.08],
   },
   REST,
 ]
@@ -696,12 +800,13 @@ function poseCast(root: Object3D, kind: StandCastKind, t: number, scale: number,
  * Spell 4 Levioso lift, Spell 5 Descendo slam. Neck/Head stay on the clip.
  */
 export function poseStandCast(root: Object3D, kind: StandCastKind, t: number) {
-  poseCast(root, kind, t, 1, 1, false)
+  const lift = kind === 'lift' ? 0.12 : kind === 'slam' ? 0.42 : 0.88
+  poseCast(root, kind, t, 1, lift, false)
 }
 
 /** Same five waves from the open crouch. Lower wand-ready so the arm stays at the chest. */
 export function poseCrouchCast(root: Object3D, kind: StandCastKind, t: number) {
-  poseCast(root, kind, t, 0.62, 0.22, true)
+  poseCast(root, kind, t, 0.78, 0.28, true)
 }
 
 /**

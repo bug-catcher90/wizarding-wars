@@ -28,6 +28,7 @@ import {
 import {
   fitHeightScale,
   measureStandingHeight,
+  poseHands,
   poseOpenCrouch,
   poseUnhunch,
   uniqueSkinnedGeometry,
@@ -327,6 +328,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       poseWandGuard(rig.cloned)
     }
     if (want === 'walk') poseWandCarry(rig.cloned)
+    poseHands(rig.cloned)
 
     if (bones.current) {
       const a = actor.action

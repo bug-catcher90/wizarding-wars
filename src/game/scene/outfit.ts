@@ -1543,42 +1543,132 @@ function attachGraft(dst: SkinnedMesh, geo: BufferGeometry, mat: MeshPhysicalMat
   return mesh
 }
 
-function pinHandsBySide(body: SkinnedMesh, geo: BufferGeometry) {
-  const left = boneIndexNamed(body, /LeftHand$/)
-  const right = boneIndexNamed(body, /RightHand$/)
-  const leftArm = boneIndexNamed(body, /LeftForeArm$/)
-  const rightArm = boneIndexNamed(body, /RightForeArm$/)
+const FINGER_NAMES = ['Index', 'Middle', 'Ring', 'Pinky'] as const
+
+function boneIndexByName(bones: { name: string }[], re: RegExp) {
+  return bones.findIndex((b) => re.test(b.name.replace(/^mixamorig:?/, '')))
+}
+
+function pushSkin4(ids: number[], ws: number[], pairs: [number, number][]) {
+  const clean: [number, number][] = []
+  for (const p of pairs) {
+    if (p[0] < 0 || p[1] <= 0) continue
+    clean.push(p)
+    if (clean.length === 4) break
+  }
+  if (!clean.length) {
+    ids.push(0, 0, 0, 0)
+    ws.push(1, 0, 0, 0)
+    return
+  }
+  const sum = clean.reduce((s, p) => s + p[1], 0)
+  while (clean.length < 4) clean.push([clean[0][0], 0])
+  for (const [i, w] of clean) {
+    ids.push(i)
+    ws.push(w / sum)
+  }
+}
+
+/**
+ * Bind grafted Remy hands onto this skeleton in bind space.
+ *
+ * 3D heat-weights miss: Mixamo finger joints sit ~1–2 cm off Remy's mesh, so
+ * every vert collapsed onto Hand/ForeArm and curl did nothing. Auto-riggers
+ * (Mixamo, AccuRIG) parameterize the palm instead: along the fingers (u) and
+ * across the knuckles (z). Thumb joints still do not line up, so the thumb
+ * stays on Hand until we have a wand mesh to align against.
+ */
+function paintHandSkinFromBones(body: SkinnedMesh, geo: BufferGeometry) {
+  const bones = body.skeleton.bones
   const pos = geo.attributes.position
   const ids: number[] = []
   const ws: number[] = []
-  let minL = Infinity
-  let maxL = -Infinity
-  let minR = Infinity
-  let maxR = -Infinity
-  for (let i = 0; i < pos.count; i++) {
-    const ax = Math.abs(pos.getX(i))
-    if (pos.getX(i) >= 0) {
-      minL = Math.min(minL, ax)
-      maxL = Math.max(maxL, ax)
-    } else {
-      minR = Math.min(minR, ax)
-      maxR = Math.max(maxR, ax)
+
+  type Side = {
+    left: boolean
+    hand: number
+    fore: number
+    fingers: number[][]
+    minAx: number
+    maxAx: number
+    distalZ: number[]
+    p18: number
+    p40: number
+    p62: number
+    p82: number
+  }
+
+  const sides: Side[] = [
+    { left: true, hand: boneIndexByName(bones, /^LeftHand$/), fore: boneIndexByName(bones, /^LeftForeArm/), fingers: [], minAx: Infinity, maxAx: -Infinity, distalZ: [], p18: 0, p40: 0, p62: 0, p82: 0 },
+    { left: false, hand: boneIndexByName(bones, /^RightHand$/), fore: boneIndexByName(bones, /^RightForeArm/), fingers: [], minAx: Infinity, maxAx: -Infinity, distalZ: [], p18: 0, p40: 0, p62: 0, p82: 0 },
+  ]
+  for (const side of sides) {
+    const prefix = side.left ? 'Left' : 'Right'
+    for (const name of FINGER_NAMES) {
+      side.fingers.push([1, 2, 3].map((j) => boneIndexByName(bones, new RegExp(`^${prefix}Hand${name}${j}$`))))
     }
   }
-  for (let i = 0; i < pos.count; i++) {
-    const leftSide = pos.getX(i) >= 0
-    const ax = Math.abs(pos.getX(i))
-    const minAx = leftSide ? minL : minR
-    const span = Math.max(1e-4, (leftSide ? maxL : maxR) - minAx)
-    const inner = 1 - (ax - minAx) / span
-    const wrist = Math.min(1, Math.max(0, (inner - 0.35) / 0.65))
-    const hand = Math.max(0, leftSide ? left : right)
-    const arm = Math.max(0, leftSide ? leftArm : rightArm)
-    ids.push(hand, arm, 0, 0)
-    ws.push(1 - wrist * 0.9, wrist * 0.9, 0, 0)
+
+  for (let vi = 0; vi < pos.count; vi++) {
+    const side = pos.getX(vi) >= 0 ? sides[0] : sides[1]
+    const ax = Math.abs(pos.getX(vi))
+    side.minAx = Math.min(side.minAx, ax)
+    side.maxAx = Math.max(side.maxAx, ax)
+  }
+  for (let vi = 0; vi < pos.count; vi++) {
+    const side = pos.getX(vi) >= 0 ? sides[0] : sides[1]
+    const ax = Math.abs(pos.getX(vi))
+    const u = (ax - side.minAx) / Math.max(1e-4, side.maxAx - side.minAx)
+    if (u > 0.36) side.distalZ.push(pos.getZ(vi))
+  }
+  const at = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0
+  for (const side of sides) {
+    side.distalZ.sort((a, b) => a - b)
+    side.p18 = at(side.distalZ, 0.18)
+    side.p40 = at(side.distalZ, 0.4)
+    side.p62 = at(side.distalZ, 0.62)
+    side.p82 = at(side.distalZ, 0.82)
+  }
+
+  const hist: Record<string, number> = {}
+  for (let vi = 0; vi < pos.count; vi++) {
+    const side = pos.getX(vi) >= 0 ? sides[0] : sides[1]
+    const ax = Math.abs(pos.getX(vi))
+    const z = pos.getZ(vi)
+    const span = Math.max(1e-4, side.maxAx - side.minAx)
+    const u = (ax - side.minAx) / span
+    const hand = side.hand
+    const fore = side.fore
+
+    if (u < 0.16) {
+      const t = u / 0.16
+      pushSkin4(ids, ws, [[fore, 1 - t], [hand, 0.35 + 0.65 * t]])
+    } else if (side.left || u < 0.5 || z >= side.p82 || (u < 0.64 && z >= side.p62)) {
+      // Empty hand: Remy's rest mesh on LeftHand (Mixamo left finger rest is ~180° off).
+      // Thumb / palm / webbing stay on Hand so curl cannot tear the crotch.
+      pushSkin4(ids, ws, [[hand, 1]])
+    } else {
+      const best = z < side.p18 ? 3 : z < side.p40 ? 2 : z < side.p62 ? 1 : 0
+      const chain = side.fingers[best]
+      const f = (u - 0.48) / 0.52
+      if (f < 0.34) {
+        const t = f / 0.34
+        pushSkin4(ids, ws, [[hand, 1 - 0.7 * t], [chain[0], 0.7 * t]])
+      } else if (f < 0.64) {
+        const t = (f - 0.34) / 0.3
+        pushSkin4(ids, ws, [[chain[0], 1 - t], [chain[1], t], [hand, 0.12]])
+      } else {
+        const t = (f - 0.64) / 0.36
+        pushSkin4(ids, ws, [[chain[1], 1 - 0.55 * t], [chain[2], 0.55 * t], [chain[0], 0.15]])
+      }
+    }
+    const primary = bones[ids[ids.length - 4]]
+    const name = primary?.name.replace(/^mixamorig:?/, '') ?? '?'
+    hist[name] = (hist[name] || 0) + 1
   }
   geo.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4))
   geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
+  console.log('[hand-skin]', JSON.stringify(hist))
 }
 
 function cropReplacedParts(root: Object3D) {
@@ -1679,7 +1769,7 @@ export function graftDonorHeadAndHands(
     if (mhWristR.n && donR.n) translateGeo(handGeo, axisR.clone().sub(donR.c), -1)
     if (mhWristL.n && mhWristL.r > 0) matchWristRadius(handGeo, 1, axisL, mhWristL.r * 1.06)
     if (mhWristR.n && mhWristR.r > 0) matchWristRadius(handGeo, -1, axisR, mhWristR.r * 1.06)
-    pinHandsBySide(mh, handGeo)
+    paintHandSkinFromBones(mh, handGeo)
     const pos = handGeo.attributes.position
     let minL = Infinity
     let maxL = -Infinity

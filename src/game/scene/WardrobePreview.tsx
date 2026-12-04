@@ -28,6 +28,7 @@ import {
   measureStandingHeight,
   poseCrouchCast,
   poseCrouchWalk,
+  poseHands,
   poseOpenCrouch,
   poseStandCast,
   poseUnhunch,
@@ -235,6 +236,7 @@ export function WardrobeFigure({
     if (locomotion === 'crouchSpell4') poseCrouchCast(rig.cloned, 'lift', t)
     if (locomotion === 'crouchSpell5') poseCrouchCast(rig.cloned, 'slam', t)
     if (locomotion === 'walk') poseWandCarry(rig.cloned)
+    poseHands(rig.cloned)
     rig.holder.rotation.y = yaw
   })
   return <primitive object={rig.holder} />
