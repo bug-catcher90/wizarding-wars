@@ -52,33 +52,33 @@
     "loop": false
   },
   "spell1": {
-    "duration": 1.2667,
+    "duration": 1.0,
     "loop": false,
-    "release": 0.42,
-    "releaseTime": 0.532
+    "release": 0.44,
+    "releaseTime": 0.44
   },
   "spell2": {
-    "duration": 1.2667,
+    "duration": 1.0,
     "loop": false,
-    "release": 0.46,
-    "releaseTime": 0.5827
+    "release": 0.44,
+    "releaseTime": 0.44
   },
   "spell3": {
-    "duration": 1.0667,
+    "duration": 0.95,
     "loop": false,
-    "release": 0.4,
-    "releaseTime": 0.4267
+    "release": 0.43,
+    "releaseTime": 0.4085
   },
   "levioso": {
-    "duration": 1.8,
+    "duration": 1.25,
     "loop": false,
-    "release": 0.58,
-    "releaseTime": 1.044
+    "release": 0.46,
+    "releaseTime": 0.575
   },
   "descendo": {
-    "duration": 1.4667,
+    "duration": 1.2,
     "loop": false,
-    "release": 0.56,
-    "releaseTime": 0.8214
+    "release": 0.48,
+    "releaseTime": 0.576
   }
 }

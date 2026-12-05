@@ -14,19 +14,23 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Actor } from '../engine'
 import { hipRest, loadLocoKit, retargetClipHips, type LocoKit } from './characterEngine'
 import {
-  poseCrouchCast,
-  poseCrouchWandReady,
-  poseHands,
-  poseStandCast,
+  poseOpenCrouch,
   poseUnhunch,
   poseWandReady,
   rebindToMixamoTemplate,
-  seatWandInPinch,
   sanitizeMixamoClip,
   stripMixamoNames,
   uniqueSkinnedGeometry,
-  type StandCastKind,
 } from './mixamoRig'
+import {
+  applyWandGrip,
+  beginWandPose,
+  endWandPose,
+  poseCrouchArms,
+  poseWandCast,
+  setupWandRig,
+  type CastKind,
+} from './wandCast'
 
 export const CHARACTER_URL = '/models/character/wizard.glb'
 export const CLIPS_URL = '/models/character/clips.json'
@@ -71,7 +75,7 @@ export type CharacterKit = {
 const loader = new GLTFLoader()
 let kitPromise: Promise<CharacterKit> | null = null
 
-const SPELL_KIND: Record<SpellClip, StandCastKind> = {
+const SPELL_KIND: Record<SpellClip, CastKind> = {
   spell1: 'ltr',
   spell2: 'rtl',
   spell3: 'point',
@@ -147,9 +151,15 @@ export type PlayerState = {
   spell: string | null
 }
 
+const rebound = new WeakSet<Object3D>()
+
 export function makeActions(mixer: AnimationMixer, kit: CharacterKit, root: Object3D) {
-  rebindToMixamoTemplate(root, kit.loco.template)
-  seatWandInPinch(root)
+  // Rebinding bakes the current pose into the skin, so it must run once per clone.
+  if (!rebound.has(root)) {
+    rebindToMixamoTemplate(root, kit.loco.template)
+    setupWandRig(root)
+    rebound.add(root)
+  }
   const srcHip = hipRest(kit.loco.template)
   const dstHip = hipRest(root)
   const actions: Record<string, AnimationAction> = {}
@@ -208,16 +218,19 @@ export function syncCharacter(
 }
 
 export function applyStudioPose(root: Object3D, body: string, spell: SpellClip | null, t: number, stance: Stance) {
+  beginWandPose(root)
   const crouched = stance === 'crouch' || body.startsWith('crouch')
   if (body === 'idle' || body === 'walk' || body === 'run') poseUnhunch(root)
-  if (body === 'idle' && !spell) poseWandReady(root, 0.7)
-  if (crouched && !spell) poseCrouchWandReady(root)
-  if (spell) {
-    const kind = SPELL_KIND[spell]
-    if (crouched) poseCrouchCast(root, kind, t)
-    else poseStandCast(root, kind, t)
+  if (body === 'idle') poseWandReady(root, 0.7)
+  if (crouched) {
+    poseOpenCrouch(root)
+    poseCrouchArms(root)
   }
-  if (!/^(walk|run|jump|roll)/.test(body) || spell) poseHands(root)
+  if (spell) {
+    const cast = crouched ? 'crouch' : stance === 'walk' || body !== 'idle' ? 'walk' : 'stand'
+    poseWandCast(root, SPELL_KIND[spell], t, cast, body === 'idle')
+  }
+  applyWandGrip(root)
   const axis = (globalThis as typeof globalThis & {
     __WW_AXIS__?: { bone: string; axis: 'x' | 'y' | 'z'; rad: number }
   }).__WW_AXIS__
@@ -226,9 +239,9 @@ export function applyStudioPose(root: Object3D, body: string, spell: SpellClip |
     const bone = root.getObjectByName(`mixamorig${axis.bone}`)
     if (bone) {
       bone.quaternion.multiply(new Quaternion().setFromAxisAngle(v, axis.rad))
-      bone.rotation.setFromQuaternion(bone.quaternion)
     }
   }
+  endWandPose(root)
 }
 
 export function jumpClipAt(now: number, actor: Actor): BodyClip {
