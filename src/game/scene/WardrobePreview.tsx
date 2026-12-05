@@ -26,14 +26,7 @@ import {
 import {
   fitHeightScale,
   measureStandingHeight,
-  poseCrouchCast,
-  poseCrouchWalk,
-  poseHands,
-  poseOpenCrouch,
-  poseStandCast,
   poseUnhunch,
-  poseWandCarry,
-  poseWandGuard,
   stripMixamoNames,
   uniqueSkinnedGeometry,
 } from './mixamoRig'
@@ -126,7 +119,7 @@ export async function buildWardrobeFigure(url: string, archetypeId: string, load
   const cloned = await parseBody(pack.bodyBuffer)
   applyBodyShape(
     cloned,
-    frost ? { feminine: 1, masculine: 0 } : { masculine: 1, feminine: 0, muscular: 0.1 },
+    frost ? { feminine: 1, masculine: 0 } : { masculine: 1, feminine: 0, muscular: 0 },
   )
   bakeBodyMorphs(cloned)
   cloned.updateMatrixWorld(true)
@@ -214,29 +207,27 @@ export function WardrobeFigure({
   }, [actions, mixer, locomotion])
 
   useFrame((_, dt) => {
-    mixer.update(dt)
-    const act = actions[locomotion]
-    const dur = Math.max(0.2, act?.getClip().duration ?? 1.3)
-    const rawT = act ? (act.time % dur) / dur : 0
     const debug = window as Window & { __WW_ROOT__?: Object3D; __WW_T__?: number }
     debug.__WW_ROOT__ = rig.cloned
-    const t = debug.__WW_T__ ?? rawT
+    const act = actions[locomotion]
+    if (act && debug.__WW_T__ != null) {
+      for (const [name, a] of Object.entries(actions)) {
+        if (name === locomotion) {
+          a.enabled = true
+          a.paused = true
+          a.setEffectiveWeight(1)
+          a.time = debug.__WW_T__ * Math.max(0.01, a.getClip().duration)
+        } else {
+          a.setEffectiveWeight(0)
+          a.paused = true
+        }
+      }
+      mixer.update(0)
+    } else {
+      if (act) act.paused = false
+      mixer.update(dt)
+    }
     if (locomotion === 'idle' || locomotion === 'walk' || locomotion === 'run') poseUnhunch(rig.cloned)
-    if (locomotion === 'crouch' || locomotion.startsWith('crouchSpell')) poseOpenCrouch(rig.cloned)
-    if (locomotion === 'crouch') poseWandGuard(rig.cloned, 0.22)
-    if (locomotion === 'crouchWalk') poseCrouchWalk(rig.cloned, act?.time ?? 0)
-    if (locomotion === 'spell1') poseStandCast(rig.cloned, 'ltr', t)
-    if (locomotion === 'spell2') poseStandCast(rig.cloned, 'rtl', t)
-    if (locomotion === 'spell3') poseStandCast(rig.cloned, 'point', t)
-    if (locomotion === 'spell4') poseStandCast(rig.cloned, 'lift', t)
-    if (locomotion === 'spell5') poseStandCast(rig.cloned, 'slam', t)
-    if (locomotion === 'crouchSpell1') poseCrouchCast(rig.cloned, 'ltr', t)
-    if (locomotion === 'crouchSpell2') poseCrouchCast(rig.cloned, 'rtl', t)
-    if (locomotion === 'crouchSpell3') poseCrouchCast(rig.cloned, 'point', t)
-    if (locomotion === 'crouchSpell4') poseCrouchCast(rig.cloned, 'lift', t)
-    if (locomotion === 'crouchSpell5') poseCrouchCast(rig.cloned, 'slam', t)
-    if (locomotion === 'walk') poseWandCarry(rig.cloned)
-    poseHands(rig.cloned)
     rig.holder.rotation.y = yaw
   })
   return <primitive object={rig.holder} />

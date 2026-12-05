@@ -3,25 +3,25 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { rebindToMixamoTemplate, sanitizeMixamoClip } from './mixamoRig'
 
 /**
- * Mixamo X-Bot locomotion, converted with FBX2glTF (same rest as
- * deevid-mixamo-assets: local +Y bones, rest quats in T-pose).
- *
- * Drop another clip from that pack into `public/models/mixamo/anims/` and add
- * its URL here — after `rebindToMixamoTemplate` the body plays it directly.
+ * Mixamo X-Bot clips from deevid-mixamo-assets (FBX2glTF, local +Y, T-pose rest).
+ * After `rebindToMixamoTemplate` the body plays them as local copies — same
+ * path as walk. Spell motion is authored clips, not Euler waves.
  */
 export const MIXAMO_TEMPLATE_URL = '/models/mixamo/anims/Neutral_Idle.glb'
 
-/**
- * Only locomotion is a Mixamo clip. Spells and crouch-walk are the idle/crouch
- * body with an upper-body overlay — same mesh, same neck, same bind.
- */
 const CLIP_URLS = {
   idle: '/models/mixamo/anims/Neutral_Idle.glb',
   walk: '/models/mixamo/anims/Walking.glb',
   run: '/models/mixamo/anims/Slow_Run.glb',
   jump: '/models/mixamo/anims/Jump.glb',
   crouch: '/models/mixamo/anims/Crouch_Idle.glb',
+  crouchWalk: '/models/mixamo/anims/Crouch_Walking.glb',
   roll: '/models/mixamo/anims/Dive_Roll.glb',
+  spell1: '/models/mixamo/anims/Standing_2H_Magic_Attack_01.glb',
+  spell2: '/models/mixamo/anims/Standing_2H_Magic_Attack_02.glb',
+  spell3: '/models/mixamo/anims/Pointing_Forward.glb',
+  spell4: '/models/mixamo/anims/Standing_2H_Cast_Spell_01.glb',
+  spell5: '/models/mixamo/anims/Throw.glb',
 } as const
 
 export const LOCO_URLS = CLIP_URLS
@@ -58,9 +58,9 @@ const LOCO_RATE: Record<LocoName, number> = {
   roll: 4.2,
   spell1: 1,
   spell2: 1,
-  spell3: 1,
+  spell3: 1.7,
   spell4: 1,
-  spell5: 1,
+  spell5: 1.15,
   crouchSpell1: 1,
   crouchSpell2: 1,
   crouchSpell3: 1,
@@ -91,31 +91,18 @@ export function loadLocoClips() {
       }),
     ).then((entries) => {
       const loaded = Object.fromEntries(entries) as Record<keyof typeof CLIP_URLS, AnimationClip>
-      const fromIdle = (name: LocoName, duration: number) => {
-        const c = loaded.idle.clone()
+      const crouchCast = (name: LocoName, overlay: AnimationClip) => {
+        const c = overlayUpperBody(loaded.crouch, overlay)
         c.name = name
-        c.duration = duration
-        return c
-      }
-      const fromCrouch = (name: LocoName, duration: number) => {
-        const c = loaded.crouch.clone()
-        c.name = name
-        c.duration = duration
         return c
       }
       return {
         ...loaded,
-        crouchWalk: fromCrouch('crouchWalk', 1.15),
-        spell1: fromIdle('spell1', 1.18),
-        spell2: fromIdle('spell2', 1.18),
-        spell3: fromIdle('spell3', 0.98),
-        spell4: fromIdle('spell4', 1.78),
-        spell5: fromIdle('spell5', 1.38),
-        crouchSpell1: fromCrouch('crouchSpell1', 1.18),
-        crouchSpell2: fromCrouch('crouchSpell2', 1.18),
-        crouchSpell3: fromCrouch('crouchSpell3', 0.98),
-        crouchSpell4: fromCrouch('crouchSpell4', 1.78),
-        crouchSpell5: fromCrouch('crouchSpell5', 1.38),
+        crouchSpell1: crouchCast('crouchSpell1', loaded.spell1),
+        crouchSpell2: crouchCast('crouchSpell2', loaded.spell2),
+        crouchSpell3: crouchCast('crouchSpell3', loaded.spell3),
+        crouchSpell4: crouchCast('crouchSpell4', loaded.spell4),
+        crouchSpell5: crouchCast('crouchSpell5', loaded.spell5),
       } as Record<LocoName, AnimationClip>
     })
   }
@@ -159,6 +146,30 @@ export function retargetClipHips(clip: AnimationClip, srcHip: Vector3, dstHip: V
   return c
 }
 
+/**
+ * Keep crouched legs/hips from `base`, take spine/arms/hands/fingers from the
+ * standing cast so crouch spells are the same Mixamo wave, not Euler keys.
+ */
+function overlayUpperBody(base: AnimationClip, overlay: AnimationClip) {
+  const c = base.clone()
+  const byName = new Map(overlay.tracks.map((t) => [t.name, t]))
+  const UPPER =
+    /(Spine2|LeftShoulder|RightShoulder|LeftArm|RightArm|LeftForeArm|RightForeArm|LeftHand|RightHand|Thumb|Index|Middle|Ring|Pinky)/
+  const used = new Set<string>()
+  c.tracks = c.tracks.map((t) => {
+    if (!UPPER.test(t.name)) return t
+    const src = byName.get(t.name)
+    if (!src) return t
+    used.add(t.name)
+    return src.clone()
+  })
+  for (const [name, track] of byName) {
+    if (UPPER.test(name) && !used.has(name)) c.tracks.push(track.clone())
+  }
+  c.duration = overlay.duration
+  return c
+}
+
 /** Keep the gait, shrink swaggering arm/shoulder arcs toward the clip's mean pose. */
 function dampenQuatTracks(clip: AnimationClip, re: RegExp, keep: number) {
   const q = new Quaternion()
@@ -199,11 +210,17 @@ export function bindBodyToMixamo(body: Object3D, kit: LocoKit) {
   for (const name of LOCO_NAMES) {
     const srcClip = kit.clips[name]
     if (!srcClip) continue
-    const planted = 0.35
+    const planted = /spell/i.test(name) ? 0 : 0.35
     const clip = retargetClipHips(srcClip, src, dst, planted)
     if (name === 'walk') {
       dampenQuatTracks(clip, /(Shoulder|ForeArm|LeftArm|RightArm|LeftHand|RightHand)(?![A-Za-z])/, 0.62)
     }
+    if (/spell/i.test(name)) {
+      dampenQuatTracks(clip, /(Head|Neck)(?![A-Za-z])/, 0.38)
+    }
+    // Grafted Remy hands are bound to Hand, not Mixamo finger joints.
+    // Playing those tracks shears the mesh into claws.
+    clip.tracks = clip.tracks.filter((t) => !/(Thumb|Index|Middle|Ring|Pinky)/i.test(t.name))
     clips[name] = clip
   }
   return clips

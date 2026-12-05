@@ -1335,6 +1335,50 @@ function fitMhThroatToJaw(mesh: SkinnedMesh, donorHead: BufferGeometry) {
   )
 }
 
+/**
+ * MH masculine paints a wide trap/collar. Slim the neck cylinder and the
+ * medial clavicle so standing/walk do not read as a bull neck. Skip the nape
+ * (z < -0.04) — pulling that tore a hole before.
+ */
+function slimNeckShoulderJunction(mesh: SkinnedMesh) {
+  const kinds = kindsFromGeo(mesh.geometry, mesh.skeleton.bones)
+  const pos = mesh.geometry.attributes.position
+  let cx = 0
+  let n = 0
+  for (let i = 0; i < pos.count; i++) {
+    if (kinds[i] !== 'neck') continue
+    cx += pos.getX(i)
+    n++
+  }
+  if (!n) return
+  cx /= n
+  let changed = 0
+  for (let i = 0; i < pos.count; i++) {
+    const k = kinds[i]
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    if (z < -0.04) continue
+    if (k === 'neck' && y >= 1.4 && y <= 1.55 && Math.abs(x) < 0.12) {
+      const mid = 1 - Math.min(1, Math.abs(y - 1.445) / 0.09)
+      const slim = 1 - 0.3 * mid
+      pos.setX(i, cx + (x - cx) * slim)
+      changed++
+    } else if ((k === 'shoulder' || k === 'spine') && y >= 1.38 && y <= 1.5 && Math.abs(x) < 0.13) {
+      const lateral = 1 - Math.abs(x) / 0.13
+      const band = smoothstep(1.38, 1.42, y) * (1 - smoothstep(1.47, 1.5, y))
+      const slim = 1 - 0.2 * lateral * band
+      if (slim < 0.995) {
+        pos.setX(i, x * slim)
+        changed++
+      }
+    }
+  }
+  pos.needsUpdate = true
+  mesh.geometry.computeVertexNormals()
+  console.log('[slim-collar]', changed)
+}
+
 /** Upper throat follows Remy’s jaw (Head). Collar stays on Neck so walk cannot split them. */
 function pinUpperNeckToHead(mesh: SkinnedMesh) {
   const head = boneIndexNamed(mesh, /Head$/)
@@ -1643,24 +1687,10 @@ function paintHandSkinFromBones(body: SkinnedMesh, geo: BufferGeometry) {
     if (u < 0.16) {
       const t = u / 0.16
       pushSkin4(ids, ws, [[fore, 1 - t], [hand, 0.35 + 0.65 * t]])
-    } else if (side.left || u < 0.5 || z >= side.p82 || (u < 0.64 && z >= side.p62)) {
-      // Empty hand: Remy's rest mesh on LeftHand (Mixamo left finger rest is ~180° off).
-      // Thumb / palm / webbing stay on Hand so curl cannot tear the crotch.
-      pushSkin4(ids, ws, [[hand, 1]])
     } else {
-      const best = z < side.p18 ? 3 : z < side.p40 ? 2 : z < side.p62 ? 1 : 0
-      const chain = side.fingers[best]
-      const f = (u - 0.48) / 0.52
-      if (f < 0.34) {
-        const t = f / 0.34
-        pushSkin4(ids, ws, [[hand, 1 - 0.7 * t], [chain[0], 0.7 * t]])
-      } else if (f < 0.64) {
-        const t = (f - 0.34) / 0.3
-        pushSkin4(ids, ws, [[chain[0], 1 - t], [chain[1], t], [hand, 0.12]])
-      } else {
-        const t = (f - 0.64) / 0.36
-        pushSkin4(ids, ws, [[chain[1], 1 - 0.55 * t], [chain[2], 0.55 * t], [chain[0], 0.15]])
-      }
+      // Remy finger joints miss this mesh. Keep the rest hand on Hand so
+      // Mixamo finger tracks cannot shear it. Wand grip is a later additive.
+      pushSkin4(ids, ws, [[hand, 1]])
     }
     const primary = bones[ids[ids.length - 4]]
     const name = primary?.name.replace(/^mixamorig:?/, '') ?? '?'
@@ -1669,6 +1699,38 @@ function paintHandSkinFromBones(body: SkinnedMesh, geo: BufferGeometry) {
   geo.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4))
   geo.setAttribute('skinWeight', new Float32BufferAttribute(ws, 4))
   console.log('[hand-skin]', JSON.stringify(hist))
+}
+
+/**
+ * Remy's fingers are longer than this Mixamo hand chain. Pull the tips in
+ * along the palm axis (T-pose ±X) so a Mixamo curl does not look like claws.
+ */
+function shortenGraftedFingers(geo: BufferGeometry, keep = 0.8) {
+  const pos = geo.attributes.position
+  for (const left of [true, false]) {
+    let minAx = Infinity
+    let maxAx = -Infinity
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      if (left ? x < 0 : x >= 0) continue
+      const ax = Math.abs(x)
+      minAx = Math.min(minAx, ax)
+      maxAx = Math.max(maxAx, ax)
+    }
+    const span = maxAx - minAx
+    if (span < 0.02) continue
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      if (left ? x < 0 : x >= 0) continue
+      const ax = Math.abs(x)
+      const u = (ax - minAx) / span
+      if (u < 0.28) continue
+      const t = (u - 0.28) / 0.72
+      const scale = 1 - t * (1 - keep)
+      pos.setX(i, Math.sign(x) * (minAx + (ax - minAx) * scale))
+    }
+  }
+  pos.needsUpdate = true
 }
 
 function cropReplacedParts(root: Object3D) {
@@ -1770,6 +1832,7 @@ export function graftDonorHeadAndHands(
     if (mhWristL.n && mhWristL.r > 0) matchWristRadius(handGeo, 1, axisL, mhWristL.r * 1.06)
     if (mhWristR.n && mhWristR.r > 0) matchWristRadius(handGeo, -1, axisR, mhWristR.r * 1.06)
     paintHandSkinFromBones(mh, handGeo)
+    shortenGraftedFingers(handGeo, 0.8)
     const pos = handGeo.attributes.position
     let minL = Infinity
     let maxL = -Infinity
@@ -1801,7 +1864,10 @@ export function graftDonorHeadAndHands(
   }
 
   cropReplacedParts(mhRoot)
-  if (headGeo) fitMhThroatToJaw(mh, headGeo)
+  if (headGeo) {
+    fitMhThroatToJaw(mh, headGeo)
+    slimNeckShoulderJunction(mh)
+  }
 
   for (const mesh of skinnedMeshes(donorRoot)) {
     if (!/^(eyes|eyelashes)$/i.test(mesh.name)) continue

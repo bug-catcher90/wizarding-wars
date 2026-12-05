@@ -28,12 +28,8 @@ import {
 import {
   fitHeightScale,
   measureStandingHeight,
-  poseHands,
-  poseOpenCrouch,
   poseUnhunch,
   uniqueSkinnedGeometry,
-  poseWandCarry,
-  poseWandGuard,
   stripMixamoNames,
 } from './mixamoRig'
 import { combatLoadout } from '../../data/wardrobe'
@@ -248,7 +244,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       cloned,
       arch.id === 'frost-binder'
         ? { feminine: 1, masculine: 0 }
-        : { masculine: 1, feminine: 0, muscular: 0.1 },
+        : { masculine: 1, feminine: 0, muscular: 0 },
     )
     bakeBodyMorphs(cloned)
     cloned.updateMatrixWorld(true)
@@ -323,12 +319,6 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     const want = clipFor(actor)
     playLoco(mixer, actions, current.current, want)
     if (want === 'idle' || want === 'walk' || want === 'run') poseUnhunch(rig.cloned)
-    if (want === 'crouch') {
-      poseOpenCrouch(rig.cloned)
-      poseWandGuard(rig.cloned)
-    }
-    if (want === 'walk') poseWandCarry(rig.cloned)
-    poseHands(rig.cloned)
 
     if (bones.current) {
       const a = actor.action
