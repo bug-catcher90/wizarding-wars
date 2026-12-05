@@ -507,16 +507,25 @@ function poseFingerCurl(root: Object3D, side: 'Left' | 'Right', curl: number, pr
 }
 
 /**
- * Closed grip around a wand shaft along the palm. Index stays looser so a
- * later wand mesh can sit in the crook; middle/ring/pinky wrap the shaft.
- * Thumb mesh stays on the Hand bind (Mixamo Thumb joints miss Remy's thumb).
+ * Hogwarts pinch: thumb pad and index hold the shaft in the web of the hand.
+ * Middle / ring / pinky curl toward the palm but do not wrap the wand.
  */
+function poseThumbPinch(root: Object3D, tightness = 1) {
+  const t = tightness
+  addLocalAxis(root, 'RightHandThumb1', AXIS_Y, 0.72 * t)
+  addLocalAxis(root, 'RightHandThumb1', AXIS_X, 0.42 * t)
+  addLocalAxis(root, 'RightHandThumb1', AXIS_Z, 0.28 * t)
+  addLocalAxis(root, 'RightHandThumb2', AXIS_Z, 0.5 * t)
+  addLocalAxis(root, 'RightHandThumb3', AXIS_Z, 0.28 * t)
+}
+
 function poseWandGrip(root: Object3D, tightness = 1) {
   const t = Math.max(0.5, tightness)
-  poseFingerCurl(root, 'Right', 0.74 * t, [0.55, 0.88, 1.06, 1.2])
+  poseFingerCurl(root, 'Right', 0.68 * t, [0.78, 0.28, 0.5, 0.64])
+  poseThumbPinch(root, t)
   addLocalAxis(root, 'RightHand', AXIS_X, 0.08 * t)
-  addLocalAxis(root, 'RightHand', AXIS_Y, 0.05 * t)
-  addLocalAxis(root, 'RightHand', AXIS_Z, -0.1 * t)
+  addLocalAxis(root, 'RightHand', AXIS_Y, 0.1 * t)
+  addLocalAxis(root, 'RightHand', AXIS_Z, -0.06 * t)
 }
 
 /**
@@ -525,6 +534,22 @@ function poseWandGrip(root: Object3D, tightness = 1) {
  */
 export function poseHands(root: Object3D) {
   poseWandGrip(root, 1)
+}
+
+/**
+ * Rebind replaces RightHand's rest quat, so the GLB bone-parented wand
+ * no longer sits in Mixamo finger space. Seat it in the thumb–index web.
+ */
+export function seatWandInPinch(root: Object3D) {
+  const hand = mixamoBone(root, 'RightHand')
+  const wand = root.getObjectByName('Wand')
+  if (!hand || !wand) return
+  root.updateMatrixWorld(true)
+  if (wand.parent !== hand) hand.attach(wand)
+  // Mixamo RightHand after rebind: +Y fingers, thumb at ~(0.028, 0.028, 0.015),
+  // index at ~(0.034, 0.093, 0.015). Sit the shaft in that web.
+  wand.position.set(0.02, 0.046, 0.02)
+  wand.rotation.set(Math.PI / 2, 0.28, 0.08)
 }
 
 /** Thin placeholder wand on the Mixamo right hand so the grip is readable. */
@@ -537,9 +562,9 @@ export function attachPreviewWand(root: Object3D) {
   )
   wand.name = 'previewWand'
   wand.castShadow = true
-  // Local +Y is wrist → fingers. Sit the shaft in the palm crook.
-  wand.position.set(0, 0.07, 0.018)
-  wand.rotation.set(0.12, 0.05, 0.08)
+  // Local +Y is wrist → fingers. Sit the shaft in the thumb–index web.
+  wand.position.set(0.026, 0.068, 0.008)
+  wand.rotation.set(0.1, 0.48, 0.22)
   const tip = new Mesh(
     new SphereGeometry(0.014, 10, 10),
     new MeshStandardMaterial({ color: '#c9a44a', emissive: '#6a4a18', emissiveIntensity: 0.45, roughness: 0.35 }),
@@ -557,14 +582,14 @@ export function attachPreviewWand(root: Object3D) {
  */
 export function poseWandReady(root: Object3D, k = 1) {
   const s = Math.max(0.2, k)
-  addLocalAxis(root, 'RightShoulder', AXIS_X, -0.03 * s)
+  addLocalAxis(root, 'RightShoulder', AXIS_X, -0.05 * s)
   addLocalAxis(root, 'RightArm', AXIS_Z, -0.1 * s)
-  addLocalAxis(root, 'RightArm', AXIS_Y, 0.04 * s)
-  addLocalAxis(root, 'RightForeArm', AXIS_Z, -0.18 * s)
-  addLocalAxis(root, 'RightForeArm', AXIS_Y, -0.42 * s)
-  addLocalAxis(root, 'RightHand', AXIS_X, 0.32 * s)
-  addLocalAxis(root, 'RightHand', AXIS_Y, 0.08 * s)
-  addLocalAxis(root, 'RightHand', AXIS_Z, -0.1 * s)
+  addLocalAxis(root, 'RightArm', AXIS_Y, 0.08 * s)
+  addLocalAxis(root, 'RightForeArm', AXIS_Z, -0.12 * s)
+  addLocalAxis(root, 'RightForeArm', AXIS_Y, -0.22 * s)
+  addLocalAxis(root, 'RightHand', AXIS_X, 0.28 * s)
+  addLocalAxis(root, 'RightHand', AXIS_Y, 0.16 * s)
+  addLocalAxis(root, 'RightHand', AXIS_Z, -0.06 * s)
 }
 
 export function poseWandGuard(root: Object3D, lift = 1, freezeLeft = false) {
@@ -589,6 +614,8 @@ type WaveKey = {
   s2?: Vec3
   hips?: Vec3
   left?: Vec3
+  leftFore?: Vec3
+  leftSh?: Vec3
   hand?: Vec3
 }
 
@@ -599,12 +626,19 @@ function applyWave(root: Object3D, t: number, keys: WaveKey[], scale: number) {
   const a = keys[i]
   const b = keys[i + 1]
   const s = easeAt(a.ease, (u - a.t) / Math.max(1e-4, b.t - a.t))
-  // 1H wand only. Spine/hips stay on the Mixamo clip — pitching them
-  // folded the idle bind in half.
   addXyz(root, 'RightArm', lerp3(a.arm, b.arm, s), scale)
   addXyz(root, 'RightForeArm', lerp3(a.fore, b.fore, s), scale)
   addXyz(root, 'RightShoulder', lerp3(a.sh, b.sh, s), scale)
   addXyz(root, 'RightHand', lerp3(a.hand, b.hand, s), scale)
+  // Hogwarts follow-through is a torso *twist* and a weight shift, not a
+  // fold. Spine/hips local +X is flexion and previously folded the idle bind.
+  addXyz(root, 'Hips', lerp3(a.hips, b.hips, s), scale)
+  addXyz(root, 'Spine', lerp3(a.spine, b.spine, s), scale)
+  addXyz(root, 'Spine1', lerp3(a.s1, b.s1, s), scale)
+  addXyz(root, 'Spine2', lerp3(a.s2, b.s2, s), scale)
+  addXyz(root, 'LeftShoulder', lerp3(a.leftSh, b.leftSh, s), scale)
+  addXyz(root, 'LeftArm', lerp3(a.left, b.left, s), scale)
+  addXyz(root, 'LeftForeArm', lerp3(a.leftFore, b.leftFore, s), scale)
 }
 
 /**
@@ -643,156 +677,229 @@ const READY: WaveKey = { t: 0, ease: 'in', arm: Z3, fore: Z3, sh: Z3, hand: Z3 }
 const REST: WaveKey = { t: 1, ease: 'inout', arm: Z3, fore: Z3, sh: Z3, hand: Z3 }
 
 /**
- * Wand casts stay in a box in front of the hip/navel. Wrist and forearm
- * do the work. Arm Z past ~−0.28 puts the hand at the ear; ForeArm Z past
- * ~−0.3 folds the wand behind the back. Hogwarts is fencing at range.
+ * Hogwarts Legacy combat: fencing from range. The wand traces a readable
+ * path; the torso yaws with it; the empty left arm counters. Arm Z past
+ * ~−0.28 puts the hand at the ear; ForeArm Z past ~−0.3 folds the wand
+ * behind the back; spine/hips +X folds the idle bind — those stay small.
  */
 
-/** Spell 1: cock the wand across the hip, then a forward flick. */
+/** Spell 1 — basic fencing slash: coil the torso, then flick the wand across. */
 const WAVE_LTR: WaveKey[] = [
   READY,
   {
-    t: 0.22, ease: 'in',
-    arm: [0.03, 0.1, 0.04],
-    fore: [0.08, 0.22, -0.1],
-    sh: [-0.02, 0, 0.02],
-    hand: [0.12, 0.16, -0.18],
-  },
-  {
-    t: 0.42, ease: 'strike',
-    arm: [0.0, -0.08, -0.12],
-    fore: [-0.06, -0.2, 0.1],
-    sh: [-0.05, 0, -0.02],
-    hand: [0.2, -0.16, 0.18],
-  },
-  {
-    t: 0.64, ease: 'out',
-    arm: [0.0, -0.04, -0.08],
-    fore: [-0.03, -0.1, 0.05],
-    sh: [-0.03, 0, -0.01],
-    hand: [0.1, -0.06, 0.08],
-  },
-  REST,
-]
-
-/** Spell 2 Accio: reach the wand forward, then hook it back to the hip. */
-const WAVE_RTL: WaveKey[] = [
-  READY,
-  {
-    t: 0.24, ease: 'out',
-    arm: [0.02, -0.04, -0.1],
-    fore: [0.04, -0.1, 0.14],
-    sh: [-0.04, 0, -0.02],
-    hand: [0.12, -0.06, 0.1],
-  },
-  {
-    t: 0.46, ease: 'strike',
-    arm: [0.04, 0.1, 0.05],
-    fore: [0.1, 0.2, -0.16],
-    sh: [-0.02, 0, 0.02],
-    hand: [0.04, 0.18, -0.16],
-  },
-  {
-    t: 0.66, ease: 'in',
-    arm: [0.02, 0.05, 0.02],
-    fore: [0.05, 0.1, -0.08],
-    sh: [-0.01, 0, 0.01],
-    hand: [0.03, 0.08, -0.08],
-  },
-  REST,
-]
-
-/** Point: push the wand toward the target at navel height, wrist snap. */
-const WAVE_POINT: WaveKey[] = [
-  READY,
-  {
-    t: 0.22, ease: 'out',
-    arm: [0.02, 0.02, -0.12],
-    fore: [0.03, 0.04, 0.12],
-    sh: [-0.04, 0, -0.02],
-    hand: [0.14, 0.04, 0.08],
+    t: 0.16, ease: 'in',
+    arm: [0, 0.32, 0.1],
+    fore: [0, 0.22, -0.08],
+    sh: [-0.04, 0.08, 0.04],
+    hand: [0.18, 0.28, -0.22],
+    hips: [0, 0.1, 0],
+    spine: [0, 0.16, 0],
+    s1: [0, 0.08, 0],
+    s2: [0, 0.04, 0],
+    left: [0.06, -0.1, -0.16],
+    leftFore: [0.04, 0.04, 0.08],
   },
   {
     t: 0.4, ease: 'strike',
-    arm: [0.02, 0.02, -0.14],
-    fore: [0.02, 0.03, 0.14],
-    sh: [-0.05, 0, -0.03],
-    hand: [0.2, -0.1, 0.14],
+    arm: [0, -0.2, -0.48],
+    fore: [0, -0.12, 0.08],
+    sh: [-0.1, -0.04, -0.04],
+    hand: [0.22, -0.22, 0.18],
+    hips: [0, -0.1, 0],
+    spine: [0, -0.16, 0],
+    s1: [0, -0.08, 0],
+    s2: [0, -0.04, 0],
+    left: [0.08, 0.12, 0.1],
+    leftFore: [0.05, -0.04, -0.04],
   },
   {
-    t: 0.6, ease: 'in',
-    arm: [0.02, 0.02, -0.1],
-    fore: [0.02, 0.02, 0.08],
-    sh: [-0.03, 0, -0.02],
-    hand: [0.1, -0.04, 0.08],
+    t: 0.62, ease: 'out',
+    arm: [0, -0.1, -0.16],
+    fore: [0, -0.06, 0.04],
+    sh: [-0.04, -0.02, -0.02],
+    hand: [0.1, -0.1, 0.08],
+    hips: [0, -0.08, 0],
+    spine: [0, -0.12, 0],
+    s1: [0, -0.06, 0],
+    left: [0.03, 0.04, 0.04],
   },
   REST,
 ]
 
-/** Levioso: scoop hip → lower chest in front, wrist flick up. Not overhead. */
+/** Spell 2 — Accio: present the wand at the target, then yank it back. */
+const WAVE_RTL: WaveKey[] = [
+  READY,
+  {
+    t: 0.2, ease: 'out',
+    arm: [0, -0.12, -0.48],
+    fore: [0, -0.1, 0.08],
+    sh: [-0.1, -0.04, -0.04],
+    hand: [0.18, -0.12, 0.16],
+    hips: [0, -0.08, 0],
+    spine: [0, -0.12, 0],
+    s1: [0, -0.06, 0],
+    left: [0.08, 0.04, -0.14],
+    leftFore: [0.05, 0, 0.08],
+  },
+  {
+    t: 0.44, ease: 'strike',
+    arm: [0, 0.34, 0.06],
+    fore: [0, 0.28, -0.12],
+    sh: [-0.03, 0.08, 0.04],
+    hand: [0.1, 0.3, -0.22],
+    hips: [0, 0.1, 0],
+    spine: [0, 0.14, 0],
+    s1: [0, 0.08, 0],
+    left: [0.04, -0.08, 0.08],
+    leftFore: [0.06, 0.06, -0.04],
+  },
+  {
+    t: 0.66, ease: 'in',
+    arm: [0, 0.12, 0.02],
+    fore: [0, 0.1, -0.04],
+    hand: [0.04, 0.1, -0.08],
+    hips: [0, 0.06, 0],
+    spine: [0, 0.08, 0],
+    left: [0.02, -0.02, 0.03],
+  },
+  REST,
+]
+
+/** Spell 3 — point / thrust: coil, then stab the wand at the target. */
+const WAVE_POINT: WaveKey[] = [
+  READY,
+  {
+    t: 0.18, ease: 'in',
+    arm: [0, 0.22, 0.08],
+    fore: [0, 0.16, -0.08],
+    sh: [-0.04, 0.05, 0.03],
+    hand: [0.16, 0.18, -0.16],
+    hips: [0, 0.12, 0],
+    spine: [0, 0.18, 0],
+    s1: [0, 0.1, 0],
+    left: [0.04, -0.06, -0.1],
+  },
+  {
+    t: 0.38, ease: 'strike',
+    arm: [0, -0.1, -0.52],
+    fore: [0, -0.08, 0.1],
+    sh: [-0.12, -0.04, -0.04],
+    hand: [0.28, -0.2, 0.2],
+    hips: [0, -0.08, 0],
+    spine: [0, -0.12, 0],
+    s1: [0, -0.06, 0],
+    left: [0.08, 0.08, -0.12],
+    leftFore: [0.05, 0, 0.08],
+  },
+  {
+    t: 0.58, ease: 'out',
+    arm: [0, -0.04, -0.22],
+    fore: [0, -0.04, 0.04],
+    sh: [-0.06, 0, -0.02],
+    hand: [0.12, -0.08, 0.08],
+    hips: [0, -0.06, 0],
+    spine: [0, -0.08, 0],
+    left: [0.04, 0.03, -0.05],
+  },
+  REST,
+]
+
+/** Levioso: scoop, flick right, rise, then a left semicircle. */
 const WAVE_LIFT: WaveKey[] = [
   READY,
   {
-    t: 0.16, ease: 'in',
-    arm: [0.04, 0.06, 0.05],
-    fore: [0.08, 0.1, -0.1],
-    sh: [-0.02, 0, 0.02],
-    hand: [0.08, 0.14, -0.12],
+    t: 0.14, ease: 'in',
+    arm: [0, 0.28, 0.12],
+    fore: [0, 0.18, -0.1],
+    sh: [-0.03, 0.06, 0.03],
+    hand: [0.14, 0.24, -0.18],
+    hips: [0, 0.1, 0],
+    spine: [0, 0.16, 0],
+    s1: [0, 0.08, 0],
+    left: [0.04, -0.06, -0.1],
   },
   {
-    t: 0.42, ease: 'out',
-    arm: [0.02, 0.06, -0.14],
-    fore: [0.03, 0.12, -0.04],
-    sh: [-0.06, 0, -0.02],
-    hand: [0.08, 0.08, -0.04],
+    t: 0.34, ease: 'out',
+    arm: [0, 0.12, -0.38],
+    fore: [0, 0.14, -0.04],
+    sh: [-0.1, 0.04, -0.02],
+    hand: [0.12, 0.12, -0.08],
+    hips: [0, 0.04, 0],
+    spine: [0, 0.08, 0],
+    s1: [0, 0.04, 0],
+    left: [0.06, 0, -0.14],
+    leftFore: [0.04, 0.04, 0.06],
   },
   {
-    t: 0.58, ease: 'strike',
-    arm: [0, 0.04, -0.1],
-    fore: [-0.04, 0.08, 0.05],
-    sh: [-0.05, 0, -0.02],
-    hand: [0.16, -0.1, 0.12],
+    t: 0.54, ease: 'strike',
+    arm: [0, 0.04, -0.56],
+    fore: [0, 0.1, 0.06],
+    sh: [-0.12, -0.04, -0.04],
+    hand: [0.18, -0.12, 0.14],
+    hips: [0, -0.08, 0],
+    spine: [0, -0.14, 0],
+    s1: [0, -0.08, 0],
+    left: [0.08, 0.1, 0.08],
+    leftFore: [0.04, -0.04, -0.04],
   },
   {
-    t: 0.78, ease: 'in',
-    arm: [0, 0.03, -0.1],
-    fore: [-0.02, 0.05, 0.02],
-    sh: [-0.04, 0, -0.02],
-    hand: [0.08, -0.04, 0.06],
+    t: 0.74, ease: 'in',
+    arm: [0, -0.1, -0.28],
+    fore: [0, 0.04, 0.04],
+    sh: [-0.08, -0.02, -0.02],
+    hand: [0.1, -0.08, 0.08],
+    hips: [0, -0.04, 0],
+    spine: [0, -0.1, 0],
+    left: [0.04, 0.04, 0.03],
   },
   REST,
 ]
 
-/** Descendo: raise to the lower chest, then chop down in front of the hip. */
+/** Descendo: raise the wand, then chop down with the torso. */
 const WAVE_SLAM: WaveKey[] = [
   READY,
   {
-    t: 0.3, ease: 'out',
-    arm: [0.02, 0.05, -0.14],
-    fore: [0.03, 0.08, -0.04],
-    sh: [-0.06, 0, -0.02],
-    hand: [0.08, 0.06, -0.06],
+    t: 0.24, ease: 'out',
+    arm: [0, 0.1, -0.5],
+    fore: [0, 0.12, -0.04],
+    sh: [-0.12, 0.02, -0.04],
+    hand: [0.14, 0.12, -0.08],
+    hips: [0, 0.08, 0],
+    spine: [0, 0.12, 0],
+    s1: [0, 0.06, 0],
+    left: [0.07, 0, -0.14],
+    leftFore: [0.04, 0.04, 0.08],
   },
   {
-    t: 0.42, ease: 'strike',
-    arm: [0.02, 0.05, -0.16],
-    fore: [0.02, 0.06, 0.02],
-    sh: [-0.07, 0, -0.03],
-    hand: [0.1, 0.04, -0.04],
+    t: 0.4, ease: 'in',
+    arm: [0, 0.06, -0.52],
+    fore: [0, 0.08, 0],
+    sh: [-0.14, 0, -0.04],
+    hand: [0.16, 0.08, -0.04],
+    hips: [0, 0.06, 0],
+    spine: [0, 0.1, 0],
+    left: [0.08, 0.02, -0.16],
   },
   {
-    t: 0.56, ease: 'out',
-    arm: [0.05, -0.05, 0.08],
-    fore: [0.1, -0.1, 0.1],
-    sh: [0.02, 0, 0.02],
-    hand: [0.16, -0.16, 0.12],
+    t: 0.54, ease: 'strike',
+    arm: [0, -0.12, -0.1],
+    fore: [0, -0.16, 0.06],
+    sh: [0.04, -0.06, 0.04],
+    hand: [0.24, -0.28, 0.16],
+    hips: [0, -0.1, 0],
+    spine: [0, -0.14, 0],
+    s1: [0, -0.08, 0],
+    left: [0.1, 0.1, 0.1],
+    leftFore: [0.06, -0.04, -0.06],
   },
   {
-    t: 0.74, ease: 'in',
-    arm: [0.02, -0.02, 0.03],
-    fore: [0.05, -0.05, 0.05],
-    sh: [0.01, 0, 0.01],
-    hand: [0.06, -0.06, 0.06],
+    t: 0.74, ease: 'out',
+    arm: [0, -0.06, 0.04],
+    fore: [0, -0.08, 0.04],
+    hand: [0.1, -0.1, 0.06],
+    hips: [0, -0.06, 0],
+    spine: [0, -0.08, 0],
+    left: [0.04, 0.04, 0.04],
   },
   REST,
 ]
@@ -819,7 +926,7 @@ export function poseStandCast(root: Object3D, kind: StandCastKind, t: number) {
 /** Same 1H wand waves from the crouch squat. Left stays empty. */
 export function poseCrouchCast(root: Object3D, kind: StandCastKind, t: number) {
   poseCrouchWandReady(root)
-  poseCast(root, kind, t, 0.75, 0.45)
+  poseCast(root, kind, t, 0.62, 0.45)
 }
 
 /**

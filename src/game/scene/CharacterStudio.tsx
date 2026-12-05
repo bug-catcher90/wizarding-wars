@@ -77,7 +77,10 @@ export function CharacterStudioFigure({
   const spellClock = useRef(0)
 
   useEffect(() => {
-    if (root) onReady?.(root)
+    if (root) {
+      ;(window as Window & { __WW_ROOT__?: Object3D }).__WW_ROOT__ = root
+      onReady?.(root)
+    }
   }, [root, onReady])
 
   useEffect(() => {
@@ -110,10 +113,11 @@ export function CharacterStudioFigure({
     const spellDur = rec?.duration ?? 1.2
     if (spell) spellClock.current += dt
     else spellClock.current = 0
-    const t = spell ? Math.min(1, spellClock.current / spellDur) : 0
+    const debugT = (window as Window & { __WW_SPELL_T__?: number }).__WW_SPELL_T__
+    const t = debugT != null ? debugT : spell ? Math.min(1, spellClock.current / spellDur) : 0
     applyStudioPose(root, body, spell, t, pose.stance)
 
-    if (spell) {
+    if (spell && debugT == null) {
       const release = rec?.releaseTime ?? (rec?.release ?? 0.42) * spellDur
       if (spellClock.current >= release && fired.current !== spell) {
         fired.current = spell

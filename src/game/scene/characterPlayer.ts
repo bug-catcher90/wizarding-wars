@@ -5,6 +5,8 @@ import {
   LoopOnce,
   LoopRepeat,
   Object3D,
+  Quaternion,
+  Vector3,
   type Object3DEventMap,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -17,7 +19,9 @@ import {
   poseHands,
   poseStandCast,
   poseUnhunch,
+  poseWandReady,
   rebindToMixamoTemplate,
+  seatWandInPinch,
   sanitizeMixamoClip,
   stripMixamoNames,
   uniqueSkinnedGeometry,
@@ -121,7 +125,7 @@ const MESH_NAMES = {
   masked: ['BodyMasked'],
   outfit: ['Tunic', 'Trousers', 'Boots'],
   robe: ['Robe'],
-  always: ['Eyes', 'Teeth', 'Tongue', 'Hair', 'Eyebrows', 'Wand', 'WandTip'],
+  always: ['Eyes', 'Teeth', 'Tongue', 'Hair', 'HairScalp', 'Eyebrows', 'Wand', 'WandTip'],
 }
 
 export function setClothing(root: Object3D, outfit: boolean, robe: boolean) {
@@ -145,6 +149,7 @@ export type PlayerState = {
 
 export function makeActions(mixer: AnimationMixer, kit: CharacterKit, root: Object3D) {
   rebindToMixamoTemplate(root, kit.loco.template)
+  seatWandInPinch(root)
   const srcHip = hipRest(kit.loco.template)
   const dstHip = hipRest(root)
   const actions: Record<string, AnimationAction> = {}
@@ -205,6 +210,7 @@ export function syncCharacter(
 export function applyStudioPose(root: Object3D, body: string, spell: SpellClip | null, t: number, stance: Stance) {
   const crouched = stance === 'crouch' || body.startsWith('crouch')
   if (body === 'idle' || body === 'walk' || body === 'run') poseUnhunch(root)
+  if (body === 'idle' && !spell) poseWandReady(root, 0.7)
   if (crouched && !spell) poseCrouchWandReady(root)
   if (spell) {
     const kind = SPELL_KIND[spell]
@@ -212,6 +218,17 @@ export function applyStudioPose(root: Object3D, body: string, spell: SpellClip |
     else poseStandCast(root, kind, t)
   }
   if (!/^(walk|run|jump|roll)/.test(body) || spell) poseHands(root)
+  const axis = (globalThis as typeof globalThis & {
+    __WW_AXIS__?: { bone: string; axis: 'x' | 'y' | 'z'; rad: number }
+  }).__WW_AXIS__
+  if (axis) {
+    const v = axis.axis === 'x' ? new Vector3(1, 0, 0) : axis.axis === 'y' ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1)
+    const bone = root.getObjectByName(`mixamorig${axis.bone}`)
+    if (bone) {
+      bone.quaternion.multiply(new Quaternion().setFromAxisAngle(v, axis.rad))
+      bone.rotation.setFromQuaternion(bone.quaternion)
+    }
+  }
 }
 
 export function jumpClipAt(now: number, actor: Actor): BodyClip {

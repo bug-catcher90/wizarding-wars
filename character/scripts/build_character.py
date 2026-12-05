@@ -7,6 +7,7 @@ import sys
 from copy import deepcopy
 from pathlib import Path
 
+import bmesh
 import bpy
 from mathutils import Euler, Quaternion, Vector
 
@@ -639,8 +640,10 @@ def make_wand(arm) -> None:
     wand.parent = arm
     wand.parent_type = "BONE"
     wand.parent_bone = "mixamorig:RightHand"
-    wand.location = (0.0, 0.16, 0.02)
-    wand.rotation_euler = Euler((1.57, 0.12, 0.08), "XYZ")
+    # Bone +Y is wrist → fingers. Sit the shaft in the thumb–index web, not
+    # across the palm where the middle fingers would wrap it.
+    wand.location = (0.026, 0.068, 0.008)
+    wand.rotation_euler = Euler((1.42, 0.48, 0.22), "XYZ")
 
 
 def collect_empties(objects) -> dict:
@@ -862,6 +865,130 @@ def rest_hair_to_head(obj, arm) -> None:
         vg.add([v.index for v in obj.data.vertices], 1.0, "REPLACE")
 
 
+def pin_mesh_to_head(obj) -> None:
+    for vg in list(obj.vertex_groups):
+        obj.vertex_groups.remove(vg)
+    vg = obj.vertex_groups.new(name="mixamorig:Head")
+    vg.add([v.index for v in obj.data.vertices], 1.0, "REPLACE")
+
+
+def cranium_points(body):
+    vg = body.vertex_groups.get("mixamorig:Head")
+    pts = []
+    for v in body.data.vertices:
+        w = 0.0
+        if vg:
+            for g in v.groups:
+                if g.group == vg.index:
+                    w = g.weight
+                    break
+        if w < 0.28:
+            continue
+        p = body.matrix_world @ v.co
+        if p.z < 1.46:
+            continue
+        if p.y < -0.12 and p.z < 1.555:
+            continue
+        if abs(p.x) > 0.086 and p.z < 1.56 and abs(p.y) < 0.04:
+            continue
+        pts.append(p)
+    return pts
+
+
+def fit_hair_to_skull(hair, body) -> None:
+    """Cover the crown, temples, nape and hairline — not a bald cap."""
+    bpy.context.view_layer.update()
+    skull = cranium_points(body)
+    if len(skull) < 20:
+        log("hair: no cranium points")
+        return
+    origin = Vector((
+        sum(p.x for p in skull) / len(skull),
+        sum(p.y for p in skull) / len(skull),
+        sum(p.z for p in skull) / len(skull),
+    ))
+    top = max(p.z for p in skull)
+    front = min(p.y for p in skull)
+    mw = hair.matrix_world.copy()
+    imw = mw.inverted()
+    world = [mw @ v.co for v in hair.data.vertices]
+    htop = max(p.z for p in world)
+    hfront = min(p.y for p in world)
+    dz = (top + 0.008) - htop
+    dy = (front - 0.012) - hfront
+    for p in world:
+        p.z += dz
+        p.y += dy * 0.55
+    for p in world:
+        nearest = min(skull, key=lambda s, q=p: (s - q).length_squared)
+        offset = p - origin
+        r = offset.length or 1e-4
+        target = max((nearest - origin).length * 1.08, 0.085)
+        if r < target:
+            p.xyz = origin + offset.normalized() * target
+        if p.y < -0.03 and p.z > 1.56:
+            p.z = min(p.z, 1.59)
+        if p.y > 0.02 and p.z > 1.52:
+            p.y += 0.008
+    for v, p in zip(hair.data.vertices, world):
+        v.co = imw @ p
+    hair.data.update()
+    log(f"hair fitted over {len(skull)} skull pts")
+
+
+def make_scalp(body, arm) -> None:
+    """Buzz-cut shell covering forehead to nape so no scalp shows."""
+    bpy.context.view_layer.update()
+    vg = body.vertex_groups.get("mixamorig:Head")
+    if not vg:
+        return
+    keep = set()
+    for v in body.data.vertices:
+        w = 0.0
+        for g in v.groups:
+            if g.group == vg.index:
+                w = g.weight
+                break
+        if w < 0.18:
+            continue
+        p = body.matrix_world @ v.co
+        if p.z < 1.46:
+            continue
+        if p.y < -0.12 and p.z < 1.555:
+            continue
+        if abs(p.x) > 0.086 and p.z < 1.56 and abs(p.y) < 0.04:
+            continue
+        keep.add(v.index)
+    if len(keep) < 40:
+        log(f"scalp skipped ({len(keep)} verts)")
+        return
+    scalp = body.copy()
+    scalp.data = body.data.copy()
+    bpy.context.collection.objects.link(scalp)
+    bm = bmesh.new()
+    bm.from_mesh(scalp.data)
+    bm.verts.ensure_lookup_table()
+    doomed = [v for v in bm.verts if v.index not in keep]
+    bmesh.ops.delete(bm, geom=doomed, context="VERTS")
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for v in bm.verts:
+        v.co += v.normal * 0.012
+    bm.to_mesh(scalp.data)
+    bm.free()
+    pin_mesh_to_head(scalp)
+    scalp.data.materials.clear()
+    mat = bpy.data.materials.new("ScalpMat")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (0.12, 0.07, 0.04, 1)
+        bsdf.inputs["Roughness"].default_value = 0.58
+    scalp.data.materials.append(mat)
+    bind_mesh(scalp, arm, "HairScalp")
+    log(f"scalp {len(scalp.data.vertices)} verts")
+
+
 def fit_clothes_scale(body, cloth) -> None:
     def dims(o):
         xs = [v.co.x for v in o.data.vertices]
@@ -1076,10 +1203,23 @@ def build() -> None:
         hair_objs = import_glb(HAIR_PATH)
         hair_arm = find_armature(hair_objs)
         for m in meshes_of(hair_objs):
+            if "ico" in m.name.lower() or m.name in ("0", "Icosphere"):
+                bpy.data.objects.remove(m, do_unlink=True)
+                continue
             rest_hair_to_head(m, arm)
+            fit_hair_to_skull(m, body)
+            pin_mesh_to_head(m)
             bind_mesh(m, arm, "Hair")
         if hair_arm:
             bpy.data.objects.remove(hair_arm, do_unlink=True)
+        make_scalp(body, arm)
+        overlay = bpy.data.objects.get("Hair")
+        scalp = bpy.data.objects.get("HairScalp")
+        if overlay and scalp:
+            overlay.name = "HairOverlay"
+            overlay.data.name = "HairOverlay"
+            bpy.data.objects.remove(overlay, do_unlink=True)
+            bind_mesh(scalp, arm, "Hair")
     if BROW_PATH.exists():
         brow_objs = import_glb(BROW_PATH)
         brow_arm = find_armature(brow_objs)
@@ -1114,7 +1254,7 @@ def build() -> None:
     for junk in list(bpy.data.objects):
         if junk.type != "MESH":
             continue
-        if junk.name in ("Icosphere",) or junk.name.startswith("Hair.") or junk.name == "0":
+        if junk.name in ("Icosphere", "HairOverlay") or junk.name == "0":
             bpy.data.objects.remove(junk, do_unlink=True)
 
     masked = duplicate_mesh(body, "BodyMasked")
