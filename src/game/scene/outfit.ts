@@ -1316,10 +1316,15 @@ function fitMhThroatToJaw(mesh: SkinnedMesh, donorHead: BufferGeometry) {
     t = t * t * (3 - 2 * t)
     if (t < 0.04) continue
     const ocx = cx + (chinX - cx) * t * 0.15
-    const slim = 1 - t * 0.32
+    const slim = 1 - t * 0.52
     const nx = ocx + (x - ocx) * slim
-    const nz = z + (throatZ - 0.006 - z) * t * (z > 0.012 ? 0.38 : 0.12)
-    const ny = y + (z > 0.02 ? Math.max(0, chinY - 0.012 - y) * t * 0.28 : 0)
+    // Mid-neck only: pull the front in so the side view is a throat, not a
+    // column that fills the chin. Leave the nape and the jaw weld alone.
+    const mid = t * (1 - t) * 4
+    const front = z > 0.012 ? 0.18 + 0.16 * mid : 0.06
+    const nz = z + (throatZ - 0.012 - z) * t * front
+    // Do not raise the throat into the chin — that filled the jaw from the side.
+    const ny = y - (z > 0.02 && t > 0.45 ? 0.018 * (t - 0.45) : 0)
     pos.setXYZ(i, nx, ny, nz)
     neckN++
   }
@@ -1358,18 +1363,23 @@ function slimNeckShoulderJunction(mesh: SkinnedMesh) {
     const x = pos.getX(i)
     const y = pos.getY(i)
     const z = pos.getZ(i)
-    if (z < -0.04) continue
-    if (k === 'neck' && y >= 1.4 && y <= 1.55 && Math.abs(x) < 0.12) {
-      const mid = 1 - Math.min(1, Math.abs(y - 1.445) / 0.09)
-      const slim = 1 - 0.3 * mid
+    if (z < -0.05) continue
+    if (k === 'neck' && y >= 1.4 && y <= 1.56 && Math.abs(x) < 0.13) {
+      const mid = 1 - Math.min(1, Math.abs(y - 1.45) / 0.1)
+      const slim = 1 - 0.5 * mid
       pos.setX(i, cx + (x - cx) * slim)
+      if (z > 0.012) pos.setZ(i, z - (z - 0.01) * 0.18 * mid)
       changed++
-    } else if ((k === 'shoulder' || k === 'spine') && y >= 1.38 && y <= 1.5 && Math.abs(x) < 0.13) {
-      const lateral = 1 - Math.abs(x) / 0.13
-      const band = smoothstep(1.38, 1.42, y) * (1 - smoothstep(1.47, 1.5, y))
-      const slim = 1 - 0.2 * lateral * band
-      if (slim < 0.995) {
-        pos.setX(i, x * slim)
+    } else if ((k === 'shoulder' || k === 'spine') && y >= 1.38 && y <= 1.52 && Math.abs(x) < 0.2) {
+      const lat = Math.abs(x)
+      const band = smoothstep(1.38, 1.42, y) * (1 - smoothstep(1.48, 1.52, y))
+      const inward = 0.2 * band * (1 - lat / 0.2)
+      if (inward > 0.008) {
+        pos.setX(i, x * (1 - inward))
+        // Crest of the upper trap (neck/shoulder meet). X-only; Y-down opened a hole.
+        if (lat > 0.05 && y > 1.43 && z > -0.02) {
+          pos.setZ(i, z - Math.max(0, z) * 0.12 * band)
+        }
         changed++
       }
     }
@@ -1687,10 +1697,22 @@ function paintHandSkinFromBones(body: SkinnedMesh, geo: BufferGeometry) {
     if (u < 0.16) {
       const t = u / 0.16
       pushSkin4(ids, ws, [[fore, 1 - t], [hand, 0.35 + 0.65 * t]])
-    } else {
-      // Remy finger joints miss this mesh. Keep the rest hand on Hand so
-      // Mixamo finger tracks cannot shear it. Wand grip is a later additive.
+    } else if (side.left) {
       pushSkin4(ids, ws, [[hand, 1]])
+    } else {
+      const best = z < side.p18 ? 3 : z < side.p40 ? 2 : z < side.p62 ? 1 : 0
+      const chain = side.fingers[best]
+      const f = (u - 0.48) / 0.52
+      if (f < 0.34) {
+        const t = f / 0.34
+        pushSkin4(ids, ws, [[hand, 1 - 0.7 * t], [chain[0], 0.7 * t]])
+      } else if (f < 0.64) {
+        const t = (f - 0.34) / 0.3
+        pushSkin4(ids, ws, [[chain[0], 1 - t], [chain[1], t], [hand, 0.12]])
+      } else {
+        const t = (f - 0.64) / 0.36
+        pushSkin4(ids, ws, [[chain[1], 1 - 0.55 * t], [chain[2], 0.55 * t], [chain[0], 0.15]])
+      }
     }
     const primary = bones[ids[ids.length - 4]]
     const name = primary?.name.replace(/^mixamorig:?/, '') ?? '?'

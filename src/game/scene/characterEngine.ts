@@ -5,7 +5,7 @@ import { rebindToMixamoTemplate, sanitizeMixamoClip } from './mixamoRig'
 /**
  * Mixamo X-Bot clips from deevid-mixamo-assets (FBX2glTF, local +Y, T-pose rest).
  * After `rebindToMixamoTemplate` the body plays them as local copies — same
- * path as walk. Spell motion is authored clips, not Euler waves.
+ * path as walk. Spells are Neutral_Idle plus 1H wand-ready / wrist-flick waves.
  */
 export const MIXAMO_TEMPLATE_URL = '/models/mixamo/anims/Neutral_Idle.glb'
 
@@ -17,11 +17,6 @@ const CLIP_URLS = {
   crouch: '/models/mixamo/anims/Crouch_Idle.glb',
   crouchWalk: '/models/mixamo/anims/Crouch_Walking.glb',
   roll: '/models/mixamo/anims/Dive_Roll.glb',
-  spell1: '/models/mixamo/anims/Standing_2H_Magic_Attack_01.glb',
-  spell2: '/models/mixamo/anims/Standing_2H_Magic_Attack_02.glb',
-  spell3: '/models/mixamo/anims/Pointing_Forward.glb',
-  spell4: '/models/mixamo/anims/Standing_2H_Cast_Spell_01.glb',
-  spell5: '/models/mixamo/anims/Throw.glb',
 } as const
 
 export const LOCO_URLS = CLIP_URLS
@@ -91,18 +86,32 @@ export function loadLocoClips() {
       }),
     ).then((entries) => {
       const loaded = Object.fromEntries(entries) as Record<keyof typeof CLIP_URLS, AnimationClip>
-      const crouchCast = (name: LocoName, overlay: AnimationClip) => {
-        const c = overlayUpperBody(loaded.crouch, overlay)
+      const fromIdle = (name: LocoName, duration: number) => {
+        const c = loaded.idle.clone()
         c.name = name
+        c.duration = duration
+        return c
+      }
+      const crouchBody = (name: LocoName, duration: number, walk: boolean) => {
+        const c = overlayIdleArms(walk ? loaded.crouchWalk : loaded.crouch, loaded.idle)
+        c.name = name
+        c.duration = duration
         return c
       }
       return {
         ...loaded,
-        crouchSpell1: crouchCast('crouchSpell1', loaded.spell1),
-        crouchSpell2: crouchCast('crouchSpell2', loaded.spell2),
-        crouchSpell3: crouchCast('crouchSpell3', loaded.spell3),
-        crouchSpell4: crouchCast('crouchSpell4', loaded.spell4),
-        crouchSpell5: crouchCast('crouchSpell5', loaded.spell5),
+        crouch: overlayIdleArms(loaded.crouch, loaded.idle),
+        crouchWalk: overlayIdleArms(loaded.crouchWalk, loaded.idle),
+        spell1: fromIdle('spell1', 1.28),
+        spell2: fromIdle('spell2', 1.28),
+        spell3: fromIdle('spell3', 1.05),
+        spell4: fromIdle('spell4', 1.78),
+        spell5: fromIdle('spell5', 1.48),
+        crouchSpell1: crouchBody('crouchSpell1', 1.28, false),
+        crouchSpell2: crouchBody('crouchSpell2', 1.28, false),
+        crouchSpell3: crouchBody('crouchSpell3', 1.05, false),
+        crouchSpell4: crouchBody('crouchSpell4', 1.78, false),
+        crouchSpell5: crouchBody('crouchSpell5', 1.48, false),
       } as Record<LocoName, AnimationClip>
     })
   }
@@ -147,26 +156,24 @@ export function retargetClipHips(clip: AnimationClip, srcHip: Vector3, dstHip: V
 }
 
 /**
- * Keep crouched legs/hips from `base`, take spine/arms/hands/fingers from the
- * standing cast so crouch spells are the same Mixamo wave, not Euler keys.
+ * Mixamo crouch is a rifle ready. Keep the squat, freeze standing-idle arms
+ * so the left hand is empty and the right can take a wand grip.
  */
-function overlayUpperBody(base: AnimationClip, overlay: AnimationClip) {
+function overlayIdleArms(base: AnimationClip, idle: AnimationClip) {
   const c = base.clone()
-  const byName = new Map(overlay.tracks.map((t) => [t.name, t]))
-  const UPPER =
-    /(Spine2|LeftShoulder|RightShoulder|LeftArm|RightArm|LeftForeArm|RightForeArm|LeftHand|RightHand|Thumb|Index|Middle|Ring|Pinky)/
-  const used = new Set<string>()
-  c.tracks = c.tracks.map((t) => {
-    if (!UPPER.test(t.name)) return t
-    const src = byName.get(t.name)
-    if (!src) return t
-    used.add(t.name)
-    return src.clone()
-  })
-  for (const [name, track] of byName) {
-    if (UPPER.test(name) && !used.has(name)) c.tracks.push(track.clone())
+  const ARMS =
+    /(LeftShoulder|RightShoulder|LeftArm|RightArm|LeftForeArm|RightForeArm|LeftHand|RightHand)(?![A-Za-z])/
+  const idleBy = new Map(idle.tracks.map((t) => [t.name, t]))
+  c.tracks = c.tracks.filter((t) => !ARMS.test(t.name))
+  for (const [name, track] of idleBy) {
+    if (!ARMS.test(name)) continue
+    const frozen = track.clone()
+    const vs = track.getValueSize()
+    const first = Array.from(track.values.slice(0, vs))
+    frozen.times = new Float32Array([0, c.duration])
+    frozen.values = new Float32Array([...first, ...first])
+    c.tracks.push(frozen)
   }
-  c.duration = overlay.duration
   return c
 }
 
@@ -213,10 +220,11 @@ export function bindBodyToMixamo(body: Object3D, kit: LocoKit) {
     const planted = /spell/i.test(name) ? 0 : 0.35
     const clip = retargetClipHips(srcClip, src, dst, planted)
     if (name === 'walk') {
-      dampenQuatTracks(clip, /(Shoulder|ForeArm|LeftArm|RightArm|LeftHand|RightHand)(?![A-Za-z])/, 0.62)
+      dampenQuatTracks(clip, /(ForeArm|LeftArm|RightArm|LeftHand|RightHand)(?![A-Za-z])/, 0.62)
+      dampenQuatTracks(clip, /(Shoulder|Neck|Head)(?![A-Za-z])/, 0.28)
     }
-    if (/spell/i.test(name)) {
-      dampenQuatTracks(clip, /(Head|Neck)(?![A-Za-z])/, 0.38)
+    if (name === 'run') {
+      dampenQuatTracks(clip, /(Shoulder|Neck|Head)(?![A-Za-z])/, 0.18)
     }
     // Grafted Remy hands are bound to Hand, not Mixamo finger joints.
     // Playing those tracks shears the mesh into claws.

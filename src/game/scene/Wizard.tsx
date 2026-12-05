@@ -28,6 +28,8 @@ import {
 import {
   fitHeightScale,
   measureStandingHeight,
+  poseCrouchWandReady,
+  poseHands,
   poseUnhunch,
   uniqueSkinnedGeometry,
   stripMixamoNames,
@@ -319,6 +321,8 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     const want = clipFor(actor)
     playLoco(mixer, actions, current.current, want)
     if (want === 'idle' || want === 'walk' || want === 'run') poseUnhunch(rig.cloned)
+    if (want === 'crouch' || want === 'crouchWalk') poseCrouchWandReady(rig.cloned)
+    if (want === 'idle' || want === 'crouch' || want === 'crouchWalk' || /spell/i.test(want)) poseHands(rig.cloned)
 
     if (bones.current) {
       const a = actor.action

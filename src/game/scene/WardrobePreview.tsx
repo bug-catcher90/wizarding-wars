@@ -24,8 +24,13 @@ import {
   type LocoName,
 } from './characterEngine'
 import {
+  attachPreviewWand,
   fitHeightScale,
   measureStandingHeight,
+  poseCrouchCast,
+  poseCrouchWandReady,
+  poseHands,
+  poseStandCast,
   poseUnhunch,
   stripMixamoNames,
   uniqueSkinnedGeometry,
@@ -139,6 +144,7 @@ export async function buildWardrobeFigure(url: string, archetypeId: string, load
   )
   const clips = bindBodyToMixamo(cloned, pack.loco)
   blendDeltoidSkin(cloned)
+  attachPreviewWand(cloned)
   const donor = cloneSkinned(await loadDonorScene(frost))
   uniqueSkinnedGeometry(donor)
   stripMixamoNames(donor)
@@ -227,7 +233,21 @@ export function WardrobeFigure({
       if (act) act.paused = false
       mixer.update(dt)
     }
+    const dur = Math.max(0.01, act?.getClip().duration ?? 1)
+    const t = debug.__WW_T__ ?? (act ? (act.time % dur) / dur : 0)
     if (locomotion === 'idle' || locomotion === 'walk' || locomotion === 'run') poseUnhunch(rig.cloned)
+    if (locomotion === 'crouch' || locomotion === 'crouchWalk') poseCrouchWandReady(rig.cloned)
+    if (locomotion === 'spell1') poseStandCast(rig.cloned, 'ltr', t)
+    if (locomotion === 'spell2') poseStandCast(rig.cloned, 'rtl', t)
+    if (locomotion === 'spell3') poseStandCast(rig.cloned, 'point', t)
+    if (locomotion === 'spell4') poseStandCast(rig.cloned, 'lift', t)
+    if (locomotion === 'spell5') poseStandCast(rig.cloned, 'slam', t)
+    if (locomotion === 'crouchSpell1') poseCrouchCast(rig.cloned, 'ltr', t)
+    if (locomotion === 'crouchSpell2') poseCrouchCast(rig.cloned, 'rtl', t)
+    if (locomotion === 'crouchSpell3') poseCrouchCast(rig.cloned, 'point', t)
+    if (locomotion === 'crouchSpell4') poseCrouchCast(rig.cloned, 'lift', t)
+    if (locomotion === 'crouchSpell5') poseCrouchCast(rig.cloned, 'slam', t)
+    if (!/^(walk|run|jump|roll)$/.test(locomotion)) poseHands(rig.cloned)
     rig.holder.rotation.y = yaw
   })
   return <primitive object={rig.holder} />
