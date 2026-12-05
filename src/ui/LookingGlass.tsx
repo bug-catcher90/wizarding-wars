@@ -2,25 +2,10 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { PerspectiveCamera } from 'three'
 import { ARCHETYPE_BY_ID } from '../data/archetypes'
-import {
-  ASSET_BY_ID,
-  ASSETS_BY_SLOT,
-  SLOT_LABEL,
-  type WardrobeAsset,
-  type WardrobeSlot,
-} from '../data/wardrobe'
-import {
-  buildWardrobeFigure,
-  disposeRig,
-  loadWardrobePack,
-  WardrobeFigure,
-  type Locomotion,
-  type WardrobeRig,
-} from '../game/scene/WardrobePreview'
+import { CharacterStudioFigure, type StudioPose } from '../game/scene/CharacterStudio'
+import type { BodyClip, SpellClip, Stance } from '../game/scene/characterPlayer'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
-
-const BASE_SLOTS: WardrobeSlot[] = ['hair']
 
 type DebugCam = { pos: [number, number, number]; look: [number, number, number]; fov?: number }
 
@@ -58,97 +43,47 @@ function WardrobeCamera() {
   return null
 }
 
-function SlotCard({
-  slot,
-  equippedId,
-  onOpen,
-}: {
-  slot: WardrobeSlot
-  equippedId: string | null
-  onOpen: () => void
-}) {
-  const asset = equippedId ? ASSET_BY_ID[equippedId] : null
-  return (
-    <button className="lg-slot" onClick={onOpen}>
-      <div className="lg-slot-label">{SLOT_LABEL[slot]}</div>
-      <div className={`lg-slot-face ${asset ? 'filled' : 'empty'}`}>
-        <span>{asset ? asset.name.split(' ')[0] : 'None'}</span>
-      </div>
-    </button>
-  )
-}
+const BODY_BUTTONS: { id: BodyClip | 'jump'; label: string }[] = [
+  { id: 'idle', label: 'Stand' },
+  { id: 'walk', label: 'Walk' },
+  { id: 'run', label: 'Run' },
+  { id: 'jump_takeoff', label: 'Takeoff' },
+  { id: 'jump_air', label: 'Air' },
+  { id: 'jump_land', label: 'Land' },
+  { id: 'jump', label: 'Jump' },
+  { id: 'crouch_enter', label: 'Crouch In' },
+  { id: 'crouch_idle', label: 'Crouch' },
+  { id: 'crouch_walk', label: 'Crouch Walk' },
+  { id: 'crouch_exit', label: 'Crouch Out' },
+  { id: 'roll', label: 'Roll' },
+  { id: 'roll_recover', label: 'Recover' },
+]
 
-function AssetTile({
-  asset,
-  selected,
-  onHover,
-  onLeave,
-  onPick,
-}: {
-  asset: WardrobeAsset | null
-  selected: boolean
-  onHover: () => void
-  onLeave: () => void
-  onPick: () => void
-}) {
-  return (
-    <button
-      className={`lg-asset ${selected ? 'selected' : ''} ${asset ? '' : 'none'}`}
-      aria-label={asset ? asset.name : 'Unequip'}
-      onMouseEnter={onHover}
-      onMouseLeave={onLeave}
-      onFocus={onHover}
-      onBlur={onLeave}
-      onClick={onPick}
-    >
-      <div className="lg-asset-mark">{asset ? '◆' : '○'}</div>
-      <div>
-        <strong>{asset ? asset.name : 'None'}</strong>
-        <p>{asset ? asset.blurb : 'Unequip this slot. Empty every slot and the figure stands nude.'}</p>
-      </div>
-    </button>
-  )
-}
+const SPELL_BUTTONS: { id: SpellClip; label: string }[] = [
+  { id: 'spell1', label: 'Spell 1' },
+  { id: 'spell2', label: 'Spell 2' },
+  { id: 'spell3', label: 'Spell 3' },
+  { id: 'levioso', label: 'Levioso' },
+  { id: 'descendo', label: 'Descendo' },
+]
+
+const STANCE_BUTTONS: { id: Stance; label: string }[] = [
+  { id: 'stand', label: 'Standing' },
+  { id: 'walk', label: 'Walking' },
+  { id: 'crouch', label: 'Crouching' },
+]
 
 export function LookingGlass() {
   const setPhase = useGame((s) => s.setPhase)
   const name = useGame((s) => s.playerName)
   const archetypeId = useGame((s) => s.selectedArchetype)
-  const loadout = useGame((s) => s.wardrobe)
-  const setSlot = useGame((s) => s.setWardrobeSlot)
-  const resetWardrobe = useGame((s) => s.resetWardrobe)
   const arch = ARCHETYPE_BY_ID[archetypeId] ?? ARCHETYPE_BY_ID['cinder-warden']
-  const [openSlot, setOpenSlot] = useState<WardrobeSlot | null>(null)
-  const [hovered, setHovered] = useState<WardrobeAsset | null | 'none'>(null)
   const [yaw, setYaw] = useState(0)
-  const [loco, setLoco] = useState<Locomotion>('idle')
-  const [rig, setRig] = useState<WardrobeRig | null>(null)
-  const bodyUrl = '/models/human/body.glb'
-
-  useEffect(() => {
-    let dead = false
-    let current: WardrobeRig | null = null
-    loadWardrobePack(bodyUrl)
-      .then((pack) => {
-        if (dead) return null
-        return buildWardrobeFigure(bodyUrl, arch.id, loadout, pack)
-      })
-      .then((rig) => {
-        if (!rig) return
-        if (dead) {
-          disposeRig(rig)
-          return
-        }
-        current = rig
-        setRig(rig)
-      })
-      .catch((err) => console.error('[wardrobe-load]', err))
-    return () => {
-      dead = true
-      setRig(null)
-      if (current) disposeRig(current)
-    }
-  }, [bodyUrl, arch.id, loadout])
+  const [outfit, setOutfit] = useState(false)
+  const [robe, setRobe] = useState(false)
+  const [stance, setStance] = useState<Stance>('stand')
+  const [body, setBody] = useState<StudioPose['body']>('idle')
+  const [spell, setSpell] = useState<SpellClip | null>(null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -162,66 +97,82 @@ export function LookingGlass() {
       }
       if (e.code === 'KeyW' || e.code === 'ArrowUp') {
         e.preventDefault()
-        setLoco(e.shiftKey ? 'run' : 'walk')
+        setSpell(null)
+        setStance(e.shiftKey ? 'stand' : 'walk')
+        setBody(e.shiftKey ? 'run' : 'walk')
       }
       if (e.code === 'KeyS' || e.code === 'ArrowDown') {
         e.preventDefault()
-        setLoco('idle')
+        setSpell(null)
+        setStance('stand')
+        setBody('idle')
       }
       if (e.code === 'KeyR') {
         e.preventDefault()
-        setLoco('run')
+        setSpell(null)
+        setBody('run')
+        setStance('stand')
       }
       if (e.code === 'KeyC') {
         e.preventDefault()
-        setLoco(e.shiftKey ? 'crouchWalk' : 'crouch')
+        setSpell(null)
+        setStance('crouch')
+        setBody(e.shiftKey ? 'crouch_walk' : 'crouch_idle')
       }
       if (e.code === 'KeyX') {
         e.preventDefault()
-        setLoco('crouchWalk')
+        setSpell(null)
+        setStance('crouch')
+        setBody('crouch_walk')
       }
       if (e.code === 'Space') {
         e.preventDefault()
-        setLoco('jump')
+        setSpell(null)
+        setBody('jump')
       }
       if (e.code === 'KeyQ') {
         e.preventDefault()
-        setLoco('roll')
+        setSpell(null)
+        setBody('roll')
+      }
+      if (e.code === 'KeyO') {
+        e.preventDefault()
+        setOutfit((v) => !v)
+      }
+      if (e.code === 'KeyL') {
+        e.preventDefault()
+        setRobe((v) => !v)
       }
       if (e.code === 'Digit1') {
         e.preventDefault()
-        setLoco(e.shiftKey ? 'crouchSpell1' : 'spell1')
+        if (e.shiftKey) setStance('crouch')
+        setSpell('spell1')
       }
       if (e.code === 'Digit2') {
         e.preventDefault()
-        setLoco(e.shiftKey ? 'crouchSpell2' : 'spell2')
+        if (e.shiftKey) setStance('crouch')
+        setSpell('spell2')
       }
       if (e.code === 'Digit3') {
         e.preventDefault()
-        setLoco(e.shiftKey ? 'crouchSpell3' : 'spell3')
+        if (e.shiftKey) setStance('crouch')
+        setSpell('spell3')
       }
       if (e.code === 'Digit4') {
         e.preventDefault()
-        setLoco(e.shiftKey ? 'crouchSpell4' : 'spell4')
+        if (e.shiftKey) setStance('crouch')
+        setSpell('levioso')
       }
       if (e.code === 'Digit5') {
         e.preventDefault()
-        setLoco(e.shiftKey ? 'crouchSpell5' : 'spell5')
+        if (e.shiftKey) setStance('crouch')
+        setSpell('descendo')
       }
-      if (e.code === 'Escape') {
-        if (openSlot) setOpenSlot(null)
-        else setPhase('title')
-      }
+      if (e.code === 'Escape') setPhase('title')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [openSlot, setPhase])
-
-  const leftSlots = BASE_SLOTS
-  const rightSlots: WardrobeSlot[] = []
-  const inspect = hovered === 'none' ? null : hovered
-  const slotAssets = openSlot ? ASSETS_BY_SLOT[openSlot] : []
-  const equipped = openSlot ? loadout[openSlot] : null
+  }, [setPhase])
 
   const stats = useMemo(
     () => ({
@@ -232,9 +183,14 @@ export function LookingGlass() {
     [arch],
   )
 
+  const pose: StudioPose = { body, spell, stance, outfit, robe }
+  const layers = [!outfit && !robe ? 'nude' : null, outfit ? 'outfit' : null, robe ? 'robe' : null]
+    .filter(Boolean)
+    .join(' + ')
+
   return (
-    <div className={`app looking-glass ${openSlot ? 'inspecting' : ''}`}>
-      <div className={`lg-stage ${openSlot ? 'slid' : ''}`}>
+    <div className="app looking-glass">
+      <div className="lg-stage">
         <Canvas
           camera={{ fov: 28, near: 0.08, far: 160, position: [0, 1.08, 4.35] }}
           dpr={[1, 1.5]}
@@ -245,7 +201,6 @@ export function LookingGlass() {
           onCreated={({ gl, size }) => {
             gl.setClearColor('#141c28', 1)
             gl.setSize(size.width || window.innerWidth, size.height || window.innerHeight, false)
-            console.log('[lg-canvas]', size.width, size.height, gl.domElement.width)
           }}
         >
           <WardrobeCamera />
@@ -264,19 +219,19 @@ export function LookingGlass() {
             <ringGeometry args={[0.72, 0.78, 48]} />
             <meshBasicMaterial color="#d4b15a" />
           </mesh>
-          {rig && <WardrobeFigure rig={rig} yaw={yaw} locomotion={loco} />}
+          <CharacterStudioFigure pose={pose} yaw={yaw} onSpellEnd={() => setSpell(null)} />
         </Canvas>
       </div>
 
       <header className="lg-top">
         <div className="lg-identity">
           <div className="lg-level">
-            <span>Level</span>
-            <b>30</b>
+            <span>Studio</span>
+            <b>01</b>
           </div>
           <div>
             <h1>{name || arch.name}</h1>
-            <p className="lg-gold">10,667 ☉</p>
+            <p className="lg-gold">{layers}</p>
           </div>
         </div>
         <div className="lg-stats">
@@ -287,128 +242,70 @@ export function LookingGlass() {
       </header>
 
       <p className="lg-hint">
-        {openSlot
-          ? 'Hover a cut to read it. Click to wear it.'
-          : 'A / D turn · W walk · Shift+W run · S stand · C crouch · X crouch-walk · 1–5 spells · Shift+1–5 crouch casts · Space jump · Q roll'}
+        Nude first, then O outfit, L robe. A/D turn. W walk, Shift+W run, C crouch, X crouch-walk, Space jump, Q roll.
+        Stance then 1–5 casts. Shift+1–5 force crouch casts.
       </p>
 
-      <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>
-        {leftSlots.map((slot) => (
-          <SlotCard
-            key={slot}
-            slot={slot}
-            equippedId={loadout[slot]}
-            onOpen={() => {
-              sfx.ui()
-              setHovered(null)
-              setOpenSlot(slot)
-            }}
-          />
-        ))}
-      </div>
-      <div className={`lg-slots right ${openSlot ? 'gone' : ''}`}>
-        {rightSlots.map((slot) => (
-          <SlotCard
-            key={slot}
-            slot={slot}
-            equippedId={loadout[slot]}
-            onOpen={() => {
-              sfx.ui()
-              setHovered(null)
-              setOpenSlot(slot)
-            }}
-          />
-        ))}
+      <div className="lg-slots left">
+        <button className="lg-slot" onClick={() => { sfx.ui(); setOutfit((v) => !v) }}>
+          <div className="lg-slot-label">Layer 1</div>
+          <div className={`lg-slot-face ${outfit ? 'filled' : 'empty'}`}>
+            <span>{outfit ? 'Outfit' : 'Nude'}</span>
+          </div>
+        </button>
+        <button className="lg-slot" onClick={() => { sfx.ui(); setRobe((v) => !v) }}>
+          <div className="lg-slot-label">Layer 2</div>
+          <div className={`lg-slot-face ${robe ? 'filled' : 'empty'}`}>
+            <span>{robe ? 'Robe' : 'Off'}</span>
+          </div>
+        </button>
       </div>
 
-      {openSlot && (
-        <>
-          <aside className="lg-readout">
-            {inspect ? (
-              <>
-                <div className="tag">{SLOT_LABEL[openSlot]}</div>
-                <h2>{inspect.name}</h2>
-                <p>{inspect.blurb}</p>
-                <ul>
-                  <li><span>Defence</span><b>{inspect.defence}</b></li>
-                  <li><span>Offence</span><b>{inspect.offence}</b></li>
-                  <li><span>Weight</span><b>{inspect.weight}</b></li>
-                </ul>
-              </>
-            ) : hovered === 'none' ? (
-              <>
-                <div className="tag">{SLOT_LABEL[openSlot]}</div>
-                <h2>None</h2>
-                <p>Clear this slot. Empty every slot and the figure stands nude, hair and brows only.</p>
-              </>
-            ) : (
-              <>
-                <div className="tag">{SLOT_LABEL[openSlot]}</div>
-                <h2>Choose a vestment</h2>
-                <p>Hover an entry to read its cut. Click to put it on at once.</p>
-              </>
-            )}
-          </aside>
-          <aside className="lg-rail">
-            <h3>{SLOT_LABEL[openSlot]}</h3>
-            <AssetTile
-              asset={null}
-              selected={equipped === null}
-              onHover={() => setHovered('none')}
-              onLeave={() => setHovered(null)}
-              onPick={() => {
-                sfx.ui()
-                setSlot(openSlot, null)
-              }}
-            />
-            {slotAssets.map((asset) => (
-              <AssetTile
-                key={asset.id}
-                asset={asset}
-                selected={equipped === asset.id}
-                onHover={() => setHovered(asset)}
-                onLeave={() => setHovered(null)}
-                onPick={() => {
-                  sfx.confirm()
-                  setSlot(openSlot, asset.id)
-                }}
-              />
-            ))}
-          </aside>
-        </>
-      )}
-
-      <div className="lg-loco">
-        {(
-          [
-            ['idle', 'Stand'],
-            ['walk', 'Walk'],
-            ['run', 'Run'],
-            ['crouch', 'Crouch'],
-            ['crouchWalk', 'Crouch Walk'],
-            ['jump', 'Jump'],
-            ['roll', 'Roll'],
-            ['spell1', 'Spell 1'],
-            ['spell2', 'Spell 2'],
-            ['spell3', 'Point'],
-            ['spell4', 'Levioso'],
-            ['spell5', 'Descendo'],
-            ['crouchSpell1', 'Crouch Spell 1'],
-            ['crouchSpell2', 'Crouch Spell 2'],
-            ['crouchSpell3', 'Crouch Point'],
-            ['crouchSpell4', 'Crouch Levioso'],
-            ['crouchSpell5', 'Crouch Descendo'],
-          ] as const
-        ).map(([id, label]) => (
+      <div className="lg-loco lg-loco-stance">
+        {STANCE_BUTTONS.map((b) => (
           <button
-            key={id}
-            className={`btn ghost ${loco === id ? 'on' : ''}`}
+            key={b.id}
+            className={`btn ghost ${stance === b.id ? 'on' : ''}`}
             onClick={() => {
               sfx.ui()
-              setLoco(id)
+              setStance(b.id)
+              if (b.id === 'stand' && (body === 'walk' || body.startsWith('crouch'))) setBody('idle')
+              if (b.id === 'walk') setBody('walk')
+              if (b.id === 'crouch' && !String(body).startsWith('crouch')) setBody('crouch_idle')
             }}
           >
-            {label}
+            {b.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="lg-loco">
+        {BODY_BUTTONS.map((b) => (
+          <button
+            key={b.id}
+            className={`btn ghost ${body === b.id && !spell ? 'on' : ''}`}
+            onClick={() => {
+              sfx.ui()
+              setSpell(null)
+              setBody(b.id)
+              if (b.id.startsWith('crouch')) setStance('crouch')
+              else if (b.id === 'walk' || b.id === 'run') setStance(b.id === 'walk' ? 'walk' : 'stand')
+              else setStance('stand')
+            }}
+          >
+            {b.label}
+          </button>
+        ))}
+        {SPELL_BUTTONS.map((b) => (
+          <button
+            key={b.id}
+            className={`btn ghost ${spell === b.id ? 'on' : ''}`}
+            onClick={() => {
+              sfx.confirm()
+              setSpell(b.id)
+            }}
+          >
+            {b.label}
           </button>
         ))}
       </div>
@@ -418,22 +315,20 @@ export function LookingGlass() {
           className="btn ghost"
           onClick={() => {
             sfx.ui()
-            resetWardrobe(arch.hat)
-            setHovered(null)
+            setOutfit(false)
+            setRobe(false)
+            setStance('stand')
+            setBody('idle')
+            setSpell(null)
           }}
         >
-          Reset appearance
+          Nude reset
         </button>
         <button
           className="btn"
           onClick={() => {
             sfx.ui()
-            if (openSlot) {
-              setOpenSlot(null)
-              setHovered(null)
-            } else {
-              setPhase('title')
-            }
+            setPhase('title')
           }}
         >
           Back

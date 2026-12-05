@@ -19,7 +19,7 @@ export default function App() {
         store.startMatch()
         return
       }
-      if (hash === 'wardrobe' || hash === 'looking-glass') {
+      if (hash === 'wardrobe' || hash === 'looking-glass' || hash === 'character-studio') {
         store.openLookingGlass()
         return
       }

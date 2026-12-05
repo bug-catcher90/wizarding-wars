@@ -226,9 +226,8 @@ export function bindBodyToMixamo(body: Object3D, kit: LocoKit) {
     if (name === 'run') {
       dampenQuatTracks(clip, /(Shoulder|Neck|Head)(?![A-Za-z])/, 0.18)
     }
-    // Grafted Remy hands are bound to Hand, not Mixamo finger joints.
-    // Playing those tracks shears the mesh into claws.
-    clip.tracks = clip.tracks.filter((t) => !/(Thumb|Index|Middle|Ring|Pinky)/i.test(t.name))
+    // Nude MakeHuman hands have Mixamo finger groups. Keep those tracks.
+    // (Remy grafts were the claw bug; this pipeline does not graft Remy.)
     clips[name] = clip
   }
   return clips

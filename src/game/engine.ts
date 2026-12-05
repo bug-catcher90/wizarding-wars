@@ -79,6 +79,8 @@ export type Actor = {
   actionUntil: number
   actionStart: number
   castStyle: number
+  castAnim: 'spell1' | 'spell2' | 'spell3' | 'levioso' | 'descendo'
+  pendingCast: { spell: SpellDef; releaseAt: number; fired: boolean } | null
   ducking: boolean
   airY: number
   vy: number
@@ -315,6 +317,8 @@ function makeActor(opts: {
     actionUntil: 0,
     actionStart: 0,
     castStyle: 0,
+    castAnim: 'spell1',
+    pendingCast: null,
     ducking: false,
     airY: 0,
     vy: 0,
@@ -727,16 +731,29 @@ export class GameEngine {
     }
     a.stamina -= spell.stamina
     a.cds[spell.id] = this.mode === 'duel' ? spell.cooldown * 0.42 : spell.cooldown
+    const CAST_ANIMS = ['spell1', 'spell2', 'spell3', 'levioso', 'descendo'] as const
     if (this.time <= a.comboUntil && a.combo >= 1) {
       a.combo += 1
-      a.castStyle = (a.castStyle + 1) % 3
-      this.beginAction(a, 'combo', 0.58)
+      a.castStyle = (a.castStyle + 1) % 5
+      a.castAnim = CAST_ANIMS[a.castStyle]
+      this.beginAction(a, 'combo', 1.15)
     } else {
       a.combo = 1
-      a.castStyle = Math.floor(Math.random() * 3)
-      this.beginAction(a, 'cast', 0.52)
+      a.castStyle = Math.max(0, a.spellIndex) % 5
+      a.castAnim = CAST_ANIMS[a.castStyle]
+      this.beginAction(a, 'cast', 1.2)
     }
     a.comboUntil = this.time + (this.mode === 'duel' ? 1.85 : 1.15)
+    const releaseAt = this.time + 0.42 * (a.actionUntil - a.actionStart)
+    a.pendingCast = { spell, releaseAt, fired: false }
+  }
+
+  private firePendingCast(a: Actor) {
+    const pending = a.pendingCast
+    if (!pending || pending.fired || this.time < pending.releaseAt) return
+    pending.fired = true
+    const spell = pending.spell
+    if (!spell) return
     if (spell.kind === 'projectile' || spell.kind === 'control') {
       this.spawnBolt(a, spell)
     } else if (spell.kind === 'aoe' || spell.kind === 'heal') {
@@ -762,13 +779,14 @@ export class GameEngine {
     a.comboUntil = this.time + (this.mode === 'duel' ? 1.6 : 1.05)
     a.attackCd = a.combo === 3 ? 0.55 : 0.32
     a.stamina = Math.max(0, a.stamina - 4)
-    a.castStyle = (a.combo - 1) % 3
-    this.beginAction(a, a.combo >= 2 ? 'combo' : 'cast', a.combo >= 2 ? 0.5 : 0.4)
+    a.castStyle = (a.combo - 1) % 5
+    a.castAnim = (['spell1', 'spell2', 'spell3', 'levioso', 'descendo'] as const)[a.castStyle]
+    this.beginAction(a, a.combo >= 2 ? 'combo' : 'cast', a.combo >= 2 ? 1.05 : 0.95)
     const bolt = { ...SPELL_BY_ID['basic-bolt'] }
     bolt.element = arch.element
     bolt.color = arch.accent
     bolt.damage = 12 + a.combo * 5 + (a.combo === 3 ? 8 : 0)
-    this.spawnBolt(a, bolt)
+    a.pendingCast = { spell: bolt, releaseAt: this.time + 0.4, fired: false }
   }
 
   private heavyAttack(a: Actor) {
@@ -776,14 +794,15 @@ export class GameEngine {
     a.attackCd = 0.85
     a.stamina = Math.max(0, a.stamina - 10)
     a.combo = 0
-    a.castStyle = 0
-    this.beginAction(a, 'cast', 0.58)
+    a.castStyle = 4
+    a.castAnim = 'descendo'
+    this.beginAction(a, 'cast', 1.15)
     const arch = ARCHETYPE_BY_ID[a.archetypeId]
     const bolt = { ...SPELL_BY_ID['heavy-bolt'] }
     bolt.element = arch.element
     bolt.color = arch.accent
     bolt.damage = 26
-    this.spawnBolt(a, bolt)
+    a.pendingCast = { spell: bolt, releaseAt: this.time + 0.56, fired: false }
   }
 
   private updateZone(dt: number) {
@@ -904,6 +923,7 @@ export class GameEngine {
     if (this.time < a.slowUntil) spd *= 0.55
     if (this.time < a.speedUntil) spd *= 1.35
     if (a.blocking) spd *= 0.55
+    if (a.ducking) spd *= 0.52
     const len = Math.hypot(wishX, wishZ)
     if (len > 0.05) {
       wishX /= len
@@ -985,6 +1005,7 @@ export class GameEngine {
       for (const k of Object.keys(a.cds)) a.cds[k] = Math.max(0, a.cds[k] - dt)
       a.stamina = Math.min(a.maxStamina, a.stamina + (a.blocking ? 4 : 18) * dt)
       if (this.time < a.shockUntil) a.stamina = Math.min(a.stamina, a.maxStamina * 0.7)
+      this.firePendingCast(a)
       if (!this.inZone(a)) {
         const storm = this.zone.dps * dt
         a.hp -= storm
