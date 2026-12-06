@@ -1043,3 +1043,125 @@ export function poseCrouchArms(root: Object3D) {
   offArm.end.quaternion.copy(offArm.endRest)
   applyJoints(rig.leftRelaxed)
 }
+
+const _capA = new Vector3()
+const _capB = new Vector3()
+const _capC = new Vector3()
+const _capD = new Vector3()
+const _sample = new Vector3()
+const _push = new Vector3()
+const _axis = new Vector3()
+const _turn = new Quaternion()
+
+function segmentClosest(p: Vector3, a: Vector3, b: Vector3, out: Vector3) {
+  _capD.subVectors(b, a)
+  const len2 = Math.max(1e-8, _capD.lengthSq())
+  const t = clamp(_capC.copy(p).sub(a).dot(_capD) / len2, 0, 1)
+  return out.copy(a).addScaledVector(_capD, t)
+}
+
+/** How far `p` sits inside a capsule, and the way back out. */
+function capsulePush(p: Vector3, a: Vector3, b: Vector3, radius: number, best: { depth: number }) {
+  segmentClosest(p, a, b, _capC)
+  const depth = radius - p.distanceTo(_capC)
+  if (depth <= best.depth) return
+  _push.subVectors(p, _capC)
+  if (_push.lengthSq() < 1e-8) _push.set(0, 0, 1)
+  else _push.normalize()
+  best.depth = depth
+}
+
+/**
+ * The shaft is parented to the fist, so a walk swing or a wide cast can
+ * spear the coat and the trunk. Nudge the arm until every sample along
+ * the shaft is outside the body.
+ */
+export function keepWandClear(root: Object3D) {
+  const rig = rigs.get(root)
+  const wand = root.getObjectByName('Wand')
+  if (!rig || !wand) return
+  const worn = (root.userData.wwWorn ?? {}) as { robes?: boolean; outfit?: boolean }
+  const bulk = worn.robes ? 0.12 : worn.outfit ? 0.06 : 0.015
+  const torsoR = 0.15 + bulk
+  const legR = 0.09 + bulk * 0.65
+  const outward = rig.side === 'Left' ? 1 : -1
+  const arm = rig.side === 'Left' ? rig.lArm : rig.rArm
+  const offLeg = rig.side === 'Left' ? rig.rLeg : rig.lLeg
+  const nearLeg = rig.side === 'Left' ? rig.lLeg : rig.rLeg
+  const best = { depth: 0 }
+
+  const hit = (p: Vector3, ax: number, ay: number, az: number, bx: number, by: number, bz: number, radius: number) => {
+    capsulePush(p, _capA.set(ax, ay, az), _capB.set(bx, by, bz), radius, best)
+  }
+
+  for (let step = 0; step < 6; step++) {
+    root.updateMatrixWorld(true)
+    begin(root)
+    const hips = charP(rig.hips, _capA)
+    const hx = hips.x
+    const hy = hips.y
+    const hz = hips.z
+    const chest = charP(rig.spine[2], _capA)
+    const cx = chest.x
+    const cy = chest.y
+    const cz = chest.z
+    const head = charP(rig.head, _capA)
+    const headX = head.x
+    const headY = head.y
+    const headZ = head.z
+    const nearHip = charP(nearLeg.upper, _capA)
+    const nax = nearHip.x
+    const nay = nearHip.y
+    const naz = nearHip.z
+    const nearKnee = charP(nearLeg.lower, _capA)
+    const nkx = nearKnee.x
+    const nky = nearKnee.y
+    const nkz = nearKnee.z
+    const offHip = charP(offLeg.upper, _capA)
+    const oax = offHip.x
+    const oay = offHip.y
+    const oaz = offHip.z
+    const offKnee = charP(offLeg.lower, _capA)
+    const okx = offKnee.x
+    const oky = offKnee.y
+    const okz = offKnee.z
+    const grip = charP(arm.end, _capA)
+    const gx = grip.x
+    const gy = grip.y
+    const gz = grip.z
+    best.depth = 0
+    let tipX = gx
+    let tipY = gy
+    let tipZ = gz
+
+    // Shaft is a 0.30 cylinder on local +Y, tip just past 0.16. Stay on the stick.
+    for (const s of [-0.1, -0.02, 0.05, 0.1, 0.14, 0.17]) {
+      _sample.set(0, s, 0).applyMatrix4(wand.matrixWorld).applyMatrix4(_rootInv)
+      const dx = _sample.x - gx
+      const dy = _sample.y - gy
+      const dz = _sample.z - gz
+      if (dx * dx + dy * dy + dz * dz < 0.07 * 0.07) continue
+      tipX = _sample.x
+      tipY = _sample.y
+      tipZ = _sample.z
+      hit(_sample, hx, hy - 0.48, hz, cx, cy + 0.06, cz, torsoR)
+      hit(_sample, headX, headY, headZ, headX, headY, headZ, 0.12)
+      hit(_sample, nax, nay, naz, nkx, nky, nkz, legR)
+      hit(_sample, oax, oay, oaz, okx, oky, okz, legR)
+    }
+    if (best.depth < 0.016) return
+
+    if (_push.z < 0 && tipZ < hz) _push.z = Math.min(_push.z, -0.35)
+    else _push.z = Math.max(_push.z, 0.35)
+    if (_push.x * outward < 0) _push.x = outward * 0.2
+    _push.normalize()
+    _capD.set(tipX - gx, tipY - gy, tipZ - gz)
+    _axis.crossVectors(_capD, _push)
+    if (_axis.lengthSq() < 1e-8) _axis.set(0, 1, 0)
+    else _axis.normalize()
+    const turn = Math.min(0.22, best.depth * 3.2)
+    rotChar(arm.end, _turn.setFromAxisAngle(_axis, turn))
+    if (best.depth > 0.02) rotChar(arm.lower, _turn.setFromAxisAngle(_axis, turn * 0.75))
+    if (best.depth > 0.045) rotChar(arm.upper, _turn.setFromAxisAngle(_axis, turn * 0.45))
+  }
+}

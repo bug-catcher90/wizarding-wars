@@ -7,6 +7,7 @@ import {
   LoopOnce,
   LoopRepeat,
   Material,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   SkinnedMesh,
@@ -16,6 +17,7 @@ import {
   Texture,
   TextureLoader,
   Vector3,
+  Vector4,
   type Object3DEventMap,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -39,6 +41,7 @@ import {
   applyWandGrip,
   beginWandPose,
   endWandPose,
+  keepWandClear,
   retuneWand,
   poseCrouchArms,
   poseWandCast,
@@ -259,10 +262,205 @@ function refreshVisibility(root: Object3D, wardrobe: WardrobeMeta) {
   root.position.y = lift
 }
 
+type GlassClip = { headInv: Matrix4; on: { value: number } }
+
+/**
+ * Glasses, in the head bone's bind space. A hair card is one big alpha
+ * plane, so moving a few of its vertices tears it. The hair shader drops
+ * only the fragments inside the metal. The rims are tilted, so each one is
+ * a chain of points along the wire rather than one fat torus. Bangs can
+ * still hang over the open lenses.
+ */
+const RIM_A = [
+  [0.0657, 0.1151, 0.1051],
+  [0.0561, 0.1258, 0.1066],
+  [0.0432, 0.129, 0.1071],
+  [0.0316, 0.1276, 0.1066],
+  [0.0224, 0.1217, 0.1053],
+  [0.0112, 0.1112, 0.1063],
+  [0.0165, 0.1033, 0.1059],
+  [0.0223, 0.0931, 0.1062],
+  [0.0317, 0.0884, 0.1043],
+  [0.0432, 0.0873, 0.1048],
+  [0.0558, 0.0902, 0.1065],
+  [0.0672, 0.1028, 0.1011],
+].map(([x, y, z]) => new Vector3(x, y, z))
+const RIM_B = [
+  [-0.0076, 0.1181, 0.1049],
+  [-0.016, 0.1276, 0.1067],
+  [-0.0291, 0.1313, 0.1077],
+  [-0.0412, 0.1295, 0.1076],
+  [-0.05, 0.1238, 0.1068],
+  [-0.0558, 0.1127, 0.1013],
+  [-0.0557, 0.1062, 0.1027],
+  [-0.0492, 0.096, 0.1077],
+  [-0.0407, 0.0909, 0.107],
+  [-0.0296, 0.089, 0.1051],
+  [-0.0164, 0.0915, 0.1054],
+  [-0.0073, 0.0994, 0.1066],
+].map(([x, y, z]) => new Vector3(x, y, z))
+const GLASS_RIM_R = { value: 0.006 }
+const GLASS_ARM_A0 = new Vector3(0.0699, 0.1056, 0.0888)
+const GLASS_ARM_A1 = new Vector3(0.0802, 0.0873, -0.005)
+const GLASS_ARM_B0 = new Vector3(-0.0586, 0.1094, 0.0889)
+const GLASS_ARM_B1 = new Vector3(-0.0714, 0.0911, -0.0039)
+const GLASS_ARM_R = { value: 0.004 }
+const GLASS_EAR_A = new Vector4(0.0802, 0.0873, -0.005, 0.01)
+const GLASS_EAR_B = new Vector4(-0.0714, 0.0911, -0.0039, 0.01)
+const GLASS_BRIDGE_0 = new Vector3(-0.0082, 0.109, 0.1059)
+const GLASS_BRIDGE_1 = new Vector3(0.0089, 0.1111, 0.1069)
+const GLASS_BRIDGE_R = { value: 0.0045 }
+
+const HAIR_CLIP = /* glsl */ `
+float wwSeg(vec3 p, vec3 a, vec3 b) {
+  vec3 ab = b - a;
+  float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  return length(p - (a + ab * t));
+}
+bool wwHairBlocked(vec3 p) {
+  float d = wwSeg(p, wwRimA[0], wwRimA[1]);
+  d = min(d, wwSeg(p, wwRimA[1], wwRimA[2]));
+  d = min(d, wwSeg(p, wwRimA[2], wwRimA[3]));
+  d = min(d, wwSeg(p, wwRimA[3], wwRimA[4]));
+  d = min(d, wwSeg(p, wwRimA[4], wwRimA[5]));
+  d = min(d, wwSeg(p, wwRimA[5], wwRimA[6]));
+  d = min(d, wwSeg(p, wwRimA[6], wwRimA[7]));
+  d = min(d, wwSeg(p, wwRimA[7], wwRimA[8]));
+  d = min(d, wwSeg(p, wwRimA[8], wwRimA[9]));
+  d = min(d, wwSeg(p, wwRimA[9], wwRimA[10]));
+  d = min(d, wwSeg(p, wwRimA[10], wwRimA[11]));
+  d = min(d, wwSeg(p, wwRimA[11], wwRimA[0]));
+  d = min(d, wwSeg(p, wwRimB[0], wwRimB[1]));
+  d = min(d, wwSeg(p, wwRimB[1], wwRimB[2]));
+  d = min(d, wwSeg(p, wwRimB[2], wwRimB[3]));
+  d = min(d, wwSeg(p, wwRimB[3], wwRimB[4]));
+  d = min(d, wwSeg(p, wwRimB[4], wwRimB[5]));
+  d = min(d, wwSeg(p, wwRimB[5], wwRimB[6]));
+  d = min(d, wwSeg(p, wwRimB[6], wwRimB[7]));
+  d = min(d, wwSeg(p, wwRimB[7], wwRimB[8]));
+  d = min(d, wwSeg(p, wwRimB[8], wwRimB[9]));
+  d = min(d, wwSeg(p, wwRimB[9], wwRimB[10]));
+  d = min(d, wwSeg(p, wwRimB[10], wwRimB[11]));
+  d = min(d, wwSeg(p, wwRimB[11], wwRimB[0]));
+  if (d < wwRimR) return true;
+  if (wwSeg(p, wwArmA0, wwArmA1) < wwArmR) return true;
+  if (wwSeg(p, wwArmB0, wwArmB1) < wwArmR) return true;
+  if (length(p - wwEarA.xyz) < wwEarA.w) return true;
+  if (length(p - wwEarB.xyz) < wwEarB.w) return true;
+  if (wwSeg(p, wwBridge0, wwBridge1) < wwBridgeR) return true;
+  return false;
+}
+`
+
+function glassClipOf(root: Object3D): GlassClip {
+  return (root.userData.wwGlassClip ??= { headInv: new Matrix4(), on: { value: 0 } }) as GlassClip
+}
+
+const clippedHair = new WeakSet<Material>()
+
+function clipHairMaterial(mat: MeshStandardMaterial, clip: GlassClip) {
+  if (clippedHair.has(mat)) return
+  clippedHair.add(mat)
+  mat.customProgramCacheKey = () => 'ww-hair-glass-7'
+  mat.onBeforeCompile = (parameters) => {
+    parameters.uniforms.wwHeadInv = { value: clip.headInv }
+    parameters.uniforms.wwGlassOn = clip.on
+    parameters.uniforms.wwRimA = { value: RIM_A }
+    parameters.uniforms.wwRimB = { value: RIM_B }
+    parameters.uniforms.wwRimR = GLASS_RIM_R
+    parameters.uniforms.wwArmA0 = { value: GLASS_ARM_A0 }
+    parameters.uniforms.wwArmA1 = { value: GLASS_ARM_A1 }
+    parameters.uniforms.wwArmB0 = { value: GLASS_ARM_B0 }
+    parameters.uniforms.wwArmB1 = { value: GLASS_ARM_B1 }
+    parameters.uniforms.wwArmR = GLASS_ARM_R
+    parameters.uniforms.wwEarA = { value: GLASS_EAR_A }
+    parameters.uniforms.wwEarB = { value: GLASS_EAR_B }
+    parameters.uniforms.wwBridge0 = { value: GLASS_BRIDGE_0 }
+    parameters.uniforms.wwBridge1 = { value: GLASS_BRIDGE_1 }
+    parameters.uniforms.wwBridgeR = GLASS_BRIDGE_R
+    parameters.vertexShader = parameters.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWwWorld;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWwWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    parameters.fragmentShader = parameters.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWwWorld;\nuniform mat4 wwHeadInv;\nuniform float wwGlassOn;\nuniform vec3 wwRimA[12];\nuniform vec3 wwRimB[12];\nuniform float wwRimR;\nuniform vec3 wwArmA0;\nuniform vec3 wwArmA1;\nuniform vec3 wwArmB0;\nuniform vec3 wwArmB1;\nuniform float wwArmR;\nuniform vec4 wwEarA;\nuniform vec4 wwEarB;\nuniform vec3 wwBridge0;\nuniform vec3 wwBridge1;\nuniform float wwBridgeR;\n${HAIR_CLIP}`)
+      .replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        'vec4 diffuseColor = vec4( diffuse, opacity );\nif (wwGlassOn > 0.5 && wwHairBlocked((wwHeadInv * vec4(vWwWorld, 1.0)).xyz)) discard;',
+      )
+  }
+  mat.needsUpdate = true
+}
+
+/** Put the hair back on the authored shape. An earlier tuck offset vertices. */
+function restoreHairPositions(mesh: Mesh) {
+  const pos = mesh.geometry.attributes.position
+  if (!pos) return
+  const shapes = mesh.geometry.userData.wwShapes as Shapes | undefined
+  const bind = mesh.geometry.userData.wwHairBind as Float32Array | undefined
+  if (shapes) {
+    const delta = shapes.current ? shapes.deltas[shapes.current] : undefined
+    for (let i = 0; i < pos.count; i++) {
+      const k = i * 3
+      pos.setXYZ(
+        i,
+        shapes.base[k] + (delta ? delta[k] : 0),
+        shapes.base[k + 1] + (delta ? delta[k + 1] : 0),
+        shapes.base[k + 2] + (delta ? delta[k + 2] : 0),
+      )
+    }
+  } else if (bind) {
+    ;(pos.array as Float32Array).set(bind)
+  } else return
+  pos.needsUpdate = true
+  mesh.geometry.computeVertexNormals()
+}
+
+/**
+ * Hair cards stay whole. Fragments that would occupy the glasses are dropped,
+ * in the head's space, so a turn of the head keeps the rims clear.
+ */
+function tuckHairFromGlasses(root: Object3D) {
+  const clip = glassClipOf(root)
+  const head = root.getObjectByName('mixamorigHead')
+  let glassesOn = false
+  root.traverse((o) => {
+    const mesh = o as Mesh
+    if (!mesh.isMesh) return
+    if (/^Glasses/.test(o.name)) {
+      if (o.visible) glassesOn = true
+      const mat = mesh.material as MeshStandardMaterial
+      if (!Array.isArray(mesh.material) && !mesh.userData.wwGlassMat) {
+        const own = mat.clone()
+        own.polygonOffset = true
+        own.polygonOffsetFactor = -3
+        own.polygonOffsetUnits = -3
+        if (o.name === 'GlassesLens') {
+          own.transparent = true
+          own.depthWrite = false
+        }
+        mesh.material = own
+        mesh.userData.wwGlassMat = true
+      }
+      mesh.renderOrder = o.name === 'GlassesLens' ? 3 : 2
+      return
+    }
+    const hairish = o.name.startsWith('Hair_') || o.name === 'HairCap' || o.name === 'Hair' || o.name === 'Eyebrows'
+    if (!hairish || Array.isArray(mesh.material)) return
+    if (o.name.startsWith('Hair_') || o.name === 'HairCap') restoreHairPositions(mesh)
+    clipHairMaterial(mesh.material as MeshStandardMaterial, clip)
+    mesh.renderOrder = 0
+    mesh.onBeforeRender = () => {
+      if (head) clip.headInv.copy(head.matrixWorld).invert()
+    }
+  })
+  clip.on.value = glassesOn ? 1 : 0
+}
+
 /** Show the meshes a loadout wears and hide what each worn slot covers. */
 export function setClothing(root: Object3D, wardrobe: WardrobeMeta, worn: Worn) {
   root.userData.wwWorn = worn
   refreshVisibility(root, wardrobe)
+  tuckHairFromGlasses(root)
 }
 
 const textureLoader = new TextureLoader()
@@ -422,6 +620,8 @@ export function applyAppearance(root: Object3D, wardrobe: WardrobeMeta, look: Ap
     put(mats.hair, `${HAIR_DIR}/${look.hair}.png`)
   }
   if (mats.eyes) mats.eyes.color.set('#ffffff')
+  // After the hair materials exist, so the clip is on the materials that draw.
+  tuckHairFromGlasses(root)
   return Promise.all(jobs).then(() => undefined)
 }
 
@@ -530,6 +730,7 @@ export function applyStudioPose(root: Object3D, body: string, spell: SpellClip |
     poseWandCast(root, SPELL_KIND[spell], t, cast, body === 'idle')
   }
   applyWandGrip(root)
+  keepWandClear(root)
   const axis = (globalThis as typeof globalThis & {
     __WW_AXIS__?: { bone: string; axis: 'x' | 'y' | 'z'; rad: number }
   }).__WW_AXIS__
