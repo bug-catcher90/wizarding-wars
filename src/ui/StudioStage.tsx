@@ -56,16 +56,26 @@ export function StudioLights() {
   )
 }
 
+/** Hogwarts-Legacy haze: no floor ring, just a dusty veil in our ink and gold. */
 export function StudioFloor() {
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <circleGeometry args={[2.1, 48]} />
-        <meshStandardMaterial color="#1c2430" roughness={0.88} />
+      <fog attach="fog" args={['#1a120e', 4.2, 12]} />
+      <mesh position={[0, 1.15, -3.2]}>
+        <planeGeometry args={[22, 12]} />
+        <meshBasicMaterial color="#2c1c12" transparent opacity={0.7} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-        <ringGeometry args={[0.72, 0.78, 48]} />
-        <meshBasicMaterial color="#d4b15a" />
+      <mesh position={[-3.6, 1.5, -2.2]} rotation={[0, 0.45, 0]}>
+        <planeGeometry args={[10, 9]} />
+        <meshBasicMaterial color="#4a3420" transparent opacity={0.28} />
+      </mesh>
+      <mesh position={[4.0, 1.7, -2.4]} rotation={[0, -0.4, 0]}>
+        <planeGeometry args={[10, 9]} />
+        <meshBasicMaterial color="#3a2818" transparent opacity={0.22} />
+      </mesh>
+      <mesh position={[0.4, 2.2, -2.8]} rotation={[0.08, 0, 0]}>
+        <planeGeometry args={[14, 8]} />
+        <meshBasicMaterial color="#5a4030" transparent opacity={0.1} />
       </mesh>
     </>
   )
@@ -93,7 +103,7 @@ export function StudioCanvas({
         style={{ width: '100%', height: '100%', display: 'block' }}
         resize={{ debounce: 0 }}
         onCreated={({ gl, size }) => {
-          gl.setClearColor(alpha ? '#000000' : '#141c28', alpha ? 0 : 1)
+          gl.setClearColor(alpha ? '#000000' : '#1a120e', alpha ? 0 : 1)
           gl.setSize(size.width || window.innerWidth, size.height || window.innerHeight, false)
         }}
       >

@@ -6,6 +6,7 @@ import { Atmosphere } from '../game/scene/Castle'
 import { sfx, unlockAudio } from '../game/audio'
 import { useCanvasQuality } from '../game/graphics'
 import { useGame } from '../state/store'
+import { HudBack, HudBtn } from './HudChrome'
 import { ProfileMark } from './ProfileMark'
 import { PlayerFigure, StudioCamera, StudioCanvas, StudioLights } from './StudioStage'
 
@@ -66,6 +67,7 @@ export function MainMenu() {
   const setPhase = useGame((s) => s.setPhase)
   return (
     <Stage>
+      <h1 className="menu-title">Wizarding Wars</h1>
       <div className="menu">
         <div className="menu-col">
           <div className="menu-id">
@@ -109,9 +111,7 @@ export function GameSelect() {
     <Stage>
       <div className="overlay" style={{ justifyContent: 'flex-start', paddingTop: 48 }}>
         <div className="nav">
-          <button className="btn ghost" onClick={() => setPhase('menu')}>
-            Back
-          </button>
+          <span />
           <h2>Go to War</h2>
           <span className="muted">Pick a mode</span>
         </div>
@@ -150,6 +150,16 @@ export function GameSelect() {
             Play
           </button>
         </div>
+        <HudBack>
+          <HudBtn
+            onClick={() => {
+              sfx.ui()
+              setPhase('menu')
+            }}
+          >
+            Back
+          </HudBtn>
+        </HudBack>
       </div>
     </Stage>
   )

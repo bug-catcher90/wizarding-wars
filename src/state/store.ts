@@ -27,6 +27,7 @@ type Store = {
   level: number
   xp: number
   appearance: Appearance
+  gold: number
   talents: Record<string, boolean>
   settings: Settings
   selectedGame: string
@@ -83,6 +84,7 @@ export const useGame = create<Store>()(
       level: 1,
       xp: 0,
       appearance: DEFAULT_APPEARANCE,
+      gold: 250,
       talents: {},
       settings: DEFAULT_SETTINGS,
       selectedGame: 'wardfall',
@@ -162,6 +164,7 @@ export const useGame = create<Store>()(
         level: s.level,
         xp: s.xp,
         appearance: s.appearance,
+        gold: s.gold,
         talents: s.talents,
         settings: s.settings,
         wardrobe: s.wardrobe,
@@ -175,6 +178,7 @@ export const useGame = create<Store>()(
           ...current,
           ...p,
           appearance: cleanAppearance(p.appearance),
+          gold: typeof p.gold === 'number' ? Math.max(0, Math.round(p.gold)) : current.gold,
           settings: cleanSettings(p.settings),
           talents: p.talents && typeof p.talents === 'object' ? p.talents : {},
           wardrobe: p.wardrobe ?? current.wardrobe,

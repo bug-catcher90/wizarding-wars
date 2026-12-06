@@ -1,5 +1,6 @@
 import { TEAM_BY_ID } from '../data/teams'
 import { useGame } from '../state/store'
+import { HudBack, HudBtn } from './HudChrome'
 import { Stage } from './Lobby'
 
 export function Results() {
@@ -15,10 +16,10 @@ export function Results() {
           <p className="subtitle">{result?.detail}</p>
           {team && <p style={{ color: team.colors.secondary }}>{team.name} · {result?.kills} rivals felled</p>}
           {result?.xpGained != null && <p className="lg-gold">+{result.xpGained} experience</p>}
-          <div className="row">
-            <button className="btn primary" onClick={again}>Return to menu</button>
-          </div>
         </div>
+        <HudBack>
+          <HudBtn onClick={again}>Back</HudBtn>
+        </HudBack>
       </div>
     </Stage>
   )

@@ -1,4 +1,5 @@
 export type Gender = 'male' | 'female'
+export type WandHand = 'left' | 'right'
 
 /** What a player can change about the wizard itself. Ids match the character build. */
 export type Appearance = {
@@ -7,11 +8,17 @@ export type Appearance = {
   hair: string
   hairColor: string
   eyes: string
+  hand: WandHand
 }
 
 export const GENDERS: { id: Gender; name: string }[] = [
   { id: 'female', name: 'Witch' },
   { id: 'male', name: 'Wizard' },
+]
+
+export const WAND_HANDS: { id: WandHand; name: string }[] = [
+  { id: 'right', name: 'Right' },
+  { id: 'left', name: 'Left' },
 ]
 
 export type SkinTone = {
@@ -89,6 +96,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   hair: 'bob02',
   hairColor: 'chestnut',
   eyes: 'green',
+  hand: 'right',
 }
 
 const byId = <T extends { id: string }>(list: T[], id: string) => list.find((x) => x.id === id) ?? list[0]
@@ -107,6 +115,7 @@ export function cleanAppearance(a: Partial<Appearance> | undefined): Appearance 
     hair: HAIR_STYLES.some((s) => s.id === a?.hair) ? a!.hair! : d.hair,
     hairColor: HAIR_COLORS.some((s) => s.id === a?.hairColor) ? a!.hairColor! : d.hairColor,
     eyes: EYE_COLORS.some((s) => s.id === a?.eyes) ? a!.eyes! : d.eyes,
+    hand: a?.hand === 'left' || a?.hand === 'right' ? a.hand : d.hand,
   }
 }
 
@@ -126,5 +135,6 @@ export function appearanceFor(seed: string): Appearance {
     hair: pick(styles).id,
     hairColor: pick(HAIR_COLORS.slice(0, 10)).id,
     eyes: pick(EYE_COLORS).id,
+    hand: pick(WAND_HANDS).id,
   }
 }

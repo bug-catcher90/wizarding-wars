@@ -663,16 +663,17 @@ export function attachPreviewWand(root: Object3D) {
  * shaft points forward-up. Arm −Z raises; past ~−0.35 the hand climbs to
  * the ear (punch / phone pose). ForeArm −Z past ~−0.35 folds behind the back.
  */
-export function poseWandReady(root: Object3D, k = 1) {
+export function poseWandReady(root: Object3D, k = 1, side: 'Left' | 'Right' = 'Right') {
   const s = Math.max(0.2, k)
-  addLocalAxis(root, 'RightShoulder', AXIS_X, -0.05 * s)
-  addLocalAxis(root, 'RightArm', AXIS_Z, -0.1 * s)
-  addLocalAxis(root, 'RightArm', AXIS_Y, 0.08 * s)
-  addLocalAxis(root, 'RightForeArm', AXIS_Z, -0.12 * s)
-  addLocalAxis(root, 'RightForeArm', AXIS_Y, -0.22 * s)
-  addLocalAxis(root, 'RightHand', AXIS_X, 0.28 * s)
-  addLocalAxis(root, 'RightHand', AXIS_Y, 0.16 * s)
-  addLocalAxis(root, 'RightHand', AXIS_Z, -0.06 * s)
+  const sx = side === 'Left' ? -1 : 1
+  addLocalAxis(root, `${side}Shoulder`, AXIS_X, -0.05 * s)
+  addLocalAxis(root, `${side}Arm`, AXIS_Z, -0.1 * s)
+  addLocalAxis(root, `${side}Arm`, AXIS_Y, 0.08 * s * sx)
+  addLocalAxis(root, `${side}ForeArm`, AXIS_Z, -0.12 * s)
+  addLocalAxis(root, `${side}ForeArm`, AXIS_Y, -0.22 * s * sx)
+  addLocalAxis(root, `${side}Hand`, AXIS_X, 0.28 * s)
+  addLocalAxis(root, `${side}Hand`, AXIS_Y, 0.16 * s * sx)
+  addLocalAxis(root, `${side}Hand`, AXIS_Z, -0.06 * s)
 }
 
 export function poseWandGuard(root: Object3D, lift = 1, freezeLeft = false) {

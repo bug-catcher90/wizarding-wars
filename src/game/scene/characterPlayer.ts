@@ -9,6 +9,7 @@ import {
   Material,
   Mesh,
   MeshStandardMaterial,
+  SkinnedMesh,
   Object3D,
   Quaternion,
   SRGBColorSpace,
@@ -38,6 +39,7 @@ import {
   applyWandGrip,
   beginWandPose,
   endWandPose,
+  retuneWand,
   poseCrouchArms,
   poseWandCast,
   setupWandRig,
@@ -286,6 +288,25 @@ const HAIR_DIR = '/models/character/hair'
 /** Mean brightness of the hair pictures (appearance_textures.py), so a swatch reads true. */
 const HAIR_LEVEL = 0.6
 
+function handWeights(mesh: Mesh): Float32Array | null {
+  const skinned = mesh as SkinnedMesh
+  if (!skinned.isSkinnedMesh || !skinned.skeleton || !skinned.geometry.attributes.skinIndex) return null
+  const bones = skinned.skeleton.bones
+  const handish = (n: string) => /Hand|Thumb|Index|Middle|Ring|Pinky/.test(n)
+  const si = skinned.geometry.attributes.skinIndex
+  const sw = skinned.geometry.attributes.skinWeight
+  const out = new Float32Array(si.count)
+  for (let i = 0; i < si.count; i++) {
+    let w = 0
+    for (let k = 0; k < 4; k++) {
+      const b = bones[si.getComponent(i, k)]
+      if (b && handish(b.name)) w += sw.getComponent(i, k)
+    }
+    out[i] = w
+  }
+  return out
+}
+
 function setGender(root: Object3D, wardrobe: WardrobeMeta, gender: Gender) {
   const rec = wardrobe.appearance?.genders[gender]
   if (!rec) return
@@ -296,9 +317,17 @@ function setGender(root: Object3D, wardrobe: WardrobeMeta, gender: Gender) {
     const delta = shapes.deltas[rec.shape]
     const pos = mesh.geometry.attributes.position
     const base = shapes.base
+    const dedicatedHand = /hand|glove/i.test(o.name) && !/head/i.test(o.name)
+    const hands = dedicatedHand ? null : handWeights(mesh)
     for (let i = 0; i < pos.count; i++) {
       const k = i * 3
-      pos.setXYZ(i, base[k] + (delta ? delta[k] : 0), base[k + 1] + (delta ? delta[k + 1] : 0), base[k + 2] + (delta ? delta[k + 2] : 0))
+      // Sex shape keys warp Mixamo fingers off the bind. Keep the palm
+      // and digits on the grip mesh the wand solver was authored against.
+      const keep = dedicatedHand || (hands != null && hands[i] > 0.35)
+      const dx = !keep && delta ? delta[k] : 0
+      const dy = !keep && delta ? delta[k + 1] : 0
+      const dz = !keep && delta ? delta[k + 2] : 0
+      pos.setXYZ(i, base[k] + dx, base[k + 1] + dy, base[k + 2] + dz)
     }
     pos.needsUpdate = true
     shapes.current = rec.shape
@@ -330,6 +359,7 @@ export function applyAppearance(root: Object3D, wardrobe: WardrobeMeta, look: Ap
   root.userData.wwHair = look.hair
   setGender(root, wardrobe, look.gender)
   refreshVisibility(root, wardrobe)
+  retuneWand(root, look.hand ?? 'right')
 
   const mats = (root.userData.wwMaterials ??= { flat: new Map(), owned: new Set() }) as LookMaterials
   const tone = skinTone(look.skin)
@@ -489,7 +519,8 @@ export function applyStudioPose(root: Object3D, body: string, spell: SpellClip |
   beginWandPose(root)
   const crouched = stance === 'crouch' || body.startsWith('crouch')
   if (body === 'idle' || body === 'walk' || body === 'run') poseUnhunch(root)
-  if (body === 'idle') poseWandReady(root, 0.7)
+  const leftHand = (root.userData.wwLook as { hand?: string } | undefined)?.hand === 'left'
+  if (body === 'idle') poseWandReady(root, 0.7, leftHand ? 'Left' : 'Right')
   if (crouched) {
     poseOpenCrouch(root)
     poseCrouchArms(root)

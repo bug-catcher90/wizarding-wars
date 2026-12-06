@@ -5,7 +5,6 @@ import {
   ASSET_BY_ID,
   GEAR_SLOTS,
   SLOT_LABEL,
-  SLOT_SIDE,
   fullLoadout,
   wornSlots,
   type GearSlot,
@@ -16,8 +15,12 @@ import { CharacterStudioFigure, type StudioPose } from '../game/scene/CharacterS
 import type { BodyClip, SpellClip, Stance } from '../game/scene/characterPlayer'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
+import { HudBack, HudBtn, StatPills, WandGlyph } from './HudChrome'
 import { ProfileMark } from './ProfileMark'
 import { StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
+
+const LEFT_SLOTS: GearSlot[] = ['handwear', 'facewear', 'headwear']
+const RIGHT_SLOTS: GearSlot[] = ['robes', 'outfit', 'shoes']
 
 const BODY_BUTTONS: { id: BodyClip | 'jump'; label: string }[] = [
   { id: 'idle', label: 'Stand' },
@@ -58,7 +61,6 @@ function SlotCard({ slot, equippedId, onOpen, onToggle }: {
   onToggle: () => void
 }) {
   const asset = equippedId ? ASSET_BY_ID[equippedId] : null
-  const offer = ASSETS_BY_SLOT[slot][0]
   return (
     <button
       className={`lg-slot ${asset ? 'filled' : 'empty'}`}
@@ -69,10 +71,10 @@ function SlotCard({ slot, equippedId, onOpen, onToggle }: {
       }}
       aria-label={SLOT_LABEL[slot]}
     >
-      <div className="lg-slot-face">
-        {offer?.icon && <img src={offer.icon} alt="" draggable={false} />}
-      </div>
       <div className="lg-slot-label">{SLOT_LABEL[slot]}</div>
+      <div className="lg-slot-face">
+        {asset?.icon && <img src={asset.icon} alt="" draggable={false} />}
+      </div>
     </button>
   )
 }
@@ -240,8 +242,8 @@ export function LookingGlass() {
 
   const worn = useMemo(() => wornSlots(loadout), [loadout])
   const pose: StudioPose = { body, spell, stance, worn }
-  const leftSlots = GEAR_SLOTS.filter((slot) => SLOT_SIDE[slot] === 'left')
-  const rightSlots = GEAR_SLOTS.filter((slot) => SLOT_SIDE[slot] === 'right')
+  const leftSlots = LEFT_SLOTS
+  const rightSlots = RIGHT_SLOTS
   const slotCards = (slots: readonly GearSlot[]) =>
     slots.map((slot) => (
       <SlotCard
@@ -263,8 +265,6 @@ export function LookingGlass() {
     <div className={`app looking-glass ${openSlot ? 'inspecting' : ''}`}>
       <StudioCanvas>
         <StudioCamera />
-        <color attach="background" args={['#141c28']} />
-        <fog attach="fog" args={['#141c28', 10, 22]} />
         <StudioLights />
         <StudioFloor />
         <CharacterStudioFigure pose={pose} yaw={yaw} look={look} onSpellEnd={() => setSpell(null)} />
@@ -272,49 +272,17 @@ export function LookingGlass() {
 
       <header className="lg-top">
         <ProfileMark />
-        <div className="lg-top-right">
-          <div className="lg-stats">
-            <div><span>Health</span><b>{stats.health}</b></div>
-            <div><span>Defence</span><b>{stats.defence}</b></div>
-            <div><span>Offence</span><b>{stats.offence}</b></div>
-          </div>
-          <div className="lg-actions">
-            <button
-              className="btn ghost"
-              onClick={() => {
-                sfx.ui()
-                resetWardrobe(false)
-                setOpenSlot(null)
-                setStance('stand')
-                setBody('idle')
-                setSpell(null)
-              }}
-            >
-              Nude reset
-            </button>
-            <button
-              className="btn ghost"
-              onClick={() => {
-                sfx.confirm()
-                setWardrobe(fullLoadout())
-              }}
-            >
-              Wear all
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                sfx.ui()
-                if (openSlot) setOpenSlot(null)
-                else setPhase('menu')
-              }}
-            >
-              Back
-            </button>
-          </div>
-        </div>
+        <StatPills health={stats.health} defence={stats.defence} offence={stats.offence} />
       </header>
 
+      <div className={`lg-wand ${openSlot ? 'gone' : ''}`}>
+        <div className="lg-slot filled">
+          <div className="lg-slot-label">Wand</div>
+          <div className="lg-slot-face">
+            <WandGlyph />
+          </div>
+        </div>
+      </div>
       <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>{slotCards(leftSlots)}</div>
       <div className={`lg-slots right ${openSlot ? 'gone' : ''}`}>{slotCards(rightSlots)}</div>
 
@@ -398,6 +366,39 @@ export function LookingGlass() {
         </div>
       </div>
 
+      <HudBack>
+        <HudBtn
+          kind="ghost"
+          onClick={() => {
+            sfx.ui()
+            resetWardrobe(false)
+            setOpenSlot(null)
+            setStance('stand')
+            setBody('idle')
+            setSpell(null)
+          }}
+        >
+          Reset
+        </HudBtn>
+        <HudBtn
+          kind="ghost"
+          onClick={() => {
+            sfx.confirm()
+            setWardrobe(fullLoadout())
+          }}
+        >
+          Wear all
+        </HudBtn>
+        <HudBtn
+          onClick={() => {
+            sfx.ui()
+            if (openSlot) setOpenSlot(null)
+            else setPhase('menu')
+          }}
+        >
+          Back
+        </HudBtn>
+      </HudBack>
     </div>
   )
 }

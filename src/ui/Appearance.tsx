@@ -5,24 +5,28 @@ import {
   HAIR_COLORS,
   HAIR_STYLES,
   SKIN_TONES,
+  WAND_HANDS,
   eyeColor,
   hairIcon,
   skinTone,
   type Appearance as Look,
   type Gender,
+  type WandHand,
 } from '../data/appearance'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
+import { EyeGlyph, GenderGlyph, HandGlyph, HudBack, HudBtn } from './HudChrome'
 import { ProfileMark } from './ProfileMark'
 import { PlayerFigure, StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
 
-type Panel = 'gender' | 'skin' | 'hair' | 'eyes'
+type Panel = 'gender' | 'skin' | 'hair' | 'eyes' | 'hand'
 
 const PANELS: { id: Panel; label: string }[] = [
   { id: 'gender', label: 'Gender' },
   { id: 'skin', label: 'Skin' },
   { id: 'hair', label: 'Hair' },
   { id: 'eyes', label: 'Eyes' },
+  { id: 'hand', label: 'Wand hand' },
 ]
 
 function Swatch({ color, selected, label, onPick }: { color: string; selected: boolean; label: string; onPick: () => void }) {
@@ -35,24 +39,6 @@ function Swatch({ color, selected, label, onPick }: { color: string; selected: b
       title={label}
       onClick={onPick}
     />
-  )
-}
-
-function GenderGlyph({ gender }: { gender: Gender }) {
-  return (
-    <svg className="ap-silhouette" viewBox="0 0 48 48" aria-hidden="true">
-      {gender === 'female' ? (
-        <>
-          <ellipse cx="24" cy="16" rx="8" ry="9" />
-          <path d="M14 44c1.5-12 4-18 10-18s8.5 6 10 18" />
-        </>
-      ) : (
-        <>
-          <ellipse cx="24" cy="15" rx="8.5" ry="9" />
-          <path d="M12 44c1-10 5-16 12-16s11 6 12 16" />
-        </>
-      )}
-    </svg>
   )
 }
 
@@ -90,8 +76,6 @@ export function AppearancePage() {
   return (
     <div className="app looking-glass">
       <StudioCanvas>
-        <color attach="background" args={['#141c28']} />
-        <fog attach="fog" args={['#141c28', 10, 22]} />
         <StudioCamera />
         <StudioLights />
         <StudioFloor />
@@ -100,9 +84,6 @@ export function AppearancePage() {
 
       <header className="lg-top">
         <ProfileMark editable />
-        <button className="btn" onClick={() => setPhase('menu')}>
-          Back
-        </button>
       </header>
 
       <div className="lg-slots left">
@@ -116,6 +97,7 @@ export function AppearancePage() {
               setPanel(p.id)
             }}
           >
+            <div className="lg-slot-label">{p.label}</div>
             <div className="lg-slot-face">
               {p.id === 'skin' && <i className="ap-preview" style={{ background: skin.swatch }} />}
               {p.id === 'hair' && (
@@ -128,10 +110,10 @@ export function AppearancePage() {
                   }}
                 />
               )}
-              {p.id === 'eyes' && <i className="ap-preview" style={{ background: iris.color }} />}
+              {p.id === 'eyes' && <EyeGlyph color={iris.color} />}
               {p.id === 'gender' && <GenderGlyph gender={look.gender} />}
+              {p.id === 'hand' && <HandGlyph side={look.hand} />}
             </div>
-            <div className="lg-slot-label">{p.label}</div>
           </button>
         ))}
       </div>
@@ -145,9 +127,10 @@ export function AppearancePage() {
                 type="button"
                 className={`lg-tile ${look.gender === g.id ? 'selected' : ''}`}
                 aria-label={g.name}
-                onClick={() => pick({ gender: g.id })}
+                onClick={() => pick({ gender: g.id as Gender })}
               >
                 <GenderGlyph gender={g.id} />
+                <span className="lg-tile-stats">{g.name}</span>
               </button>
             ))}
           </div>
@@ -189,13 +172,49 @@ export function AppearancePage() {
           </>
         )}
         {panel === 'eyes' && (
-          <div className="ap-swatches">
+          <div className="lg-tiles">
             {EYE_COLORS.map((c) => (
-              <Swatch key={c.id} color={c.color} selected={look.eyes === c.id} label={c.name} onPick={() => pick({ eyes: c.id })} />
+              <button
+                key={c.id}
+                type="button"
+                className={`lg-tile ${look.eyes === c.id ? 'selected' : ''}`}
+                aria-label={c.name}
+                onClick={() => pick({ eyes: c.id })}
+              >
+                <EyeGlyph color={c.color} />
+                <span className="lg-tile-stats">{c.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {panel === 'hand' && (
+          <div className="lg-tiles">
+            {WAND_HANDS.map((h) => (
+              <button
+                key={h.id}
+                type="button"
+                className={`lg-tile ${look.hand === h.id ? 'selected' : ''}`}
+                aria-label={h.name}
+                onClick={() => pick({ hand: h.id as WandHand })}
+              >
+                <HandGlyph side={h.id} />
+                <span className="lg-tile-stats">{h.name}</span>
+              </button>
             ))}
           </div>
         )}
       </aside>
+
+      <HudBack>
+        <HudBtn
+          onClick={() => {
+            sfx.ui()
+            setPhase('menu')
+          }}
+        >
+          Back
+        </HudBtn>
+      </HudBack>
     </div>
   )
 }

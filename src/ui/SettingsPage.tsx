@@ -4,6 +4,7 @@ import { MAX_LEVEL } from '../data/talents'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
 import { Stage } from './Lobby'
+import { HudBack, HudBtn } from './HudChrome'
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -36,9 +37,7 @@ export function SettingsPage() {
     <Stage>
       <div className="overlay" style={{ justifyContent: 'flex-start', paddingTop: 48, overflow: 'auto' }}>
         <div className="nav">
-          <button className="btn ghost" onClick={() => setPhase('menu')}>
-            Back
-          </button>
+          <span />
           <h2>Settings</h2>
           <span className="muted">Only things the game actually reads</span>
         </div>
@@ -103,6 +102,16 @@ export function SettingsPage() {
             <b>{level}</b>
           </Row>
         </div>
+        <HudBack>
+          <HudBtn
+            onClick={() => {
+              sfx.ui()
+              setPhase('menu')
+            }}
+          >
+            Back
+          </HudBtn>
+        </HudBack>
       </div>
     </Stage>
   )

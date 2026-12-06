@@ -32,10 +32,13 @@ type Finger = {
 }
 
 type JointPose = { bone: Object3D; q: Quaternion }
-type Tracked = { bone: Object3D; clip: Quaternion; written: Quaternion }
+type Tracked = { bone: Object3D; clip: Quaternion; written: Quaternion; bind: Quaternion }
+
+type HandSide = 'Left' | 'Right'
 
 type Rig = {
   root: Object3D
+  side: HandSide
   hips: Object3D
   spine: Object3D[]
   neck: Object3D
@@ -58,6 +61,7 @@ type Rig = {
   tracked: Tracked[]
   hipsClip: Vector3
   hipsWritten: Vector3
+  hipsBind: Vector3
   solved: Object3D[]
   base: Quaternion[]
 }
@@ -267,7 +271,7 @@ function palmSurface(root: Object3D, frame: HandFrame) {
  * and index. Fingers are then closed numerically onto that shaft.
  */
 function solveGrip(root: Object3D, rig: Rig) {
-  const frame = handFrame(root, 'Right')
+  const frame = handFrame(root, rig.side)
   const { hand, F, K, P } = frame
   const palm = palmSurface(root, frame)
   const dir = F.clone().multiplyScalar(Math.cos(WAND_TILT)).addScaledVector(K, Math.sin(WAND_TILT)).normalize()
@@ -299,7 +303,7 @@ function solveGrip(root: Object3D, rig: Rig) {
     return d
   }
   for (const name of ['Index', 'Middle', 'Ring', 'Pinky']) {
-    const f = makeFinger(root, 'Right', name, frame)
+    const f = makeFinger(root, rig.side, name, frame)
     let curl = 1.72
     if (name === 'Index') {
       // The index lies over the shaft and stops where it touches: the pinch.
@@ -327,16 +331,16 @@ function solveGrip(root: Object3D, rig: Rig) {
   }
 
   // Thumb pad presses the shaft against the index finger.
-  const t = [1, 2, 3].map((i) => bone(root, `RightHandThumb${i}`))
+  const t = [1, 2, 3].map((i) => bone(root, `${rig.side}HandThumb${i}`))
   const rest = t.map((j) => j.quaternion.clone())
   const reach = t[2].position.length() * 0.8
   const tipLocal = t[2].position.clone().normalize().applyQuaternion(rest[2].clone().invert()).multiplyScalar(reach)
   const base = handLocal(hand, t[0]).clone()
   const mcp = handLocal(hand, t[1]).clone()
   const span = t[1].position.length() + t[2].position.length() + reach
-  const indexMid = handLocal(hand, bone(root, 'RightHandIndex1'))
+  const indexMid = handLocal(hand, bone(root, `${rig.side}HandIndex1`))
     .clone()
-    .lerp(handLocal(hand, bone(root, 'RightHandIndex2')), 0.5)
+    .lerp(handLocal(hand, bone(root, `${rig.side}HandIndex2`)), 0.5)
   let s = indexMid.sub(centre).dot(dir) + 0.012
   const target = new Vector3()
   for (let i = 0; i < 12; i++) {
@@ -387,11 +391,12 @@ function solveGrip(root: Object3D, rig: Rig) {
   ;(globalThis as { __WW_GRIP__?: unknown }).__WW_GRIP__ = info
 }
 
-function solveLeftHand(root: Object3D, rig: Rig) {
-  const frame = handFrame(root, 'Left')
+function solveOffHand(root: Object3D, rig: Rig) {
+  const off: HandSide = rig.side === 'Left' ? 'Right' : 'Left'
+  const frame = handFrame(root, off)
   const profile = [1, 1.08, 1.18, 1.3]
   ;['Index', 'Middle', 'Ring', 'Pinky'].forEach((name, n) => {
-    const f = makeFinger(root, 'Left', name, frame)
+    const f = makeFinger(root, off, name, frame)
     curlFinger(f, 0.42 * profile[n], [0.7, 1, 0.6])
     for (let i = 0; i < 3; i++) rig.leftRelaxed.push({ bone: f.joints[i], q: f.joints[i].quaternion.clone() })
     curlFinger(f, 0.16 * profile[n], [0.7, 1, 0.6])
@@ -399,7 +404,7 @@ function solveLeftHand(root: Object3D, rig: Rig) {
     for (let i = 0; i < 3; i++) f.joints[i].quaternion.copy(f.rest[i])
   })
   for (let i = 1; i <= 3; i++) {
-    const b = bone(root, `LeftHandThumb${i}`)
+    const b = bone(root, `${off}HandThumb${i}`)
     rig.leftRelaxed.push({ bone: b, q: b.quaternion.clone() })
     rig.leftOpen.push({ bone: b, q: b.quaternion.clone() })
   }
@@ -414,6 +419,7 @@ export function setupWandRig(root: Object3D) {
   const back = new Vector3(0, 0, -1)
   const rig: Rig = {
     root,
+    side: 'Right',
     hips,
     spine: [bone(root, 'Spine'), bone(root, 'Spine1'), chest],
     neck: bone(root, 'Neck'),
@@ -436,17 +442,23 @@ export function setupWandRig(root: Object3D) {
     tracked: [],
     hipsClip: hips.position.clone(),
     hipsWritten: new Vector3(NaN, NaN, NaN),
+    hipsBind: hips.position.clone(),
     solved: [],
     base: [],
   }
   rig.armLen = rig.rArm.l1 + rig.rArm.l2
-  solveGrip(root, rig)
-  solveLeftHand(root, rig)
   root.traverse((o) => {
     if ((o as { isBone?: boolean }).isBone) {
-      rig.tracked.push({ bone: o, clip: o.quaternion.clone(), written: new Quaternion(NaN, NaN, NaN, NaN) })
+      rig.tracked.push({
+        bone: o,
+        clip: o.quaternion.clone(),
+        written: new Quaternion(NaN, NaN, NaN, NaN),
+        bind: o.quaternion.clone(),
+      })
     }
   })
+  solveGrip(root, rig)
+  solveOffHand(root, rig)
   rig.solved = [
     hips,
     ...rig.spine,
@@ -472,6 +484,24 @@ export function setupWandRig(root: Object3D) {
   rig.base = rig.solved.map(() => new Quaternion())
   rigs.set(root, rig)
   return rig
+}
+
+/** Re-seat the wand after a left/right hand change. Always solved in bind pose. */
+export function retuneWand(root: Object3D, hand: 'left' | 'right' = 'right') {
+  const rig = rigs.get(root)
+  if (!rig) return
+  const next: HandSide = hand === 'left' ? 'Left' : 'Right'
+  if (rig.side === next && rig.grip.length) return
+  rig.side = next
+  rig.grip = []
+  rig.leftRelaxed = []
+  rig.leftOpen = []
+  for (const t of rig.tracked) t.bone.quaternion.copy(t.bind)
+  rig.hips.position.copy(rig.hipsBind)
+  root.updateMatrixWorld(true)
+  begin(root)
+  solveGrip(root, rig)
+  solveOffHand(root, rig)
 }
 
 /**
@@ -892,15 +922,20 @@ export function poseWandCast(root: Object3D, kind: CastKind, u: number, stance: 
   const hipsBasePos = rig.hips.position.clone()
 
   const chest = charP(rig.spine[2], new Vector3())
-  const rHome = chest.clone().add(rig.rArm.home)
-  const lHome = chest.clone().add(rig.lArm.home)
+  const sx: -1 | 1 = rig.side === 'Left' ? -1 : 1
+  const wandArm = sx < 0 ? rig.lArm : rig.rArm
+  const offArm = sx < 0 ? rig.rArm : rig.lArm
+  const wandSh = sx < 0 ? rig.lShoulder : rig.rShoulder
+  const offSh = sx < 0 ? rig.rShoulder : rig.lShoulder
+  const rHome = chest.clone().add(wandArm.home)
+  const lHome = chest.clone().add(offArm.home)
   const toUnits = (p: Vector3, home: Vector3): V3 => [(p.x - home.x) / L, (p.y - home.y) / L, (p.z - home.z) / L]
-  const handBase = toUnits(charP(rig.rArm.end, new Vector3()), rHome)
-  const offBase = toUnits(charP(rig.lArm.end, new Vector3()), lHome)
-  const aimV = rig.wandDir.clone().applyQuaternion(charQ(rig.rArm.end, new Quaternion()))
+  const handBase = toUnits(charP(wandArm.end, new Vector3()), rHome)
+  const offBase = toUnits(charP(offArm.end, new Vector3()), lHome)
+  const aimV = rig.wandDir.clone().applyQuaternion(charQ(wandArm.end, new Quaternion()))
   const aimBase: V3 = [aimV.x, aimV.y, aimV.z]
-  const poleBase = basePole(rig.rArm, ELBOW_DOWN)
-  const offPoleBase = basePole(rig.lArm, OFF_POLE)
+  const poleBase = basePole(wandArm, ELBOW_DOWN)
+  const offPoleBase = basePole(offArm, OFF_POLE)
   const neckBase = charQ(rig.neck, new Quaternion())
   const headBase = charQ(rig.head, new Quaternion())
   const rFootBase = legs ? footBase(rig.rLeg, rig.rToe, -1) : null
@@ -955,15 +990,25 @@ export function poseWandCast(root: Object3D, kind: CastKind, u: number, stance: 
   setCharQ(rig.neck, charQ(rig.neck, new Quaternion()).slerp(neckBase, 0.45))
   setCharQ(rig.head, charQ(rig.head, new Quaternion()).slerp(headBase, 0.78))
 
+  if (sx < 0) {
+    hand.x *= -1
+    aim.x *= -1
+    pole.x *= -1
+    off.x *= -1
+    offPole.x *= -1
+    torso.x *= -1
+    hipsOff.x *= -1
+  }
+
   const handTarget = rHome.clone().add(hipsOff).addScaledVector(hand, L)
-  liftClavicle(rig, rig.rShoulder, rig.rArm, handTarget, -1)
-  const rSolve = solveLimb(rig.rArm, handTarget, pole)
-  aimWand(rig, rig.rArm, rSolve, aim)
+  liftClavicle(rig, wandSh, wandArm, handTarget, sx < 0 ? 1 : -1)
+  const rSolve = solveLimb(wandArm, handTarget, pole)
+  aimWand(rig, wandArm, rSolve, aim)
 
   const offTarget = lHome.clone().add(hipsOff).addScaledVector(off, L)
-  liftClavicle(rig, rig.lShoulder, rig.lArm, offTarget, 1)
-  solveLimb(rig.lArm, offTarget, offPole)
-  rig.lArm.end.quaternion.copy(rig.lArm.endRest)
+  liftClavicle(rig, offSh, offArm, offTarget, sx)
+  solveLimb(offArm, offTarget, offPole)
+  offArm.end.quaternion.copy(offArm.endRest)
 
   const w = smooth(u / 0.1) * smooth((1 - u) / 0.14)
   if (w < 0.999) {
@@ -986,12 +1031,15 @@ export function poseCrouchArms(root: Object3D) {
   if (!rig) return
   begin(root)
   const L = rig.armLen
+  const sx: -1 | 1 = rig.side === 'Left' ? -1 : 1
+  const wandArm = sx < 0 ? rig.lArm : rig.rArm
+  const offArm = sx < 0 ? rig.rArm : rig.lArm
   const chest = charP(rig.spine[2], new Vector3())
-  const handTarget = chest.clone().add(rig.rArm.home).addScaledVector(vec([0.02, -0.5, 0.62]), L)
-  const rSolve = solveLimb(rig.rArm, handTarget, vec([-0.55, -0.45, -0.7]))
-  aimWand(rig, rig.rArm, rSolve, vec([0.05, 0.3, 0.95]))
-  const offTarget = chest.clone().add(rig.lArm.home).addScaledVector(vec([0.2, -0.86, 0.2]), L)
-  solveLimb(rig.lArm, offTarget, vec([0.5, -0.2, -0.85]))
-  rig.lArm.end.quaternion.copy(rig.lArm.endRest)
+  const handTarget = chest.clone().add(wandArm.home).addScaledVector(vec([0.02 * sx, -0.5, 0.62]), L)
+  const rSolve = solveLimb(wandArm, handTarget, vec([-0.55 * sx, -0.45, -0.7]))
+  aimWand(rig, wandArm, rSolve, vec([0.05 * sx, 0.3, 0.95]))
+  const offTarget = chest.clone().add(offArm.home).addScaledVector(vec([0.2 * sx, -0.86, 0.2]), L)
+  solveLimb(offArm, offTarget, vec([0.5 * sx, -0.2, -0.85]))
+  offArm.end.quaternion.copy(offArm.endRest)
   applyJoints(rig.leftRelaxed)
 }

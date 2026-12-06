@@ -11,6 +11,7 @@ import {
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
 import { Stage } from './Lobby'
+import { HudBack, HudBtn } from './HudChrome'
 import { ProfileMark } from './ProfileMark'
 
 export function SkillsPage() {
@@ -140,21 +141,26 @@ export function SkillsPage() {
           )}
         </aside>
 
-        <footer className="skills-foot">
-          <button
-            className="btn ghost"
-            onClick={() => {
-              sfx.ui()
-              respec()
-            }}
-          >
-            Respec
-          </button>
-          <button className="btn" onClick={() => setPhase('menu')}>
-            Back
-          </button>
-        </footer>
       </div>
+      <HudBack>
+        <HudBtn
+          kind="ghost"
+          onClick={() => {
+            sfx.ui()
+            respec()
+          }}
+        >
+          Reset
+        </HudBtn>
+        <HudBtn
+          onClick={() => {
+            sfx.ui()
+            setPhase('menu')
+          }}
+        >
+          Back
+        </HudBtn>
+      </HudBack>
     </Stage>
   )
 }
