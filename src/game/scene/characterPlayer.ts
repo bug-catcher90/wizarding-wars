@@ -2,8 +2,11 @@ import {
   AnimationAction,
   AnimationClip,
   AnimationMixer,
+  Color,
   LoopOnce,
   LoopRepeat,
+  Mesh,
+  MeshStandardMaterial,
   Object3D,
   Quaternion,
   Vector3,
@@ -34,6 +37,25 @@ import {
 
 export const CHARACTER_URL = '/models/character/wizard.glb'
 export const CLIPS_URL = '/models/character/clips.json'
+export const WARDROBE_URL = '/models/character/wardrobe.json'
+
+export type GearSlot = 'outfit' | 'shoes' | 'handwear' | 'robes' | 'headwear' | 'facewear'
+export type Worn = Partial<Record<GearSlot, boolean>>
+
+/**
+ * Written by the character build. `hide` lists slot bit masks (bit order is
+ * `slots`): a mesh is hidden while every slot of any one mask is worn, which
+ * is how skin and under-layers disappear exactly where a garment covers them.
+ */
+export type WardrobeMeta = {
+  slots: GearSlot[]
+  meshes: Record<string, { slot: GearSlot | 'body'; hide: number[]; tint?: 'robe' | 'accent' }>
+  /** How far a slot raises the figure, e.g. boot soles under the bare foot. */
+  lift?: Partial<Record<GearSlot, number>>
+}
+
+export const NOTHING_WORN: Worn = {}
+export const FULL_GEAR: Worn = { outfit: true, shoes: true, handwear: true, robes: true, headwear: true, facewear: true }
 
 export const BODY_CLIPS = [
   'idle',
@@ -70,6 +92,7 @@ export type CharacterKit = {
   clips: AnimationClip[]
   loco: LocoKit
   meta: Record<string, ClipMeta>
+  wardrobe: WardrobeMeta
 }
 
 const loader = new GLTFLoader()
@@ -107,11 +130,15 @@ export function loadCharacterKit(): Promise<CharacterKit> {
       fetch(CLIPS_URL)
         .then((r) => (r.ok ? r.json() : {}))
         .catch(() => ({})),
-    ]).then(([gltf, loco, meta]) => ({
+      fetch(WARDROBE_URL)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]).then(([gltf, loco, meta, wardrobe]) => ({
       scene: gltf.scene,
       clips: gltf.animations,
       loco,
       meta: meta as Record<string, ClipMeta>,
+      wardrobe: (wardrobe ?? { slots: [], meshes: {} }) as WardrobeMeta,
     }))
   }
   return kitPromise
@@ -124,25 +151,39 @@ export function cloneCharacter(kit: CharacterKit) {
   return cloned
 }
 
-const MESH_NAMES = {
-  body: ['Body'],
-  masked: ['BodyMasked'],
-  outfit: ['Tunic', 'Trousers', 'Boots'],
-  robe: ['Robe'],
-  always: ['Eyes', 'Teeth', 'Tongue', 'Hair', 'HairScalp', 'Eyebrows', 'Wand', 'WandTip'],
+/** Show the meshes a loadout wears and hide what each worn slot covers. */
+export function setClothing(root: Object3D, wardrobe: WardrobeMeta, worn: Worn) {
+  let mask = 0
+  wardrobe.slots.forEach((slot, i) => {
+    if (worn[slot]) mask |= 1 << i
+  })
+  root.traverse((o) => {
+    const rec = wardrobe.meshes[o.name]
+    if (!rec) return
+    const on = rec.slot === 'body' || !!worn[rec.slot]
+    o.visible = on && !rec.hide.some((m) => (mask & m) === m)
+  })
+  let lift = 0
+  for (const slot of wardrobe.slots) if (worn[slot]) lift = Math.max(lift, wardrobe.lift?.[slot] ?? 0)
+  root.position.y = lift
 }
 
-export function setClothing(root: Object3D, outfit: boolean, robe: boolean) {
-  const want = new Map<string, boolean>()
-  const clothed = outfit || robe
-  for (const n of MESH_NAMES.body) want.set(n, !clothed)
-  for (const n of MESH_NAMES.masked) want.set(n, clothed)
-  for (const n of MESH_NAMES.outfit) want.set(n, outfit)
-  for (const n of MESH_NAMES.robe) want.set(n, robe)
-  for (const n of MESH_NAMES.always) want.set(n, true)
+const tinted = new WeakSet<object>()
+
+/** Recolour the robe cloth and the accent pieces (lining, hat band) of one character. */
+export function tintWardrobe(root: Object3D, wardrobe: WardrobeMeta, colors: { robe?: string; accent?: string }) {
   root.traverse((o) => {
-    if (!('isMesh' in o) && !('isSkinnedMesh' in o)) return
-    if (want.has(o.name)) o.visible = want.get(o.name)!
+    const group = wardrobe.meshes[o.name]?.tint
+    const mesh = o as Mesh
+    if (!group || !mesh.isMesh || Array.isArray(mesh.material)) return
+    const want = colors[group]
+    if (!want) return
+    // Clones share materials; a tinted character needs its own.
+    if (!tinted.has(mesh.material)) {
+      mesh.material = mesh.material.clone()
+      tinted.add(mesh.material)
+    }
+    ;(mesh.material as MeshStandardMaterial).color = new Color(want)
   })
 }
 

@@ -12,14 +12,35 @@ Anatomically complete nude human exported from MakeHuman (hm08 mesh, Mixamo-rigg
 
 https://creativecommons.org/publicdomain/zero/1.0/
 
-## Clothing meshes — CC0 1.0
+## Wardrobe sources — MakeHuman community assets
 
-- `public/models/clothes/shirt.glb` → Layer 1 tunic
-- `public/models/clothes/trousers.glb` → Layer 1 trousers
-- `public/models/clothes/shoes.glb` → Layer 1 boots
-- `public/models/clothes/robe.glb` → Layer 2 robe
+Kept under `character/source/makehuman/` (mesh `.obj`, fitting data `.mhclo`, and the one normal map each look uses). All were made for the hm08 base mesh, so they fit the body vertex-for-vertex. `hm08_base.obj` is the MakeHuman base mesh (CC0 1.0).
 
-Game-ready clothing, rebound from Unreal-style vertex groups onto the canonical Mixamo skeleton. Public domain / CC0 1.0.
+| Slot | Piece in `wizard.glb` | Source asset | Author | Licence |
+| --- | --- | --- | --- | --- |
+| Outfit | `Shirt`, `Tie` | `elvs_male_shirt_tie_tucked1` | Elvaerwyn | CC BY |
+| Outfit | `Vest` | `mindfront_knitted_sweater_01` | Mindfront (Sweden) | CC BY 4.0 |
+| Outfit | `Trousers` | `mindfront_female_trousers_1` | Mindfront (Sweden) | CC BY 4.0 |
+| Shoes | `Boots` | `culturalibre_male_boots` | culturalibre | CC0 1.0 |
+| Handwear | `Gloves` | `toigo_gloves_short` | MRT | CC0 1.0 |
+| Facewear | `GlassesFrame`, `GlassesLens` | `toigo_round_glasses_leopard` | MRT | CC0 1.0 |
+| Robes | `Robe`, `RobeLining`, `RobeTrim`, `RobeClasp` | `mindfront_cardigan_long_open_front` | Mindfront (Sweden) | CC BY 4.0 |
+| Robes | `Hood` | none, modelled by the build script | Wizarding Wars | original |
+| Headwear | `Hat`, `HatBand` | none, modelled by the build script | Wizarding Wars | original |
+
+Source: MakeHuman community asset repository, http://www.makehumancommunity.org/
+
+- CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+- CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+### Changes made to the CC BY assets
+
+The licence asks that changes are stated. `character/scripts/wardrobe.py` makes all of them at build time, the files under `character/source/` are unmodified apart from the folds map noted below.
+
+- Shirt and tie (Elvaerwyn): tie split from the shirt, cuff studs removed, tie shortened and tucked under the vest, the part of the shirt hidden by the vest and trousers removed, new baked textures.
+- Knitted sweater (Mindfront): sleeves and crew neck cut away to make a V-neck vest, loosened, subdivided, new baked textures. Its normal map is used for the cable knit.
+- Trousers (Mindfront): the part hidden by the vest removed, new baked textures. Its normal map is used for the weave.
+- Long cardigan (Mindfront): lengthened below the waist, skirt widened, bell sleeves, subdivided, lining and gold piping added, clasp recoloured, new baked textures. `F_Cardigan_Long_Open_Front_NRM_folds.jpg` is a blurred, downsized copy of its normal map that keeps the folds and drops the knit pattern.
 
 ## Mixamo motion clips — Adobe Mixamo license
 
@@ -39,8 +60,11 @@ https://www.mixamo.com/
 
 ## Original work
 
-- Canonical bind pose, garment bones (`garmentSleeve*`, `garmentSkirt*`, `garmentHem`), visibility-masked body, wand mesh
-- Crouch / roll robe correctives
+- Canonical bind pose, wand mesh, scalp cap
+- Pointed hat and hat band, robe hood
+- Garment fitting, layering, cover masks and the split body (`mhfit.py`, `layering.py`, `wardrobe.py`)
+- All garment textures (procedural materials baked in Blender by `looks.py`), robe lining and piping
+- Wardrobe icons in `public/ui/wardrobe/` (rendered from the built garments)
 - Five original 1H wand spell actions
 - Blender Python pipeline in `character/scripts/`
 - Browser character player and test scene

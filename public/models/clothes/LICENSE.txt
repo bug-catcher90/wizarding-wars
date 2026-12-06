@@ -1,3 +1,7 @@
+These GLBs are from an earlier pass and are no longer worn by the playable
+wizard, whose clothes are built into character/wizard.glb (see ../CREDITS.txt
+and character/licenses/THIRD_PARTY.md).
+
 Authored clothes are MakeHuman CC0 meshes (hm08), exported as GLB by
 kblood/CharacterCreator (MIT / CC0 assets):
 

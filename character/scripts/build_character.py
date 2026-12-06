@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from copy import deepcopy
 from pathlib import Path
@@ -25,17 +26,12 @@ from common import (  # noqa: E402
     UPPER_BONES,
 )
 
+import wardrobe  # noqa: E402
+
 ARM_NAME = "WizardArmature"
 BODY_PATH = PUBLIC / "human" / "body.glb"
 HAIR_PATH = PUBLIC / "human" / "hair.glb"
 BROW_PATH = PUBLIC / "human" / "eyebrows.glb"
-CLOTHES = {
-    "Tunic": PUBLIC / "clothes" / "shirt.glb",
-    "Trousers": PUBLIC / "clothes" / "trousers.glb",
-    "Boots": PUBLIC / "clothes" / "shoes.glb",
-    "Robe": PUBLIC / "clothes" / "robe.glb",
-}
-
 ARM_BONE_NAMES = [
     "mixamorig:LeftShoulder",
     "mixamorig:LeftArm",
@@ -442,177 +438,6 @@ def bind_mesh(obj, arm, name: str) -> None:
     mod.use_deform_preserve_volume = True
 
 
-def duplicate_mesh(obj, name: str):
-    copy = obj.copy()
-    copy.data = obj.data.copy()
-    copy.name = name
-    copy.data.name = name
-    bpy.context.collection.objects.link(copy)
-    return copy
-
-
-def mask_covered_body(obj) -> int:
-    keep_tokens = ("Head", "Neck", "Hand", "ForeArm", "Arm", "Shoulder", "Eye", "Jaw", "Teeth", "Tongue")
-    cover_tokens = ("Hips", "Spine", "UpLeg", "Leg", "Foot", "Toe")
-    vgroups = obj.vertex_groups
-    keep_idx = [g.index for g in vgroups if any(t in g.name for t in keep_tokens)]
-    cover_idx = [
-        g.index
-        for g in vgroups
-        if any(t in g.name for t in cover_tokens) and g.index not in keep_idx
-    ]
-    delete = []
-    for v in obj.data.vertices:
-        keep_w = 0.0
-        cover_w = 0.0
-        for g in v.groups:
-            if g.group in keep_idx:
-                keep_w = max(keep_w, g.weight)
-            if g.group in cover_idx:
-                cover_w = max(cover_w, g.weight)
-        if cover_w > 0.42 and keep_w < 0.38:
-            delete.append(v.index)
-    if not delete:
-        return 0
-    select_only(obj)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="DESELECT")
-    bpy.ops.object.mode_set(mode="OBJECT")
-    for i in delete:
-        obj.data.vertices[i].select = True
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.delete(type="VERT")
-    bpy.ops.object.mode_set(mode="OBJECT")
-    return len(delete)
-
-
-def add_garment_bones(arm) -> list[str]:
-    select_only(arm)
-    bpy.ops.object.mode_set(mode="EDIT")
-    eb = arm.data.edit_bones
-    created = []
-
-    def add(name, parent, head, tail):
-        if name in eb:
-            return eb[name]
-        b = eb.new(name)
-        b.parent = eb[parent]
-        b.use_deform = True
-        b.use_connect = False
-        b.head = Vector(head)
-        b.tail = Vector(tail)
-        created.append(name)
-        return b
-
-    def mid(bone, t=0.55):
-        return bone.head.lerp(bone.tail, t)
-
-    lfa = eb.get("mixamorig:LeftForeArm")
-    rfa = eb.get("mixamorig:RightForeArm")
-    hips = eb.get("mixamorig:Hips")
-    if lfa:
-        h = mid(lfa)
-        add("garmentSleeveL", "mixamorig:LeftForeArm", h, h + Vector((0.10, -0.16, -0.05)))
-    if rfa:
-        h = mid(rfa)
-        add("garmentSleeveR", "mixamorig:RightForeArm", h, h + Vector((-0.10, -0.16, -0.05)))
-    if hips:
-        origin = hips.head.copy()
-        add("garmentSkirtL", "mixamorig:Hips", origin + Vector((0.08, 0.02, -0.06)), origin + Vector((0.16, -0.04, -0.38)))
-        add("garmentSkirtR", "mixamorig:Hips", origin + Vector((-0.08, 0.02, -0.06)), origin + Vector((-0.16, -0.04, -0.38)))
-        add("garmentSkirtBack", "mixamorig:Hips", origin + Vector((0.0, -0.06, -0.05)), origin + Vector((0.0, -0.14, -0.40)))
-        add("garmentHem", "mixamorig:Hips", origin + Vector((0.0, 0.04, -0.20)), origin + Vector((0.0, 0.02, -0.46)))
-    bpy.ops.object.mode_set(mode="OBJECT")
-    return created
-
-
-def transfer_garment_weights(mesh, created: list[str]) -> None:
-    if mesh.name != "Robe" or not created:
-        return
-    groups = {g.name: g for g in mesh.vertex_groups}
-
-    def ensure(name):
-        if name not in groups:
-            groups[name] = mesh.vertex_groups.new(name=name)
-        return groups[name]
-
-    sleeve_l = ensure("garmentSleeveL") if "garmentSleeveL" in created else None
-    sleeve_r = ensure("garmentSleeveR") if "garmentSleeveR" in created else None
-    skirt_l = ensure("garmentSkirtL") if "garmentSkirtL" in created else None
-    skirt_r = ensure("garmentSkirtR") if "garmentSkirtR" in created else None
-    skirt_b = ensure("garmentSkirtBack") if "garmentSkirtBack" in created else None
-    hem = ensure("garmentHem") if "garmentHem" in created else None
-
-    index_of = {g.index: g.name for g in mesh.vertex_groups}
-
-    def weight_of(v, names):
-        w = 0.0
-        want = set(names)
-        for g in v.groups:
-            n = index_of.get(g.group)
-            if n in want:
-                w = max(w, g.weight)
-        return w
-
-    for v in mesh.data.vertices:
-        co = v.co
-        lw = weight_of(v, ("mixamorig:LeftArm", "mixamorig:LeftForeArm"))
-        rw = weight_of(v, ("mixamorig:RightArm", "mixamorig:RightForeArm"))
-        hw = weight_of(v, ("mixamorig:Hips", "mixamorig:Spine", "mixamorig:Spine1"))
-        if sleeve_l and lw > 0.22 and co.z < 1.15:
-            sleeve_l.add([v.index], min(1.0, lw * 0.55), "REPLACE")
-        if sleeve_r and rw > 0.22 and co.z < 1.15:
-            sleeve_r.add([v.index], min(1.0, rw * 0.55), "REPLACE")
-        if hw > 0.18 and co.z < 0.95:
-            side = max(-1.0, min(1.0, co.x / 0.18))
-            back = 1.0 if co.y < -0.02 else 0.0
-            if skirt_l:
-                skirt_l.add([v.index], max(0.0, hw * 0.45 * (0.5 + side)), "REPLACE")
-            if skirt_r:
-                skirt_r.add([v.index], max(0.0, hw * 0.45 * (0.5 - side)), "REPLACE")
-            if skirt_b and back:
-                skirt_b.add([v.index], hw * 0.5, "REPLACE")
-            if hem and co.z < 0.55:
-                hem.add([v.index], min(1.0, hw * 0.7), "REPLACE")
-
-
-def garment_corrective(arm, kind: str) -> None:
-    bones = arm.pose.bones
-    if kind in ("crouch_idle", "crouch_walk", "crouch_enter"):
-        if "garmentSkirtL" in bones:
-            add_axis(bones["garmentSkirtL"], (1, 0, 0), 0.55)
-            add_axis(bones["garmentSkirtL"], (0, 0, 1), 0.12)
-        if "garmentSkirtR" in bones:
-            add_axis(bones["garmentSkirtR"], (1, 0, 0), 0.55)
-            add_axis(bones["garmentSkirtR"], (0, 0, 1), -0.12)
-        if "garmentSkirtBack" in bones:
-            add_axis(bones["garmentSkirtBack"], (1, 0, 0), 0.72)
-        if "garmentHem" in bones:
-            add_axis(bones["garmentHem"], (1, 0, 0), 0.48)
-        if "garmentSleeveL" in bones:
-            add_axis(bones["garmentSleeveL"], (1, 0, 0), 0.25)
-        if "garmentSleeveR" in bones:
-            add_axis(bones["garmentSleeveR"], (1, 0, 0), 0.25)
-    elif kind in ("roll", "roll_recover"):
-        if "garmentSkirtBack" in bones:
-            add_axis(bones["garmentSkirtBack"], (1, 0, 0), 0.9)
-        if "garmentHem" in bones:
-            add_axis(bones["garmentHem"], (1, 0, 0), 0.7)
-        if "garmentSkirtL" in bones:
-            add_axis(bones["garmentSkirtL"], (1, 0, 0), 0.8)
-        if "garmentSkirtR" in bones:
-            add_axis(bones["garmentSkirtR"], (1, 0, 0), 0.8)
-        if "garmentSleeveL" in bones:
-            add_axis(bones["garmentSleeveL"], (0, 1, 0), 0.4)
-        if "garmentSleeveR" in bones:
-            add_axis(bones["garmentSleeveR"], (0, 1, 0), -0.4)
-    else:
-        if "garmentSleeveL" in bones:
-            add_axis(bones["garmentSleeveL"], (1, 0, 0), 0.08)
-        if "garmentSleeveR" in bones:
-            add_axis(bones["garmentSleeveR"], (1, 0, 0), 0.08)
-
-
 def make_wand(arm) -> None:
     bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.009, depth=0.34, location=(0, 0, 0))
     wand = bpy.context.object
@@ -754,7 +579,6 @@ def overlay_idle_arms(arm, action_name: str, idle_arm_quats: dict, open_crouch=F
     ensure_action(arm, action_name)
     lo, hi = action_frame_range(action)
     names = list(idle_arm_quats.keys())
-    garment = [n for n in ("garmentSleeveL", "garmentSleeveR", "garmentSkirtL", "garmentSkirtR", "garmentSkirtBack", "garmentHem") if n in arm.pose.bones]
     for f in range(lo, hi + 1):
         scene().frame_set(f)
         bpy.context.view_layer.update()
@@ -763,8 +587,7 @@ def overlay_idle_arms(arm, action_name: str, idle_arm_quats: dict, open_crouch=F
         pose_wand_grip(arm, 0.85)
         if open_crouch:
             pose_open_crouch(arm)
-        garment_corrective(arm, action_name)
-        key_bones(arm, names + garment + ["mixamorig:Spine", "mixamorig:Spine1", "mixamorig:Spine2", "mixamorig:Neck", "mixamorig:Head"], f)
+        key_bones(arm, names + ["mixamorig:Spine", "mixamorig:Spine1", "mixamorig:Spine2", "mixamorig:Neck", "mixamorig:Head"], f)
 
 
 def overlay_idle_ready(arm, action_name: str, ready=1.0) -> None:
@@ -774,14 +597,12 @@ def overlay_idle_ready(arm, action_name: str, ready=1.0) -> None:
     ensure_action(arm, action_name)
     lo, hi = action_frame_range(action)
     names = ARM_BONE_NAMES + all_finger_bones(arm)
-    garment = [n for n in ("garmentSleeveL", "garmentSleeveR") if n in arm.pose.bones]
     for f in range(lo, hi + 1):
         scene().frame_set(f)
         bpy.context.view_layer.update()
         pose_wand_ready(arm, ready)
         pose_wand_grip(arm, 0.9)
-        garment_corrective(arm, action_name)
-        key_bones(arm, names + garment, f)
+        key_bones(arm, names, f)
 
 
 def author_spell(arm, idle_name: str, spell_name: str, spec: dict) -> None:
@@ -792,7 +613,6 @@ def author_spell(arm, idle_name: str, spell_name: str, spec: dict) -> None:
     action = ensure_action(arm, spell_name)
     frames = spec["frames"]
     names = ARM_BONE_NAMES + all_finger_bones(arm)
-    names += [n for n in ("garmentSleeveL", "garmentSleeveR") if n in arm.pose.bones]
     scene().frame_start = 0
     scene().frame_end = frames
     idle_action = src
@@ -808,7 +628,6 @@ def author_spell(arm, idle_name: str, spell_name: str, spec: dict) -> None:
         pose_wand_ready(arm, spec["ready"])
         apply_wave(arm, spec["keys"], u, spec["scale"])
         pose_wand_grip(arm, 0.95)
-        garment_corrective(arm, spell_name)
         if arm.animation_data:
             arm.animation_data.action = action
         key_bones(arm, names, f)
@@ -849,7 +668,6 @@ def blend_pose_action(arm, name: str, from_action, to_action, frames: int, from_
                 q1.negate()
             pb.rotation_quaternion = q0.slerp(q1, t)
             pb.location = start_locs[pb.name].lerp(end_locs[pb.name], t)
-        garment_corrective(arm, kind or name)
         key_bones(arm, names, f, location=True)
     log(f"blend {name} {frames}f")
 
@@ -970,8 +788,12 @@ def make_scalp(body, arm) -> None:
     bm.verts.ensure_lookup_table()
     doomed = [v for v in bm.verts if v.index not in keep]
     bmesh.ops.delete(bm, geom=doomed, context="VERTS")
+    # The body is split along its UV seam down the back of the head. Left
+    # open, the two halves of the shell part as they are pushed outwards.
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bm.verts.ensure_lookup_table()
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
     for v in bm.verts:
         v.co += v.normal * 0.012
     bm.to_mesh(scalp.data)
@@ -987,29 +809,6 @@ def make_scalp(body, arm) -> None:
     scalp.data.materials.append(mat)
     bind_mesh(scalp, arm, "HairScalp")
     log(f"scalp {len(scalp.data.vertices)} verts")
-
-
-def fit_clothes_scale(body, cloth) -> None:
-    def dims(o):
-        xs = [v.co.x for v in o.data.vertices]
-        ys = [v.co.y for v in o.data.vertices]
-        zs = [v.co.z for v in o.data.vertices]
-        return max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)
-
-    bw, bd, bh = dims(body)
-    cw, cd, ch = dims(cloth)
-    if ch < 1e-4 or bh < 1e-4:
-        return
-    ratio = bh / ch
-    if 0.82 <= ratio <= 1.18:
-        return
-    # Only correct large mismatches; Mixamo/UE clothes are often a few percent off.
-    if ratio < 0.7 or ratio > 1.45:
-        log(f"scale {cloth.name} by {ratio:.3f} (body {bh:.3f} cloth {ch:.3f})")
-        cloth.scale *= ratio
-        bpy.context.view_layer.update()
-        select_only(cloth)
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 
 
 def cleanup_unused() -> None:
@@ -1184,6 +983,9 @@ def build() -> None:
             break
     if body is None:
         body = max(body_meshes, key=lambda o: len(o.data.vertices))
+    if body.data.shape_keys:
+        # The face morphs are not exported; without them the mesh splits fast.
+        body.shape_key_clear()
     bind_mesh(body, arm, "Body")
     for m in body_meshes:
         if m == body:
@@ -1229,38 +1031,23 @@ def build() -> None:
         if brow_arm:
             bpy.data.objects.remove(brow_arm, do_unlink=True)
 
-    created = add_garment_bones(arm)
-    log(f"garment bones {created}")
-
-    for mesh_name, path in CLOTHES.items():
-        log(f"import {mesh_name}")
-        imported = import_glb(path)
-        src_arm = find_armature(imported)
-        cloth_meshes = meshes_of(imported)
-        if not cloth_meshes:
-            log(f"WARNING no mesh in {path}")
-            continue
-        cloth = max(cloth_meshes, key=lambda o: len(o.data.vertices))
-        renamed = remap_vertex_groups(cloth)
-        log(f"{mesh_name} vgroups remapped={renamed} verts={len(cloth.data.vertices)} scale={tuple(round(x, 4) for x in cloth.scale)}")
-        bind_mesh(cloth, arm, mesh_name)
-        transfer_garment_weights(cloth, created)
-        for extra in cloth_meshes:
-            if extra != cloth:
-                bpy.data.objects.remove(extra, do_unlink=True)
-        if src_arm:
-            bpy.data.objects.remove(src_arm, do_unlink=True)
-
     for junk in list(bpy.data.objects):
         if junk.type != "MESH":
             continue
         if junk.name in ("Icosphere", "HairOverlay") or junk.name == "0":
             bpy.data.objects.remove(junk, do_unlink=True)
 
-    masked = duplicate_mesh(body, "BodyMasked")
-    deleted = mask_covered_body(masked)
-    log(f"BodyMasked deleted {deleted} covered verts")
-    bind_mesh(masked, arm, "BodyMasked")
+    # Layer 1 and Layer 2: fitted to this body, layered, and split so that a
+    # worn slot hides exactly what it covers.
+    meta = wardrobe.build_wardrobe(arm, body, bpy.data.objects.get("Hair"), bind_mesh)
+    if not os.environ.get("WW_SKIP_ICONS"):
+        wardrobe.render_icons(meta)
+    preview = os.environ.get("WW_PREVIEW")
+    if preview:
+        wardrobe.preview_sheets(meta, Path(preview))
+        if os.environ.get("WW_PREVIEW_ONLY"):
+            bpy.ops.wm.save_as_mainfile(filepath=str(Path(preview) / "dev.blend"))
+            return
 
     make_wand(arm)
 

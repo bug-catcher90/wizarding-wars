@@ -2,6 +2,18 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { PerspectiveCamera } from 'three'
 import { ARCHETYPE_BY_ID } from '../data/archetypes'
+import {
+  ASSETS_BY_SLOT,
+  ASSET_BY_ID,
+  GEAR_SLOTS,
+  SLOT_LABEL,
+  SLOT_SIDE,
+  fullLoadout,
+  wornSlots,
+  type GearSlot,
+  type WardrobeAsset,
+  type WardrobeLoadout,
+} from '../data/wardrobe'
 import { CharacterStudioFigure, type StudioPose } from '../game/scene/CharacterStudio'
 import type { BodyClip, SpellClip, Stance } from '../game/scene/characterPlayer'
 import { sfx } from '../game/audio'
@@ -26,14 +38,14 @@ function WardrobeCamera() {
       }
       return
     }
-    camera.position.set(0, 1.08, 4.35)
+    camera.position.set(0, 1.12, 5.3)
     camera.near = 0.08
     camera.far = 50
     if (persp.isPerspectiveCamera) {
       persp.fov = 28
       persp.updateProjectionMatrix()
     }
-    camera.lookAt(0, 0.86, 0)
+    camera.lookAt(0, 0.98, 0)
   }
   useLayoutEffect(() => {
     gl.setSize(gl.domElement.clientWidth || window.innerWidth, gl.domElement.clientHeight || window.innerHeight, false)
@@ -73,17 +85,86 @@ const STANCE_BUTTONS: { id: Stance; label: string }[] = [
   { id: 'crouch', label: 'Crouching' },
 ]
 
+const LAYER_ONE: GearSlot[] = ['headwear', 'facewear', 'handwear', 'outfit', 'shoes']
+
+function SlotCard({ slot, equippedId, onOpen, onToggle }: {
+  slot: GearSlot
+  equippedId: string | null
+  onOpen: () => void
+  onToggle: () => void
+}) {
+  const asset = equippedId ? ASSET_BY_ID[equippedId] : null
+  const offer = ASSETS_BY_SLOT[slot][0]
+  return (
+    <button
+      className={`lg-slot ${asset ? 'filled' : 'empty'}`}
+      onClick={onOpen}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        onToggle()
+      }}
+      aria-label={SLOT_LABEL[slot]}
+    >
+      <div className="lg-slot-face">
+        {offer?.icon && <img src={offer.icon} alt="" draggable={false} />}
+        <i className="lg-slot-layer">Layer {offer?.layer ?? 1}</i>
+      </div>
+      <div className="lg-slot-label">{SLOT_LABEL[slot]}</div>
+      <div className="lg-slot-name">{asset ? asset.name : 'Empty'}</div>
+    </button>
+  )
+}
+
+function AssetTile({ asset, selected, onHover, onLeave, onPick }: {
+  asset: WardrobeAsset | null
+  selected: boolean
+  onHover: () => void
+  onLeave: () => void
+  onPick: () => void
+}) {
+  return (
+    <button
+      className={`lg-asset ${selected ? 'selected' : ''} ${asset ? '' : 'none'}`}
+      aria-label={asset ? asset.name : 'None'}
+      onMouseEnter={onHover}
+      onMouseLeave={onLeave}
+      onFocus={onHover}
+      onBlur={onLeave}
+      onClick={onPick}
+    >
+      <div className="lg-asset-mark">{asset?.icon ? <img src={asset.icon} alt="" draggable={false} /> : '○'}</div>
+      <div>
+        <strong>{asset ? asset.name : 'None'}</strong>
+        <p>{asset ? asset.blurb : 'Leave this slot empty.'}</p>
+      </div>
+    </button>
+  )
+}
+
 export function LookingGlass() {
   const setPhase = useGame((s) => s.setPhase)
   const name = useGame((s) => s.playerName)
   const archetypeId = useGame((s) => s.selectedArchetype)
   const arch = ARCHETYPE_BY_ID[archetypeId] ?? ARCHETYPE_BY_ID['cinder-warden']
+  const loadout = useGame((s) => s.wardrobe)
+  const setSlot = useGame((s) => s.setWardrobeSlot)
+  const setWardrobe = useGame((s) => s.setWardrobe)
+  const resetWardrobe = useGame((s) => s.resetWardrobe)
   const [yaw, setYaw] = useState(0)
-  const [outfit, setOutfit] = useState(false)
-  const [robe, setRobe] = useState(false)
+  const [openSlot, setOpenSlot] = useState<GearSlot | null>(null)
+  const [hovered, setHovered] = useState<WardrobeAsset | null | 'none'>(null)
   const [stance, setStance] = useState<Stance>('stand')
   const [body, setBody] = useState<StudioPose['body']>('idle')
   const [spell, setSpell] = useState<SpellClip | null>(null)
+
+  const toggleSlots = (slots: GearSlot[]) => {
+    const now = useGame.getState().wardrobe
+    const all = fullLoadout()
+    const on = slots.every((slot) => now[slot] != null)
+    const next: WardrobeLoadout = { ...now }
+    for (const slot of slots) next[slot] = on ? null : all[slot]
+    setWardrobe(next)
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -137,11 +218,11 @@ export function LookingGlass() {
       }
       if (e.code === 'KeyO') {
         e.preventDefault()
-        setOutfit((v) => !v)
+        toggleSlots(LAYER_ONE)
       }
       if (e.code === 'KeyL') {
         e.preventDefault()
-        setRobe((v) => !v)
+        toggleSlots(['robes'])
       }
       if (e.code === 'Digit1') {
         e.preventDefault()
@@ -168,31 +249,70 @@ export function LookingGlass() {
         if (e.shiftKey) setStance('crouch')
         setSpell('descendo')
       }
-      if (e.code === 'Escape') setPhase('title')
+      if (e.code === 'Escape') {
+        if (openSlot) setOpenSlot(null)
+        else setPhase('title')
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [setPhase])
+  }, [setPhase, openSlot])
 
-  const stats = useMemo(
-    () => ({
+  useEffect(() => {
+    // Test hook: wear exactly these slots.
+    const w = window as Window & { __WW_WEAR__?: (slots: GearSlot[]) => void }
+    w.__WW_WEAR__ = (slots) => {
+      const all = fullLoadout()
+      const next: WardrobeLoadout = { ...useGame.getState().wardrobe }
+      for (const slot of GEAR_SLOTS) next[slot] = slots.includes(slot) ? all[slot] : null
+      setWardrobe(next)
+    }
+    return () => {
+      delete w.__WW_WEAR__
+    }
+  }, [setWardrobe])
+
+  const stats = useMemo(() => {
+    const gear = GEAR_SLOTS.map((slot) => (loadout[slot] ? ASSET_BY_ID[loadout[slot]!] : null))
+    return {
       health: arch.maxHp * 14,
-      defence: arch.stats.defense * 3,
-      offence: arch.stats.damage * 3,
-    }),
-    [arch],
-  )
+      defence: arch.stats.defense * 3 + gear.reduce((n, a) => n + (a?.defence ?? 0), 0),
+      offence: arch.stats.damage * 3 + gear.reduce((n, a) => n + (a?.offence ?? 0), 0),
+    }
+  }, [arch, loadout])
 
-  const pose: StudioPose = { body, spell, stance, outfit, robe }
-  const layers = [!outfit && !robe ? 'nude' : null, outfit ? 'outfit' : null, robe ? 'robe' : null]
-    .filter(Boolean)
-    .join(' + ')
+  const worn = useMemo(() => wornSlots(loadout), [loadout])
+  const pose: StudioPose = { body, spell, stance, worn }
+  const layerOne = LAYER_ONE.filter((slot) => worn[slot]).length
+  const layers = layerOne || worn.robes
+    ? `Layer 1 · ${layerOne}/${LAYER_ONE.length}   Layer 2 · ${worn.robes ? 'robe' : 'none'}`
+    : 'Nude'
+  const leftSlots = GEAR_SLOTS.filter((slot) => SLOT_SIDE[slot] === 'left')
+  const rightSlots = GEAR_SLOTS.filter((slot) => SLOT_SIDE[slot] === 'right')
+  const inspect = hovered === 'none' ? null : hovered ?? (openSlot && loadout[openSlot] ? ASSET_BY_ID[loadout[openSlot]!] : null)
+  const slotCards = (slots: readonly GearSlot[]) =>
+    slots.map((slot) => (
+      <SlotCard
+        key={slot}
+        slot={slot}
+        equippedId={loadout[slot]}
+        onOpen={() => {
+          sfx.ui()
+          setHovered(null)
+          setOpenSlot(slot)
+        }}
+        onToggle={() => {
+          sfx.confirm()
+          setSlot(slot, loadout[slot] ? null : ASSETS_BY_SLOT[slot][0]?.id ?? null)
+        }}
+      />
+    ))
 
   return (
-    <div className="app looking-glass">
-      <div className="lg-stage">
+    <div className={`app looking-glass ${openSlot ? 'inspecting' : ''}`}>
+      <div className={`lg-stage ${openSlot ? 'slid' : ''}`}>
         <Canvas
-          camera={{ fov: 28, near: 0.08, far: 160, position: [0, 1.08, 4.35] }}
+          camera={{ fov: 28, near: 0.08, far: 160, position: [0, 1.12, 5.3] }}
           dpr={[1, 1.5]}
           shadows
           gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
@@ -206,10 +326,12 @@ export function LookingGlass() {
           <WardrobeCamera />
           <color attach="background" args={['#141c28']} />
           <fog attach="fog" args={['#141c28', 10, 22]} />
-          <ambientLight intensity={0.9} />
+          <ambientLight intensity={0.7} />
           <hemisphereLight args={['#d8e4f0', '#2a2018', 0.6]} />
           <directionalLight position={[1.4, 3.2, 3.2]} intensity={2.6} />
           <directionalLight position={[-2.2, 1.6, 1.6]} intensity={0.75} color="#8eb4d4" />
+          <directionalLight position={[-2.6, 2.4, -3.2]} intensity={2.4} color="#ffd9a0" />
+          <directionalLight position={[2.8, 1.8, -2.6]} intensity={1.6} color="#9fc4ff" />
           <pointLight position={[0, 1.6, 2.4]} intensity={1.3} distance={9} />
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
             <circleGeometry args={[2.1, 48]} />
@@ -242,72 +364,117 @@ export function LookingGlass() {
       </header>
 
       <p className="lg-hint">
-        Nude first, then O outfit, L robe. A/D turn. W walk, Shift+W run, C crouch, X crouch-walk, Space jump, Q roll.
-        Stance then 1–5 casts. Shift+1–5 force crouch casts.
+        {openSlot
+          ? 'Click an item to wear it. Esc closes the list.'
+          : 'Click a box to choose gear, right-click to put it on or take it off. O all of layer 1, L robe. A/D turn.'}
       </p>
 
-      <div className="lg-slots left">
-        <button className="lg-slot" onClick={() => { sfx.ui(); setOutfit((v) => !v) }}>
-          <div className="lg-slot-label">Layer 1</div>
-          <div className={`lg-slot-face ${outfit ? 'filled' : 'empty'}`}>
-            <span>{outfit ? 'Outfit' : 'Nude'}</span>
-          </div>
-        </button>
-        <button className="lg-slot" onClick={() => { sfx.ui(); setRobe((v) => !v) }}>
-          <div className="lg-slot-label">Layer 2</div>
-          <div className={`lg-slot-face ${robe ? 'filled' : 'empty'}`}>
-            <span>{robe ? 'Robe' : 'Off'}</span>
-          </div>
-        </button>
-      </div>
+      <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>{slotCards(leftSlots)}</div>
+      <div className={`lg-slots right ${openSlot ? 'gone' : ''}`}>{slotCards(rightSlots)}</div>
 
-      <div className="lg-loco lg-loco-stance">
-        {STANCE_BUTTONS.map((b) => (
-          <button
-            key={b.id}
-            className={`btn ghost ${stance === b.id ? 'on' : ''}`}
-            onClick={() => {
-              sfx.ui()
-              setStance(b.id)
-              if (b.id === 'stand' && (body === 'walk' || body.startsWith('crouch'))) setBody('idle')
-              if (b.id === 'walk') setBody('walk')
-              if (b.id === 'crouch' && !String(body).startsWith('crouch')) setBody('crouch_idle')
-            }}
-          >
-            {b.label}
-          </button>
-        ))}
-      </div>
+      {openSlot && (
+        <>
+          <aside className="lg-readout">
+            <div className="tag">{SLOT_LABEL[openSlot]}</div>
+            {inspect ? (
+              <>
+                <h2>{inspect.name}</h2>
+                <p>{inspect.blurb}</p>
+                <ul>
+                  <li><span>Layer</span><b>{inspect.layer}</b></li>
+                  <li><span>Defence</span><b>{inspect.defence}</b></li>
+                  <li><span>Offence</span><b>{inspect.offence}</b></li>
+                  <li><span>Weight</span><b>{inspect.weight}</b></li>
+                </ul>
+              </>
+            ) : (
+              <>
+                <h2>Empty</h2>
+                <p>Nothing worn in this slot.</p>
+              </>
+            )}
+          </aside>
+          <aside className="lg-rail">
+            <h3>{SLOT_LABEL[openSlot]}</h3>
+            <AssetTile
+              asset={null}
+              selected={loadout[openSlot] === null}
+              onHover={() => setHovered('none')}
+              onLeave={() => setHovered(null)}
+              onPick={() => {
+                sfx.ui()
+                setSlot(openSlot, null)
+              }}
+            />
+            {ASSETS_BY_SLOT[openSlot].map((asset) => (
+              <AssetTile
+                key={asset.id}
+                asset={asset}
+                selected={loadout[openSlot] === asset.id}
+                onHover={() => setHovered(asset)}
+                onLeave={() => setHovered(null)}
+                onPick={() => {
+                  sfx.confirm()
+                  setSlot(openSlot, asset.id)
+                }}
+              />
+            ))}
+          </aside>
+        </>
+      )}
 
-      <div className="lg-loco">
-        {BODY_BUTTONS.map((b) => (
-          <button
-            key={b.id}
-            className={`btn ghost ${body === b.id && !spell ? 'on' : ''}`}
-            onClick={() => {
-              sfx.ui()
-              setSpell(null)
-              setBody(b.id)
-              if (b.id.startsWith('crouch')) setStance('crouch')
-              else if (b.id === 'walk' || b.id === 'run') setStance(b.id === 'walk' ? 'walk' : 'stand')
-              else setStance('stand')
-            }}
-          >
-            {b.label}
-          </button>
-        ))}
-        {SPELL_BUTTONS.map((b) => (
-          <button
-            key={b.id}
-            className={`btn ghost ${spell === b.id ? 'on' : ''}`}
-            onClick={() => {
-              sfx.confirm()
-              setSpell(b.id)
-            }}
-          >
-            {b.label}
-          </button>
-        ))}
+      <div className="lg-dock">
+        <div className="lg-dock-row">
+          <span className="lg-dock-tag">Stance</span>
+          {STANCE_BUTTONS.map((b) => (
+            <button
+              key={b.id}
+              className={`btn ghost ${stance === b.id ? 'on' : ''}`}
+              onClick={() => {
+                sfx.ui()
+                setStance(b.id)
+                if (b.id === 'stand' && (body === 'walk' || body.startsWith('crouch'))) setBody('idle')
+                if (b.id === 'walk') setBody('walk')
+                if (b.id === 'crouch' && !String(body).startsWith('crouch')) setBody('crouch_idle')
+              }}
+            >
+              {b.label}
+            </button>
+          ))}
+          <i className="lg-dock-sep" />
+          <span className="lg-dock-tag">Cast</span>
+          {SPELL_BUTTONS.map((b) => (
+            <button
+              key={b.id}
+              className={`btn ghost ${spell === b.id ? 'on' : ''}`}
+              onClick={() => {
+                sfx.confirm()
+                setSpell(b.id)
+              }}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
+        <div className="lg-dock-row">
+          <span className="lg-dock-tag">Body</span>
+          {BODY_BUTTONS.map((b) => (
+            <button
+              key={b.id}
+              className={`btn ghost ${body === b.id && !spell ? 'on' : ''}`}
+              onClick={() => {
+                sfx.ui()
+                setSpell(null)
+                setBody(b.id)
+                if (b.id.startsWith('crouch')) setStance('crouch')
+                else if (b.id === 'walk' || b.id === 'run') setStance(b.id === 'walk' ? 'walk' : 'stand')
+                else setStance('stand')
+              }}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <footer className="lg-foot">
@@ -315,8 +482,8 @@ export function LookingGlass() {
           className="btn ghost"
           onClick={() => {
             sfx.ui()
-            setOutfit(false)
-            setRobe(false)
+            resetWardrobe(false)
+            setOpenSlot(null)
             setStance('stand')
             setBody('idle')
             setSpell(null)
@@ -325,10 +492,20 @@ export function LookingGlass() {
           Nude reset
         </button>
         <button
+          className="btn ghost"
+          onClick={() => {
+            sfx.confirm()
+            setWardrobe(fullLoadout())
+          }}
+        >
+          Wear all
+        </button>
+        <button
           className="btn"
           onClick={() => {
             sfx.ui()
-            setPhase('title')
+            if (openSlot) setOpenSlot(null)
+            else setPhase('title')
           }}
         >
           Back

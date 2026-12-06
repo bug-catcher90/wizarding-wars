@@ -13,14 +13,14 @@ import {
   type PlayerState,
   type SpellClip,
   type Stance,
+  type Worn,
 } from './characterPlayer'
 
 export type StudioPose = {
   body: BodyClip | 'jump'
   spell: SpellClip | null
   stance: Stance
-  outfit: boolean
-  robe: boolean
+  worn: Worn
 }
 
 const SPELL_COLOR: Record<string, string> = {
@@ -83,10 +83,12 @@ export function CharacterStudioFigure({
     }
   }, [root, onReady])
 
+  const wornKey = JSON.stringify(pose.worn)
   useEffect(() => {
-    if (!root) return
-    setClothing(root, pose.outfit, pose.robe)
-  }, [root, pose.outfit, pose.robe])
+    if (!root || !kit) return
+    setClothing(root, kit.wardrobe, pose.worn)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, kit, wornKey])
 
   useEffect(() => {
     fired.current = ''

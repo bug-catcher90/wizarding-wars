@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Character build cache
+character/build/
+__pycache__/
+*.blend1

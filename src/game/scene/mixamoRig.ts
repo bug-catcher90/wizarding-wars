@@ -1075,9 +1075,14 @@ export function poseRoll(root: Object3D, time: number) {
   return 0.1 + 0.2 * Math.sin(t * Math.PI)
 }
 
+/** Height of the body itself: hats, boot soles and hidden gear do not change the scale. */
 export function measureStandingHeight(root: Object3D) {
   root.updateMatrixWorld(true)
-  _box.setFromObject(root)
+  _box.makeEmpty()
+  root.traverse((o) => {
+    if ((o as Mesh).isMesh && (o.name === 'Body' || o.name.startsWith('Body_'))) _box.expandByObject(o)
+  })
+  if (_box.isEmpty()) _box.setFromObject(root)
   _box.getSize(_size)
   return { height: _size.y, minY: _box.min.y, maxY: _box.max.y }
 }

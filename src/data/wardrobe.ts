@@ -12,11 +12,19 @@ export type WardrobeSlot = (typeof WARDROBE_SLOTS)[number]
 
 export type WardrobeLoadout = Record<WardrobeSlot, string | null>
 
+/** The six gear slots the character build fits and the gear menu shows. */
+export const GEAR_SLOTS = ['headwear', 'facewear', 'handwear', 'robes', 'outfit', 'shoes'] as const
+
+export type GearSlot = (typeof GEAR_SLOTS)[number]
+
 export type WardrobeAsset = {
   id: string
   slot: WardrobeSlot
   name: string
   blurb: string
+  /** 1 is worn on the body, 2 goes over layer 1. Hair has no layer. */
+  layer: 0 | 1 | 2
+  icon?: string
   defence: number
   offence: number
   weight: number
@@ -28,25 +36,8 @@ export const WARDROBE_ASSETS: WardrobeAsset[] = [
     slot: 'hair',
     name: 'Short Crop',
     blurb: 'Close MakeHuman hair, fitted to the skull so every body can wear it. More cuts later.',
+    layer: 0,
     defence: 0,
-    offence: 0,
-    weight: 0,
-  },
-  {
-    id: 'hearth-gloves',
-    slot: 'handwear',
-    name: 'Hearth Gloves',
-    blurb: 'Short leather gloves cut to the wrist, with stalls for each finger.',
-    defence: 6,
-    offence: 2,
-    weight: 1,
-  },
-  {
-    id: 'scholar-lenses',
-    slot: 'facewear',
-    name: 'Scholar Lenses',
-    blurb: 'Wire spectacles. More theatre than ward, but they sit on the bridge as they should.',
-    defence: 1,
     offence: 0,
     weight: 0,
   },
@@ -54,16 +45,42 @@ export const WARDROBE_ASSETS: WardrobeAsset[] = [
     id: 'pointed-hat',
     slot: 'headwear',
     name: 'Pointed Hat',
-    blurb: 'A tall academic peak. Sits on the skull and turns with the head.',
+    blurb: 'Black felt with a slumped peak and a wide waved brim, banded in house colour. Built round this head and its hair.',
+    layer: 1,
+    icon: '/ui/wardrobe/headwear.png',
     defence: 4,
     offence: 0,
     weight: 2,
   },
   {
-    id: 'open-coat',
+    id: 'scholar-lenses',
+    slot: 'facewear',
+    name: 'Scholar Lenses',
+    blurb: 'Round gold-wire spectacles. They rest on the bridge of the nose and hook behind the ears.',
+    layer: 1,
+    icon: '/ui/wardrobe/facewear.png',
+    defence: 1,
+    offence: 0,
+    weight: 0,
+  },
+  {
+    id: 'hearth-gloves',
+    slot: 'handwear',
+    name: 'Hearth Gloves',
+    blurb: 'Short tan leather gloves, a stall for every finger, the cuff closing over the shirt cuff.',
+    layer: 1,
+    icon: '/ui/wardrobe/handwear.png',
+    defence: 6,
+    offence: 2,
+    weight: 1,
+  },
+  {
+    id: 'school-robe',
     slot: 'robes',
-    name: 'Open Conservatory Coat',
-    blurb: 'A long open coat over the shirt and trousers. Third layer, cut to the shin.',
+    name: 'Conservatory Robe',
+    blurb: 'Open black wool robe with bell sleeves, a hood, gold piping and clasp, lined in house colour.',
+    layer: 2,
+    icon: '/ui/wardrobe/robes.png',
     defence: 22,
     offence: 4,
     weight: 8,
@@ -71,8 +88,10 @@ export const WARDROBE_ASSETS: WardrobeAsset[] = [
   {
     id: 'scholar-set',
     slot: 'outfit',
-    name: 'Scholar Shirt & Trousers',
-    blurb: 'White long-sleeve shirt and black trousers. Second layer over the nude.',
+    name: 'Scholar Uniform',
+    blurb: 'White collared shirt, striped tie, cable-knit vest trimmed in house colours, and chalk-stripe wool trousers.',
+    layer: 1,
+    icon: '/ui/wardrobe/outfit.png',
     defence: 8,
     offence: 1,
     weight: 4,
@@ -80,8 +99,10 @@ export const WARDROBE_ASSETS: WardrobeAsset[] = [
   {
     id: 'leather-boots',
     slot: 'shoes',
-    name: 'Leather Boots',
-    blurb: 'Leather shoes fitted to the feet, worn over the nude as the second layer.',
+    name: 'Cuffed Leather Boots',
+    blurb: 'Brown calf boots with a folded cuff. The trousers tuck inside.',
+    layer: 1,
+    icon: '/ui/wardrobe/shoes.png',
     defence: 5,
     offence: 0,
     weight: 3,
@@ -110,9 +131,9 @@ export const SLOT_LABEL: Record<WardrobeSlot, string> = {
 
 export const SLOT_SIDE: Record<WardrobeSlot, 'left' | 'right'> = {
   hair: 'left',
-  handwear: 'left',
-  facewear: 'left',
   headwear: 'left',
+  facewear: 'left',
+  handwear: 'left',
   robes: 'right',
   outfit: 'right',
   shoes: 'right',
@@ -142,9 +163,24 @@ export function defaultLoadout(_hat = false): WardrobeLoadout {
   return inspectLoadout()
 }
 
+/** Every slot filled with its item. */
+export function fullLoadout(hat = true): WardrobeLoadout {
+  const out = inspectLoadout()
+  for (const slot of GEAR_SLOTS) out[slot] = ASSETS_BY_SLOT[slot][0]?.id ?? null
+  if (!hat) out.headwear = null
+  return out
+}
+
 export function combatLoadout(hat = false): WardrobeLoadout {
   return {
-    ...inspectLoadout(),
-    headwear: hat ? 'pointed-hat' : null,
+    ...fullLoadout(hat),
+    facewear: null,
   }
+}
+
+/** Which gear slots a loadout wears, as the character runtime wants it. */
+export function wornSlots(loadout: WardrobeLoadout): Record<GearSlot, boolean> {
+  const out = {} as Record<GearSlot, boolean>
+  for (const slot of GEAR_SLOTS) out[slot] = loadout[slot] != null
+  return out
 }

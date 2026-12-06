@@ -1,5 +1,21 @@
-Character rig
--------------
+Playable wizard (character/wizard.glb)
+--------------------------------------
+Built in Blender by character/scripts/. Full list with licences and the changes
+made to each asset: character/licenses/THIRD_PARTY.md.
+
+Body, hair, eyebrows — MakeHuman hm08 base, CC0 1.0.
+Shirt and tie — "elvs_male_shirt_tie_tucked1" by Elvaerwyn, CC BY (modified).
+Vest — "mindfront_knitted_sweater_01" by Mindfront (Sweden), CC BY 4.0 (modified).
+Trousers — "mindfront_female_trousers_1" by Mindfront (Sweden), CC BY 4.0 (modified).
+Robe — "mindfront_cardigan_long_open_front" by Mindfront (Sweden), CC BY 4.0 (modified).
+Boots — "culturalibre_male_boots" by culturalibre, CC0 1.0.
+Gloves, glasses — "toigo_gloves_short", "toigo_round_glasses_leopard" by MRT, CC0 1.0.
+Hat, robe hood, wand, all garment textures, wardrobe icons (ui/wardrobe) — original.
+Garment sources: MakeHuman community assets, http://www.makehumancommunity.org/
+Locomotion clips — Adobe Mixamo. Spell casts — original.
+
+Older character files (no longer the playable wizard)
+-----------------------------------------------------
 Remy.glb / Megan.glb — Adobe Mixamo base characters (Remy, Megan). Adult-proportioned
             skinned humans with faces and hair. Used as Cinder Warden and Frost Binder.
             Mixamo license: free for use in personal and commercial projects; do not

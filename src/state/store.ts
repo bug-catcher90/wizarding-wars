@@ -39,6 +39,7 @@ type Store = {
   toggleHelp: (open?: boolean) => void
   openLookingGlass: () => void
   setWardrobeSlot: (slot: WardrobeSlot, id: string | null) => void
+  setWardrobe: (loadout: WardrobeLoadout) => void
   resetWardrobe: (hat?: boolean) => void
 }
 
@@ -80,6 +81,7 @@ export const useGame = create<Store>((set, get) => ({
     set({ phase: 'lookingGlass', wardrobe: defaultLoadout(hat) })
   },
   setWardrobeSlot: (slot, id) => set({ wardrobe: { ...get().wardrobe, [slot]: id } }),
+  setWardrobe: (loadout) => set({ wardrobe: loadout }),
   resetWardrobe: (hat) => {
     const useHat = hat ?? ARCHETYPE_BY_ID[get().selectedArchetype]?.hat ?? false
     set({ wardrobe: defaultLoadout(useHat) })

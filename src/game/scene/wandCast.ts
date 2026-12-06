@@ -228,26 +228,33 @@ function segmentDistance(p: Vector3, a: Vector3, dir: Vector3, s0: number, s1: n
 
 /** How far the palm skin sits from the hand bone along the palmar normal. */
 function palmSurface(root: Object3D, frame: HandFrame) {
-  const mesh = root.getObjectByName('Body') as SkinnedMesh | undefined
-  if (!mesh?.isSkinnedMesh) return 0.012
-  const handIndex = mesh.skeleton.bones.indexOf(frame.hand as never)
-  if (handIndex < 0) return 0.012
-  mesh.updateWorldMatrix(true, false)
-  const pos = mesh.geometry.attributes.position
-  const si = mesh.geometry.attributes.skinIndex
-  const sw = mesh.geometry.attributes.skinWeight
+  // The skin is split into pieces so gear can hide what it covers; the palm
+  // is measured over all of them, worn gear or not.
+  const skins: SkinnedMesh[] = []
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (mesh.isSkinnedMesh && (mesh.name === 'Body' || mesh.name.startsWith('Body_'))) skins.push(mesh)
+  })
   const v = new Vector3()
   const heights: number[] = []
-  for (let i = 0; i < pos.count; i++) {
-    let w = 0
-    for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === handIndex) w += sw.getComponent(i, k)
-    if (w < 0.5) continue
-    v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
-    frame.hand.worldToLocal(v)
-    const f = v.dot(frame.F)
-    const k = v.dot(frame.K)
-    if (f < 0.025 || f > 0.085 || Math.abs(k) > 0.03) continue
-    heights.push(v.dot(frame.P))
+  for (const mesh of skins) {
+    const handIndex = mesh.skeleton.bones.indexOf(frame.hand as never)
+    if (handIndex < 0) continue
+    mesh.updateWorldMatrix(true, false)
+    const pos = mesh.geometry.attributes.position
+    const si = mesh.geometry.attributes.skinIndex
+    const sw = mesh.geometry.attributes.skinWeight
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0
+      for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === handIndex) w += sw.getComponent(i, k)
+      if (w < 0.5) continue
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+      frame.hand.worldToLocal(v)
+      const f = v.dot(frame.F)
+      const k = v.dot(frame.K)
+      if (f < 0.025 || f > 0.085 || Math.abs(k) > 0.03) continue
+      heights.push(v.dot(frame.P))
+    }
   }
   if (heights.length < 4) return 0.012
   heights.sort((a, b) => a - b)
