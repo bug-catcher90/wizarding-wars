@@ -4,6 +4,7 @@ import { AnimationMixer, Group } from 'three'
 import { appearanceFor } from '../../data/appearance'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import { TEAM_BY_ID } from '../../data/teams'
+import { wornSlots } from '../../data/wardrobe'
 import type { Actor, GameEngine } from '../engine'
 import {
   FULL_GEAR,
@@ -46,20 +47,22 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
 
   // The player wears the look from the Appearance page; every rival has their own.
   const mine = useGame((s) => s.appearance)
+  const loadout = useGame((s) => s.wardrobe)
   const look = useMemo(() => (actor.isPlayer ? mine : appearanceFor(`${actor.id}-${actor.name}`)), [actor.isPlayer, actor.id, actor.name, mine])
+  const worn = useMemo(
+    () => (actor.isPlayer ? wornSlots(loadout) : { ...FULL_GEAR, headwear: !!arch.hat, facewear: false }),
+    [actor.isPlayer, loadout, arch.hat],
+  )
 
   const rig = useMemo(() => {
     if (!kit) return null
     const cloned = cloneCharacter(kit, { hair: look.hair })
-    // Full uniform in the field for now; the hat is the archetype's, the house
-    // shows in the robe cloth and its lining. Appearance (sex, skin, hair, eyes)
-    // is the player's. Saved Gear is not yet what you wear in war.
-    setClothing(cloned, kit.wardrobe, { ...FULL_GEAR, headwear: !!arch.hat, facewear: false })
+    setClothing(cloned, kit.wardrobe, worn)
     tintWardrobe(cloned, kit.wardrobe, { robe: cloak, accent: team.colors.secondary })
     cloned.updateMatrixWorld(true)
     const dim = measureStandingHeight(cloned)
     return { cloned, fit: genderScale(kit.wardrobe, look.gender), minY: dim.minY }
-  }, [kit, arch.id, arch.hat, cloak, team.colors.secondary, look])
+  }, [kit, cloak, team.colors.secondary, look, worn])
 
   const mixer = useMemo(() => (rig && kit ? new AnimationMixer(rig.cloned) : null), [rig, kit])
   const actions = useMemo(

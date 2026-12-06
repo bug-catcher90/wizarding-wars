@@ -52,7 +52,7 @@ export const HAIR_STYLES: HairStyle[] = [
   { id: 'long01', name: 'Long' },
 ]
 
-export const hairIcon = (id: string) => `/ui/appearance/hair-${id}.png`
+export const hairIcon = (id: string, gender: Gender = 'female') => `/ui/appearance/hair-${id}-${gender}.png`
 
 export type Swatch = { id: string; name: string; color: string }
 

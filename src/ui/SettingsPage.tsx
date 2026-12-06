@@ -43,7 +43,7 @@ export function SettingsPage() {
           <span className="muted">Only things the game actually reads</span>
         </div>
         <div className="set-card">
-          <Row label="Volume" hint="Master level for the Conservatory’s beeps and casts.">
+          <Row label="Volume" hint="Master level for beeps and casts.">
             <input
               type="range"
               min={0}
@@ -90,8 +90,8 @@ export function SettingsPage() {
           </Row>
         </div>
         <div className="set-card">
-          <p className="set-warn">Testing aid — not a live reward. Sets your Conservatory year so talent trees can be tried.</p>
-          <Row label="Conservatory year" hint={`1 to ${MAX_LEVEL}. Dropping below spent talents refunds them.`}>
+          <p className="set-warn">Testing aid — not a live reward. Sets your level so talent trees can be tried.</p>
+          <Row label="Level" hint={`1 to ${MAX_LEVEL}. Dropping below spent talents refunds them.`}>
             <input
               type="range"
               min={1}

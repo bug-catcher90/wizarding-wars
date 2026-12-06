@@ -79,7 +79,7 @@ export const useGame = create<Store>()(
   persist(
     (set, get) => ({
       phase: 'title',
-      playerName: 'Adept',
+      playerName: '',
       level: 1,
       xp: 0,
       appearance: DEFAULT_APPEARANCE,
@@ -125,8 +125,15 @@ export const useGame = create<Store>()(
         set({ phase: 'teamSorting', assignedTeam: bias, sortingDone: false })
       },
       finishSorting: () => set({ sortingDone: true }),
-      startMatch: () =>
-        set({ phase: 'match', matchResult: null, helpOpen: get().selectedGame !== 'duel-circle' }),
+      startMatch: () => {
+        const game = get().selectedGame
+        set({
+          phase: 'match',
+          selectedServer: game === 'duel-circle' ? 'duel-yard' : 'practice',
+          matchResult: null,
+          helpOpen: game !== 'duel-circle',
+        })
+      },
       endMatch: (matchResult) => {
         const gained = matchXp(matchResult.won, matchResult.kills)
         const next = addXp(get().level, get().xp, gained)
@@ -171,6 +178,7 @@ export const useGame = create<Store>()(
           settings: cleanSettings(p.settings),
           talents: p.talents && typeof p.talents === 'object' ? p.talents : {},
           wardrobe: p.wardrobe ?? current.wardrobe,
+          playerName: p.playerName === 'Adept' ? '' : (p.playerName ?? current.playerName),
         }
       },
       onRehydrateStorage: () => (state) => {

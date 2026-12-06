@@ -370,7 +370,7 @@ export class GameEngine {
 
     this.player = makeActor({
       id: 'player',
-      name: cfg.playerName || 'Adept',
+      name: cfg.playerName || 'Player',
       isPlayer: true,
       teamId: playerTeam,
       archetypeId: playerArch,
@@ -383,7 +383,7 @@ export class GameEngine {
 
     const cpu = makeActor({
       id: 'cpu',
-      name: 'Rival Adept',
+      name: 'Rival',
       isPlayer: false,
       teamId: cpuTeam,
       archetypeId: cpuArch,
@@ -409,7 +409,7 @@ export class GameEngine {
 
     this.player = makeActor({
       id: 'player',
-      name: cfg.playerName || 'Adept',
+      name: cfg.playerName || 'Player',
       isPlayer: true,
       teamId: cfg.teamId,
       archetypeId: cfg.archetypeId,

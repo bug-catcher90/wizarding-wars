@@ -260,24 +260,24 @@ def shape_robe(robe) -> None:
             p.y = p.y * flare + 0.012 * t
         v.co = imw @ p
     for side in (1.0, -1.0):
-        elbow = Vector((0.313 * side, -0.013, 1.168))
+        shoulder = Vector((0.168 * side, -0.025, 1.392))
         wrist = Vector((0.431 * side, -0.176, 1.063))
-        axis = (wrist - elbow)
+        axis = wrist - shoulder
         length = axis.length
         axis.normalize()
         for v in robe.data.vertices:
             p = mw @ v.co
-            if p.x * side < 0.2 or weight_of(robe, v, ("Arm", "Hand")) < 0.5:
+            if p.x * side < 0.12 or weight_of(robe, v, ("Arm", "ForeArm", "Hand")) < 0.35:
                 continue
-            along = (p - elbow).dot(axis)
-            if along < 0.0:
+            along = (p - shoulder).dot(axis)
+            if along < -0.02:
                 continue
-            t = min(1.3, along / length)
-            centre = elbow + axis * along
+            t = min(1.15, max(0.0, along / length))
+            centre = shoulder + axis * along
             radial = p - centre
-            # Hang the extra cloth below the forearm, like a wizard's sleeve.
-            widen = 1.0 + 0.45 * t * t
-            p = centre + radial * widen + Vector((0.0, 0.0, -0.035 * t * t))
+            # Cover the shirt from the shoulder; only the cuff bells out.
+            widen = 1.0 + 0.06 * t + 0.68 * t * t
+            p = centre + radial * widen + Vector((0.0, 0.0, -0.02 * t * t))
             v.co = imw @ p
     robe.data.update()
 
@@ -989,11 +989,24 @@ def layer_garments(g: dict, body) -> None:
     fit_skirt(robe, [body, trousers, boots])
     subdivide(robe)
     mw = robe.matrix_world
-    # The bell cuffs hang clear of the hands; pushing them off fingers only tears them.
-    free = {v.index for v in robe.data.vertices if abs((mw @ v.co).x) < 0.39}
+    # Leave the open cuff alone — pushing it off the hands tears the bell.
+    cuff = {
+        v.index
+        for v in robe.data.vertices
+        if weight_of(robe, v, ("Hand",)) > 0.4
+        or ((mw @ v.co).z < 1.04 and abs((mw @ v.co).x) > 0.44)
+    }
+    keep = {v.index for v in robe.data.vertices if v.index not in cuff}
     shafts = boot_shells(boots)
     inner = [body, shirt, vest, trousers, shafts]
-    log(f"robe over outfit: {layering.push_out(robe, inner, margin=0.006, rounds=8, only=free)}")
+    log(f"robe over outfit: {layering.push_out(robe, inner, margin=0.008, rounds=8, only=keep)}")
+    sleeve = {
+        v.index
+        for v in robe.data.vertices
+        if v.index in keep and weight_of(robe, v, ("Arm", "ForeArm")) > 0.35
+    }
+    log(f"robe sleeves over shirt: {layering.push_out(robe, [shirt, gloves, body], margin=0.008, rounds=8, only=sleeve)}")
+    wrap_sleeves(robe, [shirt, gloves, body])
     bpy.data.objects.remove(shafts, do_unlink=True)
     g["Hood"] = make_hood(robe, [robe, shirt, body])
     log(f"clasp moved forward {shift_clear(clasp, [vest, shirt, tie], Vector((0.0, -1.0, 0.0))) * 1000:.1f} mm")
@@ -1063,6 +1076,43 @@ def upper_copy(obj, floor: float, name: str):
     return copy
 
 
+def wrap_sleeves(robe, inners) -> None:
+    """Keep the sleeve on the arm: close at the shoulder, open at the cuff."""
+    mw = robe.matrix_world
+    imw = mw.inverted()
+    tree, _ = layering.build_tree(inners)
+    moved = 0
+    for v in robe.data.vertices:
+        arm = weight_of(robe, v, ("Arm", "ForeArm"))
+        if arm < 0.35 or weight_of(robe, v, ("Hand",)) > 0.4:
+            continue
+        p = mw @ v.co
+        loc, nrm, _idx, _dist = tree.find_nearest(p, 0.09)
+        if loc is None:
+            continue
+        s = (p - loc).dot(nrm)
+        t = min(1.0, max(0.0, weight_of(robe, v, ("ForeArm",))))
+        gap = 0.007 + 0.045 * t * t
+        slack = gap + 0.008 + 0.07 * t * t
+        if s < gap:
+            v.co = imw @ (loc + nrm * gap)
+            moved += 1
+        elif s > slack:
+            v.co = imw @ (p + nrm * (gap - s) * 0.72)
+            moved += 1
+    robe.data.update()
+    log(f"robe sleeves wrapped: {moved} verts")
+
+
+def hide_sleeves_under_robes(obj, rules, cut=0.4) -> None:
+    """Shirt sleeves are always under a worn robe, even if the bell hangs off."""
+    bit = layering.SLOT_BIT["robes"]
+    for poly in obj.data.polygons:
+        w = max(weight_of(obj, obj.data.vertices[i], ("Arm", "ForeArm")) for i in poly.vertices)
+        if w > cut:
+            rules[poly.index] = layering.minimal_rules(list(rules[poly.index]) + [bit])
+
+
 def sleeve_mouths(robe) -> list:
     """Edge of each bell sleeve: the arm inside it can be seen from the hand end."""
     mw = robe.matrix_world
@@ -1107,14 +1157,23 @@ def mask_and_split(g: dict, body, hair, arm, bind_mesh) -> dict:
         "Tie": {"robes": [upper]},
         "Gloves": {"robes": [upper]},
     }
-    tight = {"robes": 0.02, "outfit": 0.035, "shoes": 0.035, "handwear": 0.02}
+    tight = {"robes": 0.055, "outfit": 0.035, "shoes": 0.035, "handwear": 0.02}
     mouths = {"robes": sleeve_mouths(robe)}
     meta = {"slots": list(layering.SLOTS), "meshes": {}}
     sources = {"Body": body, **{k: g[k] for k in plan if k != "Body"}}
     all_rules = {}
     for name, coverers in plan.items():
         obj = sources[name]
-        rules = layering.cover_rules(obj, coverers, tight_by_slot=tight, keep=None if name == "Body" else collar_zone, mouths=mouths)
+        rules = layering.cover_rules(
+            obj,
+            coverers,
+            tight_by_slot=tight,
+            keep=None if name == "Body" else collar_zone,
+            mouths=mouths,
+            mouth_reach=0.018,
+        )
+        if name == "Shirt":
+            hide_sleeves_under_robes(obj, rules)
         if name == "Body":
             # The garment authors list the skin each piece hides.
             by_slot = {

@@ -18,7 +18,7 @@
    "hide": [
     1
    ],
-   "faces": 5384
+   "faces": 5229
   },
   "Body_p2": {
    "slot": "body",
@@ -32,14 +32,14 @@
    "hide": [
     4
    ],
-   "faces": 6232
+   "faces": 6223
   },
   "Body_p4": {
    "slot": "body",
    "hide": [
     5
    ],
-   "faces": 162
+   "faces": 79
   },
   "Body_p5": {
    "slot": "body",
@@ -55,31 +55,47 @@
     1,
     8
    ],
-   "faces": 1653
+   "faces": 1759
+  },
+  "Body_p7": {
+   "slot": "body",
+   "hide": [
+    1,
+    12
+   ],
+   "faces": 49
+  },
+  "Body_p8": {
+   "slot": "body",
+   "hide": [
+    5,
+    12
+   ],
+   "faces": 92
   },
   "Shirt_p0": {
    "slot": "outfit",
    "hide": [],
-   "faces": 812
+   "faces": 537
   },
   "Shirt_p1": {
    "slot": "outfit",
    "hide": [
     8
    ],
-   "faces": 331
+   "faces": 606
   },
   "Vest_p0": {
    "slot": "outfit",
    "hide": [],
-   "faces": 1316
+   "faces": 1358
   },
   "Vest_p1": {
    "slot": "outfit",
    "hide": [
     8
    ],
-   "faces": 1934
+   "faces": 1892
   },
   "Trousers_p0": {
    "slot": "outfit",

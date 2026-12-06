@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useGame } from './state/store'
 import { AppearancePage } from './ui/Appearance'
-import { CharacterSelect, GameSelect, MainMenu, ServerSelect, TeamSorting, TitleScreen } from './ui/Lobby'
+import { GameSelect, MainMenu, TitleScreen } from './ui/Lobby'
 import { LookingGlass } from './ui/LookingGlass'
 import { Results } from './ui/Results'
 import { SettingsPage } from './ui/SettingsPage'
@@ -40,8 +40,7 @@ export default function App() {
       if (hash === 'cinder' || hash === 'frost' || hash === 'match') {
         if (hash === 'frost') store.selectArchetype('frost-binder')
         else store.selectArchetype('cinder-warden')
-        store.beginSorting()
-        store.finishSorting()
+        store.selectGame('wardfall')
         store.startMatch()
       }
     }
@@ -58,10 +57,9 @@ export default function App() {
   if (phase === 'gear' || phase === 'lookingGlass') return <LookingGlass />
   if (phase === 'skills') return <SkillsPage />
   if (phase === 'settings') return <SettingsPage />
-  if (phase === 'gameSelect') return <GameSelect />
-  if (phase === 'serverSelect') return <ServerSelect />
-  if (phase === 'characterSelect') return <CharacterSelect />
-  if (phase === 'teamSorting') return <TeamSorting />
+  if (phase === 'gameSelect' || phase === 'serverSelect' || phase === 'characterSelect' || phase === 'teamSorting') {
+    return <GameSelect />
+  }
   if (phase === 'match') return <GameCanvas key={`${selectedGame}-${selectedArchetype}`} />
   return <Results />
 }

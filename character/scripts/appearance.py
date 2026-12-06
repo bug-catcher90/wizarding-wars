@@ -316,12 +316,12 @@ def dump_skin_regions(body, path: Path) -> None:
 HAIR_ICON_DIR = ROOT / "public" / "ui" / "appearance"
 
 
-def render_hair_icons(hair_meta: dict, size=224) -> None:
-    """One portrait per hair style for the appearance menu."""
+def render_hair_icons(hair_meta: dict, field: GenderField | None = None, arm=None, size=224) -> None:
+    """One portrait per hair style and sex. The face is a dark outline so the hair reads."""
     HAIR_ICON_DIR.mkdir(parents=True, exist_ok=True)
     scn = bpy.context.scene
     scn.render.engine = "CYCLES"
-    scn.cycles.samples = 48
+    scn.cycles.samples = 36
     scn.cycles.use_denoising = False
     scn.cycles.transparent_max_bounces = 24
     scn.render.film_transparent = True
@@ -331,11 +331,11 @@ def render_hair_icons(hair_meta: dict, size=224) -> None:
     scn.view_settings.view_transform = "Standard"
     world = bpy.data.worlds.get("icons") or bpy.data.worlds.new("icons")
     world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs[0].default_value = (0.9, 0.86, 0.8, 1)
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.04, 0.035, 0.03, 1)
     world.node_tree.nodes["Background"].inputs[1].default_value = 1.0
     scn.world = world
     extra = []
-    for name, energy, rot in (("hair_key", 3.5, (0.95, 0.0, -0.6)), ("hair_rim", 2.0, (1.2, 0.0, 2.6))):
+    for name, energy, rot in (("hair_key", 9.0, (0.95, 0.0, -0.6)), ("hair_rim", 12.0, (1.2, 0.0, 2.6))):
         data = bpy.data.lights.new(name, "SUN")
         data.energy = energy
         obj = bpy.data.objects.new(name, data)
@@ -356,26 +356,44 @@ def render_hair_icons(hair_meta: dict, size=224) -> None:
     was = {o.name: (o.hide_render, list(o.data.materials)) for o in meshes}
     head = ("Body", "Eyes", "Eyebrows", "Teeth", "Tongue")
     hair_names = {n for m in hair_meta.values() for n in m}
-    skin = textured("IconSkin", skin_picture("female"), roughness=0.55)
-    eye = textured("IconEye", SYSTEM / "eyes" / "materials" / "brown_eye.png", roughness=0.25)
+    skin = flat("IconSkin", (0.01, 0.009, 0.008), roughness=1.0)
+    eye = flat("IconEye", (0.012, 0.012, 0.012), roughness=1.0)
+    brow = flat("IconBrow", (0.012, 0.012, 0.012), roughness=1.0)
     for o in meshes:
         if o.name.startswith("Body"):
             set_material(o, skin)
         elif o.name == "Eyes":
             set_material(o, eye)
-    for style, pieces in hair_meta.items():
-        mats = []
-        for o in meshes:
-            if o.name in hair_names:
-                o.hide_render = o.name not in pieces
-                if o.name in pieces and o.name.startswith("Hair_"):
-                    mat = textured(f"Icon_{o.name}", hair_picture(style), alpha=True, roughness=0.5)
-                    set_material(o, mat)
-                    mats.append(mat)
-            else:
-                o.hide_render = not o.name.startswith(head)
-        scn.render.filepath = str(HAIR_ICON_DIR / f"hair-{style}.png")
-        bpy.ops.render.render(write_still=True)
+        elif o.name == "Eyebrows":
+            set_material(o, brow)
+    genders = ("female", "male") if field is not None and arm is not None else (None,)
+    for gender in genders:
+        if gender and field is not None and arm is not None:
+            pose_gender(arm, field, gender)
+        tag = f"-{gender}" if gender else ""
+        for style, pieces in hair_meta.items():
+            mats = []
+            for o in meshes:
+                if o.name in hair_names:
+                    o.hide_render = o.name not in pieces
+                    if o.name in pieces and o.name.startswith("Hair_"):
+                        mat = textured(f"Icon_{o.name}_{gender or 'x'}", hair_picture(style), alpha=True, roughness=0.5)
+                        set_material(o, mat)
+                        mats.append(mat)
+                    elif o.name in pieces:
+                        # Scalp fill is a beige band; the dark head already reads the skull.
+                        o.hide_render = True
+                else:
+                    o.hide_render = not o.name.startswith(head)
+            scn.render.filepath = str(HAIR_ICON_DIR / f"hair-{style}{tag}.png")
+            bpy.ops.render.render(write_still=True)
+            for mat in mats:
+                for node in mat.node_tree.nodes:
+                    if node.type == "TEX_IMAGE" and node.image and node.image.users <= 1:
+                        bpy.data.images.remove(node.image)
+                bpy.data.materials.remove(mat)
+    if field is not None and arm is not None:
+        pose_gender(arm, field, "female")
     for o in meshes:
         o.hide_render, mats = was[o.name]
         o.data.materials.clear()

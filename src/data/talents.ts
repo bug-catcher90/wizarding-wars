@@ -193,7 +193,7 @@ export const TALENTS_BY_CATEGORY = TALENT_CATEGORIES.reduce(
   {} as Record<TalentCategoryId, Talent[]>,
 )
 
-/** XP needed to leave this Conservatory year. */
+/** XP needed to leave this level. */
 export function xpToNext(level: number) {
   return 80 + level * 40
 }

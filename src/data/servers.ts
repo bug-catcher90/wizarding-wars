@@ -6,20 +6,19 @@ export const GAME_MODES: GameModeDef[] = [
     name: 'Wardfall',
     tag: '16 students · shrinking Aegis',
     description:
-      'Four wings of four. Loot the conservatory, brew, lay snares, and outlast the collapsing veil. Last house with a living student claims the courtyard.',
+      'Four wings of four. Loot, brew, lay snares, and outlast the collapsing veil. Last team with a living student claims the courtyard.',
     locked: false,
   },
   {
     id: 'duel-circle',
     name: 'Duel Circle',
     tag: '1v1 sandbox · courtyard',
-    description:
-      'You pick Cinder Warden or Frost Binder. The other walks as the CPU. Same courtyard, no veil, no loot — faces, movement, and spellwork only.',
+    description: '1v1 on the courtyard. You take the look, gear and skills you set. The CPU is a rival. No veil, no loot.',
     locked: false,
   },
   {
     id: 'skirmish',
-    name: 'Conservatory Skirmish',
+    name: 'Skirmish',
     tag: 'Coming later',
     description: 'Team deathmatch among the cloisters. Not in this demonstration.',
     locked: true,

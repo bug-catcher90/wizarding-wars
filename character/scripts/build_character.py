@@ -1056,7 +1056,7 @@ def build() -> None:
     meta = wardrobe.build_wardrobe(arm, body, bpy.data.objects.get("Hair"), bind_mesh, field)
     if not os.environ.get("WW_SKIP_ICONS"):
         wardrobe.render_icons(meta)
-        appearance.render_hair_icons(meta["appearance"]["hair"])
+        appearance.render_hair_icons(meta["appearance"]["hair"], field, arm)
     preview = os.environ.get("WW_PREVIEW")
     if preview:
         gender = os.environ.get("WW_GENDER") or None

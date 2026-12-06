@@ -5,18 +5,16 @@ import {
   TALENTS_BY_CATEGORY,
   canUnlock,
   talentPointsOf,
-  xpToNext,
   type Talent,
   type TalentCategoryId,
 } from '../data/talents'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
 import { Stage } from './Lobby'
+import { ProfileMark } from './ProfileMark'
 
 export function SkillsPage() {
   const level = useGame((s) => s.level)
-  const xp = useGame((s) => s.xp)
-  const name = useGame((s) => s.playerName)
   const unlocked = useGame((s) => s.talents)
   const unlock = useGame((s) => s.unlockTalent)
   const respec = useGame((s) => s.respecTalents)
@@ -52,18 +50,7 @@ export function SkillsPage() {
     <Stage>
       <div className="skills">
         <header className="skills-top">
-          <div className="lg-identity">
-            <div className="lg-level">
-              <span>Year</span>
-              <b>{String(level).padStart(2, '0')}</b>
-            </div>
-            <div>
-              <h1>{name}</h1>
-              <p className="lg-gold">
-                {points} talent {points === 1 ? 'point' : 'points'} · {xp} / {xpToNext(level)} to the next year
-              </p>
-            </div>
-          </div>
+          <ProfileMark />
           <p className="skills-note">Talents are recorded on this profile. They do not yet change a match.</p>
         </header>
 
@@ -105,7 +92,7 @@ export function SkillsPage() {
                         }}
                       >
                         <b>{node.name}</b>
-                        <span>Year {node.level}</span>
+                        <span>Lv {node.level}</span>
                       </button>
                     </li>
                   )
@@ -123,7 +110,7 @@ export function SkillsPage() {
               <p>{talent.blurb}</p>
               <ul>
                 <li>
-                  <span>Year</span>
+                  <span>Level</span>
                   <b>{talent.level}</b>
                 </li>
                 <li>
@@ -148,7 +135,7 @@ export function SkillsPage() {
               <div className="tag">{category.name}</div>
               <h2>{category.name}</h2>
               <p>{category.blurb}</p>
-              <p className="muted">Hover a talent. Unlock it if you have a point and the year it asks for.</p>
+              <p className="muted">Hover a talent. Unlock it if you have a point and the level it asks for.</p>
             </>
           )}
         </aside>

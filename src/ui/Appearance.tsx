@@ -7,12 +7,13 @@ import {
   SKIN_TONES,
   eyeColor,
   hairIcon,
-  hairStyle,
   skinTone,
   type Appearance as Look,
+  type Gender,
 } from '../data/appearance'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
+import { ProfileMark } from './ProfileMark'
 import { PlayerFigure, StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
 
 type Panel = 'gender' | 'skin' | 'hair' | 'eyes'
@@ -37,12 +38,27 @@ function Swatch({ color, selected, label, onPick }: { color: string; selected: b
   )
 }
 
+function GenderGlyph({ gender }: { gender: Gender }) {
+  return (
+    <svg className="ap-silhouette" viewBox="0 0 48 48" aria-hidden="true">
+      {gender === 'female' ? (
+        <>
+          <ellipse cx="24" cy="16" rx="8" ry="9" />
+          <path d="M14 44c1.5-12 4-18 10-18s8.5 6 10 18" />
+        </>
+      ) : (
+        <>
+          <ellipse cx="24" cy="15" rx="8.5" ry="9" />
+          <path d="M12 44c1-10 5-16 12-16s11 6 12 16" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 export function AppearancePage() {
   const look = useGame((s) => s.appearance)
   const setAppearance = useGame((s) => s.setAppearance)
-  const name = useGame((s) => s.playerName)
-  const setName = useGame((s) => s.setName)
-  const level = useGame((s) => s.level)
   const setPhase = useGame((s) => s.setPhase)
   const [yaw, setYaw] = useState(0)
   const [panel, setPanel] = useState<Panel>('gender')
@@ -69,7 +85,6 @@ export function AppearancePage() {
   }, [setPhase])
 
   const skin = skinTone(look.skin)
-  const hair = hairStyle(look.hair)
   const iris = eyeColor(look.eyes)
 
   return (
@@ -84,30 +99,17 @@ export function AppearancePage() {
       </StudioCanvas>
 
       <header className="lg-top">
-        <div className="lg-identity">
-          <div className="lg-level">
-            <span>Year</span>
-            <b>{String(level).padStart(2, '0')}</b>
-          </div>
-          <div>
-            <input
-              className="ap-name"
-              value={name}
-              maxLength={18}
-              aria-label="Student name"
-              onChange={(e) => setName(e.target.value)}
-            />
-            <p className="lg-gold">Appearance</p>
-          </div>
-        </div>
+        <ProfileMark editable />
+        <button className="btn" onClick={() => setPhase('menu')}>
+          Back
+        </button>
       </header>
-
-      <p className="lg-hint">A/D turn. Esc returns to the menu. Gender is witch or wizard only.</p>
 
       <div className="lg-slots left">
         {PANELS.map((p) => (
           <button
             key={p.id}
+            type="button"
             className={`lg-slot ${panel === p.id ? 'filled' : 'empty'}`}
             onClick={() => {
               sfx.ui()
@@ -116,37 +118,40 @@ export function AppearancePage() {
           >
             <div className="lg-slot-face">
               {p.id === 'skin' && <i className="ap-preview" style={{ background: skin.swatch }} />}
-              {p.id === 'hair' && <img src={hairIcon(look.hair)} alt="" draggable={false} />}
+              {p.id === 'hair' && (
+                <img
+                  src={hairIcon(look.hair, look.gender)}
+                  alt=""
+                  draggable={false}
+                  onError={(e) => {
+                    e.currentTarget.src = `/ui/appearance/hair-${look.hair}.png`
+                  }}
+                />
+              )}
               {p.id === 'eyes' && <i className="ap-preview" style={{ background: iris.color }} />}
-              {p.id === 'gender' && <span className="ap-glyph">{look.gender === 'female' ? '♀' : '♂'}</span>}
+              {p.id === 'gender' && <GenderGlyph gender={look.gender} />}
             </div>
             <div className="lg-slot-label">{p.label}</div>
-            <div className="lg-slot-name">
-              {p.id === 'gender' ? (look.gender === 'female' ? 'Witch' : 'Wizard') : null}
-              {p.id === 'skin' ? skin.name : null}
-              {p.id === 'hair' ? hair.name : null}
-              {p.id === 'eyes' ? iris.name : null}
-            </div>
           </button>
         ))}
       </div>
 
       <aside className="lg-rail">
-        <h3>{PANELS.find((p) => p.id === panel)?.label}</h3>
-        {panel === 'gender' &&
-          GENDERS.map((g) => (
-            <button
-              key={g.id}
-              className={`lg-asset ${look.gender === g.id ? 'selected' : ''}`}
-              onClick={() => pick({ gender: g.id })}
-            >
-              <div className="lg-asset-mark">{g.id === 'female' ? '♀' : '♂'}</div>
-              <div>
-                <strong>{g.name}</strong>
-                <p>{g.id === 'female' ? 'Shorter, narrower through the shoulders.' : 'Taller, broader through the shoulders.'}</p>
-              </div>
-            </button>
-          ))}
+        {panel === 'gender' && (
+          <div className="lg-tiles">
+            {GENDERS.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                className={`lg-tile ${look.gender === g.id ? 'selected' : ''}`}
+                aria-label={g.name}
+                onClick={() => pick({ gender: g.id })}
+              >
+                <GenderGlyph gender={g.id} />
+              </button>
+            ))}
+          </div>
+        )}
         {panel === 'skin' && (
           <div className="ap-swatches">
             {SKIN_TONES.map((s) => (
@@ -156,21 +161,26 @@ export function AppearancePage() {
         )}
         {panel === 'hair' && (
           <>
-            <h3>Style</h3>
             <div className="ap-hairs">
               {HAIR_STYLES.map((s) => (
                 <button
                   key={s.id}
+                  type="button"
                   className={`ap-hair ${look.hair === s.id ? 'selected' : ''}`}
                   onClick={() => pick({ hair: s.id })}
                   aria-label={s.name}
                 >
-                  <img src={hairIcon(s.id)} alt="" draggable={false} />
-                  <span>{s.name}</span>
+                  <img
+                    src={hairIcon(s.id, look.gender)}
+                    alt=""
+                    draggable={false}
+                    onError={(e) => {
+                      e.currentTarget.src = `/ui/appearance/hair-${s.id}.png`
+                    }}
+                  />
                 </button>
               ))}
             </div>
-            <h3>Colour</h3>
             <div className="ap-swatches">
               {HAIR_COLORS.map((c) => (
                 <Swatch key={c.id} color={c.color} selected={look.hairColor === c.id} label={c.name} onPick={() => pick({ hairColor: c.id })} />
@@ -186,12 +196,6 @@ export function AppearancePage() {
           </div>
         )}
       </aside>
-
-      <footer className="lg-foot">
-        <button className="btn" onClick={() => setPhase('menu')}>
-          Back
-        </button>
-      </footer>
     </div>
   )
 }

@@ -16,7 +16,7 @@ export function Results() {
           {team && <p style={{ color: team.colors.secondary }}>{team.name} · {result?.kills} rivals felled</p>}
           {result?.xpGained != null && <p className="lg-gold">+{result.xpGained} experience</p>}
           <div className="row">
-            <button className="btn primary" onClick={again}>Return to the Conservatory</button>
+            <button className="btn primary" onClick={again}>Return to menu</button>
           </div>
         </div>
       </div>

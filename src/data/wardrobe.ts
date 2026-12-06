@@ -124,7 +124,7 @@ export const SLOT_LABEL: Record<WardrobeSlot, string> = {
   handwear: 'Handwear',
   facewear: 'Facewear',
   headwear: 'Headwear',
-  robes: 'Cloaks and robes',
+  robes: 'Robes',
   outfit: 'Outfit',
   shoes: 'Shoes',
 }
