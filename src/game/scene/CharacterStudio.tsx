@@ -1,9 +1,12 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimationMixer, Color, Group, Mesh, MeshBasicMaterial, Object3D } from 'three'
+import type { Appearance } from '../../data/appearance'
 import {
+  applyAppearance,
   applyStudioPose,
   cloneCharacter,
+  genderScale,
   loadCharacterKit,
   makeActions,
   setClothing,
@@ -43,12 +46,14 @@ function playBurst(mesh: Mesh | null, color: string) {
 export function CharacterStudioFigure({
   pose,
   yaw,
+  look,
   onReady,
   onRelease,
   onSpellEnd,
 }: {
   pose: StudioPose
   yaw: number
+  look: Appearance
   onReady?: (root: Object3D) => void
   onRelease?: (spell: SpellClip) => void
   onSpellEnd?: () => void
@@ -89,6 +94,16 @@ export function CharacterStudioFigure({
     setClothing(root, kit.wardrobe, pose.worn)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, kit, wornKey])
+
+  // The figure appears once it wears the player's look, not as the neutral base.
+  const [dressed, setDressed] = useState(false)
+  const lookKey = JSON.stringify(look)
+  useEffect(() => {
+    if (!root || !kit || !actions) return
+    void applyAppearance(root, kit.wardrobe, look)
+    setDressed(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, kit, actions, lookKey])
 
   useEffect(() => {
     fired.current = ''
@@ -149,7 +164,7 @@ export function CharacterStudioFigure({
 
   if (!root) return null
   return (
-    <group ref={group}>
+    <group ref={group} visible={dressed} scale={kit ? genderScale(kit.wardrobe, look.gender) : 1}>
       <primitive object={root} />
       <mesh ref={burst} visible={false} position={[0.18, 1.12, 0.28]}>
         <sphereGeometry args={[0.16, 16, 16]} />

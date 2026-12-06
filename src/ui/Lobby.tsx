@@ -4,16 +4,20 @@ import { Suspense, useEffect, type ReactNode } from 'react'
 import { ARCHETYPES, PLAYABLE_IDS } from '../data/archetypes'
 import { GAME_MODES, SERVERS } from '../data/servers'
 import { SPELL_BY_ID } from '../data/spells'
+import { talentPointsOf, xpToNext } from '../data/talents'
 import { TEAMS, TEAM_BY_ID } from '../data/teams'
 import { Atmosphere } from '../game/scene/Castle'
 import { sfx, unlockAudio } from '../game/audio'
+import { useCanvasQuality } from '../game/graphics'
 import { useGame } from '../state/store'
+import { PlayerFigure, StudioCamera, StudioCanvas, StudioLights } from './StudioStage'
 
-function Stage({ children }: { children: ReactNode }) {
+export function Stage({ children }: { children: ReactNode }) {
+  const q = useCanvasQuality()
   return (
     <div className="app">
       <div className="bg-3d">
-        <Canvas camera={{ position: [30, 13, 38], fov: 38 }} dpr={[1, 1.5]} shadows>
+        <Canvas camera={{ position: [30, 13, 38], fov: 38 }} dpr={q.dpr} shadows={q.shadows}>
           <Suspense fallback={null}>
             <Atmosphere />
             <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.18} target={[0, 7.4, 0]} />
@@ -26,49 +30,88 @@ function Stage({ children }: { children: ReactNode }) {
   )
 }
 
+function begin() {
+  unlockAudio()
+  sfx.confirm()
+  useGame.getState().setPhase('menu')
+}
+
 export function TitleScreen() {
-  const setPhase = useGame((s) => s.setPhase)
-  const openLookingGlass = useGame((s) => s.openLookingGlass)
-  const name = useGame((s) => s.playerName)
-  const setName = useGame((s) => s.setName)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyX' || e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault()
+        begin()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   return (
     <Stage>
-      <div className="overlay">
-        <div className="filigree">
-          <p className="kicker">Aetherhold Conservatory</p>
-          <h1 className="title">Wizarding Wars</h1>
-          <p className="subtitle">Four wings. One collapsing veil. Last house standing.</p>
-          <div className="ornament">Wardfall demo</div>
-          <div className="name-row">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={18}
-              aria-label="Student name"
-            />
+      <button type="button" className="overlay title-screen" onClick={begin} aria-label="Press X to start">
+        <h1 className="title">Wizarding Wars</h1>
+        <p className="press-x">Press X to start</p>
+      </button>
+    </Stage>
+  )
+}
+
+const MENU: { phase: 'appearance' | 'gear' | 'skills' | 'settings' | 'gameSelect'; label: string }[] = [
+  { phase: 'appearance', label: 'Appearance' },
+  { phase: 'gear', label: 'Gear' },
+  { phase: 'skills', label: 'Skills' },
+  { phase: 'settings', label: 'Settings' },
+  { phase: 'gameSelect', label: 'Go to War' },
+]
+
+export function MainMenu() {
+  const name = useGame((s) => s.playerName)
+  const level = useGame((s) => s.level)
+  const xp = useGame((s) => s.xp)
+  const talents = useGame((s) => s.talents)
+  const setPhase = useGame((s) => s.setPhase)
+  const need = xpToNext(level)
+  const points = talentPointsOf(level, talents)
+  return (
+    <Stage>
+      <div className="menu">
+        <div className="menu-col">
+          <p className="kicker" style={{ textAlign: 'left' }}>Aetherhold Conservatory</p>
+          <div className="menu-id">
+            <div className="lg-level">
+              <span>Year</span>
+              <b>{String(level).padStart(2, '0')}</b>
+            </div>
+            <div>
+              <h1>{name}</h1>
+              <p className="lg-gold">
+                {xp} / {need} · {points} talent {points === 1 ? 'point' : 'points'}
+              </p>
+            </div>
           </div>
-          <div className="row">
-            <button
-              className="btn primary"
-              onClick={() => {
-                unlockAudio()
-                sfx.confirm()
-                setPhase('gameSelect')
-              }}
-            >
-              Enter the Conservatory
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                unlockAudio()
-                sfx.ui()
-                openLookingGlass()
-              }}
-            >
-              Looking-glass
-            </button>
-          </div>
+          <nav className="menu-nav">
+            {MENU.map((item) => (
+              <button
+                key={item.phase}
+                className={`menu-link ${item.phase === 'gameSelect' ? 'war' : ''}`}
+                onClick={() => {
+                  unlockAudio()
+                  sfx.ui()
+                  setPhase(item.phase)
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+        <div className="menu-figure">
+          <StudioCanvas alpha className="menu-stage">
+            <StudioCamera pos={[0.35, 1.05, 4.2]} look={[0, 0.95, 0]} fov={26} />
+            <StudioLights />
+            <PlayerFigure yaw={0.35} />
+          </StudioCanvas>
         </div>
       </div>
     </Stage>
@@ -83,7 +126,7 @@ export function GameSelect() {
     <Stage>
       <div className="overlay" style={{ justifyContent: 'flex-start', paddingTop: 48 }}>
         <div className="nav">
-          <button className="btn ghost" onClick={() => setPhase('title')}>Back</button>
+          <button className="btn ghost" onClick={() => setPhase('menu')}>Back</button>
           <h2>Select a contest</h2>
           <span className="muted">Wizarding Wars</span>
         </div>

@@ -112,7 +112,9 @@ def parse_mhclo(path: Path) -> dict:
             mode = "delete"
             continue
         if head[0].isalpha():
-            mode = None
+            # Some assets put header keys between "verts 0" and the table.
+            if not (mode == "verts" and not info["verts"]):
+                mode = None
             parts = line.split(None, 1)
             value = parts[1] if len(parts) > 1 else ""
             if head in ("x_scale", "y_scale", "z_scale"):

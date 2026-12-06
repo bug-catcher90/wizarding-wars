@@ -15,8 +15,10 @@ Writes:
 - `character/blender/wizard.blend` — editable source
 - `public/models/character/wizard.glb` — skeleton, meshes, named clips
 - `public/models/character/clips.json` — durations and spell release times
-- `public/models/character/wardrobe.json` — which mesh belongs to which gear slot, and when it is hidden
+- `public/models/character/wardrobe.json` — which mesh belongs to which gear slot, when it is hidden, and the two sexes plus hair styles
+- `public/models/character/skin/`, `eyes/`, `hair/` — pictures the game loads per player
 - `public/ui/wardrobe/<slot>.png` — one icon per gear slot
+- `public/ui/appearance/hair-<style>.png` — one portrait per hair style
 
 Baked garment textures are cached in `character/build/wardrobe/` (not committed). A cold build bakes them again, which roughly doubles the build time. `compose_textures.py` runs outside Blender and needs Pillow and numpy.
 
@@ -35,7 +37,13 @@ Six gear slots, one item each. Layer 1 is everything worn under the robe, layer 
 | shoes | 1 | Cuffed Leather Boots | `Boots` |
 | robes | 2 | Conservatory Robe | `Robe`, `RobeLining`, `RobeTrim`, `RobeClasp`, `Hood` |
 
-`Body_p*`, `Hair`, `Eyes`, `Eyebrows`, `Teeth`, `Tongue` and `Wand` are always part of the character.
+`Body_p*`, `Eyes`, `Eyebrows`, `Teeth`, `Tongue` and `Wand` are always part of the character. `Hair`, `HairCap` and `Hair_<style>_p*` are the hair styles; the game shows one of them.
+
+## Appearance
+
+The figure is built once, in a neutral pose. `Male` and `Female` are shape keys on every mesh, taken from MakeHuman's `bodyMasculine` / `bodyFeminine` and carried onto clothes, hair and eyes by the skin they sit on. Each sex also has one uniform scale (about 1.04 / 0.95) so the shared skeleton still sits inside the limbs. The browser writes the chosen key into the vertices (`applyAppearance` in `characterPlayer.ts`) and puts that scale on a parent of the skinned root. Scaling the skinned root itself after bind explodes the figure.
+
+Skin is a MakeHuman young-adult picture with painted underclothes, then a colour swatch. Eyes are MakeHuman high-poly eyeballs with a swapped iris picture. Hair is ten MakeHuman styles plus a cropped scalp and a bare head; a hat hides what sits under the brim, a robe tucks long hair at the collar.
 
 How a garment is made (`wardrobe.py`):
 
@@ -66,4 +74,4 @@ The controller owns XZ displacement. Hip travel is planted in the GLB so root mo
 
 ## Test scene
 
-Open `#looking-glass`. The character starts nude. Three gear boxes sit on each side: click one to open its item list, right-click it to put the item on or take it off. O toggles all of layer 1, L the robe, A/D turn the character, and the bars at the bottom pick stance, body action and spell.
+Press X on the title screen for the main menu. Appearance, Gear, Skills and Settings are from there. Gear is the looking-glass: the character starts nude. Three gear boxes sit on each side: click one to open its item list, right-click it to put the item on or take it off. O toggles all of layer 1, L the robe, A/D turn the character, and the bars at the bottom pick stance, body action and spell. Direct link: `#gear` or `#looking-glass`. Appearance is `#appearance`.

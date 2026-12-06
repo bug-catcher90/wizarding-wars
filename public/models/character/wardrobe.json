@@ -161,5 +161,102 @@
  },
  "lift": {
   "shoes": 0.0087
+ },
+ "appearance": {
+  "genders": {
+   "male": {
+    "shape": "Male",
+    "scale": 1.03997
+   },
+   "female": {
+    "shape": "Female",
+    "scale": 0.94653
+   }
+  },
+  "hair": {
+   "bald": {},
+   "buzz": {
+    "Hair": []
+   },
+   "short01": {
+    "HairCap": [],
+    "Hair_short01_p0": [],
+    "Hair_short01_p1": [
+     16
+    ]
+   },
+   "short02": {
+    "HairCap": [],
+    "Hair_short02_p0": [],
+    "Hair_short02_p1": [
+     16
+    ]
+   },
+   "short03": {
+    "HairCap": [],
+    "Hair_short03_p0": [],
+    "Hair_short03_p1": [
+     16
+    ]
+   },
+   "short04": {
+    "HairCap": [],
+    "Hair_short04_p0": [],
+    "Hair_short04_p1": [
+     16
+    ]
+   },
+   "afro01": {
+    "HairCap": [],
+    "Hair_afro01_p0": [],
+    "Hair_afro01_p1": [
+     16
+    ]
+   },
+   "bob01": {
+    "HairCap": [],
+    "Hair_bob01_p0": [],
+    "Hair_bob01_p1": [
+     16
+    ]
+   },
+   "bob02": {
+    "HairCap": [],
+    "Hair_bob02_p0": [],
+    "Hair_bob02_p1": [
+     16
+    ]
+   },
+   "ponytail01": {
+    "HairCap": [],
+    "Hair_ponytail01_p0": [],
+    "Hair_ponytail01_p1": [
+     8
+    ],
+    "Hair_ponytail01_p2": [
+     16
+    ]
+   },
+   "braid01": {
+    "HairCap": [],
+    "Hair_braid01_p0": [],
+    "Hair_braid01_p1": [
+     8
+    ],
+    "Hair_braid01_p2": [
+     16
+    ]
+   },
+   "long01": {
+    "HairCap": [],
+    "Hair_long01_p0": [],
+    "Hair_long01_p1": [
+     8
+    ],
+    "Hair_long01_p2": [
+     16
+    ]
+   }
+  }
  }
 }

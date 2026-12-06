@@ -1,5 +1,6 @@
 import {
   AnimationClip,
+  Bone,
   Box3,
   BufferAttribute,
   BufferGeometry,
@@ -65,6 +66,53 @@ export function uniqueSkinnedGeometry(root: Object3D) {
       g.morphTargetsRelative = src.morphTargetsRelative
     }
     mesh.geometry = g
+  })
+}
+
+/**
+ * SkeletonUtils.clone keeps the source `boneInverses` array. Rebind then
+ * overwrites that bind pose, so the next copy bakes with the wrong inverses
+ * and the GPU draws extra limbs. One skeleton, copied inverses, this tree's bones.
+ */
+export function unifySkeleton(root: Object3D) {
+  const meshes: SkinnedMesh[] = []
+  const bones: Bone[] = []
+  root.traverse((o) => {
+    if ((o as Bone).isBone) bones.push(o as Bone)
+    if ((o as SkinnedMesh).isSkinnedMesh) meshes.push(o as SkinnedMesh)
+  })
+  if (!meshes.length) return
+  const byName = new Map(bones.map((b) => [normalizeBoneName(b.name), b]))
+  const src = meshes[0].skeleton
+  const order = src.bones.map((b) => byName.get(normalizeBoneName(b.name)) ?? b)
+  const inverses = src.boneInverses.map((m) => m.clone())
+  const skeleton = new Skeleton(order, inverses)
+  for (const mesh of meshes) {
+    mesh.bind(skeleton, mesh.bindMatrix.clone())
+  }
+}
+
+const frozenInverses = new WeakMap<object, Matrix4[]>()
+
+/** Snapshot the GLB bind inverses so a clone that rebinds cannot poison the kit. */
+export function freezeBindInverses(root: Object3D) {
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (!mesh.isSkinnedMesh || frozenInverses.has(mesh.skeleton)) return
+    frozenInverses.set(
+      mesh.skeleton,
+      mesh.skeleton.boneInverses.map((m) => m.clone()),
+    )
+  })
+}
+
+export function restoreBindInverses(root: Object3D) {
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh
+    if (!mesh.isSkinnedMesh) return
+    const frozen = frozenInverses.get(mesh.skeleton)
+    if (!frozen) return
+    for (let i = 0; i < frozen.length; i++) mesh.skeleton.boneInverses[i].copy(frozen[i])
   })
 }
 
@@ -183,20 +231,55 @@ function bakeSkinnedPositions(mesh: SkinnedMesh) {
   const skinned = new Vector3()
   const temp = new Vector3()
   const boneMat = new Matrix4()
-  for (let i = 0; i < pos.count; i++) {
-    vertex.fromBufferAttribute(pos, i)
-    vertex.applyMatrix4(bindMatrix)
+  const mats = new Map<number, Matrix4>()
+  const matOf = (idx: number) => {
+    let m = mats.get(idx)
+    if (!m) {
+      m = new Matrix4().multiplyMatrices(bones[idx].matrixWorld, inverses[idx])
+      mats.set(idx, m)
+    }
+    return m
+  }
+  const skin = (i: number, x: number, y: number, z: number) => {
+    vertex.set(x, y, z).applyMatrix4(bindMatrix)
     skinned.set(0, 0, 0)
     for (let k = 0; k < 4; k++) {
       const weight = skinWeight.getComponent(i, k)
       if (!weight) continue
-      const idx = skinIndex.getComponent(i, k)
-      boneMat.multiplyMatrices(bones[idx].matrixWorld, inverses[idx])
+      boneMat.copy(matOf(skinIndex.getComponent(i, k)))
       temp.copy(vertex).applyMatrix4(boneMat).multiplyScalar(weight)
       skinned.add(temp)
     }
-    skinned.applyMatrix4(bindMatrixInverse)
-    pos.setXYZ(i, skinned.x, skinned.y, skinned.z)
+    return skinned.applyMatrix4(bindMatrixInverse)
+  }
+  // Body shapes (see characterPlayer.stashShapes) are stored as offsets from
+  // the neutral figure, so they are carried through the same skinning.
+  const shapes = geo.userData.wwShapes as { base: Float32Array; deltas: Record<string, Float32Array>; current: string | null } | undefined
+  const base = shapes?.base
+  for (let i = 0; i < pos.count; i++) {
+    const x = base ? base[i * 3] : pos.getX(i)
+    const y = base ? base[i * 3 + 1] : pos.getY(i)
+    const z = base ? base[i * 3 + 2] : pos.getZ(i)
+    const p = skin(i, x, y, z)
+    const px = p.x
+    const py = p.y
+    const pz = p.z
+    if (shapes) {
+      for (const delta of Object.values(shapes.deltas)) {
+        const q = skin(i, x + delta[i * 3], y + delta[i * 3 + 1], z + delta[i * 3 + 2])
+        delta[i * 3] = q.x - px
+        delta[i * 3 + 1] = q.y - py
+        delta[i * 3 + 2] = q.z - pz
+      }
+      shapes.base[i * 3] = px
+      shapes.base[i * 3 + 1] = py
+      shapes.base[i * 3 + 2] = pz
+    }
+    pos.setXYZ(i, px, py, pz)
+  }
+  if (shapes?.current) {
+    const delta = shapes.deltas[shapes.current]
+    if (delta) for (let i = 0; i < pos.count; i++) pos.setXYZ(i, pos.getX(i) + delta[i * 3], pos.getY(i) + delta[i * 3 + 1], pos.getZ(i) + delta[i * 3 + 2])
   }
   geo.setAttribute('position', pos)
   pos.needsUpdate = true

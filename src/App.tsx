@@ -1,9 +1,23 @@
 import { useEffect } from 'react'
 import { useGame } from './state/store'
-import { CharacterSelect, GameSelect, ServerSelect, TeamSorting, TitleScreen } from './ui/Lobby'
+import { AppearancePage } from './ui/Appearance'
+import { CharacterSelect, GameSelect, MainMenu, ServerSelect, TeamSorting, TitleScreen } from './ui/Lobby'
 import { LookingGlass } from './ui/LookingGlass'
 import { Results } from './ui/Results'
+import { SettingsPage } from './ui/SettingsPage'
+import { SkillsPage } from './ui/Skills'
 import { GameCanvas } from './game/GameCanvas'
+
+const MENU_HASH: Record<string, 'menu' | 'appearance' | 'gear' | 'skills' | 'settings'> = {
+  menu: 'menu',
+  appearance: 'appearance',
+  gear: 'gear',
+  skills: 'skills',
+  settings: 'settings',
+  wardrobe: 'gear',
+  'looking-glass': 'gear',
+  'character-studio': 'gear',
+}
 
 export default function App() {
   useEffect(() => {
@@ -19,8 +33,8 @@ export default function App() {
         store.startMatch()
         return
       }
-      if (hash === 'wardrobe' || hash === 'looking-glass' || hash === 'character-studio') {
-        store.openLookingGlass()
+      if (MENU_HASH[hash]) {
+        store.setPhase(MENU_HASH[hash])
         return
       }
       if (hash === 'cinder' || hash === 'frost' || hash === 'match') {
@@ -39,7 +53,11 @@ export default function App() {
   const selectedGame = useGame((s) => s.selectedGame)
   const selectedArchetype = useGame((s) => s.selectedArchetype)
   if (phase === 'title') return <TitleScreen />
-  if (phase === 'lookingGlass') return <LookingGlass />
+  if (phase === 'menu') return <MainMenu />
+  if (phase === 'appearance') return <AppearancePage />
+  if (phase === 'gear' || phase === 'lookingGlass') return <LookingGlass />
+  if (phase === 'skills') return <SkillsPage />
+  if (phase === 'settings') return <SettingsPage />
   if (phase === 'gameSelect') return <GameSelect />
   if (phase === 'serverSelect') return <ServerSelect />
   if (phase === 'characterSelect') return <CharacterSelect />

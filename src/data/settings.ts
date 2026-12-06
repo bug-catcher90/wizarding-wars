@@ -1,0 +1,33 @@
+export type Quality = 'low' | 'medium' | 'high'
+
+export type Settings = {
+  volume: number
+  quality: Quality
+  mouseSensitivity: number
+  invertY: boolean
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  volume: 0.7,
+  quality: 'medium',
+  mouseSensitivity: 1,
+  invertY: false,
+}
+
+export const QUALITY: Record<Quality, { dpr: [number, number]; shadows: boolean; label: string; blurb: string }> = {
+  low: { dpr: [1, 1], shadows: false, label: 'Low', blurb: 'One pixel per pixel, no shadows.' },
+  medium: { dpr: [1, 1.5], shadows: true, label: 'Medium', blurb: 'Up to one and a half pixels, with shadows.' },
+  high: { dpr: [1, 2], shadows: true, label: 'High', blurb: 'Up to two pixels, with shadows.' },
+}
+
+export function cleanSettings(s: Partial<Settings> | undefined): Settings {
+  const d = DEFAULT_SETTINGS
+  const quality: Quality = s?.quality === 'low' || s?.quality === 'high' || s?.quality === 'medium' ? s.quality : d.quality
+  const volume = clamp(s?.volume ?? d.volume, 0, 1)
+  const mouseSensitivity = clamp(s?.mouseSensitivity ?? d.mouseSensitivity, 0.2, 3)
+  return { volume, quality, mouseSensitivity, invertY: Boolean(s?.invertY) }
+}
+
+function clamp(n: number, lo: number, hi: number) {
+  return Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo))
+}

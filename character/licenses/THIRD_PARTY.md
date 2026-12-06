@@ -8,7 +8,19 @@ This character is assembled in Blender from licensed game-ready sources. Mixamo 
 - `public/models/human/hair.glb`
 - `public/models/human/eyebrows.glb`
 
-Anatomically complete nude human exported from MakeHuman (hm08 mesh, Mixamo-rigged). Public domain / CC0 1.0. Independently viewable in the browser test scene as mesh `Body`.
+Anatomically complete nude human exported from MakeHuman (hm08 mesh, Mixamo-rigged). Public domain / CC0 1.0. Independently viewable in the browser test scene as mesh `Body`. Male and female body shapes are its own `bodyMasculine` / `bodyFeminine` shape keys, transferred onto every mesh of the figure at build time.
+
+## MakeHuman system assets — CC0 1.0
+
+Kept under `character/source/makehuman/system/`. Explicitly released as CC0 in September 2020 by Data Collection AB, Joel Palmius and Jonas Hauquier.
+
+| Use | Files |
+| --- | --- |
+| Hair | `system/hair/{short01,short02,short03,short04,afro01,bob01,bob02,ponytail01,braid01,long01}/` (`.mhclo`, `.obj`, diffuse) |
+| Eyes | `system/eyes/high-poly/` plus iris pictures in `system/eyes/materials/` |
+| Skin | `system/skins/young_{caucasian,african}_{male,female}/` |
+
+The game ships JPEGs and grey hair PNGs derived from these under `public/models/character/{skin,eyes,hair}/`. Hair portraits for the Appearance page are in `public/ui/appearance/`.
 
 https://creativecommons.org/publicdomain/zero/1.0/
 
@@ -60,7 +72,7 @@ https://www.mixamo.com/
 
 ## Original work
 
-- Canonical bind pose, wand mesh, scalp cap
+- Canonical bind pose, wand mesh, scalp cap and the thin cap under fitted hair
 - Pointed hat and hat band, robe hood
 - Garment fitting, layering, cover masks and the split body (`mhfit.py`, `layering.py`, `wardrobe.py`)
 - All garment textures (procedural materials baked in Blender by `looks.py`), robe lining and piping

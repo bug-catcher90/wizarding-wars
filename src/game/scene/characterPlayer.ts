@@ -3,17 +3,23 @@ import {
   AnimationClip,
   AnimationMixer,
   Color,
+  DoubleSide,
   LoopOnce,
   LoopRepeat,
+  Material,
   Mesh,
   MeshStandardMaterial,
   Object3D,
   Quaternion,
+  SRGBColorSpace,
+  Texture,
+  TextureLoader,
   Vector3,
   type Object3DEventMap,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { eyeColor, hairColor, skinTone, type Appearance, type Gender } from '../../data/appearance'
 import type { Actor } from '../engine'
 import { hipRest, loadLocoKit, retargetClipHips, type LocoKit } from './characterEngine'
 import {
@@ -24,6 +30,9 @@ import {
   sanitizeMixamoClip,
   stripMixamoNames,
   uniqueSkinnedGeometry,
+  unifySkeleton,
+  freezeBindInverses,
+  restoreBindInverses,
 } from './mixamoRig'
 import {
   applyWandGrip,
@@ -52,6 +61,12 @@ export type WardrobeMeta = {
   meshes: Record<string, { slot: GearSlot | 'body'; hide: number[]; tint?: 'robe' | 'accent' }>
   /** How far a slot raises the figure, e.g. boot soles under the bare foot. */
   lift?: Partial<Record<GearSlot, number>>
+  appearance?: {
+    /** The shape key and the uniform scale that make each sex from the neutral figure. */
+    genders: Record<Gender, { shape: string; scale: number }>
+    /** Per hair style, its meshes and the slot masks that hide each of them. */
+    hair: Record<string, Record<string, number[]>>
+  }
 }
 
 export const NOTHING_WORN: Worn = {}
@@ -133,39 +148,251 @@ export function loadCharacterKit(): Promise<CharacterKit> {
       fetch(WARDROBE_URL)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
-    ]).then(([gltf, loco, meta, wardrobe]) => ({
-      scene: gltf.scene,
-      clips: gltf.animations,
-      loco,
-      meta: meta as Record<string, ClipMeta>,
-      wardrobe: (wardrobe ?? { slots: [], meshes: {} }) as WardrobeMeta,
-    }))
+    ]).then(([gltf, loco, meta, wardrobe]) => {
+      freezeBindInverses(gltf.scene)
+      return {
+        scene: gltf.scene,
+        clips: gltf.animations,
+        loco,
+        meta: meta as Record<string, ClipMeta>,
+        wardrobe: (wardrobe ?? { slots: [], meshes: {} }) as WardrobeMeta,
+      }
+    })
   }
   return kitPromise
 }
 
-export function cloneCharacter(kit: CharacterKit) {
+type Shapes = { base: Float32Array; deltas: Record<string, Float32Array>; current: string | null }
+
+/**
+ * The GLB carries the two sexes as morph targets. A wizard never blends
+ * between them, so each copy keeps them on the CPU and writes the one it
+ * wears into its own vertices: no morphing in the shader, and correct normals.
+ */
+function stashShapes(root: Object3D) {
+  root.traverse((o) => {
+    const mesh = o as Mesh
+    const geo = mesh.geometry
+    const morphs = mesh.isMesh ? geo?.morphAttributes.position : undefined
+    if (!morphs?.length || !mesh.morphTargetDictionary) return
+    const pos = geo.attributes.position
+    const base = new Float32Array(pos.count * 3)
+    for (let i = 0; i < pos.count; i++) {
+      base[i * 3] = pos.getX(i)
+      base[i * 3 + 1] = pos.getY(i)
+      base[i * 3 + 2] = pos.getZ(i)
+    }
+    const deltas: Record<string, Float32Array> = {}
+    for (const [name, index] of Object.entries(mesh.morphTargetDictionary)) {
+      const attr = morphs[index]
+      if (!attr) continue
+      const d = new Float32Array(pos.count * 3)
+      for (let i = 0; i < pos.count; i++) {
+        d[i * 3] = attr.getX(i) - (geo.morphTargetsRelative ? 0 : base[i * 3])
+        d[i * 3 + 1] = attr.getY(i) - (geo.morphTargetsRelative ? 0 : base[i * 3 + 1])
+        d[i * 3 + 2] = attr.getZ(i) - (geo.morphTargetsRelative ? 0 : base[i * 3 + 2])
+      }
+      deltas[name] = d
+    }
+    geo.userData.wwShapes = { base, deltas, current: null } satisfies Shapes
+    geo.morphAttributes = {}
+    mesh.morphTargetDictionary = undefined
+    mesh.morphTargetInfluences = undefined
+  })
+}
+
+/** `hair` keeps only that style's meshes, for the many wizards of a match. */
+export function cloneCharacter(kit: CharacterKit, only?: { hair: string }) {
+  restoreBindInverses(kit.scene)
   const cloned = cloneSkinned(kit.scene) as Object3D<Object3DEventMap>
+  const styles = kit.wardrobe.appearance?.hair
+  if (only && styles) {
+    const keep = new Set(Object.keys(styles[only.hair] ?? {}))
+    const spare: Object3D[] = []
+    cloned.traverse((o) => {
+      if (!keep.has(o.name) && Object.values(styles).some((meshes) => o.name in meshes)) spare.push(o)
+    })
+    for (const o of spare) o.removeFromParent()
+  }
   uniqueSkinnedGeometry(cloned)
   stripMixamoNames(cloned)
+  unifySkeleton(cloned)
+  stashShapes(cloned)
   return cloned
 }
 
-/** Show the meshes a loadout wears and hide what each worn slot covers. */
-export function setClothing(root: Object3D, wardrobe: WardrobeMeta, worn: Worn) {
+const hairNames = new WeakMap<WardrobeMeta, Set<string>>()
+
+function hairMeshNames(wardrobe: WardrobeMeta) {
+  let names = hairNames.get(wardrobe)
+  if (!names) {
+    names = new Set(Object.values(wardrobe.appearance?.hair ?? {}).flatMap((meshes) => Object.keys(meshes)))
+    hairNames.set(wardrobe, names)
+  }
+  return names
+}
+
+/** Show what the figure wears, its hair, and hide what each worn slot covers. */
+function refreshVisibility(root: Object3D, wardrobe: WardrobeMeta) {
+  const worn = (root.userData.wwWorn ?? {}) as Worn
+  const style = (root.userData.wwHair ?? 'buzz') as string
   let mask = 0
   wardrobe.slots.forEach((slot, i) => {
     if (worn[slot]) mask |= 1 << i
   })
+  const hair = hairMeshNames(wardrobe)
+  const chosen = wardrobe.appearance?.hair[style] ?? {}
   root.traverse((o) => {
     const rec = wardrobe.meshes[o.name]
-    if (!rec) return
-    const on = rec.slot === 'body' || !!worn[rec.slot]
-    o.visible = on && !rec.hide.some((m) => (mask & m) === m)
+    if (rec) {
+      const on = rec.slot === 'body' || !!worn[rec.slot]
+      o.visible = on && !rec.hide.some((m) => (mask & m) === m)
+    } else if (hair.has(o.name) || o.name === 'Hair' || o.name === 'HairCap' || o.name.startsWith('Hair_')) {
+      const hide = chosen[o.name]
+      o.visible = hide != null && !hide.some((m) => (mask & m) === m)
+    }
   })
   let lift = 0
   for (const slot of wardrobe.slots) if (worn[slot]) lift = Math.max(lift, wardrobe.lift?.[slot] ?? 0)
   root.position.y = lift
+}
+
+/** Show the meshes a loadout wears and hide what each worn slot covers. */
+export function setClothing(root: Object3D, wardrobe: WardrobeMeta, worn: Worn) {
+  root.userData.wwWorn = worn
+  refreshVisibility(root, wardrobe)
+}
+
+const textureLoader = new TextureLoader()
+const textures = new Map<string, Promise<Texture>>()
+
+function loadTexture(url: string) {
+  let hit = textures.get(url)
+  if (!hit) {
+    hit = textureLoader.loadAsync(url).then((tex) => {
+      tex.flipY = false
+      tex.colorSpace = SRGBColorSpace
+      tex.anisotropy = 4
+      return tex
+    })
+    textures.set(url, hit)
+  }
+  return hit
+}
+
+const SKIN_DIR = '/models/character/skin'
+const EYES_DIR = '/models/character/eyes'
+const HAIR_DIR = '/models/character/hair'
+/** Mean brightness of the hair pictures (appearance_textures.py), so a swatch reads true. */
+const HAIR_LEVEL = 0.6
+
+function setGender(root: Object3D, wardrobe: WardrobeMeta, gender: Gender) {
+  const rec = wardrobe.appearance?.genders[gender]
+  if (!rec) return
+  root.traverse((o) => {
+    const mesh = o as Mesh
+    const shapes = mesh.isMesh ? (mesh.geometry.userData.wwShapes as Shapes | undefined) : undefined
+    if (!shapes || shapes.current === rec.shape) return
+    const delta = shapes.deltas[rec.shape]
+    const pos = mesh.geometry.attributes.position
+    const base = shapes.base
+    for (let i = 0; i < pos.count; i++) {
+      const k = i * 3
+      pos.setXYZ(i, base[k] + (delta ? delta[k] : 0), base[k + 1] + (delta ? delta[k + 1] : 0), base[k + 2] + (delta ? delta[k + 2] : 0))
+    }
+    pos.needsUpdate = true
+    shapes.current = rec.shape
+    mesh.geometry.computeVertexNormals()
+    mesh.geometry.computeBoundingSphere()
+  })
+}
+
+/** Uniform scale that makes this sex, to put on a parent of the skinned root. */
+export function genderScale(wardrobe: WardrobeMeta, gender: Gender) {
+  return wardrobe.appearance?.genders[gender]?.scale ?? 1
+}
+
+type LookMaterials = {
+  skin?: MeshStandardMaterial
+  eyes?: MeshStandardMaterial
+  hair?: MeshStandardMaterial
+  flat: Map<Material, MeshStandardMaterial>
+  owned: Set<Material>
+}
+
+/**
+ * Dress one figure in a player's look: body sex, skin tone, hair style and
+ * colour, eye colour. Shapes, colours and visibility change at once; the
+ * promise resolves when the pictures for this look are on the figure.
+ */
+export function applyAppearance(root: Object3D, wardrobe: WardrobeMeta, look: Appearance): Promise<void> {
+  root.userData.wwLook = look
+  root.userData.wwHair = look.hair
+  setGender(root, wardrobe, look.gender)
+  refreshVisibility(root, wardrobe)
+
+  const mats = (root.userData.wwMaterials ??= { flat: new Map(), owned: new Set() }) as LookMaterials
+  const tone = skinTone(look.skin)
+  const strand = new Color(hairColor(look.hairColor).color)
+  const hairMeshes = hairMeshNames(wardrobe)
+  // Copies of the figure share materials; one that is recoloured needs its own.
+  const own = (mesh: Mesh) => {
+    const src = mesh.material as MeshStandardMaterial
+    if (mats.owned.has(src)) return src
+    let mat = mats.flat.get(src)
+    if (!mat) {
+      mat = src.clone()
+      mats.flat.set(src, mat)
+      mats.owned.add(mat)
+    }
+    mesh.material = mat
+    return mat
+  }
+  root.traverse((o) => {
+    const mesh = o as Mesh
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return
+    if (wardrobe.meshes[o.name]?.slot === 'body') {
+      // Fresh material: cloning the GLB's shares a map with the last WebGL context.
+      mats.skin ??= new MeshStandardMaterial({ roughness: 0.62, metalness: 0, color: '#ffffff' })
+      mesh.material = mats.skin
+    } else if (o.name === 'Eyes') {
+      mats.eyes ??= new MeshStandardMaterial({ roughness: 0.22, metalness: 0, color: '#ffffff' })
+      mesh.material = mats.eyes
+    } else if (o.name.startsWith('Hair_')) {
+      mats.hair ??= new MeshStandardMaterial({ roughness: 0.52, metalness: 0, side: DoubleSide, alphaTest: 0.42, alphaToCoverage: true })
+      mesh.material = mats.hair
+    } else if (hairMeshes.has(o.name)) {
+      // The cropped shell and the cap under the fitted styles: plain hair colour.
+      own(mesh).color.copy(strand).multiplyScalar(o.name === 'HairCap' ? 0.55 : 0.9)
+    } else if (o.name === 'Eyebrows') {
+      own(mesh).color.copy(strand).multiplyScalar(0.6)
+    }
+  })
+  mats.skin?.color.setRGB(tone.tint[0], tone.tint[1], tone.tint[2])
+  mats.hair?.color.copy(strand).multiplyScalar(1 / HAIR_LEVEL)
+
+  const current = () => root.userData.wwLook === look
+  const jobs: Promise<void>[] = []
+  const put = (mat: MeshStandardMaterial | undefined, url: string) => {
+    if (!mat) return
+    jobs.push(
+      loadTexture(url)
+        .then((tex) => {
+          if (!current() || mat.map === tex) return
+          mat.map = tex
+          tex.needsUpdate = true
+          mat.needsUpdate = true
+        })
+        .catch((err) => console.error('[appearance]', url, err)),
+    )
+  }
+  put(mats.skin, `${SKIN_DIR}/${tone.base}-${look.gender}.jpg`)
+  put(mats.eyes, `${EYES_DIR}/${eyeColor(look.eyes).id}.jpg`)
+  if (wardrobe.appearance?.hair[look.hair] && Object.keys(wardrobe.appearance.hair[look.hair]).some((n) => n.startsWith('Hair_'))) {
+    put(mats.hair, `${HAIR_DIR}/${look.hair}.png`)
+  }
+  if (mats.eyes) mats.eyes.color.set('#ffffff')
+  return Promise.all(jobs).then(() => undefined)
 }
 
 const tinted = new WeakSet<object>()

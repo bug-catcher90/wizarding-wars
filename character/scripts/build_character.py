@@ -26,6 +26,7 @@ from common import (  # noqa: E402
     UPPER_BONES,
 )
 
+import appearance  # noqa: E402
 import wardrobe  # noqa: E402
 
 ARM_NAME = "WizardArmature"
@@ -754,7 +755,7 @@ def fit_hair_to_skull(hair, body) -> None:
     log(f"hair fitted over {len(skull)} skull pts")
 
 
-def make_scalp(body, arm) -> None:
+def make_scalp(body, arm, name="HairScalp", lift=0.006) -> None:
     """Buzz-cut shell covering forehead to nape so no scalp shows."""
     bpy.context.view_layer.update()
     vg = body.vertex_groups.get("mixamorig:Head")
@@ -795,19 +796,19 @@ def make_scalp(body, arm) -> None:
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
     for v in bm.verts:
-        v.co += v.normal * 0.012
+        v.co += v.normal * lift
     bm.to_mesh(scalp.data)
     bm.free()
     pin_mesh_to_head(scalp)
     scalp.data.materials.clear()
-    mat = bpy.data.materials.new("ScalpMat")
+    mat = bpy.data.materials.new("ScalpMat" if name == "HairScalp" else name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     if bsdf:
         bsdf.inputs["Base Color"].default_value = (0.12, 0.07, 0.04, 1)
         bsdf.inputs["Roughness"].default_value = 0.58
     scalp.data.materials.append(mat)
-    bind_mesh(scalp, arm, "HairScalp")
+    bind_mesh(scalp, arm, name)
     log(f"scalp {len(scalp.data.vertices)} verts")
 
 
@@ -904,7 +905,9 @@ def export_glb(arm, animations: bool = True) -> None:
         export_format="GLB",
         use_selection=True,
         export_skins=True,
-        export_morph=False,
+        export_morph=True,
+        export_morph_normal=False,
+        export_morph_tangent=False,
         export_cameras=False,
         export_lights=False,
         export_apply=False,
@@ -983,9 +986,13 @@ def build() -> None:
             break
     if body is None:
         body = max(body_meshes, key=lambda o: len(o.data.vertices))
-    if body.data.shape_keys:
-        # The face morphs are not exported; without them the mesh splits fast.
-        body.shape_key_clear()
+    # The two sexes are read off the body's own shape keys before they go.
+    field = appearance.GenderField(body)
+    appearance.dump_skin_regions(body, ROOT / "character" / "build" / "skin_regions.npz")
+    for m in body_meshes:
+        if m.data.shape_keys:
+            # The face morphs are not exported; without them the mesh splits fast.
+            m.shape_key_clear()
     bind_mesh(body, arm, "Body")
     for m in body_meshes:
         if m == body:
@@ -993,7 +1000,10 @@ def build() -> None:
         label = m.name
         low = label.lower()
         if "eye" in low:
-            bind_mesh(m, arm, "Eyes")
+            # Replaced by MakeHuman's textured eyeballs in appearance.make_eyes.
+            old = m.data
+            bpy.data.objects.remove(m, do_unlink=True)
+            bpy.data.meshes.remove(old)
         elif "tooth" in low or "teeth" in low:
             bind_mesh(m, arm, "Teeth")
         elif "tongue" in low:
@@ -1022,10 +1032,14 @@ def build() -> None:
             overlay.data.name = "HairOverlay"
             bpy.data.objects.remove(overlay, do_unlink=True)
             bind_mesh(scalp, arm, "Hair")
+        # A thin cap in the hair colour sits under every fitted hair style.
+        make_scalp(body, arm, name="HairCap", lift=0.0015)
     if BROW_PATH.exists():
         brow_objs = import_glb(BROW_PATH)
         brow_arm = find_armature(brow_objs)
         for m in meshes_of(brow_objs):
+            if m.data.shape_keys:
+                m.shape_key_clear()
             rest_hair_to_head(m, arm)
             bind_mesh(m, arm, "Eyebrows")
         if brow_arm:
@@ -1039,11 +1053,19 @@ def build() -> None:
 
     # Layer 1 and Layer 2: fitted to this body, layered, and split so that a
     # worn slot hides exactly what it covers.
-    meta = wardrobe.build_wardrobe(arm, body, bpy.data.objects.get("Hair"), bind_mesh)
+    meta = wardrobe.build_wardrobe(arm, body, bpy.data.objects.get("Hair"), bind_mesh, field)
     if not os.environ.get("WW_SKIP_ICONS"):
         wardrobe.render_icons(meta)
+        appearance.render_hair_icons(meta["appearance"]["hair"])
     preview = os.environ.get("WW_PREVIEW")
     if preview:
+        gender = os.environ.get("WW_GENDER") or None
+        appearance.pose_gender(arm, field, gender)
+        if appearance.previewing():
+            skin = appearance.textured("SkinPreview", appearance.skin_picture(gender, os.environ.get("WW_SKIN", "light")), roughness=0.55)
+            for obj in bpy.data.objects:
+                if obj.type == "MESH" and obj.name.startswith("Body"):
+                    appearance.set_material(obj, skin)
         wardrobe.preview_sheets(meta, Path(preview))
         if os.environ.get("WW_PREVIEW_ONLY"):
             bpy.ops.wm.save_as_mainfile(filepath=str(Path(preview) / "dev.blend"))

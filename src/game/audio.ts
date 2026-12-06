@@ -1,4 +1,6 @@
 let ctx: AudioContext | null = null
+let master: GainNode | null = null
+let volume = 0.7
 
 function ac(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -10,19 +12,36 @@ function ac(): AudioContext | null {
   return ctx
 }
 
+function dest(): GainNode | null {
+  const audio = ac()
+  if (!audio) return null
+  if (!master) {
+    master = audio.createGain()
+    master.gain.value = volume
+    master.connect(audio.destination)
+  }
+  return master
+}
+
+export function setMasterVolume(v: number) {
+  volume = Math.min(1, Math.max(0, v))
+  if (master) master.gain.value = volume
+}
+
 function beep(freq: number, dur: number, type: OscillatorType, gain = 0.05, slide?: number) {
   const audio = ac()
-  if (!audio) return
+  const out = dest()
+  if (!audio || !out) return
   const t = audio.currentTime
   const osc = audio.createOscillator()
   const g = audio.createGain()
   osc.type = type
   osc.frequency.setValueAtTime(freq, t)
   if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slide), t + dur)
-  g.gain.setValueAtTime(gain, t)
+  g.gain.setValueAtTime(gain * volume, t)
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
   osc.connect(g)
-  g.connect(audio.destination)
+  g.connect(out)
   osc.start(t)
   osc.stop(t + dur + 0.02)
 }

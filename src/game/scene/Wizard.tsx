@@ -1,13 +1,16 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimationMixer, Group } from 'three'
+import { appearanceFor } from '../../data/appearance'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
 import { TEAM_BY_ID } from '../../data/teams'
 import type { Actor, GameEngine } from '../engine'
 import {
   FULL_GEAR,
+  applyAppearance,
   applyStudioPose,
   cloneCharacter,
+  genderScale,
   loadCharacterKit,
   locoClip,
   makeActions,
@@ -18,7 +21,8 @@ import {
   type CharacterKit,
   type PlayerState,
 } from './characterPlayer'
-import { fitHeightScale, measureStandingHeight } from './mixamoRig'
+import { measureStandingHeight } from './mixamoRig'
+import { useGame } from '../../state/store'
 
 export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine }) {
   const arch = ARCHETYPE_BY_ID[actor.archetypeId]
@@ -40,19 +44,22 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     }
   }, [])
 
+  // The player wears the look from the Appearance page; every rival has their own.
+  const mine = useGame((s) => s.appearance)
+  const look = useMemo(() => (actor.isPlayer ? mine : appearanceFor(`${actor.id}-${actor.name}`)), [actor.isPlayer, actor.id, actor.name, mine])
+
   const rig = useMemo(() => {
     if (!kit) return null
-    const cloned = cloneCharacter(kit)
-    // Full uniform in the field; the hat is the archetype's, the house shows
-    // in the robe cloth and its lining.
+    const cloned = cloneCharacter(kit, { hair: look.hair })
+    // Full uniform in the field for now; the hat is the archetype's, the house
+    // shows in the robe cloth and its lining. Appearance (sex, skin, hair, eyes)
+    // is the player's. Saved Gear is not yet what you wear in war.
     setClothing(cloned, kit.wardrobe, { ...FULL_GEAR, headwear: !!arch.hat, facewear: false })
     tintWardrobe(cloned, kit.wardrobe, { robe: cloak, accent: team.colors.secondary })
     cloned.updateMatrixWorld(true)
     const dim = measureStandingHeight(cloned)
-    const targetH = arch.id === 'frost-binder' ? 1.68 : 1.78
-    const fit = fitHeightScale(dim.height, targetH)
-    return { cloned, fit, minY: dim.minY }
-  }, [kit, arch.id, arch.hat, cloak, team.colors.secondary])
+    return { cloned, fit: genderScale(kit.wardrobe, look.gender), minY: dim.minY }
+  }, [kit, arch.id, arch.hat, cloak, team.colors.secondary, look])
 
   const mixer = useMemo(() => (rig && kit ? new AnimationMixer(rig.cloned) : null), [rig, kit])
   const actions = useMemo(
@@ -60,6 +67,10 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     [rig, kit, mixer],
   )
   const current = useRef<PlayerState>({ body: '', spell: null })
+
+  useLayoutEffect(() => {
+    if (rig && kit && actions) void applyAppearance(rig.cloned, kit.wardrobe, look)
+  }, [rig, kit, actions, look])
 
   useLayoutEffect(() => {
     current.current = { body: '', spell: null }

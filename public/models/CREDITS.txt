@@ -3,7 +3,11 @@ Playable wizard (character/wizard.glb)
 Built in Blender by character/scripts/. Full list with licences and the changes
 made to each asset: character/licenses/THIRD_PARTY.md.
 
-Body, hair, eyebrows — MakeHuman hm08 base, CC0 1.0.
+Body, eyebrows — MakeHuman hm08 base, CC0 1.0. Male/female shapes from its own keys.
+Hair styles, eyeballs, irises, skin pictures — MakeHuman system assets, CC0 1.0
+            (Data Collection AB, Joel Palmius, Jonas Hauquier, Sept 2020).
+            Sources: character/source/makehuman/system/. Game copies:
+            public/models/character/{skin,eyes,hair}/ and public/ui/appearance/.
 Shirt and tie — "elvs_male_shirt_tie_tucked1" by Elvaerwyn, CC BY (modified).
 Vest — "mindfront_knitted_sweater_01" by Mindfront (Sweden), CC BY 4.0 (modified).
 Trousers — "mindfront_female_trousers_1" by Mindfront (Sweden), CC BY 4.0 (modified).

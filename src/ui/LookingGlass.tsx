@@ -1,6 +1,4 @@
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { PerspectiveCamera } from 'three'
+import { useEffect, useMemo, useState } from 'react'
 import { ARCHETYPE_BY_ID } from '../data/archetypes'
 import {
   ASSETS_BY_SLOT,
@@ -18,42 +16,7 @@ import { CharacterStudioFigure, type StudioPose } from '../game/scene/CharacterS
 import type { BodyClip, SpellClip, Stance } from '../game/scene/characterPlayer'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
-
-type DebugCam = { pos: [number, number, number]; look: [number, number, number]; fov?: number }
-
-function WardrobeCamera() {
-  const camera = useThree((s) => s.camera)
-  const gl = useThree((s) => s.gl)
-  const aim = () => {
-    const debug = (window as Window & { __WW_CAM__?: DebugCam }).__WW_CAM__
-    const persp = camera as PerspectiveCamera
-    if (debug) {
-      camera.position.set(debug.pos[0], debug.pos[1], debug.pos[2])
-      camera.lookAt(debug.look[0], debug.look[1], debug.look[2])
-      camera.near = 0.04
-      camera.far = 50
-      if (persp.isPerspectiveCamera) {
-        persp.fov = debug.fov ?? 28
-        persp.updateProjectionMatrix()
-      }
-      return
-    }
-    camera.position.set(0, 1.12, 5.3)
-    camera.near = 0.08
-    camera.far = 50
-    if (persp.isPerspectiveCamera) {
-      persp.fov = 28
-      persp.updateProjectionMatrix()
-    }
-    camera.lookAt(0, 0.98, 0)
-  }
-  useLayoutEffect(() => {
-    gl.setSize(gl.domElement.clientWidth || window.innerWidth, gl.domElement.clientHeight || window.innerHeight, false)
-    aim()
-  }, [camera, gl])
-  useFrame(aim)
-  return null
-}
+import { StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
 
 const BODY_BUTTONS: { id: BodyClip | 'jump'; label: string }[] = [
   { id: 'idle', label: 'Stand' },
@@ -144,6 +107,8 @@ function AssetTile({ asset, selected, onHover, onLeave, onPick }: {
 export function LookingGlass() {
   const setPhase = useGame((s) => s.setPhase)
   const name = useGame((s) => s.playerName)
+  const level = useGame((s) => s.level)
+  const look = useGame((s) => s.appearance)
   const archetypeId = useGame((s) => s.selectedArchetype)
   const arch = ARCHETYPE_BY_ID[archetypeId] ?? ARCHETYPE_BY_ID['cinder-warden']
   const loadout = useGame((s) => s.wardrobe)
@@ -251,7 +216,7 @@ export function LookingGlass() {
       }
       if (e.code === 'Escape') {
         if (openSlot) setOpenSlot(null)
-        else setPhase('title')
+        else setPhase('menu')
       }
     }
     window.addEventListener('keydown', onKey)
@@ -310,46 +275,20 @@ export function LookingGlass() {
 
   return (
     <div className={`app looking-glass ${openSlot ? 'inspecting' : ''}`}>
-      <div className={`lg-stage ${openSlot ? 'slid' : ''}`}>
-        <Canvas
-          camera={{ fov: 28, near: 0.08, far: 160, position: [0, 1.12, 5.3] }}
-          dpr={[1, 1.5]}
-          shadows
-          gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
-          style={{ width: '100%', height: '100%', display: 'block' }}
-          resize={{ debounce: 0 }}
-          onCreated={({ gl, size }) => {
-            gl.setClearColor('#141c28', 1)
-            gl.setSize(size.width || window.innerWidth, size.height || window.innerHeight, false)
-          }}
-        >
-          <WardrobeCamera />
-          <color attach="background" args={['#141c28']} />
-          <fog attach="fog" args={['#141c28', 10, 22]} />
-          <ambientLight intensity={0.7} />
-          <hemisphereLight args={['#d8e4f0', '#2a2018', 0.6]} />
-          <directionalLight position={[1.4, 3.2, 3.2]} intensity={2.6} />
-          <directionalLight position={[-2.2, 1.6, 1.6]} intensity={0.75} color="#8eb4d4" />
-          <directionalLight position={[-2.6, 2.4, -3.2]} intensity={2.4} color="#ffd9a0" />
-          <directionalLight position={[2.8, 1.8, -2.6]} intensity={1.6} color="#9fc4ff" />
-          <pointLight position={[0, 1.6, 2.4]} intensity={1.3} distance={9} />
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-            <circleGeometry args={[2.1, 48]} />
-            <meshStandardMaterial color="#1c2430" roughness={0.88} />
-          </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-            <ringGeometry args={[0.72, 0.78, 48]} />
-            <meshBasicMaterial color="#d4b15a" />
-          </mesh>
-          <CharacterStudioFigure pose={pose} yaw={yaw} onSpellEnd={() => setSpell(null)} />
-        </Canvas>
-      </div>
+      <StudioCanvas slid={!!openSlot}>
+        <StudioCamera />
+        <color attach="background" args={['#141c28']} />
+        <fog attach="fog" args={['#141c28', 10, 22]} />
+        <StudioLights />
+        <StudioFloor />
+        <CharacterStudioFigure pose={pose} yaw={yaw} look={look} onSpellEnd={() => setSpell(null)} />
+      </StudioCanvas>
 
       <header className="lg-top">
         <div className="lg-identity">
           <div className="lg-level">
-            <span>Studio</span>
-            <b>01</b>
+            <span>Year</span>
+            <b>{String(level).padStart(2, '0')}</b>
           </div>
           <div>
             <h1>{name || arch.name}</h1>
@@ -505,7 +444,7 @@ export function LookingGlass() {
           onClick={() => {
             sfx.ui()
             if (openSlot) setOpenSlot(null)
-            else setPhase('title')
+            else setPhase('menu')
           }}
         >
           Back

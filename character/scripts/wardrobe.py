@@ -18,6 +18,7 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+import appearance
 import layering
 import looks
 import mhfit
@@ -705,15 +706,22 @@ def make_hood(robe, backing):
 HAT_SEGMENTS = 40
 
 
+HAT_ORIGIN = Vector((0.0, -0.022, 1.634))
+HAT_TILT = math.radians(-9.0)  # brim lower at the back
+
+
+def hat_local(p):
+    """A point in the hat's own frame: z is height above the brim."""
+    ct, st = math.cos(HAT_TILT), math.sin(HAT_TILT)
+    d = p - HAT_ORIGIN
+    return Vector((d.x, d.y * ct + d.z * st, -d.y * st + d.z * ct))
+
+
 def make_hat(body, hair):
     """Pointed felt hat built around this head and its hair, so nothing pokes out."""
-    origin = Vector((0.0, -0.022, 1.634))
-    tilt = math.radians(-9.0)  # brim lower at the back
-    ct, st = math.cos(tilt), math.sin(tilt)
-
-    def to_local(p):
-        d = p - origin
-        return Vector((d.x, d.y * ct + d.z * st, -d.y * st + d.z * ct))
+    origin = HAT_ORIGIN
+    ct, st = math.cos(HAT_TILT), math.sin(HAT_TILT)
+    to_local = hat_local
 
     def to_world(q):
         return origin + Vector((q.x, q.y * ct - q.z * st, q.y * st + q.z * ct))
@@ -1321,7 +1329,7 @@ def finish_robe(g: dict) -> None:
     set_material(g["RobeClasp"], flat_material("GoldClasp", GOLD, roughness=0.3, metallic=0.85))
 
 
-def build_wardrobe(arm, body, hair, bind_mesh) -> dict:
+def build_wardrobe(arm, body, hair, bind_mesh, field) -> dict:
     g = fit_garments(body)
     separate_parts(g)
     layer_garments(g, body)
@@ -1334,6 +1342,8 @@ def build_wardrobe(arm, body, hair, bind_mesh) -> dict:
     set_material(g["GlassesLens"], flat_material("GlassesLens", (0.75, 0.88, 0.95), roughness=0.05, alpha=0.14))
     for name in SLOT_OF:
         bind_mesh(g[name], arm, name)
+    appearance.make_eyes(g["__base__"], arm, bind_mesh)
+    hair_meta = appearance.make_hair(g["__base__"], arm, bind_mesh, hat_local, [g["Robe"], g["Hood"]], under=[g["Vest"], g["Shirt"]])
     meta = mask_and_split(g, body, hair, arm, bind_mesh)
     for name, rec in meta["meshes"].items():
         root = name.split("_p")[0]
@@ -1341,6 +1351,12 @@ def build_wardrobe(arm, body, hair, bind_mesh) -> dict:
             rec["tint"] = TINT_GROUP[root]
     sole = min((g["Boots"].matrix_world @ v.co).z for v in g["Boots"].data.vertices)
     meta["lift"] = {"shoes": round(max(0.0, -sole), 4)}
+    figure = [o for o in bpy.data.objects if o.type == "MESH" and o.parent == arm]
+    appearance.add_gender_keys(figure, field)
+    meta["appearance"] = {
+        "genders": {g_: {"shape": appearance.GENDERS[g_][1], "scale": round(field.scale[g_], 5)} for g_ in appearance.GENDERS},
+        "hair": hair_meta,
+    }
     WARDROBE_JSON.write_text(json.dumps(meta, indent=1))
     log(f"wrote {WARDROBE_JSON}")
     return meta
@@ -1359,6 +1375,7 @@ def show_loadout(meta: dict, worn) -> None:
         if visible and any((mask & m) == m for m in rec["hide"]):
             visible = False
         obj.hide_render = not visible
+    appearance.show_hair(meta["appearance"]["hair"], os.environ.get("WW_HAIR", "buzz"), worn)
 
 
 def render_previews(out_dir: Path, views, hide=(), size=(520, 760), target=(0, 0, 0.9), dist=3.4, tag="pv") -> None:

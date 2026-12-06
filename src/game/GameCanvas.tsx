@@ -5,9 +5,12 @@ import { MatchWorld } from './scene/World'
 import { HUD } from '../ui/HUD'
 import { useGame } from '../state/store'
 import { sfx } from './audio'
+import { useCanvasQuality } from './graphics'
 
 export function GameCanvas() {
   const cfg = useGame.getState()
+  const settings = useGame((s) => s.settings)
+  const quality = useCanvasQuality()
   const engine = useMemo(
     () =>
       new GameEngine({
@@ -37,8 +40,9 @@ export function GameCanvas() {
     const up = (e: KeyboardEvent) => engine.inputKey(e.code, false)
     const move = (e: MouseEvent) => {
       if (!document.pointerLockElement) return
-      engine.mouseDx += e.movementX
-      engine.mouseDy += e.movementY
+      const sense = settings.mouseSensitivity
+      engine.mouseDx += e.movementX * sense
+      engine.mouseDy += e.movementY * sense * (settings.invertY ? -1 : 1)
     }
     const md = (e: MouseEvent) => {
       if (e.button === 0) {
@@ -72,7 +76,7 @@ export function GameCanvas() {
       document.removeEventListener('pointerlockchange', lock)
       window.removeEventListener('contextmenu', ctx)
     }
-  }, [engine, toggleHelp])
+  }, [engine, toggleHelp, settings.mouseSensitivity, settings.invertY])
 
   const onLock = () => {
     document.body.requestPointerLock()
@@ -83,8 +87,8 @@ export function GameCanvas() {
       <div className="bg-3d">
         <Canvas
           camera={{ fov: 45, near: 0.08, far: 160, position: [-18, 1.7, 4] }}
-          dpr={[1, 1.5]}
-          shadows
+          dpr={quality.dpr}
+          shadows={quality.shadows}
           gl={{ antialias: true, powerPreference: 'high-performance' }}
           onPointerDown={onLock}
         >

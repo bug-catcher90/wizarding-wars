@@ -1,5 +1,10 @@
 export type Phase =
   | 'title'
+  | 'menu'
+  | 'appearance'
+  | 'gear'
+  | 'skills'
+  | 'settings'
   | 'gameSelect'
   | 'serverSelect'
   | 'characterSelect'
