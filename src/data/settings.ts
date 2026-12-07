@@ -1,3 +1,5 @@
+import { cleanKeyboard, cleanPad, type KeyboardBindings, type PadBindings } from './controls'
+
 export type Quality = 'low' | 'medium' | 'high'
 
 export type Settings = {
@@ -5,6 +7,8 @@ export type Settings = {
   quality: Quality
   mouseSensitivity: number
   invertY: boolean
+  keyboard: KeyboardBindings
+  controller: PadBindings
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -12,6 +16,8 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'medium',
   mouseSensitivity: 1,
   invertY: false,
+  keyboard: cleanKeyboard(undefined),
+  controller: cleanPad(undefined),
 }
 
 export const QUALITY: Record<Quality, { dpr: [number, number]; shadows: boolean; label: string; blurb: string }> = {
@@ -25,7 +31,14 @@ export function cleanSettings(s: Partial<Settings> | undefined): Settings {
   const quality: Quality = s?.quality === 'low' || s?.quality === 'high' || s?.quality === 'medium' ? s.quality : d.quality
   const volume = clamp(s?.volume ?? d.volume, 0, 1)
   const mouseSensitivity = clamp(s?.mouseSensitivity ?? d.mouseSensitivity, 0.2, 3)
-  return { volume, quality, mouseSensitivity, invertY: Boolean(s?.invertY) }
+  return {
+    volume,
+    quality,
+    mouseSensitivity,
+    invertY: Boolean(s?.invertY),
+    keyboard: cleanKeyboard(s?.keyboard),
+    controller: cleanPad(s?.controller),
+  }
 }
 
 function clamp(n: number, lo: number, hi: number) {

@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { KEYBOARD_GROUPS, PAD_ROWS, keyLabel, padLabel, type ActionId, type KeyboardBindings, type PadAction, type PadBindings } from '../data/controls'
 import { QUALITY, type Quality } from '../data/settings'
 import { MAX_LEVEL } from '../data/talents'
 import { sfx } from '../game/audio'
@@ -18,20 +19,103 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
   )
 }
 
+function usePadConnected() {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const look = () => {
+      const pads = navigator.getGamepads?.()
+      setOn(Boolean(pads && Array.from(pads).some((pad) => pad && pad.connected)))
+    }
+    look()
+    window.addEventListener('gamepadconnected', look)
+    window.addEventListener('gamepaddisconnected', look)
+    const id = window.setInterval(look, 700)
+    return () => {
+      window.removeEventListener('gamepadconnected', look)
+      window.removeEventListener('gamepaddisconnected', look)
+      window.clearInterval(id)
+    }
+  }, [])
+  return on
+}
+
 export function SettingsPage() {
   const settings = useGame((s) => s.settings)
   const setSettings = useGame((s) => s.setSettings)
   const level = useGame((s) => s.level)
   const setLevel = useGame((s) => s.setLevel)
   const setPhase = useGame((s) => s.setPhase)
+  const padOn = usePadConnected()
+  const [listen, setListen] = useState<string | null>(null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (listen && !padOn) {
+        e.preventDefault()
+        if (e.code !== 'Escape') {
+          sfx.ui()
+          setSettings({ keyboard: { ...useGame.getState().settings.keyboard, [listen]: e.code } as KeyboardBindings })
+        }
+        setListen(null)
+        return
+      }
       if (e.code === 'Escape') setPhase(useGame.getState().hub === 'lobby' ? 'lobby' : 'menu')
     }
+    const onMouse = (e: MouseEvent) => {
+      if (!listen || padOn) return
+      if (e.target instanceof Element && e.target.closest('.bind-key')) return
+      e.preventDefault()
+      const code = e.button === 0 ? 'Mouse0' : e.button === 2 ? 'Mouse2' : `Mouse${e.button}`
+      sfx.ui()
+      setSettings({ keyboard: { ...useGame.getState().settings.keyboard, [listen]: code } as KeyboardBindings })
+      setListen(null)
+    }
+    const onWheel = (e: WheelEvent) => {
+      if (!listen || padOn) return
+      e.preventDefault()
+      sfx.ui()
+      setSettings({ keyboard: { ...useGame.getState().settings.keyboard, [listen]: e.deltaY < 0 ? 'WheelUp' : 'WheelDown' } as KeyboardBindings })
+      setListen(null)
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [setPhase])
+    window.addEventListener('mousedown', onMouse)
+    window.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousedown', onMouse)
+      window.removeEventListener('wheel', onWheel)
+    }
+  }, [setPhase, listen, padOn, setSettings])
+
+  useEffect(() => {
+    if (!listen || !padOn) return
+    const held = new Set<number>()
+    let primed = false
+    const id = window.setInterval(() => {
+      const pads = navigator.getGamepads?.()
+      const pad = pads && Array.from(pads).find((item) => item && item.connected)
+      if (!pad) return
+      if (!primed) {
+        pad.buttons.forEach((button, i) => {
+          if (button?.pressed) held.add(i)
+        })
+        primed = true
+        return
+      }
+      for (let i = 0; i < pad.buttons.length; i++) {
+        const pressed = pad.buttons[i]?.pressed
+        if (pressed && !held.has(i)) {
+          sfx.ui()
+          setSettings({ controller: { ...useGame.getState().settings.controller, [listen]: i } as PadBindings })
+          setListen(null)
+          return
+        }
+        if (pressed) held.add(i)
+        else held.delete(i)
+      }
+    }, 40)
+    return () => window.clearInterval(id)
+  }, [listen, padOn, setSettings])
 
   return (
     <Stage>
@@ -88,6 +172,42 @@ export function SettingsPage() {
               onChange={(e) => setSettings({ invertY: e.target.checked })}
             />
           </Row>
+        </div>
+        <div className="set-card">
+          <p className="set-group">{padOn ? 'Controller' : 'Keyboard and mouse'}</p>
+          <p className="set-warn">
+            {padOn
+              ? 'A controller is connected. Click a binding, then press the button you want.'
+              : 'Click a binding, then press a key, mouse button, or the wheel. Esc cancels.'}
+          </p>
+          {padOn
+            ? PAD_ROWS.map((row) => (
+                <Row key={row.id} label={row.label} hint={row.hint}>
+                  <button
+                    type="button"
+                    className={`bind-key ${listen === row.id ? 'listening' : ''}`}
+                    onClick={() => setListen(row.id)}
+                  >
+                    {listen === row.id ? 'Press a button' : padLabel(settings.controller[row.id as PadAction])}
+                  </button>
+                </Row>
+              ))
+            : KEYBOARD_GROUPS.map((group) => (
+                <div key={group.title}>
+                  <p className="set-group">{group.title}</p>
+                  {group.rows.map((row) => (
+                    <Row key={`${group.title}-${row.id}`} label={row.label} hint={row.hint}>
+                      <button
+                        type="button"
+                        className={`bind-key ${listen === row.id ? 'listening' : ''}`}
+                        onClick={() => setListen(row.id)}
+                      >
+                        {listen === row.id ? 'Press a key' : keyLabel(settings.keyboard[row.id as ActionId])}
+                      </button>
+                    </Row>
+                  ))}
+                </div>
+              ))}
         </div>
         <div className="set-card">
           <p className="set-warn">Testing aid — not a live reward. Sets your level so talent trees can be tried.</p>

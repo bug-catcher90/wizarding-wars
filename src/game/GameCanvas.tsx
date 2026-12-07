@@ -42,7 +42,8 @@ export function GameCanvas() {
   if (import.meta.env.DEV) (globalThis as { __WW_ENGINE__?: GameEngine }).__WW_ENGINE__ = engine
   const [hud, setHud] = useState(() => engine.hud())
   const [locked, setLocked] = useState(false)
-  const toggleHelp = useGame((s) => s.toggleHelp)
+  engine.bindings = settings.keyboard
+  engine.padBinds = settings.controller
 
   useEffect(() => {
     const id = window.setInterval(() => setHud(engine.hud()), 80)
@@ -51,35 +52,35 @@ export function GameCanvas() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === 'KeyH') toggleHelp()
       if (e.code === 'Escape' && engine.sandbox) {
         document.exitPointerLock()
         useGame.getState().setPhase('menu')
         return
       }
-      engine.inputKey(e.code, true)
-      if (['Space', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight'].includes(e.code)) e.preventDefault()
+      engine.inputKey(e.code, true, e.repeat)
+      if (['Space', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight', 'KeyC', 'KeyQ'].includes(e.code)) e.preventDefault()
     }
     const up = (e: KeyboardEvent) => engine.inputKey(e.code, false)
     const move = (e: MouseEvent) => {
       if (!document.pointerLockElement) return
       const sense = settings.mouseSensitivity
-      engine.mouseDx += e.movementX * sense
-      engine.mouseDy += e.movementY * sense * (settings.invertY ? -1 : 1)
+      engine.mouseDx += e.movementX * sense * 1.35
+      engine.mouseDy += e.movementY * sense * 1.35 * (settings.invertY ? -1 : 1)
     }
     const md = (e: MouseEvent) => {
-      if (e.button === 0) {
-        engine.lmb = true
-        sfx.cast()
-      }
-      if (e.button === 2) {
-        engine.rmb = true
-        sfx.shield()
-      }
+      const code = e.button === 0 ? 'Mouse0' : e.button === 2 ? 'Mouse2' : `Mouse${e.button}`
+      if (code === engine.bindings.basicCast) sfx.cast()
+      if (code === engine.bindings.protego) sfx.shield()
+      engine.inputKey(code, true)
     }
     const mu = (e: MouseEvent) => {
-      if (e.button === 0) engine.lmb = false
-      if (e.button === 2) engine.rmb = false
+      const code = e.button === 0 ? 'Mouse0' : e.button === 2 ? 'Mouse2' : `Mouse${e.button}`
+      engine.inputKey(code, false)
+    }
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      engine.inputKey(e.deltaY < 0 ? 'WheelUp' : 'WheelDown', true)
+      engine.inputKey(e.deltaY < 0 ? 'WheelUp' : 'WheelDown', false)
     }
     const lock = () => setLocked(Boolean(document.pointerLockElement))
     const ctx = (e: MouseEvent) => e.preventDefault()
@@ -88,6 +89,7 @@ export function GameCanvas() {
     window.addEventListener('mousemove', move)
     window.addEventListener('mousedown', md)
     window.addEventListener('mouseup', mu)
+    window.addEventListener('wheel', wheel, { passive: false })
     document.addEventListener('pointerlockchange', lock)
     window.addEventListener('contextmenu', ctx)
     return () => {
@@ -96,10 +98,11 @@ export function GameCanvas() {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mousedown', md)
       window.removeEventListener('mouseup', mu)
+      window.removeEventListener('wheel', wheel)
       document.removeEventListener('pointerlockchange', lock)
       window.removeEventListener('contextmenu', ctx)
     }
-  }, [engine, toggleHelp, settings.mouseSensitivity, settings.invertY])
+  }, [engine, settings.mouseSensitivity, settings.invertY, settings.keyboard, settings.controller])
 
   const onLock = () => {
     document.body.requestPointerLock()

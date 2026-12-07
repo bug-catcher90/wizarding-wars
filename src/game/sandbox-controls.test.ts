@@ -28,10 +28,60 @@ test('the camera can tilt down to the ground and a sidestep moves off the facing
   const x0 = engine.player.x
   const z0 = engine.player.z
   engine.debugPad = { axes: [1, 0, 0, 0], buttons: [] }
-  for (let i = 0; i < 20; i++) engine.step(0.05)
+  engine.step(0.05)
+  const turned = Math.abs(engine.player.yaw - facing)
+  assert.ok(turned > 0.2 && turned < 1.2)
   assert.notEqual(Math.round(engine.player.x * 10), Math.round(x0 * 10))
-  assert.ok(Math.abs(engine.player.yaw - facing) < 0.01)
+  for (let i = 0; i < 19; i++) engine.step(0.05)
   assert.ok(Math.abs(engine.player.z - z0) < Math.abs(engine.player.x - x0))
+})
+
+test('keyboard matches the Hogwarts Legacy scheme', () => {
+  const engine = sandbox()
+  const x0 = engine.player.x
+  engine.inputKey('KeyA', true)
+  engine.step(0.05)
+  assert.notEqual(Math.round(engine.player.x * 10), Math.round(x0 * 10))
+
+  const dodged = engine.player.dodgeUntil
+  engine.inputKey('KeyQ', true)
+  assert.equal(engine.player.dodgeUntil, dodged)
+  engine.step(0.016)
+  assert.ok(engine.player.blocking)
+
+  engine.inputKey('KeyQ', false)
+  engine.inputKey('KeyW', true)
+  engine.step(0.2)
+  const run = engine.player.speed
+  engine.inputKey('KeyC', true)
+  engine.step(0.2)
+  assert.ok(engine.player.speed < run * 0.7)
+
+  const before = engine.player.dodgeUntil
+  engine.inputKey('ControlLeft', true)
+  assert.ok(engine.player.dodgeUntil > before)
+
+  const fresh = sandbox()
+  fresh.inputKey('Mouse0', true)
+  assert.equal(fresh.player.combo, 1)
+  assert.equal(fresh.player.castAnim, 'spell1')
+  fresh.inputKey('KeyZ', true)
+  assert.equal(fresh.player.castAnim, 'spell1')
+  fresh.inputKey('Mouse0', false)
+  for (let i = 0; i < 20; i++) fresh.step(0.05)
+  fresh.inputKey('KeyZ', true)
+  assert.equal(fresh.player.castAnim, 'descendo')
+
+  fresh.player.spellSets = [
+    ['aegis-veil', 'emberlash', 'cinderburst', ''],
+    ['cinderburst', 'emberlash', 'aegis-veil', ''],
+  ]
+  fresh.player.spells = [...fresh.player.spellSets[0]]
+  fresh.inputKey('Digit2', true)
+  assert.equal(fresh.player.spellIndex, 1)
+  assert.equal(fresh.player.pendingCast?.spell.id, 'emberlash')
+  fresh.inputKey('WheelDown', true)
+  assert.equal(fresh.player.spellSet, 1)
 })
 
 test('a PlayStation pad uses the Hogwarts Legacy face buttons', () => {

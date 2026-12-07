@@ -9,6 +9,7 @@ import {
 } from '../data/map'
 import { LOOT_BY_ID, RECIPES, SCROLL_TO_SPELL } from '../data/loot'
 import { SPELL_BY_ID } from '../data/spells'
+import { DEFAULT_KEYBOARD, DEFAULT_PAD, normCode, type KeyboardBindings, type PadBindings } from '../data/controls'
 import { TEAM_BY_ID, teamLook } from '../data/teams'
 import { sidePlan, type MatchKind } from '../rules/queue'
 import { BALANCE } from '../data/balance'
@@ -393,6 +394,14 @@ export class GameEngine {
   sprintHeld = false
   aiming = false
   lockOn = false
+  walking = false
+  bindings: KeyboardBindings = { ...DEFAULT_KEYBOARD }
+  padBinds: PadBindings = { ...DEFAULT_PAD }
+  private wishX = 0
+  private wishZ = 0
+  private guarding = false
+  private protegoAt = 0
+  private stupefySent = false
   private rmbPad = false
   private padPrev: boolean[] = []
   private padSeen = false
@@ -416,7 +425,6 @@ export class GameEngine {
   lmb = false
   rmb = false
   pid = 1
-  private lmbWas = false
 
   constructor(cfg: EngineConfig) {
     this.sandbox = cfg.mode === 'sandbox'
@@ -480,11 +488,7 @@ export class GameEngine {
     this.player.hp = this.player.maxHp
     this.loot = []
     this.zone = { x: 0, z: 0, radius: 80, target: 80, pause: 999, shrinking: false, dps: 0, phase: 0 }
-    this.toast(
-      this.sandbox
-        ? 'Sandbox. Square jumps, Cross dodges, Circle wards, R1 casts. The rival will not strike.'
-        : 'Duel Circle. One rival. Finish them.',
-    )
+    this.toast(this.sandbox ? 'Sandbox. The rival will not strike back.' : 'Duel Circle. One rival. Finish them.')
   }
 
   private setupRoyale(cfg: EngineConfig) {
@@ -550,25 +554,37 @@ export class GameEngine {
     this.floats.push({ id: `f-${this.pid++}`, x, z, y: 2.05, text, color, life: 1.1 })
   }
 
-  inputKey(code: string, down: boolean) {
-    if (down) this.keys.add(code)
-    else this.keys.delete(code)
-    if (down && code === 'KeyE') this.tryInteract()
-    if (down && code === 'KeyR') this.usePotion()
-    if (down && code === 'KeyT') this.useSupply('haste')
-    if (down && code === 'KeyY') this.useSupply('cleanse')
-    if (down && code === 'KeyU') this.useSupply('spore')
-    if (down && code === 'KeyG') this.placeTrap()
-    if (down && code === 'KeyV') this.useVeil()
-    if (down && code === 'KeyF') this.basicBolt(this.player)
-    if (down && code === 'Digit1') this.selectSpell(0)
-    if (down && code === 'Digit2') this.selectSpell(1)
-    if (down && code === 'Digit3') this.selectSpell(2)
-    if (down && code === 'Digit4') this.selectSpell(3)
-    if (down && code === 'Tab') this.cycleSpellSet()
-    if (down && code === 'Space') this.jump(this.player)
-    if (down && code === 'KeyQ') this.dodge(this.player)
-    if (down && code === 'Escape') this.station = null
+  inputKey(code: string, down: boolean, repeat = false) {
+    const key = normCode(code)
+    if (down) this.keys.add(key)
+    else this.keys.delete(key)
+    if (!down || repeat) return
+    const b = this.bindings
+    if (key === b.interact) this.tryInteract()
+    if (key === 'KeyR') this.usePotion()
+    if (key === 'KeyT') this.useSupply('haste')
+    if (key === 'KeyY') this.useSupply('cleanse')
+    if (key === 'KeyU') this.useSupply('spore')
+    if (key === 'KeyG') this.placeTrap()
+    if (key === 'KeyV') this.useVeil()
+    if (key === b.ancientThrow) this.heavyAttack(this.player)
+    if (key === b.spell1) this.castSlot(0)
+    if (key === b.spell2) this.castSlot(1)
+    if (key === b.spell3) this.castSlot(2)
+    if (key === b.spell4) this.castSlot(3)
+    if (key === b.basicCast) this.lightAttack(this.player)
+    if (key === b.spellSetNext) this.cycleSpellSet(1)
+    if (key === b.spellSetPrev) this.cycleSpellSet(-1)
+    if (key === b.jump) this.jump(this.player)
+    if (key === b.dodge) this.dodge(this.player)
+    if (key === b.protego) {
+      this.guarding = true
+      this.protegoAt = this.time
+      this.stupefySent = false
+      this.raiseWard()
+    }
+    if (key === b.walk) this.walking = !this.walking
+    if (key === 'Escape') this.station = null
   }
 
   private tryInteract() {
@@ -912,14 +928,29 @@ export class GameEngine {
     this.player.spellIndex = i
   }
 
-  private cycleSpellSet() {
+  private cycleSpellSet(dir = 1) {
     const sets = this.player.spellSets
     if (!sets || sets.length < 2) return
-    const next = (this.player.spellSet + 1) % sets.length
+    const count = sets.length
+    const next = (this.player.spellSet + (dir < 0 ? count - 1 : 1)) % count
     this.player.spellSet = next
     this.player.spells = [...sets[next]]
     if (this.player.spellIndex >= this.player.spells.length) this.player.spellIndex = 0
     this.toast(`Spell set ${next + 1}`)
+  }
+
+  private held(id: keyof KeyboardBindings) {
+    return this.keys.has(this.bindings[id])
+  }
+
+  private raiseWard() {
+    const p = this.player
+    if (!p.kit || p.pendingCast?.fired === false) return
+    if (this.time < p.kit.wardReady) return
+    p.kit.wardAbsorb = BALANCE.ward.absorb
+    p.wardUntil = this.time + BALANCE.ward.duration
+    p.kit.wardReady = this.time + BALANCE.ward.cooldown
+    this.float(p.x, p.z, 'ward', '#f0d48a')
   }
 
   private jump(a: Actor) {
@@ -935,6 +966,7 @@ export class GameEngine {
     a.stamina -= 18
     a.dodgeUntil = this.time + 0.55
     a.invulnUntil = this.time + 0.32
+    if (a.isPlayer && Math.hypot(this.wishX, this.wishZ) > 0.2) a.yaw = Math.atan2(this.wishX, this.wishZ)
     this.beginAction(a, 'dodge', 0.42)
     const sp = this.mode === 'duel' ? 4.2 : 7
     const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, 0.6)
@@ -1530,9 +1562,9 @@ export class GameEngine {
       spd = 7.2 * (1 + a.kit.gearSpeed / 100) * (1 + temp)
     }
     if (sprint && a.stamina > 2) {
-      spd *= 1.38
+      spd *= 1.45
       a.stamina -= 16 * dt
-    }
+    } else if (a.isPlayer && this.walking) spd *= 0.42
     if (this.time < a.slowUntil || (a.kit && this.time < a.kit.slowUntil)) {
       spd *= a.kit && this.time < a.kit.slowUntil ? 1 - a.kit.slowPct : 0.55
     }
@@ -1546,6 +1578,7 @@ export class GameEngine {
       wishX /= len
       wishZ /= len
       if (turn && !a.blocking) a.yaw = Math.atan2(wishX, wishZ)
+      else if (!turn && a.isPlayer && !a.blocking) this.turnToward(a, wishX, wishZ, dt, 10)
       const n = collide(a.x + wishX * spd * dt, a.z + wishZ * spd * dt, 0.62)
       a.x = n.x
       a.z = n.z
@@ -1606,13 +1639,14 @@ export class GameEngine {
     }
     const pressed = (i: number) => down[i] && !this.padPrev[i]
     const released = (i: number) => !down[i] && this.padPrev[i]
-    const r2 = down[7]
-    this.aiming = down[4]
-    if (!r2) {
-      if (pressed(2)) this.jump(this.player)
-      if (pressed(0)) this.dodge(this.player)
-      if (pressed(3) || pressed(6)) this.basicBolt(this.player)
-      this.rmbPad = down[1]
+    const b = this.padBinds
+    const spells = down[b.spellModifier]
+    this.aiming = down[b.aim]
+    if (!spells) {
+      if (pressed(b.jump)) this.jump(this.player)
+      if (pressed(b.dodge)) this.dodge(this.player)
+      if (pressed(b.ancientThrow) || pressed(b.ancientMagic)) this.heavyAttack(this.player)
+      this.rmbPad = down[b.protego]
     } else {
       this.rmbPad = false
       if (pressed(3)) this.castSlot(0)
@@ -1620,24 +1654,30 @@ export class GameEngine {
       if (pressed(0)) this.castSlot(2)
       if (pressed(2)) this.castSlot(3)
     }
-    if (pressed(5)) {
+    if (pressed(b.basicCast)) {
       this.r1Since = this.time
       this.r1Cycled = false
     }
-    if (down[5] && !this.r1Cycled && this.time - this.r1Since > 0.4) {
-      this.cycleSpellSet()
+    if (down[b.basicCast] && !this.r1Cycled && this.time - this.r1Since > 0.4) {
+      this.cycleSpellSet(1)
       this.r1Cycled = true
     }
-    if (released(5) && !this.r1Cycled) {
-      const spell = SPELL_BY_ID[this.player.spells[this.player.spellIndex]]
-      if (spell && spell.kind !== 'shield') this.cast(this.player, spell)
-    }
-    if (pressed(10)) this.sprintHeld = !this.sprintHeld
-    if (pressed(11)) this.lockOn = !this.lockOn
-    if (pressed(9)) this.tryInteract()
-    if (pressed(12)) this.selectSpell((this.player.spellIndex + 1) % 4)
-    if (pressed(14)) this.usePotion()
+    if (released(b.basicCast) && !this.r1Cycled) this.lightAttack(this.player)
+    if (pressed(b.sprint)) this.sprintHeld = !this.sprintHeld
+    if (pressed(b.lockOn)) this.lockOn = !this.lockOn
+    if (pressed(b.interact)) this.tryInteract()
+    if (pressed(b.spellNext)) this.selectSpell((this.player.spellIndex + 1) % 4)
+    if (pressed(b.potion)) this.usePotion()
     this.padPrev = down
+  }
+
+  private turnToward(a: Actor, x: number, z: number, dt: number, rate: number) {
+    const want = Math.atan2(x, z)
+    let delta = want - a.yaw
+    while (delta > Math.PI) delta -= Math.PI * 2
+    while (delta < -Math.PI) delta += Math.PI * 2
+    const step = Math.min(Math.abs(delta), dt * rate)
+    a.yaw += Math.sign(delta) * step
   }
 
   private connectedPad() {
@@ -1688,48 +1728,37 @@ export class GameEngine {
     if (this.lockOn) this.pullLock()
 
     const p = this.player
-    p.ducking = (this.keys.has('ControlLeft') || this.keys.has('ControlRight')) && p.airY < 0.08
-    const selected = SPELL_BY_ID[p.spells[p.spellIndex]]
+    p.ducking = false
+    const guard = this.held('protego') || this.rmbPad
+    if (guard && !this.guarding) {
+      this.guarding = true
+      this.protegoAt = this.time
+      this.stupefySent = false
+      this.raiseWard()
+    } else if (guard && !this.stupefySent && this.time - this.protegoAt > 0.32) {
+      this.stupefySent = true
+      this.basicBolt(p)
+    } else if (!guard) this.guarding = false
     if (p.kit) {
-      const casting = p.pendingCast && !p.pendingCast.fired
-      if ((this.rmb || this.rmbPad) && !casting && this.time >= p.kit.wardReady) {
-        p.kit.wardAbsorb = BALANCE.ward.absorb
-        p.wardUntil = this.time + BALANCE.ward.duration
-        p.kit.wardReady = this.time + BALANCE.ward.cooldown
-        this.float(p.x, p.z, 'ward', '#f0d48a')
-      }
       p.blocking = p.kit.wardAbsorb > 0 && this.time < p.wardUntil
       this.tickKit(p, dt)
     } else {
-      p.blocking = (this.rmb || this.rmbPad || (this.lmb && selected?.kind === 'shield')) && p.stamina > 4
+      p.blocking = guard && p.stamina > 4
       if (p.blocking) p.stamina -= 18 * dt
     }
-    if (p.ducking) p.stamina = Math.max(0, p.stamina - 6 * dt)
 
     const yaw = this.cameraYaw
-    p.yaw = yaw
-    const f = (this.keys.has('KeyW') ? 1 : 0) + (this.keys.has('KeyS') ? -1 : 0) - this.moveStickY
-    const r = (this.keys.has('KeyD') ? 1 : 0) + (this.keys.has('KeyA') ? -1 : 0) + this.moveStickX
+    const f = (this.held('forward') ? 1 : 0) + (this.held('back') ? -1 : 0) - this.moveStickY
+    const r = (this.held('right') ? 1 : 0) + (this.held('left') ? -1 : 0) + this.moveStickX
     const pace = Math.min(1, Math.hypot(f, r))
     const fx = Math.sin(yaw)
     const fz = Math.cos(yaw)
     const rx = Math.cos(yaw)
     const rz = -Math.sin(yaw)
-    this.moveActor(
-      p,
-      fx * f + rx * r,
-      fz * f + rz * r,
-      dt,
-      this.sprintHeld || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
-      false,
-      pace,
-    )
-
-    if (this.lmb && !this.lmbWas) {
-      const spell = SPELL_BY_ID[p.spells[p.spellIndex]]
-      if (spell && spell.kind !== 'shield') this.cast(p, spell)
-    }
-    this.lmbWas = this.lmb
+    this.wishX = fx * f + rx * r
+    this.wishZ = fz * f + rz * r
+    this.moveActor(p, this.wishX, this.wishZ, dt, this.sprintHeld || this.held('sprint'), false, pace)
+    if (this.held('basicCast') && !this.guarding && this.time >= p.dodgeUntil && p.attackCd <= 0) this.lightAttack(p)
 
     for (const a of this.actors) {
       if (a.kit && this.time < a.kit.liftUntil) {

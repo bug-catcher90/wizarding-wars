@@ -42,8 +42,6 @@ function Minimap({ engine }: { engine: GameEngine }) {
 }
 
 export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: HudSnap; locked: boolean; onLock: () => void }) {
-  const help = useGame((s) => s.helpOpen)
-  const toggle = useGame((s) => s.toggleHelp)
   const endMatch = useGame((s) => s.endMatch)
   const endedRef = useRef(false)
   const team = teamLook(hud.teamId)
@@ -97,38 +95,6 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
             ))}
         </div>
       </div>
-      {help && (
-        <div className="help panel">
-          <h4>How to play</h4>
-          {engine.sandbox ? (
-            <>
-              <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
-              <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck · <kbd>Q</kbd> dodge</div>
-              <div><kbd>1-4</kbd> spells · <kbd>Tab</kbd> next set · <kbd>LMB</kbd> cast · <kbd>F</kbd> bolt</div>
-              <div><kbd>RMB</kbd> ward · <kbd>Esc</kbd> main menu</div>
-              <div>Pad: Square jump · Cross dodge · Circle ward · R1 cast · hold R2 for slots</div>
-            </>
-          ) : engine.mode === 'duel' ? (
-            <>
-              <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
-              <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck</div>
-              <div><kbd>1-3</kbd> switch spell · <kbd>LMB</kbd> cast</div>
-              <div><kbd>RMB</kbd> Protego</div>
-            </>
-          ) : (
-            <>
-              <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
-              <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck · <kbd>Q</kbd> dodge</div>
-              <div><kbd>1-4</kbd> spells · <kbd>Tab</kbd> next set · <kbd>LMB</kbd> cast · <kbd>F</kbd> bolt</div>
-              <div><kbd>RMB</kbd> ward</div>
-              <div><kbd>E</kbd> loot · <kbd>R</kbd> heal · <kbd>T</kbd> haste · <kbd>Y</kbd> cleanse · <kbd>U</kbd> spore</div>
-              <div><kbd>G</kbd> trap · <kbd>V</kbd> Veilweave</div>
-            </>
-          )}
-          <div><kbd>H</kbd> hide this</div>
-          <button className="btn ghost" style={{ marginTop: 8, padding: '6px 10px' }} onClick={() => toggle(false)}>Close</button>
-        </div>
-      )}
       {hud.prompt && <div className="prompt">{hud.prompt}</div>}
       {hud.interact && <div className="interact">{hud.interact}</div>}
       <div className="crosshair" />
