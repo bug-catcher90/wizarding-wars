@@ -28,11 +28,11 @@ test('the camera can tilt down to the ground and a sidestep moves off the facing
   const x0 = engine.player.x
   const z0 = engine.player.z
   engine.debugPad = { axes: [1, 0, 0, 0], buttons: [] }
-  engine.step(0.05)
+  engine.step(0.016)
   const turned = Math.abs(engine.player.yaw - facing)
-  assert.ok(turned > 0.2 && turned < 1.2)
-  assert.notEqual(Math.round(engine.player.x * 10), Math.round(x0 * 10))
-  for (let i = 0; i < 19; i++) engine.step(0.05)
+  assert.ok(turned > 0.4 && turned < 1.2)
+  for (let i = 0; i < 12; i++) engine.step(0.05)
+  assert.ok(engine.player.x > x0 + 0.4)
   assert.ok(Math.abs(engine.player.z - z0) < Math.abs(engine.player.x - x0))
 })
 
@@ -41,7 +41,13 @@ test('keyboard matches the Hogwarts Legacy scheme', () => {
   const x0 = engine.player.x
   engine.inputKey('KeyA', true)
   engine.step(0.05)
-  assert.notEqual(Math.round(engine.player.x * 10), Math.round(x0 * 10))
+  assert.ok(engine.player.x < x0)
+  engine.inputKey('KeyA', false)
+  engine.inputKey('KeyD', true)
+  const mid = engine.player.x
+  engine.step(0.05)
+  assert.ok(engine.player.x > mid)
+  engine.inputKey('KeyD', false)
 
   const dodged = engine.player.dodgeUntil
   engine.inputKey('KeyQ', true)

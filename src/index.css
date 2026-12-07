@@ -340,12 +340,9 @@ button { cursor: pointer; }
 .stambar > i { background: linear-gradient(90deg, #2a4a6a, #7fd7ff); }
 
 .spellbar {
-  position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
-  gap: 8px;
+  gap: 6px;
+  align-items: flex-end;
 }
 .slot {
   width: 58px;
@@ -369,22 +366,22 @@ button { cursor: pointer; }
 }
 .slot.empty { opacity: 0.45; }
 .spell-set {
-  align-self: flex-end;
-  margin-left: 8px;
   font-family: var(--cinzel);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--gold);
 }
-.slot b {
+.slot b, .slot em {
   position: absolute;
   top: 3px;
-  left: 5px;
   font-size: 10px;
   color: var(--gold);
   font-family: var(--cinzel);
+  font-style: normal;
 }
+.slot b { left: 5px; }
+.slot em { right: 5px; }
 .slot .cd {
   position: absolute;
   inset: 0;
@@ -406,15 +403,128 @@ button { cursor: pointer; }
 .topright { right: 16px; text-align: right; }
 .topleft .house { font-family: var(--cinzel); letter-spacing: 0.14em; }
 
-.minimap {
+.battle-map {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
-  width: 148px;
-  height: 148px;
-  border: 1px solid rgba(212, 177, 90, 0.4);
-  background: rgba(10, 8, 12, 0.7);
+  top: 16px;
+  left: 16px;
+  width: 176px;
+  height: 176px;
+  border: 1px solid rgba(212, 177, 90, 0.45);
+  background: rgba(8, 6, 10, 0.78);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+.battle-map .minimap-cv { width: 100%; height: 100%; }
+.battle-score {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  display: flex;
+  gap: 18px;
+  text-align: right;
+}
+.battle-score b {
+  display: block;
+  font-family: var(--cinzel);
+  font-size: 28px;
+  line-height: 1;
+  font-weight: 600;
+}
+.battle-score span {
+  display: block;
+  font-family: var(--cinzel);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 10px;
+  color: var(--parchment-dim);
+}
+.battle-score div:first-child b { color: #e05a6a; }
+.battle-plate {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.battle-gold {
+  font-family: var(--cinzel);
+  color: var(--gold);
+  letter-spacing: 0.08em;
+  font-size: 18px;
+}
+.battle-name {
+  font-family: var(--cinzel);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 13px;
+}
+.battle-shield { display: flex; gap: 4px; height: 8px; }
+.battle-shield i {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(127, 215, 255, 0.35);
+}
+.battle-shield i.on { background: linear-gradient(90deg, #1d4e68, #7fd7ff); }
+.battle-health {
+  height: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(224, 90, 106, 0.45);
+}
+.battle-health i { display: block; height: 100%; background: linear-gradient(90deg, #6a1018, #e05a6a); }
+.battle-pots { display: flex; gap: 14px; margin-top: 4px; align-items: center; }
+.battle-pots div { display: flex; align-items: center; gap: 6px; }
+.battle-pots b { font-family: var(--cinzel); min-width: 1ch; }
+.battle-pots kbd, .battle-gadget kbd {
+  font-family: var(--cinzel);
+  font-size: 11px;
+  border: 1px solid rgba(212, 177, 90, 0.7);
+  padding: 0 5px;
+  color: var(--gold);
+}
+.vial {
+  width: 12px;
+  height: 16px;
+  border-radius: 2px 2px 5px 5px;
+  border: 1px solid rgba(248, 231, 176, 0.7);
+  display: block;
+}
+.vial.heal { background: #e05a6a; }
+.vial.ward { background: #7fd7ff; }
+.battle-arms {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.battle-gadget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid rgba(212, 177, 90, 0.35);
+  background: rgba(8, 6, 10, 0.55);
+  font-family: var(--cinzel);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+.battle-weapon { text-align: right; }
+.battle-ammo {
+  font-family: var(--cinzel);
+  font-size: 28px;
+  line-height: 1;
+}
+.battle-wand {
+  font-family: var(--cinzel);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 14px;
+}
+.battle-wand.spare { font-size: 11px; color: var(--parchment-dim); }
 .prompt, .interact {
   position: absolute;
   left: 50%;
@@ -431,7 +541,7 @@ button { cursor: pointer; }
 .toasts {
   position: absolute;
   left: 18px;
-  bottom: 140px;
+  bottom: 148px;
   display: flex;
   flex-direction: column-reverse;
   gap: 6px;

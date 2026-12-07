@@ -562,6 +562,7 @@ export class GameEngine {
     const b = this.bindings
     if (key === b.interact) this.tryInteract()
     if (key === 'KeyR') this.usePotion()
+    if (key === 'KeyX') this.useShieldPotion()
     if (key === 'KeyT') this.useSupply('haste')
     if (key === 'KeyY') this.useSupply('cleanse')
     if (key === 'KeyU') this.useSupply('spore')
@@ -759,30 +760,40 @@ export class GameEngine {
     return true
   }
 
+  private useShieldPotion() {
+    const p = this.player
+    if (!takeItem(p.inventory, 'ward-tonic')) {
+      this.toast('No shield potion.')
+      return
+    }
+    p.stamina = Math.min(p.maxStamina, p.stamina + BALANCE.ward.absorb)
+    if (p.kit) {
+      p.kit.wardAbsorb = Math.max(p.kit.wardAbsorb, BALANCE.ward.absorb)
+      p.wardUntil = Math.max(p.wardUntil, this.time + BALANCE.ward.duration)
+    } else p.wardUntil = this.time + 6
+    this.float(p.x, p.z, 'ward', '#7fd7ff')
+    this.toast('Ward Tonic')
+  }
+
   private usePotion() {
     const p = this.player
     const kit = p.kit
     if (kit) {
       if (kit.channel) return
-      if (!takeSupply(kit, 'heal')) {
-        this.toast('No healing potion.')
+      if (takeSupply(kit, 'heal')) {
+        const faster = 1 - effectMag(kit, 'potionSpeed')
+        const medic = kit.talents.includes('field-medic') ? 0.75 : 1
+        const duration = BALANCE.supplies.heal.duration * faster * medic
+        kit.channel = { kind: 'heal', until: this.time + duration, x: p.x, z: p.z }
+        this.toast('Drinking…')
+        this.breakInvisibility(p)
         return
       }
-      const faster = 1 - effectMag(kit, 'potionSpeed')
-      const medic = kit.talents.includes('field-medic') ? 0.75 : 1
-      const duration = BALANCE.supplies.heal.duration * faster * medic
-      kit.channel = { kind: 'heal', until: this.time + duration, x: p.x, z: p.z }
-      this.toast('Drinking…')
-      this.breakInvisibility(p)
-      return
     }
     if (takeItem(p.inventory, 'vital-draught')) {
       p.hp = Math.min(p.maxHp, p.hp + 42)
       this.float(p.x, p.z, '+42', '#e05a6a')
       this.toast('Vital Draught')
-    } else if (takeItem(p.inventory, 'ward-tonic')) {
-      p.wardUntil = this.time + 6
-      this.toast('Ward Tonic')
     } else if (takeItem(p.inventory, 'swift-ichor')) {
       p.speedUntil = this.time + 6
       this.toast('Swift Ichor')
@@ -1578,7 +1589,7 @@ export class GameEngine {
       wishX /= len
       wishZ /= len
       if (turn && !a.blocking) a.yaw = Math.atan2(wishX, wishZ)
-      else if (!turn && a.isPlayer && !a.blocking) this.turnToward(a, wishX, wishZ, dt, 10)
+      else if (!turn && a.isPlayer && !a.blocking) this.turnToward(a, wishX, wishZ, dt, 32)
       const n = collide(a.x + wishX * spd * dt, a.z + wishZ * spd * dt, 0.62)
       a.x = n.x
       a.z = n.z
@@ -1753,8 +1764,9 @@ export class GameEngine {
     const pace = Math.min(1, Math.hypot(f, r))
     const fx = Math.sin(yaw)
     const fz = Math.cos(yaw)
-    const rx = Math.cos(yaw)
-    const rz = -Math.sin(yaw)
+    // Screen-right from the same yaw the camera uses. The opposite vector strafed A and D backwards.
+    const rx = -Math.cos(yaw)
+    const rz = Math.sin(yaw)
     this.wishX = fx * f + rx * r
     this.wishZ = fz * f + rz * r
     this.moveActor(p, this.wishX, this.wishZ, dt, this.sprintHeld || this.held('sprint'), false, pace)

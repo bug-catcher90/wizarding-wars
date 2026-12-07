@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
+import { GEAR_BY_ID } from '../data/gearCatalog'
 import { LOOT_BY_ID, RECIPES } from '../data/loot'
+import { CATALOG_BY_ID } from '../data/spellKit'
 import { teamLook } from '../data/teams'
 import type { GameEngine, HudSnap } from '../game/engine'
 import { sfx } from '../game/audio'
@@ -28,25 +30,50 @@ function Minimap({ engine }: { engine: GameEngine }) {
       ctx.stroke()
       for (const a of engine.actors) {
         if (!a.alive) continue
+        const px = sx(a.x)
+        const py = sz(a.z)
         ctx.fillStyle = a.isPlayer ? '#f8e7b0' : teamLook(a.teamId).colors.primary
         ctx.beginPath()
-        ctx.arc(sx(a.x), sz(a.z), a.isPlayer ? 3.2 : 2.1, 0, Math.PI * 2)
+        ctx.arc(px, py, a.isPlayer ? 3.4 : 2.2, 0, Math.PI * 2)
         ctx.fill()
+        if (a.isPlayer) {
+          ctx.strokeStyle = '#f8e7b0'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.moveTo(px, py)
+          ctx.lineTo(px + Math.sin(a.yaw) * 11, py + Math.cos(a.yaw) * 11)
+          ctx.stroke()
+        }
       }
       raf = requestAnimationFrame(draw)
     }
     raf = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(raf)
   }, [engine])
-  return <canvas ref={ref} width={148} height={148} className="minimap-cv" />
+  return <canvas ref={ref} width={176} height={176} className="minimap-cv" />
 }
 
 export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: HudSnap; locked: boolean; onLock: () => void }) {
   const endMatch = useGame((s) => s.endMatch)
   const endedRef = useRef(false)
-  const team = teamLook(hud.teamId)
-  const hpPct = Math.max(0, (hud.hp / hud.maxHp) * 100)
-  const stPct = Math.max(0, (hud.stamina / hud.maxStamina) * 100)
+  const gold = useGame((s) => s.gold)
+  const equippedWand = useGame((s) => s.equipped.wand)
+  const owned = useGame((s) => s.owned)
+  const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100))
+  const shieldPct = Math.max(0, Math.min(1, hud.stamina / Math.max(1, hud.maxStamina)))
+  const heals = hud.supplies.heal + (hud.inventory.find((i) => i.defId === 'vital-draught')?.qty ?? 0)
+  const shields = hud.inventory.find((i) => i.defId === 'ward-tonic')?.qty ?? 0
+  const traps = hud.supplies.snare + hud.supplies.blast
+  const gadget = traps > 0
+    ? { name: 'Trap', count: String(traps), key: 'G' }
+    : hud.supplies.spore > 0
+      ? { name: 'Spore', count: String(hud.supplies.spore), key: 'U' }
+      : { name: 'Veil', count: hud.veilOn ? 'On' : hud.veilCd > 0 ? `${hud.veilCd.toFixed(0)}s` : '—', key: 'V' }
+  const activeWand = equippedWand ? GEAR_BY_ID[equippedWand]?.name : null
+  const spareWand = owned.map((id) => GEAR_BY_ID[id]).find((item) => item?.slot === 'wand' && item.id !== equippedWand)
+  const selected = hud.spells[hud.spellIndex]
+  const selectedRole = selected?.id ? CATALOG_BY_ID[selected.id]?.role : undefined
+  const selectedAmmo = selectedRole ? hud.ammo[selectedRole] : null
 
   useEffect(() => {
     if (!hud.ended || endedRef.current) return
@@ -75,60 +102,79 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
           Click to bind wand and gaze
         </button>
       )}
-      <div className="topleft">
-        <div className="house" style={{ color: team.colors.secondary }}>{team.name}</div>
-        <div>{hud.playerName}</div>
-        <div className="muted">
-          {engine.sandbox
-            ? 'Sandbox · the rival will not strike'
-            : engine.mode === 'duel'
-              ? `${hud.kills ? 'Rival down' : '1v1'} · combo ${engine.player.combo}`
-              : `${hud.kills} felled · ${hud.alive} remain`}
-        </div>
+      <div className="battle-map">
+        <Minimap engine={engine} />
       </div>
-      <div className="topright">
-        <div>{engine.sandbox ? 'Sandbox' : engine.mode === 'duel' ? 'Duel Circle' : `Veil ${hud.zoneRadius.toFixed(0)}`}</div>
-        <div className="muted">
-          {Object.keys(hud.teamAlive).length <= 8 &&
-            Object.entries(hud.teamAlive).map(([id, n]) => (
-              <span key={id} style={{ color: teamLook(id).colors.primary, marginLeft: 8 }}>{n}</span>
-            ))}
+      <div className="battle-score">
+        <div>
+          <b>{hud.alive}</b>
+          <span>Alive</span>
+        </div>
+        <div>
+          <b>{hud.kills}</b>
+          <span>Kills</span>
         </div>
       </div>
       {hud.prompt && <div className="prompt">{hud.prompt}</div>}
       {hud.interact && <div className="interact">{hud.interact}</div>}
       <div className="crosshair" />
-      <div className="hpbar"><i style={{ width: `${hpPct}%` }} /></div>
-      <div className="stambar"><i style={{ width: `${stPct}%` }} /></div>
-      <div className="spellbar">
-        {hud.spells.map((s, i) => (
-          <div
-            key={`${hud.spellSet}-${i}-${s.id || 'empty'}`}
-            className={`slot${i === hud.spellIndex ? ' active' : ''}${s.id ? '' : ' empty'}`}
-            style={{ boxShadow: s.id ? `inset 0 0 12px ${s.color}` : undefined }}
-          >
-            <b>{i + 1}</b>
-            {s.name ? s.name.split(' ')[0] : '—'}
-            {s.cd > 0 && <div className="cd">{s.cd.toFixed(1)}</div>}
+      <div className="battle-plate">
+        <div className="battle-gold">{gold.toLocaleString()}</div>
+        <div className="battle-name">{hud.playerName}</div>
+        <div className="battle-shield" aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <i key={i} className={shieldPct > i / 4 ? 'on' : ''} />
+          ))}
+        </div>
+        <div className="battle-health"><i style={{ width: `${hpPct}%` }} /></div>
+        <div className="battle-pots">
+          <div>
+            <i className="vial heal" />
+            <b>{heals}</b>
+            <kbd>R</kbd>
           </div>
-        ))}
-        {hud.spellSetCount > 1 && <div className="spell-set">Set {hud.spellSet + 1}</div>}
+          <div>
+            <i className="vial ward" />
+            <b>{shields}</b>
+            <kbd>X</kbd>
+          </div>
+        </div>
       </div>
-      <div className="kitbar">
-        <span>Atk {hud.ammo.attack}</span>
-        <span>Ctl {hud.ammo.control}</span>
-        <span>Mov {hud.ammo.movement}</span>
-        <span>Heal {hud.supplies.heal}</span>
-        <span>Trap {hud.supplies.snare + hud.supplies.blast}</span>
-        {(hud.veilCd > 0 || hud.veilOn) && <span>Veil {hud.veilOn ? 'on' : `${hud.veilCd.toFixed(0)}s`} · V</span>}
+      <div className="battle-arms">
+        <div className="battle-gadget">
+          <span>{gadget.name}</span>
+          <b>{gadget.count}</b>
+          <kbd>{gadget.key}</kbd>
+        </div>
+        <div className="battle-weapon">
+          <div className="battle-ammo">{selectedAmmo ?? '—'}</div>
+          <div className="battle-wand">{activeWand ?? 'No wand'}</div>
+          {spareWand && <div className="battle-wand spare">{spareWand.name}</div>}
+          {hud.spellSetCount > 1 && <div className="spell-set">Set {hud.spellSet + 1}</div>}
+        </div>
+        <div className="spellbar">
+          {hud.spells.map((s, i) => {
+            const role = s.id ? CATALOG_BY_ID[s.id]?.role : undefined
+            const ammo = role ? hud.ammo[role] : null
+            return (
+              <div
+                key={`${hud.spellSet}-${i}-${s.id || 'empty'}`}
+                className={`slot${i === hud.spellIndex ? ' active' : ''}${s.id ? '' : ' empty'}`}
+                style={{ boxShadow: s.id ? `inset 0 0 12px ${s.color}` : undefined }}
+              >
+                <b>{i + 1}</b>
+                {ammo !== null && <em>{ammo}</em>}
+                {s.name ? s.name.split(' ')[0] : '—'}
+                {s.cd > 0 && <div className="cd">{s.cd.toFixed(1)}</div>}
+              </div>
+            )
+          })}
+        </div>
       </div>
       <div className="toasts">
         {hud.toasts.map((t) => (
           <div key={t.id} className="toast">{t.text}</div>
         ))}
-      </div>
-      <div className="minimap">
-        <Minimap engine={engine} />
       </div>
       {hud.station && (
         <div className="craft panel">
