@@ -9,7 +9,8 @@ import {
 } from '../data/map'
 import { LOOT_BY_ID, RECIPES, SCROLL_TO_SPELL } from '../data/loot'
 import { SPELL_BY_ID } from '../data/spells'
-import { TEAMS, TEAM_BY_ID } from '../data/teams'
+import { TEAM_BY_ID, teamLook } from '../data/teams'
+import { sidePlan, type MatchKind } from '../rules/queue'
 import { BALANCE } from '../data/balance'
 import { GEAR_BY_ID, gearOfTier, type GearSlotId } from '../data/gearCatalog'
 import { CATALOG_SPELLS } from '../data/spellKit'
@@ -170,7 +171,8 @@ export type EngineConfig = {
   archetypeId: string
   teamId: string
   serverId: string
-  mode?: 'wardfall' | 'duel'
+  mode?: 'wardfall' | 'duel' | 'solos' | 'duos' | 'squads'
+  players?: number
   account?: Account
   bracketTier?: 1 | 2 | 3
 }
@@ -289,6 +291,16 @@ function spawnOffset(teamId: string, slot: number) {
   return { x: t.spawn.x + side, z: t.spawn.z + toward.z }
 }
 
+function circleSpawn(team: number, teamCount: number, slot: number, squadSize: number) {
+  const ang = (team / Math.max(1, teamCount)) * Math.PI * 2 - Math.PI / 2
+  const ring = 26
+  const side = (slot - (squadSize - 1) / 2) * 2.3
+  return {
+    x: Math.cos(ang) * ring - Math.sin(ang) * side,
+    z: Math.sin(ang) * ring + Math.cos(ang) * side,
+  }
+}
+
 function makeActor(opts: {
   id: string
   name: string
@@ -296,9 +308,11 @@ function makeActor(opts: {
   teamId: string
   archetypeId: string
   slot: number
+  x?: number
+  z?: number
 }): Actor {
   const arch = ARCHETYPE_BY_ID[opts.archetypeId]
-  const p = spawnOffset(opts.teamId, opts.slot)
+  const p = opts.x != null && opts.z != null ? { x: opts.x, z: opts.z } : spawnOffset(opts.teamId, opts.slot)
   const cds: Record<string, number> = {}
   for (const s of arch.spells) cds[s] = 0
   return {
@@ -390,11 +404,11 @@ export class GameEngine {
   private lmbWas = false
 
   constructor(cfg: EngineConfig) {
-    this.mode = cfg.mode ?? (cfg.serverId === 'duel-yard' ? 'duel' : 'wardfall')
+    this.mode = cfg.mode === 'duel' || cfg.serverId === 'duel-yard' ? 'duel' : 'wardfall'
     this.bracketTier = cfg.bracketTier ?? 1
     this.grantId = `match-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`
     if (this.mode === 'duel') this.setupDuel(cfg)
-    else this.setupWardfall(cfg)
+    else this.setupRoyale(cfg)
     if (cfg.account) this.bindAccount(cfg.account)
     this.cameraYaw = this.player.yaw
   }
@@ -453,37 +467,29 @@ export class GameEngine {
     this.toast('Duel Circle. One rival. Finish them.')
   }
 
-  private setupWardfall(cfg: EngineConfig) {
+  private setupRoyale(cfg: EngineConfig) {
     const archIds = PLAYABLE_IDS.length ? PLAYABLE_IDS : Object.keys(ARCHETYPE_BY_ID)
-    const teams = TEAMS.map((t) => t.id)
-    const slots: Record<string, number> = { vesperlyn: 0, caelith: 0, briarholt: 0, noxara: 0 }
+    const kind: MatchKind = cfg.mode === 'solos' || cfg.mode === 'duos' || cfg.mode === 'squads' ? cfg.mode : 'squads'
+    const plan = sidePlan(kind, cfg.players ?? 16)
+    const used = Array.from({ length: plan.teamCount }, () => 0)
 
-    this.player = makeActor({
-      id: 'player',
-      name: cfg.playerName || 'Player',
-      isPlayer: true,
-      teamId: cfg.teamId,
-      archetypeId: cfg.archetypeId,
-      slot: 0,
-    })
-    slots[cfg.teamId] = 1
-    this.actors.push(this.player)
-
-    let nameI = 0
-    for (const teamId of teams) {
-      while (slots[teamId] < 4) {
-        const arch = pick(archIds)
-        const bot = makeActor({
-          id: `bot-${this.pid++}`,
-          name: BOT_NAMES[nameI++ % BOT_NAMES.length],
-          isPlayer: false,
-          teamId,
-          archetypeId: arch,
-          slot: slots[teamId],
-        })
-        slots[teamId] += 1
-        this.actors.push(bot)
-      }
+    for (let i = 0; i < plan.sides.length; i++) {
+      const team = plan.sides[i]
+      const slot = used[team]++
+      const pos = circleSpawn(team, plan.teamCount, slot, plan.squadSize)
+      const mine = i === 0
+      const actor = makeActor({
+        id: mine ? 'player' : `bot-${this.pid++}`,
+        name: mine ? cfg.playerName || 'Player' : BOT_NAMES[(i - 1) % BOT_NAMES.length],
+        isPlayer: mine,
+        teamId: `side-${team}`,
+        archetypeId: mine ? cfg.archetypeId : pick(archIds),
+        slot,
+        x: pos.x,
+        z: pos.z,
+      })
+      if (mine) this.player = actor
+      this.actors.push(actor)
     }
 
     const gearPool = gearOfTier(this.bracketTier)
@@ -1824,7 +1830,7 @@ export class GameEngine {
     }
     if (teams.size <= 1) {
       const win = teams.has(this.player.teamId) || teams.size === 0
-      const house = TEAM_BY_ID[this.player.teamId].name
+      const house = teamLook(this.player.teamId).name
       this.finish(
         win,
         win ? `${house} stands` : 'The Veil claims the rest',
@@ -1856,12 +1862,12 @@ export class GameEngine {
 
   hud(): HudSnap {
     const p = this.player
-    const teamAlive: Record<string, number> = { vesperlyn: 0, caelith: 0, briarholt: 0, noxara: 0 }
+    const teamAlive: Record<string, number> = {}
     let alive = 0
     for (const a of this.actors) {
       if (a.alive) {
         alive += 1
-        teamAlive[a.teamId] += 1
+        teamAlive[a.teamId] = (teamAlive[a.teamId] ?? 0) + 1
       }
     }
     return {

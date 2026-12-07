@@ -17,6 +17,7 @@ import { accountOf, playerStats, useGame } from '../state/store'
 import { compareEquip, equippedItems, formatStat } from '../rules/progression'
 import { PromptBtn, StatPills, WandGlyph } from './HudChrome'
 import { ProfileMark } from './ProfileMark'
+import { MatchQueueChip } from './Lobby'
 import { StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
 
 const LEFT_SLOTS: GearSlot[] = ['handwear', 'facewear', 'headwear']
@@ -267,6 +268,7 @@ export function LookingGlass() {
 
   return (
     <div className={`app looking-glass ${openSlot ? 'inspecting' : ''}`}>
+      <MatchQueueChip />
       <StudioCanvas slid={openSlot != null}>
         <StudioCamera />
         <StudioLights />
@@ -309,6 +311,23 @@ export function LookingGlass() {
           <h3>{GEAR_LABEL[openSlot]}</h3>
           {notice && <p className="lg-note">{notice}</p>}
           <div className="lg-tiles gear-picks">
+            <button
+              type="button"
+              className={`lg-tile gear-pick gear-none ${equipped[openSlot] == null ? 'selected' : ''}`}
+              aria-label="None"
+              onMouseEnter={() => setHoverId('none')}
+              onMouseLeave={() => setHoverId((id) => (id === 'none' ? null : id))}
+              onFocus={() => setHoverId('none')}
+              onClick={() => {
+                const reason = equipGear(openSlot, null)
+                setNotice(reason ?? '')
+                setHoverId('none')
+                if (reason) sfx.ui()
+                else sfx.confirm()
+              }}
+            >
+              <span>None</span>
+            </button>
             {gearForSlot(openSlot)
               .filter((item) => owned.includes(item.id))
               .map((item) => {
@@ -337,6 +356,14 @@ export function LookingGlass() {
                 )
               })}
           </div>
+        </aside>
+      )}
+
+      {openSlot && hoverId === 'none' && (
+        <aside className="lg-readout gear-hover">
+          <div className="tag">Empty</div>
+          <h2>None</h2>
+          <p>Leave this slot empty.</p>
         </aside>
       )}
 

@@ -5,6 +5,7 @@ import { bracketForLevels } from '../data/balance'
 import type { Appearance } from '../data/appearance'
 import { PRACTICE_SQUAD } from '../data/squad'
 import { GAME_MODES } from '../data/servers'
+import { sidePlan, type MatchKind } from '../rules/queue'
 import { Atmosphere } from '../game/scene/Castle'
 import { sfx, unlockAudio } from '../game/audio'
 import { useCanvasQuality } from '../game/graphics'
@@ -112,7 +113,7 @@ export function GameSelect() {
   const setPhase = useGame((s) => s.setPhase)
   const enterLobby = () => {
     sfx.confirm()
-    setPhase('lobby')
+    useGame.getState().beginQueue()
   }
   const chosen = GAME_MODES.find((m) => m.id === selected)
   return (
@@ -189,51 +190,84 @@ const TOP: { phase: 'appearance' | 'gear' | 'spells' | 'skills' | 'settings'; la
   { phase: 'settings', label: 'Settings' },
 ]
 
+const ROSTER: { name: string; level: number }[] = [
+  { name: 'Bram', level: PRACTICE_SQUAD[0].level },
+  { name: 'Ivy', level: PRACTICE_SQUAD[1].level },
+  { name: 'Nell', level: PRACTICE_SQUAD[2].level },
+  { name: 'Alaric', level: 4 },
+  { name: 'Briony', level: 5 },
+  { name: 'Cressida', level: 7 },
+  { name: 'Dorian', level: 2 },
+  { name: 'Elowen', level: 8 },
+  { name: 'Fenwick', level: 3 },
+  { name: 'Gisele', level: 6 },
+  { name: 'Hadrian', level: 1 },
+  { name: 'Isolde', level: 5 },
+  { name: 'Jorah', level: 4 },
+  { name: 'Kael', level: 7 },
+  { name: 'Liora', level: 2 },
+]
+
+function groups(mode: string, n: number) {
+  if (mode === 'solos') return 'each student alone'
+  if (mode === 'duos') {
+    const teams = Math.min(8, Math.ceil(n / 2))
+    return `${teams} ${teams === 1 ? 'pair' : 'pairs'}`
+  }
+  const teams = Math.min(4, Math.ceil(n / 4))
+  return `${teams} ${teams === 1 ? 'team of four' : 'teams of four'}`
+}
+
+function useQueueClock() {
+  const queueStartedAt = useGame((s) => s.queueStartedAt)
+  const countdownEndsAt = useGame((s) => s.countdownEndsAt)
+  const arrived = useGame((s) => s.queueArrived)
+  const mode = useGame((s) => s.selectedGame)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 200)
+    return () => window.clearInterval(id)
+  }, [])
+  const left = countdownEndsAt != null ? Math.max(0, Math.ceil((countdownEndsAt - now) / 1000)) : null
+  return { queueStartedAt, arrived, mode, left }
+}
+
+export function MatchQueueChip() {
+  const phase = useGame((s) => s.phase)
+  const { queueStartedAt, arrived, mode, left } = useQueueClock()
+  if (!queueStartedAt || phase === 'lobby' || phase === 'match' || phase === 'gameSelect') return null
+  const name = GAME_MODES.find((m) => m.id === mode)?.name ?? 'Match'
+  return (
+    <div className="queue-chip">
+      <b>{name}</b>
+      <span>{arrived}/16 in the courtyard</span>
+      {left != null ? <strong>Starting in {left}s</strong> : <em>Waiting</em>}
+    </div>
+  )
+}
+
 export function WarLobby() {
   const name = useGame((s) => s.playerName)
   const level = useGame((s) => s.level)
-  const start = useGame((s) => s.startMatch)
   const setPhase = useGame((s) => s.setPhase)
-  const mode = useGame((s) => s.selectedGame)
-  const [arrived, setArrived] = useState(1)
-  const [count, setCount] = useState<number | null>(null)
-  const squad = [{ name: name.trim() || 'You', level }, ...PRACTICE_SQUAD]
-  const bracket = bracketForLevels(squad.map((m) => m.level))
-  const modeName = mode === 'duel-circle' ? 'Duel Circle' : 'Courtyard of Veils'
-  const full = arrived >= 4
+  const { arrived, mode, left } = useQueueClock()
+  const present = [{ name: name.trim() || 'You', level }, ...ROSTER.slice(0, Math.max(0, arrived - 1))]
+  const kind: MatchKind = mode === 'solos' || mode === 'duos' || mode === 'squads' ? mode : 'squads'
+  const plan = sidePlan(kind, present.length)
+  const bracket = bracketForLevels(present.map((m) => m.level))
+  const modeName = GAME_MODES.find((m) => m.id === mode)?.name ?? '4v4'
+  const counting = left != null
 
   useEffect(() => {
-    const id = window.setInterval(() => setArrived((n) => Math.min(4, n + 1)), 1400)
-    return () => window.clearInterval(id)
+    if (useGame.getState().queueStartedAt == null) useGame.getState().beginQueue()
   }, [])
-
-  useEffect(() => {
-    if (!full) {
-      setCount(null)
-      return
-    }
-    setCount(10)
-    const id = window.setInterval(() => {
-      setCount((current) => {
-        if (current == null) return 9
-        if (current <= 1) {
-          window.clearInterval(id)
-          sfx.confirm()
-          start()
-          return 0
-        }
-        return current - 1
-      })
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [full, start])
 
   const cancel = () => {
     sfx.ui()
-    setPhase('gameSelect')
+    useGame.getState().cancelQueue()
   }
 
-  const status = full ? `Starting in ${count ?? 10}s` : arrived < 2 ? 'Searching for a match' : 'Waiting for others'
+  const status = arrived < 2 ? 'Searching for a match' : 'Waiting for others'
 
   return (
     <Stage>
@@ -282,16 +316,14 @@ export function WarLobby() {
         </aside>
         <aside className="war-squad">
           <header>
-            <b>Your squad</b>
-            <span>{arrived}/4</span>
+            <b>Students</b>
+            <span>{arrived}/16</span>
           </header>
           <ul>
-            <li>
-              {name.trim() || 'You'} · {level}
-            </li>
-            {MATES.slice(0, Math.max(0, arrived - 1)).map((mate) => (
-              <li key={mate.name}>
+            {present.map((mate, i) => (
+              <li key={`${mate.name}-${i}`}>
                 {mate.name} · {mate.level}
+                {kind !== 'solos' ? ` · side ${plan.sides[i] + 1}` : ''}
               </li>
             ))}
           </ul>
@@ -299,8 +331,9 @@ export function WarLobby() {
         <aside className="war-search">
           <p className="kicker">{modeName}</p>
           <p>Bracket {bracket.name} · tier {bracket.gearTier} gear</p>
-          {full && count != null ? <strong className="counting">{count}</strong> : <strong>{status}</strong>}
-          {full && <p className="war-wait">Starting</p>}
+          <p>{groups(mode, arrived)}</p>
+          {counting ? <strong className="counting">{left}</strong> : <strong>{status}</strong>}
+          {counting && <p className="war-wait">Starting</p>}
           <button type="button" onClick={cancel}>
             Cancel
           </button>

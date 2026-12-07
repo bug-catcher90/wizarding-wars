@@ -5,6 +5,7 @@ import { useMemo, useRef } from 'react'
 import { Color, Group, Mesh, Vector3 } from 'three'
 import { COLLIDERS } from '../../data/map'
 import { LOOT_BY_ID } from '../../data/loot'
+import { CATALOG_BY_ID } from '../../data/spellKit'
 import type { GameEngine } from '../engine'
 import { Atmosphere } from './Castle'
 import { SpellVfx } from './Vfx'
@@ -68,7 +69,7 @@ function LootView({ engine }: { engine: GameEngine }) {
   return (
     <group>
       {engine.loot.map((l, i) => {
-        const def = LOOT_BY_ID[l.defId]
+        const color = LOOT_BY_ID[l.defId]?.color ?? CATALOG_BY_ID[l.defId]?.color ?? '#d4b15a'
         return (
           <group
             key={l.id}
@@ -79,9 +80,9 @@ function LootView({ engine }: { engine: GameEngine }) {
           >
             <mesh>
               {l.kind === 'chest' ? <boxGeometry args={[0.55, 0.38, 0.4]} /> : <dodecahedronGeometry args={[0.22, 0]} />}
-              <meshStandardMaterial color={def.color} emissive={def.color} emissiveIntensity={0.7} metalness={0.35} roughness={0.35} />
+              <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.7} metalness={0.35} roughness={0.35} />
             </mesh>
-            <pointLight color={def.color} intensity={2.2} distance={3.5} />
+            <pointLight color={color} intensity={2.2} distance={3.5} />
           </group>
         )
       })}

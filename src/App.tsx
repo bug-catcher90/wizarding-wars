@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useGame } from './state/store'
+import { tickQueue, useGame } from './state/store'
 import { AppearancePage } from './ui/Appearance'
 import { GameSelect, MainMenu, TitleScreen, WarLobby } from './ui/Lobby'
 import { RewardsPage } from './ui/Rewards'
@@ -32,8 +32,8 @@ export default function App() {
       const store = useGame.getState()
       if (hash === 'frost' || hash === 'duel-frost') store.selectArchetype('frost-binder')
       if (hash === 'duel' || hash === 'duel-frost') {
-        store.selectGame('duel-circle')
-        store.selectServer('duel-yard')
+        store.selectGame('solos')
+        store.selectServer('practice')
         if (hash === 'duel-frost') store.selectArchetype('frost-binder')
         else store.selectArchetype('cinder-warden')
         store.startMatch()
@@ -46,7 +46,7 @@ export default function App() {
       if (hash === 'cinder' || hash === 'frost' || hash === 'match') {
         if (hash === 'frost') store.selectArchetype('frost-binder')
         else store.selectArchetype('cinder-warden')
-        store.selectGame('wardfall')
+        store.selectGame('squads')
         store.startMatch()
       }
     }
@@ -54,9 +54,14 @@ export default function App() {
     window.addEventListener('hashchange', applyHash)
     return () => window.removeEventListener('hashchange', applyHash)
   }, [])
+  useEffect(() => {
+    const id = window.setInterval(() => tickQueue(), 250)
+    return () => window.clearInterval(id)
+  }, [])
   const phase = useGame((s) => s.phase)
   const selectedGame = useGame((s) => s.selectedGame)
   const selectedArchetype = useGame((s) => s.selectedArchetype)
+  const matchPlayers = useGame((s) => s.matchPlayers)
   if (phase === 'title') return <TitleScreen />
   if (phase === 'menu') return <MainMenu />
   if (phase === 'appearance') return <AppearancePage />
@@ -69,6 +74,6 @@ export default function App() {
   if (phase === 'gameSelect' || phase === 'serverSelect' || phase === 'characterSelect' || phase === 'teamSorting') {
     return <GameSelect />
   }
-  if (phase === 'match') return <GameCanvas key={`${selectedGame}-${selectedArchetype}`} />
+  if (phase === 'match') return <GameCanvas key={`${selectedGame}-${selectedArchetype}-${matchPlayers}`} />
   return <Results />
 }

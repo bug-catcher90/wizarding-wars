@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { cleanAppearance, DEFAULT_APPEARANCE, type Appearance } from '../data/appearance'
-import { setMasterVolume } from '../game/audio'
+import { setMasterVolume, sfx } from '../game/audio'
 import { ARCHETYPES, ARCHETYPE_TEAM_BIAS } from '../data/archetypes'
 import { MAX_LEVEL } from '../data/balance'
 import { BRANCH_TALENTS, type TalentBranch } from '../data/branches'
@@ -13,6 +13,7 @@ import { TEAMS } from '../data/teams'
 import type { Phase } from '../data/types'
 import { GEAR_SLOTS, inspectLoadout, type WardrobeLoadout, type WardrobeSlot } from '../data/wardrobe'
 import { talentPointsOf } from '../data/talents'
+import { stepQueue } from '../rules/queue'
 import { devPurchaseAdapter } from '../authority/purchase'
 import {
   clearTalents,
@@ -76,6 +77,18 @@ type Store = {
   talents: Record<string, boolean>
   settings: Settings
   selectedGame: string
+  /** Students already in the practice lobby. Not saved. */
+  queueArrived: number
+  /** When the player signed up. Not saved, so leaving the lobby does not reset it. */
+  queueStartedAt: number | null
+  /** When the latest student walked in. Not saved. */
+  lastArrivalAt: number | null
+  /** When the eighth student arrived. Not saved. */
+  eighthAt: number | null
+  /** When the 10 second launch countdown reaches zero. Not saved. */
+  countdownEndsAt: number | null
+  /** How many students the next match should spawn. */
+  matchPlayers: number
   selectedServer: string
   selectedArchetype: string
   assignedTeam: string
@@ -93,6 +106,8 @@ type Store = {
   respecTalents: () => void
   setLevel: (level: number) => void
   selectGame: (id: string) => void
+  beginQueue: () => void
+  cancelQueue: () => void
   selectServer: (id: string) => void
   selectArchetype: (id: string) => void
   beginSorting: () => void
@@ -210,7 +225,13 @@ export const useGame = create<Store>()(
       purchases: {},
       talents: {},
       settings: DEFAULT_SETTINGS,
-      selectedGame: 'wardfall',
+      selectedGame: 'squads',
+      queueArrived: 1,
+      queueStartedAt: null,
+      lastArrivalAt: null,
+      eighthAt: null,
+      countdownEndsAt: null,
+      matchPlayers: 16,
       selectedServer: 'practice',
       selectedArchetype: ARCHETYPES[0].id,
       assignedTeam: 'vesperlyn',
@@ -250,6 +271,33 @@ export const useGame = create<Store>()(
         set(fromAccount(account, get().wardrobe))
       },
       selectGame: (id) => set({ selectedGame: id }),
+      beginQueue: () => {
+        const cur = get()
+        if (cur.queueStartedAt != null) {
+          set({ phase: 'lobby', hub: 'lobby' })
+          return
+        }
+        const now = Date.now()
+        set({
+          phase: 'lobby',
+          hub: 'lobby',
+          queueStartedAt: now,
+          lastArrivalAt: now,
+          eighthAt: null,
+          queueArrived: 1,
+          countdownEndsAt: null,
+        })
+      },
+      cancelQueue: () =>
+        set({
+          phase: 'gameSelect',
+          hub: 'menu',
+          queueStartedAt: null,
+          lastArrivalAt: null,
+          eighthAt: null,
+          countdownEndsAt: null,
+          queueArrived: 1,
+        }),
       selectServer: (id) => set({ selectedServer: id }),
       selectArchetype: (id) => set({ selectedArchetype: id }),
       beginSorting: () => {
@@ -260,12 +308,20 @@ export const useGame = create<Store>()(
       finishSorting: () => set({ sortingDone: true }),
       setReady: (ready) => set({ ready }),
       startMatch: () => {
-        const game = get().selectedGame
+        const cur = get()
+        const game = cur.selectedGame === 'solos' || cur.selectedGame === 'duos' || cur.selectedGame === 'squads' ? cur.selectedGame : 'squads'
+        const players = cur.queueStartedAt != null ? Math.max(1, cur.queueArrived) : 16
         set({
           phase: 'match',
-          selectedServer: game === 'duel-circle' ? 'duel-yard' : 'practice',
+          selectedGame: game,
+          selectedServer: 'practice',
+          matchPlayers: players,
+          queueStartedAt: null,
+          lastArrivalAt: null,
+          eighthAt: null,
+          countdownEndsAt: null,
           matchResult: null,
-          helpOpen: game !== 'duel-circle',
+          helpOpen: true,
           ready: false,
         })
       },
@@ -297,14 +353,20 @@ export const useGame = create<Store>()(
           ...fromAccount(settled.account, get().wardrobe),
         })
       },
-      playAgain: () =>
+      playAgain: () => {
         set({
-          phase: 'lobby',
           sortingDone: false,
           matchResult: null,
           helpOpen: true,
           ready: false,
-        }),
+          queueStartedAt: null,
+          lastArrivalAt: null,
+          eighthAt: null,
+          countdownEndsAt: null,
+          queueArrived: 1,
+        })
+        get().beginQueue()
+      },
       toggleHelp: (open) => set({ helpOpen: open ?? !get().helpOpen }),
       openLookingGlass: () => set({ phase: 'gear' }),
       setWardrobeSlot: (slot, id) => set({ wardrobe: { ...get().wardrobe, [slot]: id } }),
@@ -406,6 +468,12 @@ export const useGame = create<Store>()(
           settings: cleanSettings(p.settings),
           wardrobe: p.wardrobe ?? visuals(equipped, current.wardrobe),
           playerName: p.playerName === 'Adept' ? '' : (p.playerName ?? current.playerName),
+          selectedGame: p.selectedGame === 'solos' || p.selectedGame === 'duos' || p.selectedGame === 'squads' ? p.selectedGame : 'squads',
+          queueStartedAt: null,
+          lastArrivalAt: null,
+          eighthAt: null,
+          countdownEndsAt: null,
+          queueArrived: 1,
         }
       },
       onRehydrateStorage: () => (state) => {
@@ -457,6 +525,43 @@ export function talentPoints() {
 
 export function playerStats() {
   return resolveStats(sumGear(equippedItems(accountOf(useGame.getState()))))
+}
+
+const QUEUE_PHASES = new Set(['lobby', 'appearance', 'gear', 'lookingGlass', 'spells', 'skills', 'settings'])
+
+/** Keeps the practice lobby moving while the player is on Gear, Appearance, Talents or Spells. */
+export function tickQueue(now = Date.now()) {
+  const cur = useGame.getState()
+  if (cur.queueStartedAt == null) return
+  if (cur.hub !== 'lobby' || !QUEUE_PHASES.has(cur.phase)) return
+  const next = stepQueue(
+    {
+      arrived: cur.queueArrived,
+      lastArrivalAt: cur.lastArrivalAt ?? cur.queueStartedAt,
+      eighthAt: cur.eighthAt,
+      countdownEndsAt: cur.countdownEndsAt,
+    },
+    now,
+  )
+  if (next.launch) {
+    useGame.setState({ queueArrived: next.arrived, lastArrivalAt: next.lastArrivalAt, eighthAt: next.eighthAt })
+    sfx.confirm()
+    useGame.getState().startMatch()
+    return
+  }
+  if (
+    next.arrived !== cur.queueArrived ||
+    next.countdownEndsAt !== cur.countdownEndsAt ||
+    next.eighthAt !== cur.eighthAt ||
+    next.lastArrivalAt !== cur.lastArrivalAt
+  ) {
+    useGame.setState({
+      queueArrived: next.arrived,
+      lastArrivalAt: next.lastArrivalAt,
+      eighthAt: next.eighthAt,
+      countdownEndsAt: next.countdownEndsAt,
+    })
+  }
 }
 
 if (import.meta.env.DEV) {

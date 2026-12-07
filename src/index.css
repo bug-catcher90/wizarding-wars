@@ -1348,6 +1348,9 @@ button.title-screen {
   place-items: center;
   background: rgba(18, 12, 16, 0.82);
 }
+.spell-diamond.role-attack { background: #6b3414; }
+.spell-diamond.role-control { background: #3a2758; }
+.spell-diamond.role-movement { background: #1a3c36; }
 .spell-diamond .spell-mark { transform: rotate(-45deg); width: 26px; height: 26px; }
 .spell-slot.on .spell-diamond { box-shadow: 0 0 0 2px var(--gold); }
 .spell-slot b {
@@ -1390,8 +1393,8 @@ button.title-screen {
   height: min(760px, 68vh);
   transform: translate(-50%, -52%);
 }
-.talent-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.talent-lines line { stroke: #6a6258; stroke-width: 1.7; stroke-linecap: round; fill: none; }
+.talent-lines { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.talent-lines line { stroke: #6a6258; stroke-width: 2.4; stroke-linecap: round; fill: none; }
 .talent-lines line.open { stroke: #e6c56a; }
 .talent-lines line.shut { stroke: #6a6258; }
 .talent-node, .talent-hub {
@@ -1401,6 +1404,7 @@ button.title-screen {
   place-items: center;
 }
 .talent-node {
+  z-index: 1;
   width: 68px;
   height: 68px;
   margin: -34px 0 0 -34px;
@@ -1522,7 +1526,36 @@ button.title-screen {
 .war-challenges i { font-style: normal; color: var(--parchment-dim); }
 .war-challenges em { font-style: normal; color: #8fce6a; font-size: 13px; }
 .war-squad { top: 78px; right: 28px; width: 220px; padding: 14px 16px; text-align: right; }
-.war-squad ul { text-align: right; }
+.war-squad ul { text-align: right; max-height: 46vh; overflow: auto; }
+.gear-none span {
+  font-family: var(--cinzel);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--parchment);
+  font-size: 13px;
+}
+.queue-chip {
+  position: fixed;
+  z-index: 30;
+  top: 86px;
+  right: 28px;
+  min-width: 180px;
+  padding: 10px 14px;
+  background: rgba(8, 8, 12, 0.82);
+  border: 1px solid rgba(212, 177, 90, 0.55);
+  color: var(--parchment);
+  text-align: right;
+}
+.queue-chip b {
+  display: block;
+  font-family: var(--cinzel);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-size: 13px;
+}
+.queue-chip strong { display: block; margin-top: 4px; font-family: var(--cinzel); font-size: 22px; font-weight: 500; }
+.queue-chip em { display: block; margin-top: 4px; font-style: normal; color: var(--parchment-dim); }
 .war-squad li { padding: 4px 0; }
 .war-search { left: 28px; bottom: 28px; width: min(340px, 34vw); padding: 16px; }
 .war-search p { margin: 0 0 6px; }

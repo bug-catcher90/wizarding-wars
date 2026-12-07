@@ -18,6 +18,7 @@ import {
 import { BALANCE } from '../data/balance'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
+import { MatchQueueChip } from './Lobby'
 import { EyeGlyph, GenderGlyph, HandGlyph, PromptBtn } from './HudChrome'
 import { ProfileMark } from './ProfileMark'
 import { PlayerFigure, StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
@@ -131,6 +132,7 @@ export function AppearancePage() {
 
   return (
     <div className={`app looking-glass ${panel ? 'inspecting' : ''}`}>
+      <MatchQueueChip />
       <StudioCanvas slid={panel != null}>
         <StudioCamera />
         <StudioLights />

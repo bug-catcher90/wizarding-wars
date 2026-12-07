@@ -3,7 +3,7 @@ import { QUALITY, type Quality } from '../data/settings'
 import { MAX_LEVEL } from '../data/talents'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
-import { Stage } from './Lobby'
+import { MatchQueueChip, Stage } from './Lobby'
 import { HudBack, HudBtn } from './HudChrome'
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -35,6 +35,7 @@ export function SettingsPage() {
 
   return (
     <Stage>
+      <MatchQueueChip />
       <div className="overlay" style={{ justifyContent: 'flex-start', paddingTop: 48, overflow: 'auto' }}>
         <div className="nav">
           <span />

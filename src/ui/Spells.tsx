@@ -3,6 +3,7 @@ import { CATALOG_BY_ID, CATALOG_SPELLS, type CatalogSpell, type SpellLoadout, ty
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
 import { PromptBtn } from './HudChrome'
+import { MatchQueueChip } from './Lobby'
 import { PlayerFigure, StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
 
 const ROLE_LABEL: Record<SpellRole, string> = { attack: 'Attack', control: 'Control', movement: 'Movement' }
@@ -63,6 +64,7 @@ export function SpellsPage() {
 
   return (
     <div className="app looking-glass spells-page">
+      <MatchQueueChip />
       <StudioCanvas>
         <StudioCamera pos={[0.2, 1.15, 6.4]} />
         <StudioLights />
@@ -92,7 +94,7 @@ export function SpellsPage() {
                         }}
                         aria-label={`Set ${setIndex + 1} slot ${slotIndex + 1}${spell ? `, ${spell.name}` : ''}`}
                       >
-                        <i>{slotIndex + 1}</i>
+                        {setIndex === 0 && <i>{slotIndex + 1}</i>}
                         <span className="spell-gem">
                           <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
                             {spell && <SpellMark spell={spell} />}

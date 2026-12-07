@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimationMixer, Group } from 'three'
 import { appearanceFor } from '../../data/appearance'
 import { ARCHETYPE_BY_ID } from '../../data/archetypes'
-import { TEAM_BY_ID } from '../../data/teams'
+import { teamLook } from '../../data/teams'
 import { wornSlots } from '../../data/wardrobe'
 import type { Actor, GameEngine } from '../engine'
 import {
@@ -27,7 +27,7 @@ import { useGame } from '../../state/store'
 
 export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine }) {
   const arch = ARCHETYPE_BY_ID[actor.archetypeId]
-  const team = TEAM_BY_ID[actor.teamId]
+  const team = teamLook(actor.teamId)
   const group = useRef<Group>(null)
   const body = useRef<Group>(null)
   const cloak = actor.isPlayer ? arch.cloak : team.colors.cloth

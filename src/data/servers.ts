@@ -2,26 +2,25 @@ import type { GameModeDef, ServerDef } from './types'
 
 export const GAME_MODES: GameModeDef[] = [
   {
-    id: 'wardfall',
-    name: 'Wardfall',
-    tag: '16 students · shrinking Aegis',
-    description:
-      'Four wings of four. Loot, brew, lay snares, and outlast the collapsing veil. Last team with a living student claims the courtyard.',
+    id: 'solos',
+    name: '1v1',
+    tag: 'Up to 16 students',
+    description: 'Everyone for themselves. The courtyard holds sixteen. A short lobby starts once nine are in and the eighth has waited ten seconds.',
     locked: false,
   },
   {
-    id: 'duel-circle',
-    name: 'Duel Circle',
-    tag: '1v1 sandbox · courtyard',
-    description: '1v1 on the courtyard. You take the look, gear and skills you set. The CPU is a rival. No veil, no loot.',
+    id: 'duos',
+    name: '2v2',
+    tag: 'Up to 8 teams',
+    description: 'Pairs. Eight students make four teams, and a full lobby is eight teams. Same start: sixteen in, or nine after the eighth has waited ten seconds.',
     locked: false,
   },
   {
-    id: 'skirmish',
-    name: 'Skirmish',
-    tag: 'Coming later',
-    description: 'Team deathmatch among the cloisters. Not in this demonstration.',
-    locked: true,
+    id: 'squads',
+    name: '4v4',
+    tag: 'Up to 4 teams',
+    description: 'Fours. Eight students make two teams, and a full lobby is four. Same start rule as the other modes.',
+    locked: false,
   },
 ]
 

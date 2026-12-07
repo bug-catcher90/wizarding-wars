@@ -16,6 +16,7 @@ import {
   settleMatch,
   sumGear,
 } from './progression.ts'
+import { ARRIVE_EVERY_MS, HOLD_AFTER_EIGHTH_MS, LAUNCH_COUNTDOWN_MS, shouldLaunch, sidePlan, stepQueue } from './queue.ts'
 
 test('catalog has two different builds in every slot and tier', () => {
   assert.equal(GEAR.length, 42)
@@ -141,4 +142,40 @@ test('two actors cannot collect the same pickup', () => {
   assert.equal(claimPickup(pickups, 'gem', 'a'), true)
   assert.equal(claimPickup(pickups, 'gem', 'b'), false)
   assert.equal(pickups[0].claimedBy, 'a')
+})
+
+test('a lobby launches at 16, or after the eighth has waited once nine are in', () => {
+  assert.equal(shouldLaunch(16, null), true)
+  assert.equal(shouldLaunch(8, HOLD_AFTER_EIGHTH_MS), false)
+  assert.equal(shouldLaunch(9, HOLD_AFTER_EIGHTH_MS - 1), false)
+  assert.equal(shouldLaunch(9, HOLD_AFTER_EIGHTH_MS), true)
+  let clock = { arrived: 1, lastArrivalAt: 0, eighthAt: null as number | null, countdownEndsAt: null as number | null }
+  clock = stepQueue(clock, ARRIVE_EVERY_MS - 1)
+  assert.equal(clock.arrived, 1)
+  for (let i = 1; i <= 7; i++) clock = stepQueue(clock, i * ARRIVE_EVERY_MS)
+  assert.equal(clock.arrived, 8)
+  assert.equal(clock.eighthAt, 7 * ARRIVE_EVERY_MS)
+  assert.equal(clock.countdownEndsAt, null)
+  clock = stepQueue(clock, clock.eighthAt! + HOLD_AFTER_EIGHTH_MS - 1)
+  assert.equal(clock.countdownEndsAt, null)
+  clock = stepQueue(clock, clock.eighthAt! + HOLD_AFTER_EIGHTH_MS)
+  assert.ok(clock.arrived > 8 && clock.arrived < 16)
+  assert.equal(clock.countdownEndsAt, clock.eighthAt! + HOLD_AFTER_EIGHTH_MS + LAUNCH_COUNTDOWN_MS)
+  assert.equal(clock.launch, false)
+  const go = stepQueue(clock, clock.countdownEndsAt!)
+  assert.equal(go.launch, true)
+})
+
+test('1v1, 2v2 and 4v4 sort a short or full lobby into the right number of sides', () => {
+  assert.equal(sidePlan('solos', 16).teamCount, 16)
+  assert.equal(new Set(sidePlan('solos', 16).sides).size, 16)
+  const duos = sidePlan('duos', 8)
+  assert.equal(duos.teamCount, 4)
+  assert.deepEqual(duos.sides, [0, 0, 1, 1, 2, 2, 3, 3])
+  assert.equal(sidePlan('duos', 16).teamCount, 8)
+  const squads = sidePlan('squads', 8)
+  assert.equal(squads.teamCount, 2)
+  assert.deepEqual(squads.sides, [0, 0, 0, 0, 1, 1, 1, 1])
+  assert.equal(sidePlan('squads', 16).teamCount, 4)
+  assert.deepEqual(sidePlan('squads', 9).sides, [0, 0, 0, 0, 1, 1, 1, 1, 2])
 })

@@ -10,21 +10,31 @@ import { sfx } from './audio'
 import { useCanvasQuality } from './graphics'
 
 export function GameCanvas() {
-  const cfg = useGame.getState()
+  const playerName = useGame((s) => s.playerName)
+  const selectedArchetype = useGame((s) => s.selectedArchetype)
+  const assignedTeam = useGame((s) => s.assignedTeam)
+  const selectedServer = useGame((s) => s.selectedServer)
+  const selectedGame = useGame((s) => s.selectedGame)
+  const matchPlayers = useGame((s) => s.matchPlayers)
+  const level = useGame((s) => s.level)
   const settings = useGame((s) => s.settings)
   const quality = useCanvasQuality()
   const engine = useMemo(
-    () =>
-      new GameEngine({
-        playerName: cfg.playerName,
-        archetypeId: cfg.selectedArchetype,
-        teamId: cfg.assignedTeam,
-        serverId: cfg.selectedServer,
-        mode: cfg.selectedGame === 'duel-circle' ? 'duel' : 'wardfall',
+    () => {
+      const cfg = useGame.getState()
+      const mode = selectedGame === 'solos' || selectedGame === 'duos' || selectedGame === 'squads' ? selectedGame : 'squads'
+      return new GameEngine({
+        playerName,
+        archetypeId: selectedArchetype,
+        teamId: assignedTeam,
+        serverId: selectedServer,
+        mode,
+        players: matchPlayers || 16,
         account: accountOf(cfg),
-        bracketTier: bracketForLevels([cfg.level, ...PRACTICE_SQUAD.map((m) => m.level)]).gearTier,
-      }),
-    [cfg.playerName, cfg.selectedArchetype, cfg.assignedTeam, cfg.selectedServer, cfg.selectedGame],
+        bracketTier: bracketForLevels([level, ...PRACTICE_SQUAD.map((m) => m.level)]).gearTier,
+      })
+    },
+    [playerName, selectedArchetype, assignedTeam, selectedServer, selectedGame, matchPlayers, level],
   )
   if (import.meta.env.DEV) (globalThis as { __WW_ENGINE__?: GameEngine }).__WW_ENGINE__ = engine
   const [hud, setHud] = useState(() => engine.hud())

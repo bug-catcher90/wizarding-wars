@@ -1,6 +1,6 @@
 import { xpToNext } from '../data/balance'
 import { TALENT_BY_ID } from '../data/branches'
-import { TEAM_BY_ID } from '../data/teams'
+import { teamLook } from '../data/teams'
 import { useGame } from '../state/store'
 import { HudBack, HudBtn } from './HudChrome'
 import { Stage } from './Lobby'
@@ -14,7 +14,7 @@ export function Results() {
   const setPhase = useGame((s) => s.setPhase)
   const level = useGame((s) => s.level)
   const xp = useGame((s) => s.xp)
-  const team = result ? TEAM_BY_ID[result.teamId] : null
+  const team = result ? teamLook(result.teamId) : null
   const talent = result?.unlockedTalent ? TALENT_BY_ID[result.unlockedTalent] : null
   return (
     <Stage>

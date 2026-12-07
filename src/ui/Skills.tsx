@@ -4,6 +4,7 @@ import { talentPointsOf } from '../data/talents'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
 import { PromptBtn } from './HudChrome'
+import { MatchQueueChip } from './Lobby'
 
 const NODES: { id: string; x: number; y: number }[] = [
   { id: 'elementalist', x: 50, y: 16 },
@@ -16,30 +17,14 @@ const NODES: { id: string; x: number; y: number }[] = [
 
 const NODE_AT = Object.fromEntries(NODES.map((n) => [n.id, n])) as Record<string, { x: number; y: number }>
 
-/** Line from the earlier talent toward the later one. Roots get a short stem. */
-const LINKS: { from: string | null; to: string }[] = [
-  { from: null, to: 'steady-hand' },
-  { from: 'steady-hand', to: 'elementalist' },
-  { from: null, to: 'field-medic' },
+/** Center to center, so the circles cover the ends the way a constellation does. */
+const LINKS: { from: string; to: string }[] = [
+  { from: 'elementalist', to: 'steady-hand' },
+  { from: 'steady-hand', to: 'field-medic' },
   { from: 'field-medic', to: 'escape-artist' },
-  { from: null, to: 'rescuer' },
+  { from: 'steady-hand', to: 'rescuer' },
   { from: 'rescuer', to: 'trapper' },
 ]
-
-function linkEnds(from: string | null, to: string): [number, number, number, number] {
-  const end = NODE_AT[to]
-  if (!from) {
-    const dx = end.x < 40 ? 8 : end.x > 60 ? -8 : 0
-    const dy = end.y < 50 ? 10 : 12
-    return [end.x + dx, end.y + dy, end.x + dx * 0.25, end.y + 6]
-  }
-  const start = NODE_AT[from]
-  const dx = end.x - start.x
-  const dy = end.y - start.y
-  const len = Math.hypot(dx, dy) || 1
-  const pad = 8
-  return [start.x + (dx / len) * pad, start.y + (dy / len) * pad, end.x - (dx / len) * pad, end.y - (dy / len) * pad]
-}
 
 function TalentGlyph({ id }: { id: string }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' as const }
@@ -102,6 +87,7 @@ export function SkillsPage() {
 
   return (
     <div className="app talent-page">
+      <MatchQueueChip />
       <div className="talent-screen">
         {talent && (
           <aside className="talent-detail">
@@ -112,28 +98,21 @@ export function SkillsPage() {
           </aside>
         )}
         <div className="talent-tree" aria-label="Talent tree">
-          <svg className="talent-lines" viewBox="0 0 100 100">
-            <defs>
-              <marker id="talent-arrow-open" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-                <path d="M0 0 L7 3.5 L0 7 Z" fill="#e6c56a" />
-              </marker>
-              <marker id="talent-arrow-shut" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-                <path d="M0 0 L7 3.5 L0 7 Z" fill="#6a6258" />
-              </marker>
-            </defs>
+          <svg className="talent-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
             {LINKS.map((link) => {
+              const start = NODE_AT[link.from]
+              const end = NODE_AT[link.to]
+              const from = BRANCH_TALENTS.find((t) => t.id === link.from)!
               const dest = BRANCH_TALENTS.find((t) => t.id === link.to)!
-              const open = level >= dest.level
-              const [x1, y1, x2, y2] = linkEnds(link.from, link.to)
+              const open = level >= from.level && level >= dest.level
               return (
                 <line
-                  key={`${link.from ?? 'root'}-${link.to}`}
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
+                  key={`${link.from}-${link.to}`}
+                  x1={start.x}
+                  y1={start.y}
+                  x2={end.x}
+                  y2={end.y}
                   className={open ? 'open' : 'shut'}
-                  markerEnd={open ? 'url(#talent-arrow-open)' : 'url(#talent-arrow-shut)'}
                   vectorEffect="non-scaling-stroke"
                 />
               )

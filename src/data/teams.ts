@@ -43,4 +43,11 @@ export const TEAMS: TeamDef[] = [
   },
 ]
 
-export const TEAM_BY_ID = Object.fromEntries(TEAMS.map((t) => [t.id, t]))
+export const TEAM_BY_ID = Object.fromEntries(TEAMS.map((t) => [t.id, t])) as Record<string, TeamDef>
+
+/** House colours for a side, including generated solo and duo ids. */
+export function teamLook(id: string): TeamDef {
+  if (TEAM_BY_ID[id]) return TEAM_BY_ID[id]
+  const n = Number(id.replace(/\D/g, '')) || 0
+  return TEAMS[n % TEAMS.length]
+}

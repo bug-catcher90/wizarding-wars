@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { LOOT_BY_ID, RECIPES } from '../data/loot'
-import { TEAM_BY_ID } from '../data/teams'
+import { teamLook } from '../data/teams'
 import type { GameEngine, HudSnap } from '../game/engine'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
@@ -28,7 +28,7 @@ function Minimap({ engine }: { engine: GameEngine }) {
       ctx.stroke()
       for (const a of engine.actors) {
         if (!a.alive) continue
-        ctx.fillStyle = a.isPlayer ? '#f8e7b0' : TEAM_BY_ID[a.teamId].colors.primary
+        ctx.fillStyle = a.isPlayer ? '#f8e7b0' : teamLook(a.teamId).colors.primary
         ctx.beginPath()
         ctx.arc(sx(a.x), sz(a.z), a.isPlayer ? 3.2 : 2.1, 0, Math.PI * 2)
         ctx.fill()
@@ -46,7 +46,7 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
   const toggle = useGame((s) => s.toggleHelp)
   const endMatch = useGame((s) => s.endMatch)
   const endedRef = useRef(false)
-  const team = TEAM_BY_ID[hud.teamId]
+  const team = teamLook(hud.teamId)
   const hpPct = Math.max(0, (hud.hp / hud.maxHp) * 100)
   const stPct = Math.max(0, (hud.stamina / hud.maxStamina) * 100)
 
@@ -87,9 +87,10 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       <div className="topright">
         <div>{engine.mode === 'duel' ? 'Duel Circle' : `Veil ${hud.zoneRadius.toFixed(0)}`}</div>
         <div className="muted">
-          {Object.entries(hud.teamAlive).map(([id, n]) => (
-            <span key={id} style={{ color: TEAM_BY_ID[id].colors.primary, marginLeft: 8 }}>{n}</span>
-          ))}
+          {Object.keys(hud.teamAlive).length <= 8 &&
+            Object.entries(hud.teamAlive).map(([id, n]) => (
+              <span key={id} style={{ color: teamLook(id).colors.primary, marginLeft: 8 }}>{n}</span>
+            ))}
         </div>
       </div>
       {help && (
