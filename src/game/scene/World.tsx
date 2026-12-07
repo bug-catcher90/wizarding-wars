@@ -158,15 +158,19 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     const yaw = engine.cameraYaw
     const baseShoulder = engine.mode === 'duel' ? 0.82 : 0.48
     const eye = 1.62 + p.airY
+    const aimY = eye - 0.12
+    const vx = Math.sin(yaw) * Math.cos(pitch)
+    const vy = Math.sin(pitch)
+    const vz = Math.cos(yaw) * Math.cos(pitch)
     let dist = engine.mode === 'duel' ? 3.55 : 4.15
     let placed = false
     for (; dist >= 0.85; dist -= 0.18) {
       for (const shMul of [1, 0.45, 0]) {
         const shoulder = baseShoulder * shMul
-        const x = p.x - Math.sin(yaw) * Math.cos(pitch) * dist + Math.cos(yaw) * shoulder
-        const z = p.z - Math.cos(yaw) * Math.cos(pitch) * dist - Math.sin(yaw) * shoulder
+        const x = p.x - vx * dist + Math.cos(yaw) * shoulder
+        const z = p.z - vz * dist - Math.sin(yaw) * shoulder
         if (!insideSolid(x, z, 0.5)) {
-          _cam.set(x, eye + Math.sin(pitch) * 1.2, z)
+          _cam.set(x, Math.max(0.35, aimY - vy * dist), z)
           placed = true
           break
         }
@@ -182,7 +186,7 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     } else {
       camera.position.lerp(_cam, 0.28)
     }
-    _look.set(p.x + Math.sin(yaw) * 4.6, eye + 0.08 + Math.sin(pitch) * 0.18, p.z + Math.cos(yaw) * 4.6)
+    _look.set(p.x + vx * 6, aimY + vy * 6, p.z + vz * 6)
     camera.lookAt(_look)
   })
   return null

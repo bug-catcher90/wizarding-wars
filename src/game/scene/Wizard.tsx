@@ -30,7 +30,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
   const team = teamLook(actor.teamId)
   const group = useRef<Group>(null)
   const body = useRef<Group>(null)
-  const cloak = actor.isPlayer ? arch.cloak : team.colors.cloth
+  const cloak = actor.isPlayer ? null : team.colors.cloth
   const [kit, setKit] = useState<CharacterKit | null>(null)
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     if (!kit) return null
     const cloned = cloneCharacter(kit, { hair: look.hair })
     setClothing(cloned, kit.wardrobe, worn)
-    tintWardrobe(cloned, kit.wardrobe, { robe: cloak, accent: team.colors.secondary })
+    if (cloak) tintWardrobe(cloned, kit.wardrobe, { robe: cloak, accent: team.colors.secondary })
     cloned.updateMatrixWorld(true)
     const dim = measureStandingHeight(cloned)
     return { cloned, fit: genderScale(kit.wardrobe, look.gender), minY: dim.minY }

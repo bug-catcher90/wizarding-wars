@@ -106,6 +106,7 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
               <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck · <kbd>Q</kbd> dodge</div>
               <div><kbd>1-4</kbd> spells · <kbd>Tab</kbd> next set · <kbd>LMB</kbd> cast · <kbd>F</kbd> bolt</div>
               <div><kbd>RMB</kbd> ward · <kbd>Esc</kbd> main menu</div>
+              <div>Pad: Square jump · Cross dodge · Circle ward · R1 cast · hold R2 for slots</div>
             </>
           ) : engine.mode === 'duel' ? (
             <>

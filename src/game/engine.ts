@@ -385,6 +385,19 @@ export class GameEngine {
   zone: Zone = { x: 0, z: 0, radius: 58, target: 58, pause: 18, shrinking: false, dps: 4, phase: 0 }
   cameraYaw = 0
   cameraPitch = 0.12
+  /** Left stick, after the dead zone. X is strafe, Y is forward-negative. */
+  moveStickX = 0
+  moveStickY = 0
+  lookStickX = 0
+  lookStickY = 0
+  sprintHeld = false
+  aiming = false
+  lockOn = false
+  private rmbPad = false
+  private padPrev: boolean[] = []
+  private padSeen = false
+  private r1Since = 0
+  private r1Cycled = false
   ended = false
   won = false
   endTitle = ''
@@ -467,7 +480,11 @@ export class GameEngine {
     this.player.hp = this.player.maxHp
     this.loot = []
     this.zone = { x: 0, z: 0, radius: 80, target: 80, pause: 999, shrinking: false, dps: 0, phase: 0 }
-    this.toast(this.sandbox ? 'Sandbox. This rival will not strike back.' : 'Duel Circle. One rival. Finish them.')
+    this.toast(
+      this.sandbox
+        ? 'Sandbox. Square jumps, Cross dodges, Circle wards, R1 casts. The rival will not strike.'
+        : 'Duel Circle. One rival. Finish them.',
+    )
   }
 
   private setupRoyale(cfg: EngineConfig) {
@@ -1499,7 +1516,7 @@ export class GameEngine {
     }
   }
 
-  private moveActor(a: Actor, wishX: number, wishZ: number, dt: number, sprint: boolean) {
+  private moveActor(a: Actor, wishX: number, wishZ: number, dt: number, sprint: boolean, turn = true, pace = 1) {
     if (!a.alive) return
     if (this.time < a.rootUntil) return
     const arch = ARCHETYPE_BY_ID[a.archetypeId]
@@ -1522,11 +1539,13 @@ export class GameEngine {
     if (this.time < a.speedUntil) spd *= 1.35
     if (a.blocking) spd *= 0.55
     if (a.ducking) spd *= 0.52
+    if (a.isPlayer && this.aiming) spd *= 0.62
+    spd *= Math.min(1, Math.max(0, pace))
     const len = Math.hypot(wishX, wishZ)
     if (len > 0.05) {
       wishX /= len
       wishZ /= len
-      if (!a.blocking) a.yaw = Math.atan2(wishX, wishZ)
+      if (turn && !a.blocking) a.yaw = Math.atan2(wishX, wishZ)
       const n = collide(a.x + wishX * spd * dt, a.z + wishZ * spd * dt, 0.62)
       a.x = n.x
       a.z = n.z
@@ -1556,23 +1575,124 @@ export class GameEngine {
     else a.action = 'idle'
   }
 
+  /** PlayStation layout from Hogwarts Legacy. Face buttons change while R2 is held. */
+  debugPad: { axes: number[]; buttons: { pressed: boolean }[] } | null = null
+
+  private readPad() {
+    const pad = this.connectedPad()
+    if (!pad) {
+      this.moveStickX = 0
+      this.moveStickY = 0
+      this.lookStickX = 0
+      this.lookStickY = 0
+      this.rmbPad = false
+      this.aiming = false
+      if (this.padSeen) {
+        this.padPrev = []
+        this.padSeen = false
+      }
+      return
+    }
+    const dead = (v: number) => (Math.abs(v) < 0.18 ? 0 : v)
+    this.moveStickX = dead(pad.axes[0] ?? 0)
+    this.moveStickY = dead(pad.axes[1] ?? 0)
+    this.lookStickX = dead(pad.axes[2] ?? 0)
+    this.lookStickY = dead(pad.axes[3] ?? 0)
+    const down = Array.from({ length: 18 }, (_, i) => Boolean(pad.buttons[i]?.pressed))
+    if (!this.padSeen) {
+      this.padPrev = down
+      this.padSeen = true
+      return
+    }
+    const pressed = (i: number) => down[i] && !this.padPrev[i]
+    const released = (i: number) => !down[i] && this.padPrev[i]
+    const r2 = down[7]
+    this.aiming = down[4]
+    if (!r2) {
+      if (pressed(2)) this.jump(this.player)
+      if (pressed(0)) this.dodge(this.player)
+      if (pressed(3) || pressed(6)) this.basicBolt(this.player)
+      this.rmbPad = down[1]
+    } else {
+      this.rmbPad = false
+      if (pressed(3)) this.castSlot(0)
+      if (pressed(1)) this.castSlot(1)
+      if (pressed(0)) this.castSlot(2)
+      if (pressed(2)) this.castSlot(3)
+    }
+    if (pressed(5)) {
+      this.r1Since = this.time
+      this.r1Cycled = false
+    }
+    if (down[5] && !this.r1Cycled && this.time - this.r1Since > 0.4) {
+      this.cycleSpellSet()
+      this.r1Cycled = true
+    }
+    if (released(5) && !this.r1Cycled) {
+      const spell = SPELL_BY_ID[this.player.spells[this.player.spellIndex]]
+      if (spell && spell.kind !== 'shield') this.cast(this.player, spell)
+    }
+    if (pressed(10)) this.sprintHeld = !this.sprintHeld
+    if (pressed(11)) this.lockOn = !this.lockOn
+    if (pressed(9)) this.tryInteract()
+    if (pressed(12)) this.selectSpell((this.player.spellIndex + 1) % 4)
+    if (pressed(14)) this.usePotion()
+    this.padPrev = down
+  }
+
+  private connectedPad() {
+    if (this.debugPad) return this.debugPad
+    const pads = globalThis.navigator?.getGamepads?.()
+    if (!pads) return null
+    return [...pads].find((pad) => pad && pad.connected) ?? null
+  }
+
+  private castSlot(i: number) {
+    this.selectSpell(i)
+    const spell = SPELL_BY_ID[this.player.spells[i]]
+    if (spell && spell.kind !== 'shield') this.cast(this.player, spell)
+  }
+
+  private pullLock() {
+    const p = this.player
+    let best: Actor | null = null
+    let nd = 30
+    for (const o of this.actors) {
+      if (!o.alive || o.id === p.id || o.teamId === p.teamId) continue
+      const d = dist(p.x, p.z, o.x, o.z)
+      if (d < nd) {
+        nd = d
+        best = o
+      }
+    }
+    if (!best) return
+    const want = Math.atan2(best.x - p.x, best.z - p.z)
+    let delta = want - this.cameraYaw
+    while (delta > Math.PI) delta -= Math.PI * 2
+    while (delta < -Math.PI) delta += Math.PI * 2
+    this.cameraYaw += delta * 0.2
+  }
+
   step(dt: number) {
     if (this.ended) return
     dt = clamp(dt, 0, 0.05)
     this.time += dt
     this.updateZone(dt)
 
-    this.cameraYaw -= this.mouseDx * 0.0024
-    this.cameraPitch = clamp(this.cameraPitch - this.mouseDy * 0.002, -0.2, 0.85)
+    this.readPad()
+    const lookScale = this.aiming ? 0.62 : 1
+    this.cameraYaw -= this.mouseDx * 0.0024 + this.lookStickX * 2.5 * dt * lookScale
+    this.cameraPitch = clamp(this.cameraPitch - this.mouseDy * 0.002 - this.lookStickY * 2.1 * dt * lookScale, -1.2, 0.95)
     this.mouseDx = 0
     this.mouseDy = 0
+    if (this.lockOn) this.pullLock()
 
     const p = this.player
     p.ducking = (this.keys.has('ControlLeft') || this.keys.has('ControlRight')) && p.airY < 0.08
     const selected = SPELL_BY_ID[p.spells[p.spellIndex]]
     if (p.kit) {
       const casting = p.pendingCast && !p.pendingCast.fired
-      if (this.rmb && !casting && this.time >= p.kit.wardReady) {
+      if ((this.rmb || this.rmbPad) && !casting && this.time >= p.kit.wardReady) {
         p.kit.wardAbsorb = BALANCE.ward.absorb
         p.wardUntil = this.time + BALANCE.ward.duration
         p.kit.wardReady = this.time + BALANCE.ward.cooldown
@@ -1581,20 +1701,29 @@ export class GameEngine {
       p.blocking = p.kit.wardAbsorb > 0 && this.time < p.wardUntil
       this.tickKit(p, dt)
     } else {
-      p.blocking = (this.rmb || (this.lmb && selected?.kind === 'shield')) && p.stamina > 4
+      p.blocking = (this.rmb || this.rmbPad || (this.lmb && selected?.kind === 'shield')) && p.stamina > 4
       if (p.blocking) p.stamina -= 18 * dt
     }
     if (p.ducking) p.stamina = Math.max(0, p.stamina - 6 * dt)
 
     const yaw = this.cameraYaw
     p.yaw = yaw
-    const f = (this.keys.has('KeyW') ? 1 : 0) + (this.keys.has('KeyS') ? -1 : 0)
-    const r = (this.keys.has('KeyD') ? 1 : 0) + (this.keys.has('KeyA') ? -1 : 0)
+    const f = (this.keys.has('KeyW') ? 1 : 0) + (this.keys.has('KeyS') ? -1 : 0) - this.moveStickY
+    const r = (this.keys.has('KeyD') ? 1 : 0) + (this.keys.has('KeyA') ? -1 : 0) + this.moveStickX
+    const pace = Math.min(1, Math.hypot(f, r))
     const fx = Math.sin(yaw)
     const fz = Math.cos(yaw)
     const rx = Math.cos(yaw)
     const rz = -Math.sin(yaw)
-    this.moveActor(p, fx * f + rx * r, fz * f + rz * r, dt, this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'))
+    this.moveActor(
+      p,
+      fx * f + rx * r,
+      fz * f + rz * r,
+      dt,
+      this.sprintHeld || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
+      false,
+      pace,
+    )
 
     if (this.lmb && !this.lmbWas) {
       const spell = SPELL_BY_ID[p.spells[p.spellIndex]]
