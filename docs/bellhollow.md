@@ -1,12 +1,12 @@
 # Bellhollow
 
-The squad, duo, and solo match loads this hillside village. The duel yard is unchanged.
+Every match loads this hillside village: war, sandbox, and the menu backdrop. The night conservatory is gone.
 
 North is negative Z. The playable square is about 180 by 180 meters, clamped at 83 meters from the origin. The perimeter wall and that clamp stop Gale Leap and Rift Step from leaving. Collision is the same set of solids as before this art pass: spawns, exits, loot, loadout courtyards, galleries, and the veil were not moved.
 
 ## What is on screen
 
-`tools/build_bellhollow.py` builds the village in Blender 4.0.2 and writes `public/models/bellhollow.glb` (about 6.3 MB, 16 material batches). The game loads that file in place of the old instanced boxes. Gameplay walls, stairs, rails, galleries, and privacy screens have matching visible meshes. Roofs, windows, doors, and furniture are visual.
+`tools/build_bellhollow.py` builds the village in Blender 5.2.5 LTS and writes `public/models/bellhollow.glb` (about 6.3 MB, 16 material batches). The game loads that file in place of the old instanced boxes. Gameplay walls, stairs, rails, galleries, and privacy screens have matching visible meshes. Roofs, windows, doors, and furniture are visual.
 
 Textures: Poly Haven CC0 cobble, medieval stone, and slate (albedo, normal, roughness, packed at 1024). Plaster, clay tile, timber, dirt, grass, cloth, and the bell-board sign are generated in the script. Sources are listed in `public/CREDITS.txt`.
 

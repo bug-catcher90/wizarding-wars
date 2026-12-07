@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CLIMB_BLOCK, VAULT_BLOCK } from '../data/map.ts'
+import { MANTLE_LEDGE, VAULT_CART } from '../data/bellhollow.ts'
 import { DEFAULT_SPELLS } from '../data/spellKit.ts'
 import { STARTER_IDS } from '../data/gearCatalog.ts'
 import { freshAccount } from '../rules/progression.ts'
@@ -181,13 +181,13 @@ test('a machine-gun wand fires once per click, as fast as its interval', () => {
 
 test('a jump at the ledge grabs it and pulls the player on top', () => {
   const engine = sandbox()
-  engine.player.x = CLIMB_BLOCK.x - CLIMB_BLOCK.w / 2 - 0.7
-  engine.player.z = CLIMB_BLOCK.z
+  engine.player.x = MANTLE_LEDGE.x - MANTLE_LEDGE.w / 2 - 0.7
+  engine.player.z = MANTLE_LEDGE.z
   engine.inputKey('KeyD', true)
   engine.inputKey('Space', true)
   for (let i = 0; i < 70; i++) engine.step(1 / 60)
   assert.ok(engine.player.airY > 2, String(engine.player.airY))
-  assert.ok(Math.abs(engine.player.x - CLIMB_BLOCK.x) < CLIMB_BLOCK.w / 2, String(engine.player.x))
+  assert.ok(Math.abs(engine.player.x - MANTLE_LEDGE.x) < MANTLE_LEDGE.w / 2, String(engine.player.x))
   const top = engine.player.airY
   engine.inputKey('KeyD', false)
   engine.inputKey('Space', false)
@@ -216,8 +216,8 @@ test('running or jumping leaves a crouch, and a waist block can be vaulted', () 
   assert.ok(run.crouchBlend < 0.2, String(run.crouchBlend))
 
   const vault = sandbox()
-  vault.player.x = VAULT_BLOCK.x
-  vault.player.z = VAULT_BLOCK.z + VAULT_BLOCK.d / 2 + 0.85
+  vault.player.x = VAULT_CART.x
+  vault.player.z = VAULT_CART.z + VAULT_CART.d / 2 + 0.85
   vault.player.yaw = Math.PI
   vault.cameraYaw = Math.PI
   vault.inputKey('KeyW', true)

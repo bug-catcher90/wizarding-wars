@@ -1,10 +1,8 @@
 import { ARCHETYPE_BY_ID, PLAYABLE_IDS } from '../data/archetypes'
 import {
   CHEST_POOL,
-  COLLIDERS,
   CRYSTAL_POOL,
   PLANT_POOL,
-  STATIONS,
   bindWorld,
   moveBody,
   shotBlocked,
@@ -390,7 +388,7 @@ export class GameEngine {
   overview = false
   /** Named eye-height camera from BELLHOLLOW_VIEWS. Empty during play. */
   view = ''
-  private places = STATIONS
+  private places = BELLHOLLOW_STATIONS
   private finalSite: { id: string; x: number; z: number } | null = null
   /** Practice fight. The rival stands and can be hit, but never strikes. */
   sandbox = false
@@ -543,8 +541,8 @@ export class GameEngine {
   }
 
   private setupDuel(cfg: EngineConfig) {
-    bindWorld(COLLIDERS, 43)
-    this.places = STATIONS
+    bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
+    this.places = BELLHOLLOW_STATIONS
     const playerArch = cfg.archetypeId
     const cpuArch = PLAYABLE_IDS.find((id) => id !== playerArch) ?? 'frost-binder'
     const playerTeam = playerArch === 'cinder-warden' ? 'vesperlyn' : 'caelith'
@@ -558,8 +556,9 @@ export class GameEngine {
       archetypeId: playerArch,
       slot: 0,
     })
-    this.player.x = 18
-    this.player.z = 6.4
+    // Open cobbles between the cloister and the canal, with room to walk, sprint, and roll.
+    this.player.x = -10
+    this.player.z = 40
     this.player.yaw = Math.PI
     this.actors.push(this.player)
 
@@ -571,17 +570,17 @@ export class GameEngine {
       archetypeId: cpuArch,
       slot: 0,
     })
-    cpu.x = 18
-    cpu.z = -6.4
-    cpu.yaw = 0
-    cpu.ai = { kind: 'fight', tx: 18, tz: 6.4, think: 0.12 }
+    cpu.x = 4
+    cpu.z = 40
+    cpu.yaw = -1.57
+    cpu.ai = { kind: 'fight', tx: -10, tz: 40, think: 0.12 }
     this.actors.push(cpu)
 
     this.player.maxHp = Math.round(this.player.maxHp * 2.4)
     this.player.hp = this.player.maxHp
     this.loot = []
-    this.zone = { x: 0, z: 0, radius: 80, target: 80, pause: 999, shrinking: false, dps: 0, phase: 0 }
-    this.toast(this.sandbox ? 'Sandbox. The rival will not strike back.' : 'Duel Circle. One rival. Finish them.')
+    this.zone = { x: 0, z: 0, radius: 140, target: 140, pause: 999, shrinking: false, dps: 0, phase: 0 }
+    this.toast(this.sandbox ? 'Sandbox. The rival will not strike back.' : 'Duel in Bellhollow. Finish them.')
   }
 
   private setupRoyale(cfg: EngineConfig) {
@@ -2056,8 +2055,8 @@ export class GameEngine {
           if (!a.alive && this.time >= a.actionUntil) {
             a.alive = true
             a.hp = a.maxHp
-            a.x = 18
-            a.z = -6.4
+            a.x = 4
+            a.z = 40
             a.airY = 0
             a.vy = 0
             a.action = 'idle'
@@ -2288,7 +2287,7 @@ export class GameEngine {
     const bleeding = !this.player.alive && !!this.player.kit && this.player.kit.downedUntil > this.time
     if (bleeding && teamUp) return
     if (!teamUp) {
-      this.finish(false, 'Fallen', `${this.player.name} was undone in the Courtyard of Veils.`)
+      this.finish(false, 'Fallen', `${this.player.name} was undone in Bellhollow.`)
       return
     }
     if (teams.size <= 1) {

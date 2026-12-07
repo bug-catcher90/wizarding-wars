@@ -4,7 +4,8 @@ Game axes: X east, Y up, Z north-negative. Blender is Z-up, so a game
 point (x, y, z) is placed at (x, -z, y). glTF export converts back to Y-up.
 
 Textures are Poly Haven CC0 where named, or generated in this script.
-Run: blender --background --python tools/build_bellhollow.py
+Run with Blender 5.2 or newer:
+  blender --background --python tools/build_bellhollow.py
 """
 
 import math
@@ -126,8 +127,12 @@ def material(name, albedo, rough=0.72, normal=None, roughness_map=None, alpha=1,
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     if alpha < 1:
-        m.blend_method = "BLEND"
-        m.show_transparent_back = True
+        # Blender 4.2+ / 5.x replaced blend_method with the surface render method.
+        if hasattr(m, "surface_render_method"):
+            m.surface_render_method = "BLENDED"
+        else:
+            m.blend_method = "BLEND"
+            m.show_transparent_back = True
     nt = m.node_tree
     bsdf = nt.nodes["Principled BSDF"]
     bsdf.inputs["Roughness"].default_value = rough
@@ -692,6 +697,9 @@ def build():
     flight(16.5, -50, -1, "x", 17, 1.8)
 
     fountain()
+    # Broken pier the player can mantle. Same footprint as MANTLE_LEDGE.
+    add("stone", 12, 1.1, 4, 2.6, 2.2, 2.6)
+    add("stone", 12, 2.32, 4, 2.9, 0.22, 2.9)
     for px, pz in ((-14, -14), (14, -14), (-14, 14), (14, 14), (-16, 0), (16, 0), (0, -16), (0, 16)):
         column(px, pz, 3.4)
     run_wall(-18, -20, 18, -20, 0.8, 3.4, "stone", [(-8, 4), (6, 3.5)])

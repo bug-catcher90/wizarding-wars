@@ -26,13 +26,13 @@ export const GAME_MODES: GameModeDef[] = [
 
 export const DUEL_YARD: ServerDef = {
   id: 'duel-yard',
-  name: 'Courtyard of Veils',
-  region: 'Aetherhold',
+  name: 'Bellhollow',
+  region: 'Local Veil',
   ping: 3,
   listedPlayers: 0,
   maxPlayers: 2,
   mode: 'Duel Circle',
-  flavor: 'The existing night courtyard. Two desks. One ring.',
+  flavor: 'The hillside village. One rival, on the cobbles by the canal.',
 }
 
 export const SERVERS: ServerDef[] = [

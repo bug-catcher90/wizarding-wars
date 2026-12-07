@@ -75,7 +75,7 @@ function Minimap({ engine }: { engine: GameEngine }) {
     const ctx = c.getContext('2d')
     if (!ctx) return
     let raf = 0
-    const half = engine.mode === 'duel' ? 46 : 100
+    const half = 100
     const draw = () => {
       const w = c.width
       const h = c.height

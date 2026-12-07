@@ -176,6 +176,9 @@ for (const stall of [
 
 // Old cloister. Broken arcades, fountain, two galleries.
 block(0, 0, 3.4, 3.4, 1.2, 'stone', { climb: true })
+// Head-height broken pier in the cloister court. The mantle uses this ledge.
+export const MANTLE_LEDGE = { x: 12, z: 4, w: 2.6, d: 2.6, h: 2.2 }
+block(MANTLE_LEDGE.x, MANTLE_LEDGE.z, MANTLE_LEDGE.w, MANTLE_LEDGE.d, MANTLE_LEDGE.h, 'stone', { climb: true })
 for (const pillar of [
   [-14, -14],
   [14, -14],
@@ -270,8 +273,9 @@ block(84.5, 76, 0.4, 6, 4.5, 'timber')
 block(86.2, 76, 2.4, 2.4, 4.2, 'timber', { pass: true })
 
 // Cover that breaks the long streets into 8–15 m crossings.
+export const VAULT_CART = { x: -28, z: -30, w: 2.2, d: 1.3, h: 1.15 }
 for (const cart of [
-  [-28, -30],
+  [VAULT_CART.x, VAULT_CART.z],
   [-8, -30],
   [12, -30],
   [30, -28],

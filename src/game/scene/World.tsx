@@ -4,13 +4,12 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { Color, Group, Mesh, MeshBasicMaterial, PointLight, Vector3 } from 'three'
 import { BALANCE } from '../../data/balance'
-import { CLIMB_BLOCK, shotBlocked, VAULT_BLOCK } from '../../data/map'
+import { shotBlocked } from '../../data/map'
 import { BELLHOLLOW_VIEWS } from '../../data/bellhollow'
 import { BellhollowVillage } from './Bellhollow'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
 import type { GameEngine } from '../engine'
-import { Atmosphere as NightCourt } from './Castle'
 import { SpellVfx } from './Vfx'
 import { WizardRig } from './Wizard'
 
@@ -306,7 +305,7 @@ function CameraRig({ engine }: { engine: GameEngine }) {
       calls: info.calls,
       triangles: info.triangles,
     }
-    state.gl.toneMappingExposure = engine.mode === 'duel' ? 1 : 1.05
+    state.gl.toneMappingExposure = 1.05
     const fog = state.scene.fog as { near: number; far: number } | null
     if (engine.overview) {
       camera.far = 800
@@ -376,72 +375,16 @@ function CameraRig({ engine }: { engine: GameEngine }) {
   return null
 }
 
-function ClimbBlock() {
-  const { x, z, w, d, h } = CLIMB_BLOCK
-  const height = h ?? 2.2
-  return (
-    <group position={[x, height / 2, z]}>
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[w, height, d]} />
-        <meshStandardMaterial color="#4a4038" roughness={0.82} metalness={0.08} />
-      </mesh>
-      <mesh position={[0, height / 2 - 0.08, 0]}>
-        <boxGeometry args={[w + 0.08, 0.16, d + 0.08]} />
-        <meshStandardMaterial color="#d4b15a" emissive="#8a6a28" emissiveIntensity={0.35} roughness={0.45} metalness={0.4} />
-      </mesh>
-    </group>
-  )
-}
-
-function VaultBlock() {
-  const { x, z, w, d, h } = VAULT_BLOCK
-  const height = h ?? 1
-  return (
-    <group position={[x, height / 2, z]}>
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[w, height, d]} />
-        <meshStandardMaterial color="#3e4650" roughness={0.78} metalness={0.06} />
-      </mesh>
-      <mesh position={[0, height / 2 - 0.05, 0]}>
-        <boxGeometry args={[w + 0.06, 0.1, d + 0.06]} />
-        <meshStandardMaterial color="#7eb8c9" emissive="#245868" emissiveIntensity={0.28} roughness={0.4} metalness={0.35} />
-      </mesh>
-    </group>
-  )
-}
-
-function DuelRing() {
-  return (
-    <group position={[18, 0.04, 0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[8.35, 8.85, 72]} />
-        <meshBasicMaterial color="#f0d48a" transparent opacity={0.55} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-        <ringGeometry args={[2.1, 2.28, 48]} />
-        <meshBasicMaterial color="#d4b15a" transparent opacity={0.4} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
-        <circleGeometry args={[8.4, 64]} />
-        <meshBasicMaterial color="#f0d48a" transparent opacity={0.05} />
-      </mesh>
-    </group>
-  )
-}
-
 function Sky({ engine }: { engine: GameEngine }) {
-  if (engine.mode !== 'duel') {
-    return (
-      <>
-        <color attach="background" args={['#b7cbe0']} />
-        <fog attach="fog" args={['#c5d4e6', 90, 380]} />
-        <hemisphereLight args={['#d7e7f6', '#8d7358', 0.42]} />
-        <ambientLight intensity={0.16} color="#fff1df" />
-        <BellhollowVillage engine={engine} />
-      </>
-    )
-  }
-  return <NightCourt />
+  return (
+    <>
+      <color attach="background" args={['#b7cbe0']} />
+      <fog attach="fog" args={['#c5d4e6', 90, 380]} />
+      <hemisphereLight args={['#d7e7f6', '#8d7358', 0.42]} />
+      <ambientLight intensity={0.16} color="#fff1df" />
+      <BellhollowVillage engine={engine} />
+    </>
+  )
 }
 
 export function MatchWorld({ engine }: { engine: GameEngine }) {
@@ -451,9 +394,6 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
       <CameraRig engine={engine} />
       <Actors engine={engine} />
       <SpellVfx engine={engine} />
-      {engine.mode === 'duel' && <DuelRing />}
-      {engine.mode === 'duel' && <ClimbBlock />}
-      {engine.mode === 'duel' && <VaultBlock />}
       <LootView engine={engine} />
       <Glimmer engine={engine} />
       <BarriersView engine={engine} />

@@ -69,6 +69,33 @@ function DressedVillage() {
 
 useGLTF.preload('/models/bellhollow.glb')
 
+/** Daytime village for menus. The match uses BellhollowVillage, which follows the player with the sun. */
+export function VillageBackdrop() {
+  return (
+    <>
+      <color attach="background" args={['#b7cbe0']} />
+      <fog attach="fog" args={['#c5d4e6', 50, 240]} />
+      <hemisphereLight args={['#d7e7f6', '#8d7358', 0.5]} />
+      <ambientLight intensity={0.2} color="#fff1df" />
+      <directionalLight
+        position={[26, 34, -18]}
+        intensity={1.7}
+        color="#fff3d8"
+        castShadow
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
+        shadow-camera-near={2}
+        shadow-camera-far={90}
+        shadow-camera-left={-40}
+        shadow-camera-right={40}
+        shadow-camera-top={40}
+        shadow-camera-bottom={-40}
+      />
+      <DressedVillage />
+    </>
+  )
+}
+
 export function BellhollowVillage({ engine }: { engine: GameEngine }) {
   return (
     <group>

@@ -6,7 +6,7 @@ import type { Appearance } from '../data/appearance'
 import { PRACTICE_SQUAD } from '../data/squad'
 import { GAME_MODES } from '../data/servers'
 import { sidePlan, type MatchKind } from '../rules/queue'
-import { Atmosphere } from '../game/scene/Castle'
+import { VillageBackdrop } from '../game/scene/Bellhollow'
 import { sfx, unlockAudio } from '../game/audio'
 import { readGamepad } from '../game/pads'
 import { useCanvasQuality } from '../game/graphics'
@@ -20,10 +20,10 @@ export function Stage({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <div className="bg-3d">
-        <Canvas camera={{ position: [30, 13, 38], fov: 38 }} dpr={q.dpr} shadows={q.shadows}>
+        <Canvas camera={{ position: [36, 18, 42], fov: 38 }} dpr={q.dpr} shadows={q.shadows}>
           <Suspense fallback={null}>
-            <Atmosphere />
-            <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.18} target={[0, 7.4, 0]} />
+            <VillageBackdrop />
+            <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.18} target={[0, 2, 0]} />
           </Suspense>
         </Canvas>
       </div>

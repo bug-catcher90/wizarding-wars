@@ -1,6 +1,6 @@
 # Wizarding Wars
 
-Browser demo of a third-person battle-royale at **Aetherhold Conservatory**. Four houses of four, shrinking Aegis Veil, loot, brewing, and original-IP spellcraft.
+Browser demo of a third-person battle-royale in **Bellhollow**, a hillside village. Four squads, a shrinking Aegis Veil, loot, brewing, and original-IP spellcraft. Sandbox and the menus use the same village.
 
 ## Play
 
