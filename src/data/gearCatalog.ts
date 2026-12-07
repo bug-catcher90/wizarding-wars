@@ -205,6 +205,39 @@ export const SLOT_LABEL: Record<GearSlotId, string> = {
   wand: 'Wand',
 }
 
+/** Mechanical effect line. No flavor text. */
+export function effectSentence(effect: EffectId, magnitude: number) {
+  const pct = Math.round(magnitude * 100)
+  switch (effect) {
+    case 'burnResist':
+      return `Increases resistance to fire by ${pct}%.`
+    case 'slowResist':
+      return `Reduces slow duration by ${pct}%.`
+    case 'liftResist':
+      return `Reduces lift duration by ${pct}%.`
+    case 'projectileSpeed':
+      return `Increases projectile speed by ${pct}%.`
+    case 'potionSpeed':
+      return `Healing potions are used ${pct}% faster.`
+    case 'reviveSpeed':
+      return `Revives finish ${pct}% faster.`
+    case 'quietSteps':
+      return `Footsteps are ${pct}% quieter.`
+    case 'moveDistance':
+      return `Movement spells travel ${pct}% farther.`
+    case 'trapDetect':
+      return `Reveals enemy traps within ${magnitude} meters.`
+    case 'reveal':
+      return `A qualifying hit reveals that enemy for ${magnitude} seconds.`
+    case 'fireVsBurn':
+      return `Increases fire damage against a burning target by ${pct}%.`
+    case 'reviveShield':
+      return `Finishing a revive grants a shield of ${magnitude}.`
+    case 'veilweave':
+      return `Vanish for ${magnitude} seconds. Ends if you attack, cast, use an offensive item, or take damage.`
+  }
+}
+
 export const EFFECT_LABEL: Record<EffectId, string> = {
   burnResist: 'Burn resistance',
   slowResist: 'Slow resistance',

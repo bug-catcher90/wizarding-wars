@@ -7,12 +7,14 @@ import { LookingGlass } from './ui/LookingGlass'
 import { Results } from './ui/Results'
 import { SettingsPage } from './ui/SettingsPage'
 import { SkillsPage } from './ui/Skills'
+import { SpellsPage } from './ui/Spells'
 import { GameCanvas } from './game/GameCanvas'
 
-const MENU_HASH: Record<string, 'menu' | 'appearance' | 'gear' | 'skills' | 'settings' | 'rewards' | 'lobby'> = {
+const MENU_HASH: Record<string, 'menu' | 'appearance' | 'gear' | 'spells' | 'skills' | 'settings' | 'rewards' | 'lobby'> = {
   menu: 'menu',
   appearance: 'appearance',
   gear: 'gear',
+  spells: 'spells',
   skills: 'skills',
   talents: 'skills',
   rewards: 'rewards',
@@ -59,6 +61,7 @@ export default function App() {
   if (phase === 'menu') return <MainMenu />
   if (phase === 'appearance') return <AppearancePage />
   if (phase === 'gear' || phase === 'lookingGlass') return <LookingGlass />
+  if (phase === 'spells') return <SpellsPage />
   if (phase === 'skills') return <SkillsPage />
   if (phase === 'rewards') return <RewardsPage />
   if (phase === 'lobby') return <WarLobby />

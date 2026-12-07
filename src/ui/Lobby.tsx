@@ -60,9 +60,10 @@ export function TitleScreen() {
   )
 }
 
-const MENU: { phase: 'appearance' | 'gear' | 'skills' | 'rewards' | 'settings' | 'gameSelect'; label: string }[] = [
+const MENU: { phase: 'appearance' | 'gear' | 'spells' | 'skills' | 'rewards' | 'settings' | 'gameSelect'; label: string }[] = [
   { phase: 'appearance', label: 'Appearance' },
   { phase: 'gear', label: 'Gear' },
+  { phase: 'spells', label: 'Spells' },
   { phase: 'skills', label: 'Talents' },
   { phase: 'rewards', label: 'Rewards' },
   { phase: 'settings', label: 'Settings' },
@@ -212,6 +213,7 @@ export function WarLobby() {
           </p>
           <div className="row">
             <button className="btn" onClick={() => setPhase('gear')}>Gear</button>
+            <button className="btn" onClick={() => setPhase('spells')}>Spells</button>
             <button className="btn" onClick={() => setPhase('skills')}>Talents</button>
             <button className={`btn ${ready ? 'primary' : ''}`} onClick={() => setReady(!ready)}>
               {ready ? 'Ready' : 'Ready up'}

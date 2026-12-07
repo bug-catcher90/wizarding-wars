@@ -3,6 +3,7 @@ export type Phase =
   | 'menu'
   | 'appearance'
   | 'gear'
+  | 'spells'
   | 'skills'
   | 'settings'
   | 'gameSelect'

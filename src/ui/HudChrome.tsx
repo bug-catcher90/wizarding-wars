@@ -4,6 +4,27 @@ export function HudBack({ children }: { children: ReactNode }) {
   return <div className="hud-back-row">{children}</div>
 }
 
+/** Hogwarts Legacy prompt: a round button mark and the words, with no box. */
+export function PromptBtn({
+  children,
+  onClick,
+  glyph = 'back',
+}: {
+  children: ReactNode
+  onClick: () => void
+  glyph?: 'back' | 'reset'
+}) {
+  return (
+    <button type="button" className="prompt-btn" onClick={onClick}>
+      <svg className="prompt-glyph" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="12.5" />
+        {glyph === 'reset' ? <path d="M11 11l10 10M21 11L11 21" /> : <circle cx="16" cy="16" r="4.5" />}
+      </svg>
+      {children}
+    </button>
+  )
+}
+
 export function HudBtn({
   children,
   onClick,
