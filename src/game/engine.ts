@@ -20,6 +20,7 @@ import type { ElementKind, InventoryItem, SpellDef } from '../data/types'
 import { addAmmo, catalogOf, effectMag, giveSupply, makeKit, noteElement, refreshKitStats, spellDamage, spendAmmo, takeSupply, type PlayerKit, type SupplyKey } from './playerKit'
 import { advanceClock, beginCast, beginSwitch, beginWard, cancelReload, clearCombat, freshClock, releaseButton, specFor, startReload, type CastSpec, type Clock } from './combatClock'
 import { feetRate, galeLaunch, integrateVelocity, jumpSpeed, targetVelocity, type Stance } from './locomotion'
+import { castGesture, gestureDuration, type CastAnim } from './castGesture'
 import { patternForWand, wandStats, type WandPatternId } from '../data/wands'
 
 const BOT_NAMES = [
@@ -463,6 +464,7 @@ export class GameEngine {
   private loadoutAt = 0
   private claimed = false
   private queuedCast: CastSpec | null = null
+  private flick = 0
   private padAim = false
   barriers: { id: string; x: number; z: number; yaw: number; hp: number; until: number }[] = []
 
@@ -1000,7 +1002,10 @@ export class GameEngine {
 
   private selectSpell(i: number) {
     if (i < 0 || i >= this.player.spells.length) return
-    if (this.clock.charge) this.clock = { ...this.clock, charge: null }
+    if (this.clock.charge) {
+      this.clock = { ...this.clock, charge: null }
+      this.player.actionUntil = this.time
+    }
     this.player.spellIndex = i
   }
 
@@ -1014,6 +1019,7 @@ export class GameEngine {
     if (this.time < p.kit.wardReady) return
     this.clock = beginWard(this.clock)
     this.clock = cancelReload(this.clock)
+    p.actionUntil = this.time
     p.kit.wardAbsorb = BALANCE.ward.absorb
     p.wardUntil = this.time + BALANCE.ward.duration
     p.kit.wardReady = this.time + BALANCE.ward.cooldown
@@ -2256,7 +2262,8 @@ export class GameEngine {
     this.measures.speed = p.speed
     if (Math.hypot(this.wishX, this.wishZ) > 0.2) this.turnToward(p, this.wishX, this.wishZ, dt, feetRate())
     else this.turnToward(p, fx, fz, dt, feetRate())
-    if (this.clock.windup || this.clock.charge) p.action = 'cast'
+    const gesturing = (p.action === 'cast' || p.action === 'combo') && this.time < p.actionUntil
+    if (gesturing || this.clock.windup || this.clock.charge) p.action = 'cast'
     else if (this.crouchBlend > 0.5) p.action = 'duck'
     else if (p.airY > 0.12) p.action = 'jump'
     else if (p.blocking) p.action = 'block'
@@ -2299,10 +2306,16 @@ export class GameEngine {
       const begun = beginCast(this.clock, spec)
       this.clock = begun.clock
       if (begun.release) this.commitRelease(begun.release)
+      else if (begun.clock.windup || begun.clock.charge) this.showCast(spec)
     }
+    const posing = !!(this.clock.windup || this.clock.charge)
     const step = advanceClock(this.clock, dt)
     this.clock = step.clock
     if (step.release) this.commitRelease(step.release)
+    else if (!posing && (this.clock.windup || this.clock.charge)) {
+      const spec = this.clock.windup?.spec ?? this.clock.charge?.spec
+      if (spec) this.showCast(spec)
+    }
     p.attackCd = Math.max(0, this.clock.ready - this.clock.t)
     for (const id of Object.keys(this.clock.cds)) p.cds[id] = this.clock.cds[id]
     this.barriers = this.barriers.filter((wall) => wall.hp > 0 && this.time < wall.until)
@@ -2320,12 +2333,29 @@ export class GameEngine {
     const begun = beginCast(this.clock, spec)
     this.clock = begun.clock
     if (begun.release) this.commitRelease(begun.release)
+    else if (begun.clock.windup || begun.clock.charge) this.showCast(spec)
   }
 
   private releasePlayerCast() {
+    const charging = this.clock.charge != null
     const ended = releaseButton(this.clock)
     this.clock = ended.clock
     if (ended.release) this.commitRelease(ended.release)
+    else if (charging) this.player.actionUntil = this.time
+  }
+
+  /** Play the wand gesture for this cast, timed to the shot. A running gesture is left alone unless the wand is firing automatically. */
+  private showCast(spec: CastSpec, phase: 'start' | 'shot' = 'start') {
+    const p = this.player
+    const rapid = spec.attack && spec.auto
+    const playing = p.action === 'cast' && this.time < p.actionUntil - 0.03
+    if (!rapid && playing) return
+    const anim: CastAnim = castGesture(spec.id, { basic: spec.id === 'basic-bolt', rapid, rapidIndex: this.flick })
+    if (rapid) this.flick = (this.flick + 1) % 3
+    p.castAnim = anim
+    p.castStyle = ['spell1', 'spell2', 'spell3', 'levioso', 'descendo'].indexOf(anim)
+    const duration = phase === 'shot' && spec.charge > 0 ? spec.recovery : gestureDuration(spec)
+    this.beginAction(p, 'cast', duration)
   }
 
   private selectedSpec() {
@@ -2357,6 +2387,7 @@ export class GameEngine {
     const p = this.player
     if (this.lastRelease >= 0) this.measures.interval = this.time - this.lastRelease
     this.lastRelease = this.time
+    this.showCast(spec, 'shot')
     if (spec.attack || spec.id === 'basic-bolt') {
       this.fireWand(spec.id)
       return
@@ -2365,7 +2396,6 @@ export class GameEngine {
     if (!spell) return
     p.cds[spec.id] = spec.cooldown
     p.pendingCast = { spell, releaseAt: this.time, fired: false }
-    p.castAnim = spec.id === 'gale-leap' || spec.id === 'rift-step' ? 'levioso' : 'spell2'
     this.firePendingCast(p)
   }
 
@@ -2383,7 +2413,6 @@ export class GameEngine {
       wardMult: element.ward,
       spread: stats.spread,
     })
-    this.player.castAnim = stats.auto ? 'spell1' : stats.charge > 0 ? 'descendo' : 'spell2'
   }
 
   private claimLoadout() {

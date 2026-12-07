@@ -59,6 +59,45 @@ test('a match starts with the training wand and collects the saved loadout witho
   assert.equal(node!.taken, true)
 })
 
+test('casts play the matching gesture for the length of the shot', () => {
+  const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
+  const engine = sandbox(account)
+  engine.inputKey('Mouse0', true)
+  assert.equal(engine.player.castAnim, 'spell3')
+  assert.equal(engine.player.action, 'cast')
+  const basic = engine.player.actionUntil - engine.player.actionStart
+  assert.ok(Math.abs(basic - 0.4) < 0.02, String(basic))
+  engine.inputKey('Mouse0', false)
+  for (let i = 0; i < 40; i++) engine.step(1 / 60)
+
+  engine.player.spells = ['skybind', 'downfall', 'ember', '']
+  engine.inputKey('Digit1', true)
+  engine.inputKey('Mouse0', true)
+  assert.equal(engine.player.castAnim, 'levioso')
+  engine.inputKey('Mouse0', false)
+  for (let i = 0; i < 40; i++) engine.step(1 / 60)
+  engine.inputKey('Digit2', true)
+  engine.inputKey('Mouse0', true)
+  assert.equal(engine.player.castAnim, 'descendo')
+  engine.inputKey('Mouse0', false)
+
+  while (engine.time < 8) engine.step(1 / 60)
+  const node = engine.loot.find((loot) => loot.defId === 'loadout-drop')
+  engine.player.x = node!.x
+  engine.player.z = node!.z
+  engine.inputKey('KeyF', true)
+  engine.inputKey('Digit1', true)
+  engine.inputKey('Mouse0', true)
+  const seen = new Set<string>([engine.player.castAnim])
+  for (let i = 0; i < 24; i++) {
+    engine.step(1 / 60)
+    if (engine.player.action === 'cast') seen.add(engine.player.castAnim)
+  }
+  assert.ok(seen.has('spell1') && seen.has('spell2') && seen.has('spell3'))
+  const flick = engine.player.actionUntil - engine.player.actionStart
+  assert.ok(Math.abs(flick - 0.1) < 0.02, String(flick))
+})
+
 test('a roll covers about three meters and does not grant invulnerability', () => {
   const engine = sandbox()
   const z0 = engine.player.z
