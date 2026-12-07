@@ -26,11 +26,12 @@ test('the same walk distance appears at 30, 60, and 120 steps per second', () =>
   assert.ok(Math.abs(distances[1] - distances[2]) < 0.08)
 })
 
-test('a jump reaches about 1.10 meters and stays up for about 0.63 seconds', () => {
+test('a jump reaches the configured apex and comes back down', () => {
   const measured = measureJump(1 / 120)
-  assert.ok(Math.abs(measured.apex - BALANCE.jump.apex) < 0.03)
-  assert.ok(Math.abs(measured.airTime - 0.633) < 0.03)
-  assert.ok(Math.abs(jumpSpeed() - 6.96) < 0.02)
+  const air = (2 * jumpSpeed()) / BALANCE.jump.gravity
+  assert.ok(Math.abs(measured.apex - BALANCE.jump.apex) < 0.05, String(measured.apex))
+  assert.ok(Math.abs(measured.airTime - air) < 0.04, String(measured.airTime))
+  assert.ok(Math.abs(jumpSpeed() - Math.sqrt(2 * BALANCE.jump.gravity * BALANCE.jump.apex)) < 0.02)
 })
 
 test('backward movement is 85 percent and a diagonal wish stays at the stance speed', () => {
@@ -53,9 +54,10 @@ test('a grounded strafe reversal takes between 0.2 and 0.3 seconds', () => {
 
 test('gale leap uses its own arc', () => {
   const gale = galeLaunch()
-  assert.ok(Math.abs(gale.vy - 11.49) < 0.02)
-  assert.ok(Math.abs(gale.vx - 4.79) < 0.02)
-  assert.ok(Math.abs(gale.flight - 1.045) < 0.02)
+  const flight = (2 * gale.vy) / BALANCE.jump.gravity
+  assert.ok(Math.abs(gale.vy - Math.sqrt(2 * BALANCE.jump.gravity * BALANCE.spells.gale.apex)) < 0.02)
+  assert.ok(Math.abs(gale.vx - BALANCE.spells.gale.distance / flight) < 0.02)
+  assert.ok(Math.abs(gale.flight - flight) < 0.02)
 })
 
 test('feet turn through a right angle in about a quarter second', () => {

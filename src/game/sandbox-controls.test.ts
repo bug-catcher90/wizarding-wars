@@ -75,7 +75,7 @@ test('keyboard matches the Hogwarts Legacy scheme', () => {
   assert.equal(fresh.player.spellIndex, 1)
   assert.equal(fresh.player.pendingCast, null)
   fresh.inputKey('Mouse0', true)
-  for (let i = 0; i < 8; i++) fresh.step(1 / 60)
+  for (let i = 0; i < 14; i++) fresh.step(1 / 60)
   assert.ok(fresh.projectiles.length > 0)
 })
 

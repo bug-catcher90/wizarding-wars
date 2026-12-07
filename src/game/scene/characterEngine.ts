@@ -140,16 +140,27 @@ export function hipRest(root: Object3D) {
   return hips ? hips.position.clone() : new Vector3(0, 1, 0)
 }
 
-/** Keep bounce/crouch/jump height, plant the clip in place on our hips. */
-export function retargetClipHips(clip: AnimationClip, srcHip: Vector3, dstHip: Vector3, xzKeep = 0.35) {
+/**
+ * Plant the clip on our hips. Jump height comes from the body position, so a
+ * jump clip must not add its own hop. A roll may dip, but it must not rise
+ * above the stand or the exit looks like a jump.
+ */
+export function retargetClipHips(
+  clip: AnimationClip,
+  srcHip: Vector3,
+  dstHip: Vector3,
+  xzKeep = 0.35,
+  vertical: 'keep' | 'plant' | 'dip' = 'keep',
+) {
   const c = clip.clone()
   const track = c.tracks.find((t) => t.name.endsWith('Hips.position'))
   if (!track) return c
   const v = track.values
   for (let i = 0; i < v.length; i += 3) {
     const dy = v[i + 1] - srcHip.y
+    const y = vertical === 'plant' ? 0 : vertical === 'dip' ? Math.min(0, dy) : dy
     v[i] = dstHip.x + (v[i] - srcHip.x) * xzKeep
-    v[i + 1] = dstHip.y + dy
+    v[i + 1] = dstHip.y + y
     v[i + 2] = dstHip.z
   }
   return c

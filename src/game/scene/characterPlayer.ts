@@ -662,7 +662,9 @@ export function makeActions(mixer: AnimationMixer, kit: CharacterKit, root: Obje
   const dstHip = hipRest(root)
   const actions: Record<string, AnimationAction> = {}
   for (const raw of kit.clips) {
-    const clip = retargetClipHips(sanitizeMixamoClip(raw), srcHip, dstHip, /jump|roll/.test(raw.name) ? 0 : 0)
+    const jump = /jump/i.test(raw.name)
+    const roll = /roll/i.test(raw.name)
+    const clip = retargetClipHips(sanitizeMixamoClip(raw), srcHip, dstHip, 0, jump ? 'plant' : roll ? 'dip' : 'keep')
     clip.name = raw.name
     actions[raw.name] = mixer.clipAction(clip, root)
   }
@@ -754,6 +756,7 @@ export function jumpClipAt(now: number, actor: Actor): BodyClip {
 }
 
 export function locoClip(actor: Actor, now: number): BodyClip {
+  if (actor.action === 'climb') return 'idle'
   if (actor.action === 'jump') return jumpClipAt(now, actor)
   if (actor.action === 'dodge') {
     const dur = Math.max(0.05, actor.actionUntil - actor.actionStart)
@@ -765,6 +768,31 @@ export function locoClip(actor: Actor, now: number): BodyClip {
   if (actor.action === 'run' || actor.speed > 9.5) return 'run'
   if (actor.action === 'walk' || actor.speed > 0.6) return 'walk'
   return 'idle'
+}
+
+/** Keep the jump clip on the ballistic arc, and play the roll without its leap. */
+export function driveBodyClip(actions: Record<string, AnimationAction>, actor: Actor, now: number, launch: number, apex: number) {
+  if (actor.action === 'jump') {
+    const action = actions.jump
+    if (!action) return
+    const rising = actor.vy > 0.05
+    const climbed = 1 - Math.min(1, Math.max(0, actor.vy) / Math.max(0.01, launch))
+    const dropped = 1 - Math.min(1, actor.airY / Math.max(0.2, apex))
+    const u = rising ? 0.36 * climbed : 0.36 + 0.64 * dropped
+    const dur = action.getClip().duration
+    action.paused = true
+    action.time = Math.max(0, Math.min(dur - 0.001, u * dur))
+    return
+  }
+  if (actor.action === 'dodge') {
+    const action = actions.roll
+    if (!action) return
+    const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
+    const u = Math.max(0, Math.min(1, (now - actor.actionStart) / span))
+    const dur = action.getClip().duration
+    action.paused = true
+    action.time = dur * (0.12 + 0.66 * u)
+  }
 }
 
 export function spellClipFor(actor: Actor): SpellClip | null {

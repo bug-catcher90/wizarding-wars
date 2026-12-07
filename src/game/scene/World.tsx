@@ -3,7 +3,7 @@ import { ToneMappingMode } from 'postprocessing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { Color, Group, Mesh, Vector3 } from 'three'
-import { COLLIDERS } from '../../data/map'
+import { CLIMB_BLOCK, COLLIDERS } from '../../data/map'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
 import type { GameEngine } from '../engine'
@@ -21,7 +21,9 @@ function Actors({ engine }: { engine: GameEngine }) {
       const sh = shields.current[i]
       if (sh) {
         sh.visible = a.alive && a.blocking
-        sh.position.set(a.x + Math.sin(a.yaw) * 0.55, 1.28 + a.airY, a.z + Math.cos(a.yaw) * 0.55)
+        sh.position.set(a.x, 0.95 + a.airY, a.z)
+        const pulse = 1 + Math.sin(engine.time * 7) * 0.03
+        sh.scale.setScalar(pulse)
       }
     })
   })
@@ -36,7 +38,7 @@ function Actors({ engine }: { engine: GameEngine }) {
             }}
             visible={false}
           >
-            <sphereGeometry args={[0.62, 24, 18]} />
+            <sphereGeometry args={[1.15, 28, 20]} />
             <meshPhysicalMaterial
               color="#f0d48a"
               transparent
@@ -263,6 +265,23 @@ function CameraRig({ engine }: { engine: GameEngine }) {
   return null
 }
 
+function ClimbBlock() {
+  const { x, z, w, d, h } = CLIMB_BLOCK
+  const height = h ?? 2.2
+  return (
+    <group position={[x, height / 2, z]}>
+      <mesh castShadow receiveShadow>
+        <boxGeometry args={[w, height, d]} />
+        <meshStandardMaterial color="#4a4038" roughness={0.82} metalness={0.08} />
+      </mesh>
+      <mesh position={[0, height / 2 - 0.08, 0]}>
+        <boxGeometry args={[w + 0.08, 0.16, d + 0.08]} />
+        <meshStandardMaterial color="#d4b15a" emissive="#8a6a28" emissiveIntensity={0.35} roughness={0.45} metalness={0.4} />
+      </mesh>
+    </group>
+  )
+}
+
 function DuelRing() {
   return (
     <group position={[18, 0.04, 0]}>
@@ -290,6 +309,7 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
       <Actors engine={engine} />
       <SpellVfx engine={engine} />
       {engine.mode === 'duel' && <DuelRing />}
+      {engine.mode === 'duel' && <ClimbBlock />}
       <LootView engine={engine} />
       <BarriersView engine={engine} />
       <StrikeMarks engine={engine} />

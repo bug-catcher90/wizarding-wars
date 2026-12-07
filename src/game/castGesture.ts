@@ -4,6 +4,19 @@ const LIFT = new Set(['skybind', 'gale-leap'])
 const SLAM = new Set(['downfall'])
 const FLICK: CastAnim[] = ['spell1', 'spell2', 'spell3']
 
+/** Where in the gesture the wand finishes the strike and the blast should leave. */
+const RELEASE: Record<CastAnim, number> = {
+  spell1: 0.44,
+  spell2: 0.44,
+  spell3: 0.43,
+  levioso: 0.46,
+  descendo: 0.48,
+}
+
+export function castRelease(anim: CastAnim) {
+  return RELEASE[anim]
+}
+
 /** Which wand gesture plays for this cast. Rapid shots cycle the three attack flicks. */
 export function castGesture(id: string, opts: { basic: boolean; rapid: boolean; rapidIndex: number }): CastAnim {
   if (LIFT.has(id)) return 'levioso'

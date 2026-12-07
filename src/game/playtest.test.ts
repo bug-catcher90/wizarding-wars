@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { CLIMB_BLOCK } from '../data/map.ts'
 import { DEFAULT_SPELLS } from '../data/spellKit.ts'
 import { STARTER_IDS } from '../data/gearCatalog.ts'
 import { freshAccount } from '../rules/progression.ts'
@@ -26,8 +27,8 @@ test('jump apex and walk speed stay close at 30, 60, and 120 fps', () => {
     return { apex: engine.measures.apex, air: engine.measures.airTime }
   })
   for (const sample of jumps) {
-    assert.ok(Math.abs(sample.apex - 1.1) < 0.08, String(sample.apex))
-    assert.ok(Math.abs(sample.air - 0.633) < 0.08, String(sample.air))
+    assert.ok(Math.abs(sample.apex - 0.85) < 0.08, String(sample.apex))
+    assert.ok(sample.air > 0.32 && sample.air < 0.5, String(sample.air))
   }
   const walks = rates.map((dt) => {
     const engine = sandbox()
@@ -96,6 +97,61 @@ test('casts play the matching gesture for the length of the shot', () => {
   assert.ok(seen.has('spell1') && seen.has('spell2') && seen.has('spell3'))
   const flick = engine.player.actionUntil - engine.player.actionStart
   assert.ok(Math.abs(flick - 0.1) < 0.02, String(flick))
+})
+
+test('the blast leaves when the wand finishes its strike', () => {
+  const engine = sandbox()
+  engine.player.spells = ['basic-bolt', '', '', '']
+  engine.player.spellIndex = 0
+  engine.inputKey('Mouse0', true)
+  assert.equal(engine.projectiles.length, 0)
+  while (engine.time < 0.15) engine.step(1 / 60)
+  assert.equal(engine.projectiles.length, 0)
+  while (engine.time < 0.2) engine.step(1 / 60)
+  assert.equal(engine.projectiles.length, 1)
+})
+
+test('rolls travel backward and sideways and stay on the ground', () => {
+  const back = sandbox()
+  back.inputKey('KeyS', true)
+  back.step(1 / 60)
+  const z0 = back.player.z
+  back.inputKey('ControlLeft', true)
+  let hopped = 0
+  for (let i = 0; i < 40; i++) {
+    back.step(1 / 60)
+    hopped = Math.max(hopped, back.player.airY)
+  }
+  assert.ok(back.player.z > z0 + 1.5, String(back.player.z - z0))
+  assert.ok(hopped < 0.08, String(hopped))
+
+  const side = sandbox()
+  side.inputKey('KeyA', true)
+  side.step(1 / 60)
+  const x0 = side.player.x
+  side.inputKey('ControlLeft', true)
+  for (let i = 0; i < 40; i++) side.step(1 / 60)
+  assert.ok(side.player.x < x0 - 1.5, String(side.player.x - x0))
+})
+
+test('a jump at the ledge grabs it and pulls the player on top', () => {
+  const engine = sandbox()
+  engine.player.x = CLIMB_BLOCK.x - CLIMB_BLOCK.w / 2 - 0.7
+  engine.player.z = CLIMB_BLOCK.z
+  engine.inputKey('KeyD', true)
+  engine.inputKey('Space', true)
+  for (let i = 0; i < 70; i++) engine.step(1 / 60)
+  assert.ok(engine.player.airY > 2, String(engine.player.airY))
+  assert.ok(Math.abs(engine.player.x - CLIMB_BLOCK.x) < CLIMB_BLOCK.w / 2, String(engine.player.x))
+})
+
+test('the ward plays an attack gesture', () => {
+  const engine = sandbox()
+  engine.inputKey('KeyQ', true)
+  engine.step(1 / 60)
+  assert.ok(engine.player.castAnim === 'spell1' || engine.player.castAnim === 'spell2' || engine.player.castAnim === 'spell3')
+  assert.equal(engine.player.action, 'cast')
+  assert.equal(engine.player.blocking, true)
 })
 
 test('a roll covers about three meters and does not grant invulnerability', () => {

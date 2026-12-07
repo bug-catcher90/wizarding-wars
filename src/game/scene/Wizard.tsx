@@ -13,6 +13,7 @@ import {
   cloneCharacter,
   genderScale,
   loadCharacterKit,
+  driveBodyClip,
   locoClip,
   makeActions,
   setClothing,
@@ -22,7 +23,9 @@ import {
   type CharacterKit,
   type PlayerState,
 } from './characterPlayer'
-import { measureStandingHeight } from './mixamoRig'
+import { measureStandingHeight, poseMantle } from './mixamoRig'
+import { BALANCE } from '../../data/balance'
+import { jumpSpeed } from '../locomotion'
 import { useGame } from '../../state/store'
 
 export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine }) {
@@ -93,6 +96,11 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     const spellDur = Math.max(0.05, actor.actionUntil - actor.actionStart)
     const t = spell ? Math.min(1, (engine.time - actor.actionStart) / spellDur) : 0
     applyStudioPose(rig.cloned, want, spell, t, stance)
+    driveBodyClip(actions, actor, engine.time, jumpSpeed(), BALANCE.jump.apex)
+    if (actor.action === 'climb') {
+      const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
+      poseMantle(rig.cloned, Math.max(0, Math.min(1, (engine.time - actor.actionStart) / span)))
+    }
 
     const flopX = b?.rotation.x ?? 0
     const flopY = b?.position.y ?? 0

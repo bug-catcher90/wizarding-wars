@@ -20,7 +20,7 @@ import type { ElementKind, InventoryItem, SpellDef } from '../data/types'
 import { addAmmo, catalogOf, effectMag, giveSupply, makeKit, noteElement, refreshKitStats, spellDamage, spendAmmo, takeSupply, type PlayerKit, type SupplyKey } from './playerKit'
 import { advanceClock, beginCast, beginSwitch, beginWard, cancelReload, clearCombat, freshClock, releaseButton, specFor, startReload, type CastSpec, type Clock } from './combatClock'
 import { feetRate, galeLaunch, integrateVelocity, jumpSpeed, targetVelocity, type Stance } from './locomotion'
-import { castGesture, gestureDuration, type CastAnim } from './castGesture'
+import { castGesture, castRelease, gestureDuration, type CastAnim } from './castGesture'
 import { patternForWand, wandStats, type WandPatternId } from '../data/wands'
 
 const BOT_NAMES = [
@@ -86,6 +86,7 @@ export type Actor = {
     | 'block'
     | 'duck'
     | 'jump'
+    | 'climb'
     | 'hitHigh'
     | 'hitLow'
     | 'hitHeavy'
@@ -252,13 +253,14 @@ function clamp(v: number, a: number, b: number) {
   return Math.max(a, Math.min(b, v))
 }
 
-function collide(x: number, z: number, r: number): { x: number; z: number } {
+function collide(x: number, z: number, r: number, feet = 0): { x: number; z: number } {
   let nx = x
   let nz = z
   const bound = 43
   nx = clamp(nx, -bound, bound)
   nz = clamp(nz, -bound, bound)
   for (const c of COLLIDERS) {
+    if (c.climb && feet + 0.45 >= (c.h ?? 0)) continue
     const hx = c.w / 2 + r
     const hz = c.d / 2 + r
     const dx = nx - c.x
@@ -271,6 +273,17 @@ function collide(x: number, z: number, r: number): { x: number; z: number } {
     }
   }
   return { x: nx, z: nz }
+}
+
+/** Top of a climbable block under the feet, or the courtyard. */
+function floorAt(x: number, z: number, feet: number) {
+  let ground = 0
+  for (const c of COLLIDERS) {
+    if (!c.climb || c.h == null) continue
+    const inside = Math.abs(x - c.x) <= c.w / 2 - 0.2 && Math.abs(z - c.z) <= c.d / 2 - 0.2
+    if (inside && feet + 0.35 >= c.h) ground = Math.max(ground, c.h)
+  }
+  return ground
 }
 
 function addItem(inv: InventoryItem[], defId: string, qty = 1) {
@@ -465,6 +478,9 @@ export class GameEngine {
   private claimed = false
   private queuedCast: CastSpec | null = null
   private flick = 0
+  private defenseFlick = 0
+  private lateCasts: { at: number; run: () => void }[] = []
+  private mantle: { fromX: number; fromZ: number; fromY: number; toX: number; toZ: number; toY: number; t: number; dur: number } | null = null
   private padAim = false
   barriers: { id: string; x: number; z: number; yaw: number; hp: number; until: number }[] = []
 
@@ -659,6 +675,7 @@ export class GameEngine {
     if (key === b.protego) {
       this.guarding = true
       this.raiseWard()
+      this.playDefense()
     }
     if (key === b.crouch) this.crouching = !this.crouching
     if (key === 'F3') this.debugOpen = !this.debugOpen
@@ -1019,6 +1036,7 @@ export class GameEngine {
     if (this.time < p.kit.wardReady) return
     this.clock = beginWard(this.clock)
     this.clock = cancelReload(this.clock)
+    this.lateCasts = []
     p.actionUntil = this.time
     p.kit.wardAbsorb = BALANCE.ward.absorb
     p.wardUntil = this.time + BALANCE.ward.duration
@@ -1852,6 +1870,7 @@ export class GameEngine {
     if (guard && !this.guarding) {
       this.guarding = true
       this.raiseWard()
+      this.playDefense()
     } else if (!guard && this.guarding) this.lowerWard()
     if (p.kit) {
       p.blocking = p.kit.wardAbsorb > 0 && this.time < p.wardUntil
@@ -1861,17 +1880,8 @@ export class GameEngine {
       if (p.blocking) p.stamina -= 18 * dt
     }
 
-    const yaw = this.cameraYaw
-    const f = (this.held('forward') ? 1 : 0) + (this.held('back') ? -1 : 0) - this.moveStickY
-    const r = (this.held('right') ? 1 : 0) + (this.held('left') ? -1 : 0) + this.moveStickX
-    const pace = Math.min(1, Math.hypot(f, r))
-    const fx = Math.sin(yaw)
-    const fz = Math.cos(yaw)
-    // Screen-right from the same yaw the camera uses. The opposite vector strafed A and D backwards.
-    const rx = -Math.cos(yaw)
-    const rz = Math.sin(yaw)
-    this.wishX = fx * f + rx * r
-    this.wishZ = fz * f + rz * r
+    this.refreshWish()
+    const pace = Math.min(1, Math.hypot(this.wishX, this.wishZ))
     this.aiming = this.held('aim') || this.padAim
     this.movePlayer(dt, pace)
     this.tickPlayerCombat(dt)
@@ -2172,25 +2182,48 @@ export class GameEngine {
     }
   }
 
+  private refreshWish() {
+    const yaw = this.cameraYaw
+    const f = (this.held('forward') ? 1 : 0) + (this.held('back') ? -1 : 0) - this.moveStickY
+    const r = (this.held('right') ? 1 : 0) + (this.held('left') ? -1 : 0) + this.moveStickX
+    const fx = Math.sin(yaw)
+    const fz = Math.cos(yaw)
+    // Screen-right from the same yaw the camera uses. The opposite vector strafed A and D backwards.
+    const rx = -Math.cos(yaw)
+    const rz = Math.sin(yaw)
+    this.wishX = fx * f + rx * r
+    this.wishZ = fz * f + rz * r
+  }
+
   private movePlayer(dt: number, pace: number) {
     const p = this.player
     if (!p.alive) {
       this.clock = clearCombat(this.clock)
       return
     }
-    if (this.rollRecover > 0) this.rollRecover = Math.max(0, this.rollRecover - dt)
+    if (this.rollRecover > 0) {
+      this.rollRecover = Math.max(0, this.rollRecover - dt)
+      this.crouchBlend = Math.max(this.crouchBlend, this.rollRecover / Math.max(0.05, BALANCE.roll.recovery))
+    }
     if (this.sprintExit > 0) this.sprintExit = Math.max(0, this.sprintExit - dt)
+    if (this.mantle) {
+      this.advanceMantle(dt)
+      return
+    }
     const lifted = p.kit && this.time < p.kit.liftUntil
+    const ground = floorAt(p.x, p.z, p.airY)
     if (lifted && p.kit) {
       const goal = p.kit.liftBase + BALANCE.spells.skybind.lift
       p.airY += Math.sign(goal - p.airY) * Math.min(Math.abs(goal - p.airY), 6 * dt)
       p.vy = 0
     } else {
-      p.vy -= BALANCE.jump.gravity * dt
+      const fall = p.vy < 0 ? 1.35 : 1
+      p.vy -= BALANCE.jump.gravity * fall * dt
       p.airY += p.vy * dt
-      if (p.airY <= 0) {
+      if (!this.jumpHeld && p.vy > 2.2) p.vy = 2.2
+      if (p.airY <= ground) {
         if (this.airborne) this.measures.airTime = this.time - this.airStart
-        p.airY = 0
+        p.airY = ground
         p.vy = 0
         this.airborne = false
         this.coyote = BALANCE.jump.coyote
@@ -2199,17 +2232,18 @@ export class GameEngine {
         if (!this.airborne && p.vy > 0) {
           this.airborne = true
           this.airStart = this.time
-          this.measures.apex = 0
+          this.measures.apex = Math.max(0, ground)
+          this.beginAction(p, 'jump', (2 * jumpSpeed()) / BALANCE.jump.gravity)
         }
         this.measures.apex = Math.max(this.measures.apex, p.airY)
       }
     }
     if (!this.jumpHeld) this.jumpLatched = false
     if (this.jumpBuffer > 0) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
-    const grounded = p.airY <= 0.001
-    if (this.jumpBuffer > 0 && !this.jumpLatched && (grounded || this.coyote > 0) && this.rollT <= 0) {
+    const grounded = p.airY <= floorAt(p.x, p.z, p.airY) + 0.02
+    if (this.jumpBuffer > 0 && !this.jumpLatched && (grounded || this.coyote > 0) && this.rollT <= 0 && !this.mantle) {
       p.vy = jumpSpeed()
-      p.airY = Math.max(p.airY, 0.02)
+      p.airY = Math.max(p.airY, floorAt(p.x, p.z, p.airY) + 0.02)
       this.jumpLatched = true
       this.jumpBuffer = 0
       this.coyote = 0
@@ -2223,13 +2257,15 @@ export class GameEngine {
     this.crouchBlend = crouchTarget > this.crouchBlend ? Math.min(1, this.crouchBlend + blend) : Math.max(0, this.crouchBlend - blend)
     if (this.rollT > 0) {
       const speed = BALANCE.roll.distance / BALANCE.roll.duration
-      const next = collide(p.x + this.rollX * speed * dt, p.z + this.rollZ * speed * dt, 0.55)
+      const next = collide(p.x + this.rollX * speed * dt, p.z + this.rollZ * speed * dt, 0.55, p.airY)
       this.rollTravel += Math.hypot(next.x - p.x, next.z - p.z)
       p.x = next.x
       p.z = next.z
       this.rollT = Math.max(0, this.rollT - dt)
       if (this.rollT === 0) this.rollRecover = BALANCE.roll.recovery
       p.speed = speed
+      p.vy = 0
+      p.airY = floorAt(p.x, p.z, p.airY)
       this.measures.speed = speed
       this.measures.roll = this.rollTravel
       p.action = 'dodge'
@@ -2251,7 +2287,7 @@ export class GameEngine {
     const next = integrateVelocity(this.velX, this.velZ, tx, tz, dt, grounded)
     this.velX = next.vx
     this.velZ = next.vz
-    const moved = collide(p.x + this.velX * dt, p.z + this.velZ * dt, 0.55)
+    const moved = collide(p.x + this.velX * dt, p.z + this.velZ * dt, 0.55, p.airY)
     if (Math.hypot(moved.x - (p.x + this.velX * dt), moved.z - (p.z + this.velZ * dt)) > 0.02) {
       this.velX *= 0.2
       this.velZ *= 0.2
@@ -2262,10 +2298,13 @@ export class GameEngine {
     this.measures.speed = p.speed
     if (Math.hypot(this.wishX, this.wishZ) > 0.2) this.turnToward(p, this.wishX, this.wishZ, dt, feetRate())
     else this.turnToward(p, fx, fz, dt, feetRate())
+    if (p.airY > floorAt(p.x, p.z, p.airY) + 0.2) this.tryMantle()
     const gesturing = (p.action === 'cast' || p.action === 'combo') && this.time < p.actionUntil
-    if (gesturing || this.clock.windup || this.clock.charge) p.action = 'cast'
+    const climbing = p.action === 'climb' && this.time < p.actionUntil
+    if (climbing) p.action = 'climb'
+    else if (gesturing || this.clock.windup || this.clock.charge) p.action = 'cast'
     else if (this.crouchBlend > 0.5) p.action = 'duck'
-    else if (p.airY > 0.12) p.action = 'jump'
+    else if (p.airY > floorAt(p.x, p.z, p.airY) + 0.12) p.action = 'jump'
     else if (p.blocking) p.action = 'block'
     else if (p.speed > BALANCE.move.walk + 0.4) p.action = 'run'
     else if (p.speed > 0.4) p.action = 'walk'
@@ -2279,7 +2318,8 @@ export class GameEngine {
 
   private startRoll() {
     const p = this.player
-    if (!p.alive || p.airY > 0.08 || this.time < this.rollReady || this.rollT > 0) return
+    this.refreshWish()
+    if (!p.alive || p.airY > floorAt(p.x, p.z, p.airY) + 0.08 || this.time < this.rollReady || this.rollT > 0) return
     const len = Math.hypot(this.wishX, this.wishZ)
     if (len > 0.2) {
       this.rollX = this.wishX / len
@@ -2288,17 +2328,77 @@ export class GameEngine {
       this.rollX = Math.sin(this.cameraYaw)
       this.rollZ = Math.cos(this.cameraYaw)
     }
+    p.yaw = Math.atan2(this.rollX, this.rollZ)
+    p.vy = 0
+    this.lateCasts = []
     this.rollT = BALANCE.roll.duration
     this.rollReady = this.time + BALANCE.roll.cooldown
     this.rollTravel = 0
     this.clock = { ...this.clock, rolling: true, windup: null, charge: null, auto: null }
     p.dodgeUntil = this.rollReady
+    this.beginAction(p, 'dodge', BALANCE.roll.duration)
+  }
+
+  private tryMantle() {
+    if (this.mantle || this.rollT > 0) return
+    const p = this.player
+    for (const c of COLLIDERS) {
+      if (!c.climb || c.h == null) continue
+      const hx = c.w / 2
+      const hz = c.d / 2
+      const cx = clamp(p.x, c.x - hx, c.x + hx)
+      const cz = clamp(p.z, c.z - hz, c.z + hz)
+      if (Math.hypot(p.x - cx, p.z - cz) > 0.9) continue
+      if (p.airY + 1.5 < c.h - 0.02) continue
+      if (p.airY > c.h - 0.3) continue
+      const toX = clamp(p.x, c.x - hx + 0.55, c.x + hx - 0.55)
+      const toZ = clamp(p.z, c.z - hz + 0.55, c.z + hz - 0.55)
+      this.mantle = { fromX: p.x, fromZ: p.z, fromY: p.airY, toX, toZ, toY: c.h, t: 0, dur: 0.62 }
+      p.yaw = Math.atan2(c.x - p.x, c.z - p.z)
+      p.vy = 0
+      this.velX = 0
+      this.velZ = 0
+      this.beginAction(p, 'climb', 0.62)
+      return
+    }
+  }
+
+  private advanceMantle(dt: number) {
+    const m = this.mantle
+    const p = this.player
+    if (!m) return
+    m.t = Math.min(m.dur, m.t + dt)
+    const u = m.t / m.dur
+    const s = u < 0.28 ? (u / 0.28) * 0.12 : 0.12 + ((u - 0.28) / 0.72) ** 0.9 * 0.88
+    p.x = m.fromX + (m.toX - m.fromX) * s
+    p.z = m.fromZ + (m.toZ - m.fromZ) * s
+    p.airY = m.fromY + (m.toY - m.fromY) * s
+    p.vy = 0
+    p.speed = 0
+    p.action = 'climb'
+    if (m.t >= m.dur) {
+      p.x = m.toX
+      p.z = m.toZ
+      p.airY = m.toY
+      this.mantle = null
+      this.airborne = false
+    }
+  }
+
+  private playDefense() {
+    const p = this.player
+    const anim = (['spell1', 'spell2', 'spell3'] as const)[this.defenseFlick % 3]
+    this.defenseFlick += 1
+    p.castAnim = anim
+    p.castStyle = ['spell1', 'spell2', 'spell3', 'levioso', 'descendo'].indexOf(anim)
+    this.beginAction(p, 'cast', BALANCE.ward.duration)
   }
 
   private tickPlayerCombat(dt: number) {
     const p = this.player
     if (!p.alive) return
     this.clock.t = this.time - dt
+    this.flushCasts()
     this.clock.rolling = this.rollT > 0 || this.rollRecover > 0
     if (this.queuedCast && this.sprintExit <= 0 && this.rollT <= 0) {
       const spec = this.queuedCast
@@ -2388,6 +2488,23 @@ export class GameEngine {
     if (this.lastRelease >= 0) this.measures.interval = this.time - this.lastRelease
     this.lastRelease = this.time
     this.showCast(spec, 'shot')
+    const span = Math.max(0.05, p.actionUntil - p.actionStart)
+    const at = p.actionStart + span * castRelease(p.castAnim)
+    const run = () => this.applyRelease(spec)
+    if (at <= this.time + 1e-4) run()
+    else this.lateCasts.push({ at, run })
+  }
+
+  private flushCasts() {
+    if (!this.lateCasts.length) return
+    const due = this.lateCasts.filter((cast) => cast.at <= this.time + 1e-4)
+    this.lateCasts = this.lateCasts.filter((cast) => cast.at > this.time + 1e-4)
+    for (const cast of due) cast.run()
+  }
+
+  private applyRelease(spec: CastSpec) {
+    const p = this.player
+    if (!p.alive) return
     if (spec.attack || spec.id === 'basic-bolt') {
       this.fireWand(spec.id)
       return
