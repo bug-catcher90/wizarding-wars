@@ -27,7 +27,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') setPhase('menu')
+      if (e.code === 'Escape') setPhase(useGame.getState().hub === 'lobby' ? 'lobby' : 'menu')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -39,7 +39,7 @@ export function SettingsPage() {
         <div className="nav">
           <span />
           <h2>Settings</h2>
-          <span className="muted">Only things the game actually reads</span>
+          <span />
         </div>
         <div className="set-card">
           <Row label="Volume" hint="Master level for beeps and casts.">
@@ -106,7 +106,7 @@ export function SettingsPage() {
           <HudBtn
             onClick={() => {
               sfx.ui()
-              setPhase('menu')
+              setPhase(useGame.getState().hub === 'lobby' ? 'lobby' : 'menu')
             }}
           >
             Back

@@ -144,10 +144,54 @@ export const CATALOG_SPELLS: CatalogSpell[] = [
 
 export const CATALOG_BY_ID = Object.fromEntries(CATALOG_SPELLS.map((s) => [s.id, s])) as Record<string, CatalogSpell>
 
-export const DEFAULT_SPELLS = {
-  attacks: ['ember-lance', 'frost-shard'] as [string, string],
-  control: 'skybind',
-  movement: 'rift-step',
+/** One Hogwarts-style wheel: four slots, any of which may be empty. */
+export type SpellSet = [string | null, string | null, string | null, string | null]
+/** Four wheels. A match shows one wheel, and Tab steps to the next. */
+export type SpellLoadout = { sets: [SpellSet, SpellSet, SpellSet, SpellSet] }
+
+const emptySet = (): SpellSet => [null, null, null, null]
+
+export const DEFAULT_SPELLS: SpellLoadout = {
+  sets: [
+    ['ember-lance', 'frost-shard', 'skybind', 'rift-step'],
+    emptySet(),
+    emptySet(),
+    emptySet(),
+  ],
+}
+
+function knownSpell(id: unknown) {
+  return typeof id === 'string' && CATALOG_BY_ID[id] ? id : null
+}
+
+function asSet(value: unknown): SpellSet {
+  const list = Array.isArray(value) ? value : []
+  return [knownSpell(list[0]), knownSpell(list[1]), knownSpell(list[2]), knownSpell(list[3])]
+}
+
+/** Accept the four-wheel loadout, and the older two-attack loadout saved before it. */
+export function normalizeSpellLoadout(raw: unknown): SpellLoadout {
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { sets?: unknown }).sets)) {
+    const sets = (raw as { sets: unknown[] }).sets
+    return { sets: [asSet(sets[0]), asSet(sets[1]), asSet(sets[2]), asSet(sets[3])] }
+  }
+  if (raw && typeof raw === 'object' && 'attacks' in raw) {
+    const old = raw as { attacks?: unknown[]; control?: unknown; movement?: unknown }
+    return {
+      sets: [
+        [
+          knownSpell(old.attacks?.[0]) ?? 'ember-lance',
+          knownSpell(old.attacks?.[1]) ?? 'frost-shard',
+          knownSpell(old.control) ?? 'skybind',
+          knownSpell(old.movement) ?? 'rift-step',
+        ],
+        emptySet(),
+        emptySet(),
+        emptySet(),
+      ],
+    }
+  }
+  return { sets: [asSet(DEFAULT_SPELLS.sets[0]), emptySet(), emptySet(), emptySet()] }
 }
 
 export function spellsOfRole(role: SpellRole) {

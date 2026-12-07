@@ -56,6 +56,9 @@ export type Actor = {
   heavyCharge: number
   spells: string[]
   spellIndex: number
+  /** Which of the four loadout wheels is in hand. */
+  spellSet: number
+  spellSets: string[][]
   cds: Record<string, number>
   inventory: InventoryItem[]
   accessory: string | null
@@ -180,6 +183,8 @@ export type HudSnap = {
   blocking: boolean
   spells: { id: string; name: string; cd: number; max: number; color: string }[]
   spellIndex: number
+  spellSet: number
+  spellSetCount: number
   inventory: InventoryItem[]
   zoneRadius: number
   zoneTarget: number
@@ -319,6 +324,8 @@ function makeActor(opts: {
     attackCd: 0,
     heavyCharge: 0,
     spells: [...arch.spells],
+    spellSet: 0,
+    spellSets: [[...arch.spells]],
     spellIndex: Math.max(
       0,
       arch.spells.findIndex((id) => SPELL_BY_ID[id]?.kind !== 'shield'),
@@ -398,9 +405,12 @@ export class GameEngine {
     p.kit = kit
     p.maxHp = kit.maxHealth
     p.hp = kit.maxHealth
-    p.spells = [account.spells.attacks[0], account.spells.attacks[1], account.spells.control, account.spells.movement]
+    const sets = account.spells.sets.map((set) => set.map((id) => id ?? ''))
+    p.spellSets = sets
+    p.spellSet = 0
+    p.spells = [...sets[0]]
     p.spellIndex = 0
-    for (const id of p.spells) p.cds[id] = 0
+    for (const set of sets) for (const id of set) if (id) p.cds[id] = 0
   }
 
   private setupDuel(cfg: EngineConfig) {
@@ -529,6 +539,7 @@ export class GameEngine {
     if (down && code === 'Digit2') this.selectSpell(1)
     if (down && code === 'Digit3') this.selectSpell(2)
     if (down && code === 'Digit4') this.selectSpell(3)
+    if (down && code === 'Tab') this.cycleSpellSet()
     if (down && code === 'Space') this.jump(this.player)
     if (down && code === 'KeyQ') this.dodge(this.player)
     if (down && code === 'Escape') this.station = null
@@ -701,6 +712,7 @@ export class GameEngine {
     if (!cat) return false
     const index = cat.role === 'attack' ? (actor.spellIndex < 2 ? actor.spellIndex : 0) : cat.role === 'control' ? 2 : 3
     actor.spells[index] = spellId
+    if (actor.spellSets[actor.spellSet]) actor.spellSets[actor.spellSet][index] = spellId
     actor.cds[spellId] = 0
     return true
   }
@@ -872,6 +884,16 @@ export class GameEngine {
   private selectSpell(i: number) {
     if (i < 0 || i >= this.player.spells.length) return
     this.player.spellIndex = i
+  }
+
+  private cycleSpellSet() {
+    const sets = this.player.spellSets
+    if (!sets || sets.length < 2) return
+    const next = (this.player.spellSet + 1) % sets.length
+    this.player.spellSet = next
+    this.player.spells = [...sets[next]]
+    if (this.player.spellIndex >= this.player.spells.length) this.player.spellIndex = 0
+    this.toast(`Spell set ${next + 1}`)
   }
 
   private jump(a: Actor) {
@@ -1567,7 +1589,7 @@ export class GameEngine {
 
     if (this.lmb && !this.lmbWas) {
       const spell = SPELL_BY_ID[p.spells[p.spellIndex]]
-      if (spell?.kind !== 'shield') this.cast(p, spell)
+      if (spell && spell.kind !== 'shield') this.cast(p, spell)
     }
     this.lmbWas = this.lmb
 
@@ -1849,8 +1871,11 @@ export class GameEngine {
       maxStamina: p.maxStamina,
       blocking: p.blocking,
       spellIndex: p.spellIndex,
+      spellSet: p.spellSet,
+      spellSetCount: p.spellSets.length,
       spells: p.spells.map((id) => {
-        const s = SPELL_BY_ID[id]
+        const s = id ? SPELL_BY_ID[id] : undefined
+        if (!s) return { id: '', name: '', cd: 0, max: 0, color: 'transparent' }
         return { id, name: s.name, cd: p.cds[id] ?? 0, max: s.cooldown, color: s.color }
       }),
       inventory: p.inventory,

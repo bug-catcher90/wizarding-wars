@@ -1,5 +1,5 @@
 import { BALANCE, MAX_LEVEL } from '../data/balance'
-import { CATALOG_BY_ID } from '../data/spellKit'
+import { CATALOG_BY_ID, type SpellLoadout, type SpellSet } from '../data/spellKit'
 import { BRANCH_TALENTS, TALENT_BY_ID, type TalentBranch } from '../data/branches'
 import { GEAR_BY_ID, type EffectId, type GearItem, type GearSlotId, type StatKey } from '../data/gearCatalog'
 
@@ -75,7 +75,7 @@ export function compareEquip(current: GearItem[], slot: GearSlotId, next: GearIt
   return { before, after, notes, effects: bestEffects(afterItems) }
 }
 
-export type SpellLoadout = { attacks: [string, string]; control: string; movement: string }
+export type { SpellLoadout } from '../data/spellKit'
 export type TalentPicks = Record<TalentBranch, string | null>
 
 export type Account = {
@@ -215,17 +215,20 @@ export function selectTalent(account: Account, id: string | null, branch: Talent
 }
 
 export function assignSpells(account: Account, spells: SpellLoadout): { ok: boolean; reason?: string; account: Account } {
-  const slots: [string, 'attack' | 'control' | 'movement'][] = [
-    [spells.attacks[0], 'attack'],
-    [spells.attacks[1], 'attack'],
-    [spells.control, 'control'],
-    [spells.movement, 'movement'],
-  ]
-  for (const [id, role] of slots) {
-    const spell = CATALOG_BY_ID[id]
-    if (!spell || spell.role !== role) return { ok: false, reason: 'That spell does not fit this slot.', account }
+  if (!spells.sets || spells.sets.length !== 4) return { ok: false, reason: 'A loadout has four sets.', account }
+  const sets: SpellSet[] = []
+  for (const row of spells.sets) {
+    if (!row || row.length !== 4) return { ok: false, reason: 'Each set has four slots.', account }
+    const clean: SpellSet = [null, null, null, null]
+    for (let i = 0; i < 4; i++) {
+      const id = row[i]
+      if (id == null || id === '') continue
+      if (!CATALOG_BY_ID[id]) return { ok: false, reason: 'Unknown spell.', account }
+      clean[i] = id
+    }
+    sets.push(clean)
   }
-  return { ok: true, account: { ...account, spells: { attacks: [spells.attacks[0], spells.attacks[1]], control: spells.control, movement: spells.movement } } }
+  return { ok: true, account: { ...account, spells: { sets: sets as SpellLoadout['sets'] } } }
 }
 
 export function clearTalents(account: Account): Account {

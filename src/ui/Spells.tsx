@@ -1,19 +1,9 @@
 import { useEffect, useState } from 'react'
-import { CATALOG_BY_ID, CATALOG_SPELLS, type CatalogSpell, type SpellRole } from '../data/spellKit'
+import { CATALOG_BY_ID, CATALOG_SPELLS, type CatalogSpell, type SpellLoadout, type SpellRole, type SpellSet } from '../data/spellKit'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
-import type { SpellLoadout } from '../rules/progression'
 import { PromptBtn } from './HudChrome'
 import { PlayerFigure, StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
-
-type SlotKey = 'a0' | 'a1' | 'c' | 'm'
-
-const SLOTS: { key: SlotKey; n: string; role: SpellRole; name: string }[] = [
-  { key: 'a0', n: '1', role: 'attack', name: 'Attack' },
-  { key: 'a1', n: '2', role: 'attack', name: 'Attack' },
-  { key: 'c', n: '3', role: 'control', name: 'Control' },
-  { key: 'm', n: '4', role: 'movement', name: 'Movement' },
-]
 
 const ROLE_LABEL: Record<SpellRole, string> = { attack: 'Attack', control: 'Control', movement: 'Movement' }
 
@@ -38,51 +28,32 @@ function SpellMark({ spell }: { spell: CatalogSpell }) {
   )
 }
 
+function copySets(spells: SpellLoadout): SpellSet[] {
+  return spells.sets.map((row) => [...row]) as SpellSet[]
+}
+
 export function SpellsPage() {
   const spells = useGame((s) => s.spells)
   const setSpellLoadout = useGame((s) => s.setSpellLoadout)
   const setPhase = useGame((s) => s.setPhase)
-  const [slot, setSlot] = useState<SlotKey>('a0')
+  const [picked, setPicked] = useState<{ set: number; slot: number }>({ set: 0, slot: 0 })
   const [hover, setHover] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
-  const chosen = SLOTS.find((s) => s.key === slot)!
-  const filled = (key: SlotKey) =>
-    key === 'a0' ? spells.attacks[0] : key === 'a1' ? spells.attacks[1] : key === 'c' ? spells.control : spells.movement
-
   const leave = () => setPhase(useGame.getState().hub === 'lobby' ? 'lobby' : 'menu')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') leave()
-      if (e.code === 'Digit1') setSlot('a0')
-      if (e.code === 'Digit2') setSlot('a1')
-      if (e.code === 'Digit3') setSlot('c')
-      if (e.code === 'Digit4') setSlot('m')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [setPhase])
 
   const assign = (spell: CatalogSpell) => {
-    if (spell.role !== chosen.role) {
-      sfx.ui()
-      setNotice(`${spell.name} fits a ${ROLE_LABEL[spell.role].toLowerCase()} slot.`)
-      return
-    }
-    const next: SpellLoadout = {
-      attacks: [spells.attacks[0], spells.attacks[1]],
-      control: spells.control,
-      movement: spells.movement,
-    }
-    const otherAttack = slot === 'a0' ? 1 : 0
-    if (spell.role === 'attack' && next.attacks[otherAttack] === spell.id) {
-      next.attacks[otherAttack] = next.attacks[slot === 'a0' ? 0 : 1]
-    }
-    if (slot === 'a0') next.attacks[0] = spell.id
-    if (slot === 'a1') next.attacks[1] = spell.id
-    if (slot === 'c') next.control = spell.id
-    if (slot === 'm') next.movement = spell.id
-    const reason = setSpellLoadout(next)
+    const next = copySets(spells)
+    const current = next[picked.set][picked.slot]
+    next[picked.set][picked.slot] = current === spell.id ? null : spell.id
+    const reason = setSpellLoadout({ sets: next as SpellLoadout['sets'] })
     setNotice(reason ?? '')
     if (reason) sfx.ui()
     else sfx.confirm()
@@ -101,31 +72,40 @@ export function SpellsPage() {
       <div className="spell-layout">
         <section className="spell-loadout">
           <h2>Loadout</h2>
-          <div className="spell-diamonds">
-            {SLOTS.map((entry) => {
-              const spell = CATALOG_BY_ID[filled(entry.key)]
-              return (
-                <button
-                  key={entry.key}
-                  type="button"
-                  className={`spell-slot ${slot === entry.key ? 'on' : ''}`}
-                  onClick={() => {
-                    sfx.ui()
-                    setSlot(entry.key)
-                    setNotice('')
-                  }}
-                  aria-label={`${entry.name} slot ${entry.n}${spell ? `, ${spell.name}` : ''}`}
-                >
-                  <i>{entry.n}</i>
-                  <span className={`spell-diamond role-${entry.role}`}>
-                    {spell && <SpellMark spell={spell} />}
-                  </span>
-                  <b>{spell?.name ?? entry.name}</b>
-                </button>
-              )
-            })}
+          <div className="spell-sets">
+            {spells.sets.map((row, setIndex) => (
+              <div className="spell-set-row" key={setIndex}>
+                <span>Set {setIndex + 1}</span>
+                <div className="spell-diamonds">
+                  {row.map((id, slotIndex) => {
+                    const spell = id ? CATALOG_BY_ID[id] : undefined
+                    const on = picked.set === setIndex && picked.slot === slotIndex
+                    return (
+                      <button
+                        key={`${setIndex}-${slotIndex}`}
+                        type="button"
+                        className={`spell-slot ${on ? 'on' : ''}`}
+                        onClick={() => {
+                          sfx.ui()
+                          setPicked({ set: setIndex, slot: slotIndex })
+                          setNotice('')
+                        }}
+                        aria-label={`Set ${setIndex + 1} slot ${slotIndex + 1}${spell ? `, ${spell.name}` : ''}`}
+                      >
+                        <i>{slotIndex + 1}</i>
+                        <span className="spell-gem">
+                          <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
+                            {spell && <SpellMark spell={spell} />}
+                          </span>
+                        </span>
+                        <b>{spell?.name ?? ''}</b>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
-          <p>Slot {chosen.n} takes {chosen.name.toLowerCase()} spells.</p>
         </section>
         <section className="spell-book">
           {(['attack', 'control', 'movement'] as const).map((role) => (
@@ -133,7 +113,7 @@ export function SpellsPage() {
               <h3>{ROLE_LABEL[role]}</h3>
               <div className="spell-grid">
                 {CATALOG_SPELLS.filter((s) => s.role === role).map((spell) => {
-                  const used = spells.attacks.includes(spell.id) || spells.control === spell.id || spells.movement === spell.id
+                  const used = spells.sets.some((row) => row.includes(spell.id))
                   return (
                     <button
                       key={spell.id}

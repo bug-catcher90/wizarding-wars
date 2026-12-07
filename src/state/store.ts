@@ -6,7 +6,7 @@ import { ARCHETYPES, ARCHETYPE_TEAM_BIAS } from '../data/archetypes'
 import { MAX_LEVEL } from '../data/balance'
 import { BRANCH_TALENTS, type TalentBranch } from '../data/branches'
 import { GEAR_BY_ID, STARTER_IDS, type GearSlotId } from '../data/gearCatalog'
-import { DEFAULT_SPELLS } from '../data/spellKit'
+import { DEFAULT_SPELLS, normalizeSpellLoadout } from '../data/spellKit'
 import { SERVERS } from '../data/servers'
 import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '../data/settings'
 import { TEAMS } from '../data/teams'
@@ -416,16 +416,7 @@ export const useGame = create<Store>()(
 )
 
 function sanitizeSpells(spells: SpellLoadout | undefined): SpellLoadout {
-  const fallback = DEFAULT_SPELLS
-  if (!spells) return fallback
-  return {
-    attacks: [
-      spells.attacks?.[0] || fallback.attacks[0],
-      spells.attacks?.[1] || fallback.attacks[1],
-    ],
-    control: spells.control || fallback.control,
-    movement: spells.movement || fallback.movement,
-  }
+  return normalizeSpellLoadout(spells ?? DEFAULT_SPELLS)
 }
 
 function sanitizePicks(picks: TalentPicks | undefined, level: number): TalentPicks {

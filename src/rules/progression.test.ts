@@ -63,13 +63,29 @@ test('owned gear can be equipped and level-locked gear cannot', () => {
   assert.ok(notes.after.health >= BALANCE.base.health)
 })
 
-test('spell slots reject the wrong role', () => {
+test('spell wheels accept catalog spells and reject unknown ones', () => {
   const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
-  const bad = assignSpells(account, { attacks: ['ember-lance', 'skybind'], control: 'skybind', movement: 'rift-step' })
+  const bad = assignSpells(account, {
+    sets: [
+      ['ember-lance', 'not-a-spell', null, null],
+      [null, null, null, null],
+      [null, null, null, null],
+      [null, null, null, null],
+    ],
+  })
   assert.equal(bad.ok, false)
-  const good = assignSpells(account, { attacks: ['thunder-orb', 'frost-shard'], control: 'downfall', movement: 'gale-leap' })
+  const good = assignSpells(account, {
+    sets: [
+      ['thunder-orb', 'frost-shard', 'downfall', 'gale-leap'],
+      ['ember-lance', null, 'skybind', null],
+      [null, null, null, null],
+      [null, null, null, null],
+    ],
+  })
   assert.equal(good.ok, true)
-  assert.equal(good.account.spells.attacks[0], 'thunder-orb')
+  assert.equal(good.account.spells.sets[0][0], 'thunder-orb')
+  assert.equal(good.account.spells.sets[1][1], null)
+  assert.equal(good.account.spells.sets.length, 4)
 })
 
 test('match rewards grant once and ignore a repeat', () => {

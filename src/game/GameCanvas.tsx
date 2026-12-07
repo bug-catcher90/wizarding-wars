@@ -40,7 +40,7 @@ export function GameCanvas() {
     const down = (e: KeyboardEvent) => {
       if (e.code === 'KeyH') toggleHelp()
       engine.inputKey(e.code, true)
-      if (['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight'].includes(e.code)) e.preventDefault()
+      if (['Space', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight'].includes(e.code)) e.preventDefault()
     }
     const up = (e: KeyboardEvent) => engine.inputKey(e.code, false)
     const move = (e: MouseEvent) => {

@@ -68,7 +68,7 @@ function SlotCard({ slot, onOpen }: { slot: GearSlot; onOpen: () => void }) {
 }
 
 function GearReadout({ item, equipped, locked, notice }: { item: GearItem; equipped: boolean; locked: boolean; notice: string }) {
-  const rows = (['health', 'defense', 'offense', 'speed'] as const).filter((key) => item.stats[key] > 0)
+  const rows = (['health', 'defense', 'offense', 'speed'] as const).filter((key) => item.stats[key] !== 0)
   const cmp = compareEquip(equippedItems(accountOf(useGame.getState())), item.slot, item)
   const label = { health: 'Health', defense: 'Defence', offense: 'Offence', speed: 'Speed' }
   return (
@@ -79,7 +79,10 @@ function GearReadout({ item, equipped, locked, notice }: { item: GearItem; equip
         {rows.map((key) => (
           <li key={key}>
             <span>{label[key]}</span>
-            <b>+{formatStat(key, item.stats[key])}</b>
+            <b className={item.stats[key] < 0 ? 'stat-neg' : 'stat-pos'}>
+              {item.stats[key] > 0 ? '+' : ''}
+              {formatStat(key, item.stats[key])}
+            </b>
           </li>
         ))}
         <li>

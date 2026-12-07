@@ -1,11 +1,9 @@
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { Suspense, useEffect, type ReactNode } from 'react'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { bracketForLevels } from '../data/balance'
-import { GEAR_BY_ID } from '../data/gearCatalog'
-import { CATALOG_BY_ID } from '../data/spellKit'
+import type { Appearance } from '../data/appearance'
 import { PRACTICE_SQUAD } from '../data/squad'
-import { TALENT_BY_ID } from '../data/branches'
 import { GAME_MODES } from '../data/servers'
 import { Atmosphere } from '../game/scene/Castle'
 import { sfx, unlockAudio } from '../game/audio'
@@ -171,61 +169,142 @@ export function GameSelect() {
   )
 }
 
+const DAILY = [
+  { name: 'Win a courtyard match', have: 0, need: 1, xp: 250 },
+  { name: 'Eliminate 3 rivals', have: 0, need: 3, xp: 250 },
+  { name: 'Revive a teammate', have: 0, need: 1, xp: 250 },
+]
+
+const MATES: { name: string; level: number; look: Appearance; at: [number, number, number]; yaw: number }[] = [
+  { name: 'Bram', level: PRACTICE_SQUAD[0].level, look: { gender: 'male', skin: 'bronze', hair: 'short02', hairColor: 'espresso', eyes: 'brown', hand: 'right' }, at: [-0.15, 0, 0.28], yaw: 0.02 },
+  { name: 'Ivy', level: PRACTICE_SQUAD[1].level, look: { gender: 'female', skin: 'honey', hair: 'ponytail01', hairColor: 'auburn', eyes: 'blue', hand: 'right' }, at: [2.05, 0, 0.32], yaw: 0.16 },
+  { name: 'Nell', level: PRACTICE_SQUAD[2].level, look: { gender: 'female', skin: 'olive', hair: 'braid01', hairColor: 'raven', eyes: 'grey', hand: 'left' }, at: [1.0, 0, 0.62], yaw: 0.06 },
+]
+
+const TOP: { phase: 'appearance' | 'gear' | 'spells' | 'skills' | 'settings'; label: string }[] = [
+  { phase: 'appearance', label: 'Appearance' },
+  { phase: 'gear', label: 'Gear' },
+  { phase: 'spells', label: 'Spells' },
+  { phase: 'skills', label: 'Talents' },
+  { phase: 'settings', label: 'Settings' },
+]
+
 export function WarLobby() {
   const name = useGame((s) => s.playerName)
   const level = useGame((s) => s.level)
-  const ready = useGame((s) => s.ready)
-  const setReady = useGame((s) => s.setReady)
   const start = useGame((s) => s.startMatch)
   const setPhase = useGame((s) => s.setPhase)
-  const equipped = useGame((s) => s.equipped)
-  const picks = useGame((s) => s.talentPicks)
-  const spells = useGame((s) => s.spells)
   const mode = useGame((s) => s.selectedGame)
-  const members = [{ name: name.trim() || 'You', level }, ...PRACTICE_SQUAD]
-  const bracket = bracketForLevels(members.map((m) => m.level))
-  const gear = Object.values(equipped)
-    .map((id) => (id ? GEAR_BY_ID[id]?.name : null))
-    .filter(Boolean)
-    .join(', ')
+  const [arrived, setArrived] = useState(1)
+  const [count, setCount] = useState<number | null>(null)
+  const squad = [{ name: name.trim() || 'You', level }, ...PRACTICE_SQUAD]
+  const bracket = bracketForLevels(squad.map((m) => m.level))
+  const modeName = mode === 'duel-circle' ? 'Duel Circle' : 'Courtyard of Veils'
+  const full = arrived >= 4
+
+  useEffect(() => {
+    const id = window.setInterval(() => setArrived((n) => Math.min(4, n + 1)), 1400)
+    return () => window.clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    if (!full) {
+      setCount(null)
+      return
+    }
+    setCount(10)
+    const id = window.setInterval(() => {
+      setCount((current) => {
+        if (current == null) return 9
+        if (current <= 1) {
+          window.clearInterval(id)
+          sfx.confirm()
+          start()
+          return 0
+        }
+        return current - 1
+      })
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [full, start])
+
+  const cancel = () => {
+    sfx.ui()
+    setPhase('gameSelect')
+  }
+
+  const status = full ? `Starting in ${count ?? 10}s` : arrived < 2 ? 'Searching for a match' : 'Waiting for others'
+
   return (
     <Stage>
-      <div className="overlay lobby">
-        <div className="filigree sort-stage">
-          <p className="kicker">{mode === 'duel-circle' ? 'Duel Circle' : 'Courtyard of Veils'}</p>
-          <h1 className="title" style={{ fontSize: 42 }}>Lobby</h1>
-          <p>Bracket {bracket.name}. Gear found in this match is tier {bracket.gearTier}.</p>
-          <ul className="result-list">
-            {members.map((m) => (
-              <li key={m.name}>
-                {m.name} · level {m.level}
-                {m.name === (name.trim() || 'You') ? (ready ? ' · ready' : ' · not ready') : ' · ready'}
+      <StudioCanvas alpha className="war-figures">
+        <StudioCamera pos={[1.15, 1.2, 6.8]} look={[0.95, 0.98, 0]} fov={30} />
+        <StudioLights />
+        <group position={[1.25, 0, 0]}>
+          <PlayerFigure yaw={0.12} />
+        </group>
+        {MATES.slice(0, Math.max(0, arrived - 1)).map((mate) => (
+          <group key={mate.name} position={mate.at}>
+            <PlayerFigure yaw={mate.yaw} look={mate.look} />
+          </group>
+        ))}
+      </StudioCanvas>
+      <div className="war-lobby">
+        <nav className="war-top">
+          {TOP.map((item) => (
+            <button
+              key={item.phase}
+              type="button"
+              onClick={() => {
+                sfx.ui()
+                setPhase(item.phase)
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <aside className="war-challenges">
+          <header>
+            <b>Daily challenges</b>
+          </header>
+          <ul>
+            {DAILY.map((row) => (
+              <li key={row.name}>
+                <span>{row.name}</span>
+                <i>
+                  {row.have}/{row.need}
+                </i>
+                <em>{row.xp} XP</em>
               </li>
             ))}
           </ul>
-          <p>{gear}</p>
-          <p>
-            {CATALOG_BY_ID[spells.attacks[0]]?.name}, {CATALOG_BY_ID[spells.attacks[1]]?.name}, {CATALOG_BY_ID[spells.control]?.name},{' '}
-            {CATALOG_BY_ID[spells.movement]?.name}
-          </p>
-          <p>
-            {[picks.combat, picks.survival, picks.teamwork].map((id) => (id ? TALENT_BY_ID[id]?.name : 'No talent')).join(' · ')}
-          </p>
-          <div className="row">
-            <button className="btn" onClick={() => setPhase('gear')}>Gear</button>
-            <button className="btn" onClick={() => setPhase('spells')}>Spells</button>
-            <button className="btn" onClick={() => setPhase('skills')}>Talents</button>
-            <button className={`btn ${ready ? 'primary' : ''}`} onClick={() => setReady(!ready)}>
-              {ready ? 'Ready' : 'Ready up'}
-            </button>
-            <button className="btn primary" disabled={!ready} onClick={() => { sfx.confirm(); start() }}>
-              Start
-            </button>
-          </div>
-        </div>
-        <HudBack>
-          <HudBtn onClick={() => setPhase('gameSelect')}>Back</HudBtn>
-        </HudBack>
+        </aside>
+        <aside className="war-squad">
+          <header>
+            <b>Your squad</b>
+            <span>{arrived}/4</span>
+          </header>
+          <ul>
+            <li>
+              {name.trim() || 'You'} · {level}
+            </li>
+            {MATES.slice(0, Math.max(0, arrived - 1)).map((mate) => (
+              <li key={mate.name}>
+                {mate.name} · {mate.level}
+              </li>
+            ))}
+          </ul>
+        </aside>
+        <aside className="war-search">
+          <p className="kicker">{modeName}</p>
+          <p>Bracket {bracket.name} · tier {bracket.gearTier} gear</p>
+          {full && count != null ? <strong className="counting">{count}</strong> : <strong>{status}</strong>}
+          {full && <p className="war-wait">Starting</p>}
+          <button type="button" onClick={cancel}>
+            Cancel
+          </button>
+        </aside>
       </div>
     </Stage>
   )

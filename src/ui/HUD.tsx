@@ -106,7 +106,7 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
             <>
               <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
               <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck · <kbd>Q</kbd> dodge</div>
-              <div><kbd>1-4</kbd> spells · <kbd>LMB</kbd> cast · <kbd>F</kbd> bolt</div>
+              <div><kbd>1-4</kbd> spells · <kbd>Tab</kbd> next set · <kbd>LMB</kbd> cast · <kbd>F</kbd> bolt</div>
               <div><kbd>RMB</kbd> ward</div>
               <div><kbd>E</kbd> loot · <kbd>R</kbd> heal · <kbd>T</kbd> haste · <kbd>Y</kbd> cleanse · <kbd>U</kbd> spore</div>
               <div><kbd>G</kbd> trap · <kbd>V</kbd> Veilweave</div>
@@ -124,15 +124,16 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       <div className="spellbar">
         {hud.spells.map((s, i) => (
           <div
-            key={`${i}-${s.id}`}
-            className={`slot${i === hud.spellIndex ? ' active' : ''}`}
-            style={{ boxShadow: `inset 0 0 12px ${s.color}` }}
+            key={`${hud.spellSet}-${i}-${s.id || 'empty'}`}
+            className={`slot${i === hud.spellIndex ? ' active' : ''}${s.id ? '' : ' empty'}`}
+            style={{ boxShadow: s.id ? `inset 0 0 12px ${s.color}` : undefined }}
           >
             <b>{i + 1}</b>
-            {s.name.split(' ')[0]}
+            {s.name ? s.name.split(' ')[0] : '—'}
             {s.cd > 0 && <div className="cd">{s.cd.toFixed(1)}</div>}
           </div>
         ))}
+        {hud.spellSetCount > 1 && <div className="spell-set">Set {hud.spellSet + 1}</div>}
       </div>
       <div className="kitbar">
         <span>Atk {hud.ammo.attack}</span>
