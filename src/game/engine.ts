@@ -9,7 +9,7 @@ import {
 } from '../data/map'
 import { LOOT_BY_ID, RECIPES, SCROLL_TO_SPELL } from '../data/loot'
 import { SPELL_BY_ID } from '../data/spells'
-import { DEFAULT_KEYBOARD, DEFAULT_PAD, keyLabel, normCode, type KeyboardBindings, type PadBindings } from '../data/controls'
+import { DEFAULT_KEYBOARD, DEFAULT_PAD, keyLabel, normCode, padLabel, type KeyboardBindings, type PadBindings } from '../data/controls'
 import { TEAM_BY_ID, teamLook } from '../data/teams'
 import { sidePlan, type MatchKind } from '../rules/queue'
 import { BALANCE } from '../data/balance'
@@ -677,14 +677,14 @@ export class GameEngine {
     if (key === b.shieldItem) this.useShieldPotion()
     if (key === 'KeyT') this.useSupply('haste')
     if (key === 'KeyY') this.useSupply('cleanse')
-    if (key === 'KeyU') this.useSupply('spore')
-    if (key === 'KeyG') this.placeTrap()
-    if (key === 'KeyV') this.useVeil()
-    if (key === b.spell1) this.selectSpell(0)
-    if (key === b.spell2) this.selectSpell(1)
-    if (key === b.spell3) this.selectSpell(2)
-    if (key === b.spell4) this.selectSpell(3)
-    if (key === b.basicCast) this.requestPlayerCast()
+    if (key === b.item) this.useItem()
+    if (key === b.itemWheel) this.cycleItem()
+    if (key === b.revelio) this.glimmer()
+    if (key === b.spell1) this.castSlot(0)
+    if (key === b.spell2) this.castSlot(1)
+    if (key === b.spell3) this.castSlot(2)
+    if (key === b.spell4) this.castSlot(3)
+    if (key === b.basicCast) this.castBasic()
     if (key === b.reload) this.requestReload()
     if (key === b.wandSwitch) this.switchWand()
     if (key === b.jump) {
@@ -1052,6 +1052,52 @@ export class GameEngine {
       this.player.actionUntil = this.time
     }
     this.player.spellIndex = i
+  }
+
+  private castBasic() {
+    this.requestPlayerCast(specFor('basic-bolt', this.pattern))
+  }
+
+  private castSlot(i: number) {
+    const id = this.player.spells[i]
+    if (!id || id === 'basic-bolt') return
+    this.selectSpell(i)
+    this.requestPlayerCast(specFor(id, this.pattern))
+  }
+
+  private useItem() {
+    if (this.gadget === 'trap') this.placeTrap()
+    else if (this.gadget === 'spore') this.useSupply('spore')
+    else this.useVeil()
+  }
+
+  private cycleItem() {
+    const order = ['trap', 'spore', 'veil'] as const
+    this.gadget = order[(order.indexOf(this.gadget) + 1) % order.length]
+    this.toast(this.gadget === 'trap' ? 'Snare' : this.gadget === 'spore' ? 'Spore' : 'Veil')
+  }
+
+  /** Spell 1's gesture, then a pulse that outlines rivals and items nearby. */
+  private glimmer() {
+    const p = this.player
+    if (!p.alive || this.time < this.glimmerReady) return
+    const gear = p.kit ? effectMag(p.kit, 'reveal') : 0
+    const dur = BALANCE.glimmer.time + gear
+    this.glimmerAt = this.time
+    this.glimmerUntil = this.time + dur
+    this.glimmerReady = this.time + BALANCE.glimmer.cooldown
+    p.castAnim = 'spell1'
+    p.castStyle = 0
+    this.beginAction(p, 'cast', 0.7)
+    for (const actor of this.actors) {
+      if (actor.id === p.id || !actor.kit) continue
+      if (dist(p.x, p.z, actor.x, actor.z) <= BALANCE.glimmer.range) actor.kit.revealUntil = this.glimmerUntil
+    }
+    this.float(p.x, p.z, 'glimmer', '#f4e2a4')
+  }
+
+  private controlLabel(padIndex: number, keyCode: string) {
+    return this.usePad ? padLabel(padIndex) : keyLabel(keyCode)
   }
 
   private held(id: keyof KeyboardBindings) {
@@ -1768,6 +1814,13 @@ export class GameEngine {
   /** Keyboard play leaves the pad alone, including a stick that is resting off centre. */
   usePad = true
   invertY = false
+  gadget: 'trap' | 'spore' | 'veil' = 'trap'
+  glimmerUntil = 0
+  glimmerAt = 0
+  private glimmerReady = 0
+  private r2DownAt = -1
+  private spellSet = false
+  private itemDownAt = -1
 
   private readPad() {
     const pad = this.usePad ? this.connectedPad() : null
@@ -1798,46 +1851,50 @@ export class GameEngine {
     const pressed = (i: number) => down[i] && !this.padPrev[i]
     const released = (i: number) => !down[i] && this.padPrev[i]
     const b = this.padBinds
-    const spells = down[b.spellModifier]
     this.padAim = down[b.aim]
-    if (!spells) {
+    if (pressed(b.basicCast)) this.r2DownAt = this.time
+    if (down[b.basicCast] && this.r2DownAt >= 0 && this.time - this.r2DownAt > 0.16) this.spellSet = true
+    if (released(b.basicCast)) {
+      if (!this.spellSet) this.castBasic()
+      this.spellSet = false
+      this.r2DownAt = -1
+      this.releasePlayerCast()
+    }
+    if (this.spellSet) {
+      this.rmbPad = false
+      this.jumpHeld = false
+      if (pressed(b.jump)) this.castSlot(0)
+      if (pressed(b.protego)) this.castSlot(1)
+      if (pressed(b.interact)) this.castSlot(2)
+      if (pressed(b.dodge)) this.castSlot(3)
+    } else {
       if (pressed(b.jump)) {
         this.jumpHeld = true
         this.jump(this.player)
       }
       if (released(b.jump)) this.jumpHeld = false
       if (pressed(b.dodge)) this.dodge(this.player)
-      if (pressed(b.sprint)) {
-        this.sprintHeld = !this.sprintHeld
-        if (this.sprintHeld) {
-          this.crouching = false
-          this.crouchBlend = 0
-          this.sprintSuppressed = false
-        }
-      }
-      if (pressed(b.crouch)) {
-        this.crouching = !this.crouching
-        if (this.crouching) {
-          this.sprintHeld = false
-          this.sprintSuppressed = true
-        }
-      }
+      if (pressed(b.interact)) this.tryInteract()
       this.rmbPad = down[b.protego]
-    } else {
-      this.rmbPad = false
-      if (pressed(3)) this.selectSpell(0)
-      if (pressed(1)) this.selectSpell(1)
-      if (pressed(0)) this.selectSpell(2)
-      if (pressed(2)) this.selectSpell(3)
     }
-    if (pressed(b.basicCast)) this.requestPlayerCast()
-    if (released(b.basicCast)) this.releasePlayerCast()
+    if (down[b.sprint]) {
+      if (!this.sprintHeld) {
+        this.crouching = false
+        this.crouchBlend = 0
+        this.sprintSuppressed = false
+      }
+      this.sprintHeld = true
+    } else this.sprintHeld = false
+    if (pressed(b.item)) this.itemDownAt = this.time
+    if (released(b.item)) {
+      if (this.time - this.itemDownAt < 0.28) this.useItem()
+      else this.cycleItem()
+      this.itemDownAt = -1
+    }
+    if (pressed(b.heal)) this.usePotion()
+    if (pressed(b.revelio)) this.glimmer()
     if (pressed(b.reload)) this.requestReload()
     if (pressed(b.wandSwitch)) this.switchWand()
-    if (pressed(b.lockOn)) this.lockOn = !this.lockOn
-    if (pressed(b.interact)) this.tryInteract()
-    if (pressed(b.spellNext)) this.selectSpell((this.player.spellIndex + 1) % 4)
-    if (pressed(b.potion)) this.usePotion()
     this.padPrev = down
   }
 
@@ -2148,15 +2205,18 @@ export class GameEngine {
         if (d < best) {
           best = d
           const verb = l.defId === 'loadout-drop' ? 'Collect your loadout' : `Gather ${this.lootLabel(l.defId)}`
-          this.interact = `${keyLabel(this.bindings.interact)}  ${verb}`
+          this.interact = `${this.controlLabel(this.padBinds.interact, this.bindings.interact)}  ${verb}`
         }
       }
       for (const s of STATIONS) {
-        if (dist(p.x, p.z, s.x, s.z) < 3.4) this.interact = this.station ? `${keyLabel(this.bindings.interact)}  Close station` : `${keyLabel(this.bindings.interact)}  ${s.name}`
+        if (dist(p.x, p.z, s.x, s.z) < 3.4) {
+          const key = this.controlLabel(this.padBinds.interact, this.bindings.interact)
+          this.interact = this.station ? `${key}  Close station` : `${key}  ${s.name}`
+        }
       }
       for (const mate of this.actors) {
         if (mate.alive || mate.teamId !== p.teamId || !mate.kit || mate.kit.downedUntil <= this.time) continue
-        if (dist(p.x, p.z, mate.x, mate.z) < 2.4) this.interact = `${keyLabel(this.bindings.interact)}  Revive ${mate.name}`
+        if (dist(p.x, p.z, mate.x, mate.z) < 2.4) this.interact = `${this.controlLabel(this.padBinds.interact, this.bindings.interact)}  Revive ${mate.name}`
       }
       if (p.kit) {
         const sense = effectMag(p.kit, 'trapDetect')
@@ -2167,7 +2227,9 @@ export class GameEngine {
         const allyTrap = this.traps.find((t) => t.life > 0 && t.teamId === p.teamId && dist(p.x, p.z, t.x, t.z) < 3)
         if (allyTrap && allyTrap.ownerId !== p.id) this.interact = 'Ally trap'
         const own = this.traps.filter((t) => t.life > 0 && t.ownerId === p.id).length
-        if (own >= BALANCE.supplies.maxTraps && allyTrap?.ownerId === p.id) this.interact = 'G  Remove your trap'
+        if (own >= BALANCE.supplies.maxTraps && allyTrap?.ownerId === p.id) {
+          this.interact = `${this.controlLabel(this.padBinds.item, this.bindings.item)}  Remove your trap`
+        }
       }
     }
 
@@ -2568,8 +2630,7 @@ export class GameEngine {
     this.barriers = this.barriers.filter((wall) => wall.hp > 0 && this.time < wall.until)
   }
 
-  private requestPlayerCast() {
-    const spec = this.selectedSpec()
+  private requestPlayerCast(spec = this.selectedSpec()) {
     if (!spec || !this.player.alive) return
     if (!this.sprintSuppressed && (this.sprintHeld || this.held('sprint')) && this.sprintExit <= 0 && !this.crouching && !this.aiming) {
       this.sprintExit = BALANCE.move.sprintBlend

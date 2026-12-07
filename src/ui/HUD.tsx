@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { keyLabel, padHint } from '../data/controls'
 import { LOOT_BY_ID, RECIPES } from '../data/loot'
 import { CATALOG_BY_ID } from '../data/spellKit'
 import { teamLook } from '../data/teams'
@@ -120,8 +121,18 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
   const shieldPct = Math.max(0, Math.min(1, hud.stamina / Math.max(1, hud.maxStamina)))
   const heals = hud.supplies.heal + (hud.inventory.find((i) => i.defId === 'vital-draught')?.qty ?? 0)
   const shields = hud.inventory.find((i) => i.defId === 'ward-tonic')?.qty ?? 0
-  const traps = hud.supplies.snare + hud.supplies.blast
-  const gadget = traps > 0 ? { kind: 'trap' as const, key: 'G' } : hud.supplies.spore > 0 ? { kind: 'spore' as const, key: 'U' } : { kind: 'veil' as const, key: 'V' }
+  const input = useGame((s) => s.settings.input)
+  const keys = useGame((s) => s.settings.keyboard)
+  const pad = useGame((s) => s.settings.controller)
+  const controller = input === 'controller'
+  const healKey = controller ? padHint(pad.heal) : keyLabel(keys.healItem)
+  const itemKey = controller ? padHint(pad.item) : keyLabel(keys.item)
+  const shieldKey = controller ? '' : keyLabel(keys.shieldItem)
+  const slotKeys = controller
+    ? [pad.jump, pad.protego, pad.interact, pad.dodge].map(padHint)
+    : [keys.spell1, keys.spell2, keys.spell3, keys.spell4].map(keyLabel)
+  const castKey = controller ? padHint(pad.basicCast) : keyLabel(keys.basicCast)
+  const gadget = { kind: engine.gadget }
   useEffect(() => {
     if (!hud.ended || endedRef.current) return
     endedRef.current = true
@@ -177,7 +188,7 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
           <div className="battle-pot">
             <i className="vial ward" />
             <b>{shields}</b>
-            <kbd>X</kbd>
+            {shieldKey && <kbd>{shieldKey}</kbd>}
           </div>
         </div>
         <div className="battle-bar-row">
@@ -185,13 +196,13 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
           <div className="battle-pot">
             <i className="vial heal" />
             <b>{heals}</b>
-            <kbd>H</kbd>
+            <kbd>{healKey}</kbd>
           </div>
         </div>
       </div>
       <div className="battle-arms">
         <div className="battle-gadget">
-          <kbd>{gadget.key}</kbd>
+          <kbd>{itemKey}</kbd>
           <GadgetIcon kind={gadget.kind} />
         </div>
         <div className="battle-weapon">
@@ -208,22 +219,23 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
         </div>
         <div className="spellbar">
           {hud.spells.map((s, i) => {
-            const spell = s.id === 'basic-bolt'
-              ? { ...CATALOG_BY_ID.arc, id: 'basic-bolt', name: 'Basic Bolt' }
-              : s.id ? CATALOG_BY_ID[s.id] : undefined
+            const shown = s.id && s.id !== 'basic-bolt' ? s : { ...s, id: '' }
+            const spell = shown.id ? CATALOG_BY_ID[shown.id] : undefined
             const ammo = spell?.role === 'attack' && hud.magazine >= 0 ? hud.magazine : null
             return (
-              <div key={`${i}-${s.id || 'empty'}`} className={`battle-slot${i === hud.spellIndex ? ' active' : ''}${s.id ? '' : ' empty'}`}>
+              <div key={`${i}-${shown.id || 'empty'}`} className={`battle-slot${shown.id && i === hud.spellIndex ? ' active' : ''}${shown.id ? '' : ' empty'}`}>
                 <span className="spell-gem">
                   <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
                     {spell && <SpellMark spell={spell} />}
                   </span>
                 </span>
+                <kbd>{slotKeys[i]}</kbd>
                 {ammo !== null && <em>{ammo}</em>}
-                {s.cd > 0 && <div className="cd">{s.cd.toFixed(1)}</div>}
+                {shown.cd > 0 && <div className="cd">{shown.cd.toFixed(1)}</div>}
               </div>
             )
           })}
+          <span className="spell-cast">{controller ? `Hold ${castKey}` : castKey}</span>
         </div>
       </div>
       {engine.debugOpen && (

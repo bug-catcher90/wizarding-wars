@@ -73,10 +73,17 @@ test('keyboard matches the Hogwarts Legacy scheme', () => {
   fresh.player.spells = ['basic-bolt', 'ember', 'skybind', '']
   fresh.inputKey('Digit2', true)
   assert.equal(fresh.player.spellIndex, 1)
-  assert.equal(fresh.player.pendingCast, null)
-  fresh.inputKey('Mouse0', true)
-  for (let i = 0; i < 14; i++) fresh.step(1 / 60)
-  assert.ok(fresh.projectiles.length > 0)
+  assert.equal(fresh.player.action, 'cast')
+  const bolt = sandbox()
+  bolt.inputKey('Mouse0', true)
+  assert.equal(bolt.player.castAnim, 'spell3')
+  for (let i = 0; i < 14; i++) bolt.step(1 / 60)
+  assert.ok(bolt.projectiles.length > 0)
+
+  const sense = sandbox()
+  sense.inputKey('KeyR', true)
+  assert.equal(sense.player.castAnim, 'spell1')
+  assert.ok(sense.glimmerUntil > sense.time)
 })
 
 test('a PlayStation pad uses the Hogwarts Legacy face buttons', () => {
@@ -85,7 +92,7 @@ test('a PlayStation pad uses the Hogwarts Legacy face buttons', () => {
   engine.debugPad = { ...quiet, buttons: buttons() }
   engine.step(0.016)
   const held = buttons()
-  held[2] = { pressed: true }
+  held[0] = { pressed: true }
   engine.debugPad = { axes: [0, 0, 0, 0], buttons: held }
   engine.step(0.016)
   for (let i = 0; i < 8; i++) engine.step(1 / 60)
@@ -93,7 +100,7 @@ test('a PlayStation pad uses the Hogwarts Legacy face buttons', () => {
   while (engine.player.airY > 0.05 && engine.time < 3) engine.step(1 / 60)
 
   const dodge = buttons()
-  dodge[0] = { pressed: true }
+  dodge[1] = { pressed: true }
   const before = engine.player.z
   engine.debugPad = { axes: [0, 0, 0, 0], buttons: dodge }
   engine.step(0.016)
@@ -102,9 +109,41 @@ test('a PlayStation pad uses the Hogwarts Legacy face buttons', () => {
 
   engine.debugPad = { axes: [0, 0, 0, 0], buttons: buttons() }
   engine.step(0.016)
-  const circle = buttons()
-  circle[1] = { pressed: true }
-  engine.debugPad = { axes: [0, 0, 0, 0], buttons: circle }
+  const triangle = buttons()
+  triangle[3] = { pressed: true }
+  engine.debugPad = { axes: [0, 0, 0, 0], buttons: triangle }
   engine.step(0.016)
   assert.ok(engine.player.wardUntil > engine.time - 0.05 || engine.player.blocking)
+
+  const basic = sandbox()
+  basic.player.spells = ['ember', '', '', '']
+  basic.debugPad = { axes: [0, 0, 0, 0], buttons: buttons() }
+  basic.step(0.016)
+  const tap = buttons()
+  tap[7] = { pressed: true }
+  basic.debugPad = { axes: [0, 0, 0, 0], buttons: tap }
+  basic.step(0.016)
+  const up = buttons()
+  basic.debugPad = { axes: [0, 0, 0, 0], buttons: up }
+  basic.step(0.016)
+  assert.equal(basic.player.castAnim, 'spell3')
+
+  const set = sandbox()
+  set.player.spells = ['ember', 'skybind', '', '']
+  set.debugPad = { axes: [0, 0, 0, 0], buttons: buttons() }
+  set.step(0.016)
+  const r2 = buttons()
+  r2[7] = { pressed: true }
+  set.debugPad = { axes: [0, 0, 0, 0], buttons: r2 }
+  set.step(0.016)
+  for (let i = 0; i < 6; i++) set.step(0.05)
+  const withCross = buttons()
+  withCross[7] = { pressed: true }
+  withCross[0] = { pressed: true }
+  set.debugPad = { axes: [0, 0, 0, 0], buttons: withCross }
+  set.step(0.016)
+  assert.equal(set.player.spellIndex, 0)
+  assert.equal(set.player.action, 'cast')
+  assert.equal(set.player.castAnim, 'spell1')
+  assert.equal(set.player.vy, 0)
 })

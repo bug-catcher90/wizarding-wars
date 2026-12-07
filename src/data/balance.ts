@@ -83,6 +83,8 @@ export const BALANCE = {
   jump: { apex: 0.85, gravity: 32, coyote: 0.1, buffer: 0.12, takeoffBlend: 0.1, landRecovery: 0.12 },
   /** Drop is the highest point this airborne trip, in meters. Under `safe` there is no damage. */
   fall: { safe: 1.45, lethal: 7.5, landAt: 0.7, hardAt: 2.4 },
+  /** Glimmer outlines rivals and items. Reveal gear adds its own seconds on top. */
+  glimmer: { time: 4, cooldown: 8, range: 16 },
   roll: { distance: 3, duration: 0.32, recovery: 0.08, cooldown: 2 },
   look: { pitch: 85, yawPerPx: 0.0024, bob: 0.015, aimSmooth: 0 },
   turn: { feet: 0.25 },

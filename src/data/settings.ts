@@ -12,6 +12,8 @@ export type Settings = {
   reducedMotion: boolean
   /** Which device drives menus and battle. A connected pad does not switch this by itself. */
   input: InputScheme
+  /** Bumped when the default Hogwarts Legacy layout changes, so an old save does not keep the previous buttons. */
+  controlsRev: number
   keyboard: KeyboardBindings
   controller: PadBindings
 }
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   invertY: false,
   reducedMotion: false,
   input: 'keyboard',
+  controlsRev: 2,
   keyboard: cleanKeyboard(undefined),
   controller: cleanPad(undefined),
 }
@@ -38,6 +41,7 @@ export function cleanSettings(s: Partial<Settings> | undefined): Settings {
   const quality: Quality = s?.quality === 'low' || s?.quality === 'high' || s?.quality === 'medium' ? s.quality : d.quality
   const volume = clamp(s?.volume ?? d.volume, 0, 1)
   const mouseSensitivity = clamp(s?.mouseSensitivity ?? d.mouseSensitivity, 0.2, 3)
+  const freshControls = s?.controlsRev !== 2
   return {
     volume,
     quality,
@@ -45,8 +49,9 @@ export function cleanSettings(s: Partial<Settings> | undefined): Settings {
     invertY: Boolean(s?.invertY),
     reducedMotion: Boolean(s?.reducedMotion),
     input: s?.input === 'controller' ? 'controller' : 'keyboard',
-    keyboard: cleanKeyboard(s?.keyboard),
-    controller: cleanPad(s?.controller),
+    controlsRev: 2,
+    keyboard: freshControls ? cleanKeyboard(undefined) : cleanKeyboard(s?.keyboard),
+    controller: freshControls ? cleanPad(undefined) : cleanPad(s?.controller),
   }
 }
 

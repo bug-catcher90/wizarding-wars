@@ -2,7 +2,8 @@ import { EffectComposer, Bloom, Vignette, SMAA, ToneMapping } from '@react-three
 import { ToneMappingMode } from 'postprocessing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { Color, Group, Mesh, Vector3 } from 'three'
+import { Color, Group, Mesh, MeshBasicMaterial, PointLight, Vector3 } from 'three'
+import { BALANCE } from '../../data/balance'
 import { CLIMB_BLOCK, COLLIDERS, VAULT_BLOCK } from '../../data/map'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
@@ -88,6 +89,84 @@ function LootView({ engine }: { engine: GameEngine }) {
           </group>
         )
       })}
+    </group>
+  )
+}
+
+function Glimmer({ engine }: { engine: GameEngine }) {
+  const ring = useRef<Mesh>(null)
+  const glow = useRef<PointLight>(null)
+  const foes = useRef<Mesh[]>([])
+  const items = useRef<Mesh[]>([])
+  useFrame(() => {
+    const on = engine.time < engine.glimmerUntil
+    const age = Math.max(0, engine.time - engine.glimmerAt)
+    const u = Math.min(1, age / 0.55)
+    if (ring.current) {
+      ring.current.visible = on
+      ring.current.position.set(engine.player.x, 0.08, engine.player.z)
+      ring.current.scale.setScalar(0.35 + u * BALANCE.glimmer.range)
+      const mat = ring.current.material as MeshBasicMaterial
+      mat.opacity = on ? 0.5 * (1 - u) : 0
+    }
+    if (glow.current) {
+      glow.current.position.set(engine.player.x, 1.5, engine.player.z)
+      glow.current.intensity = on ? 9 * (1 - u * 0.65) : 0
+    }
+    const range = BALANCE.glimmer.range
+    const px = engine.player.x
+    const pz = engine.player.z
+    engine.actors.forEach((actor, i) => {
+      const mark = foes.current[i]
+      if (!mark) return
+      const near = on && actor.alive && actor.id !== engine.player.id && Math.hypot(actor.x - px, actor.z - pz) <= range
+      mark.visible = near
+      if (near) {
+        mark.position.set(actor.x, 0.05 + actor.airY, actor.z)
+        mark.rotation.z = engine.time * 1.6
+      }
+    })
+    engine.loot.forEach((loot, i) => {
+      const mark = items.current[i]
+      if (!mark) return
+      const near = on && !loot.taken && Math.hypot(loot.x - px, loot.z - pz) <= range
+      mark.visible = near
+      if (near) mark.position.set(loot.x, 0.04, loot.z)
+    })
+  })
+  return (
+    <group>
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.86, 1, 64]} />
+        <meshBasicMaterial color="#f4e2a4" transparent opacity={0.45} depthWrite={false} />
+      </mesh>
+      <pointLight ref={glow} color="#fff1c4" intensity={0} distance={20} />
+      {engine.actors.map((actor, i) => (
+        <mesh
+          key={`glimmer-${actor.id}`}
+          ref={(el) => {
+            if (el) foes.current[i] = el
+          }}
+          rotation={[-Math.PI / 2, 0, 0]}
+          visible={false}
+        >
+          <ringGeometry args={[0.55, 0.72, 28]} />
+          <meshBasicMaterial color="#f4e2a4" transparent opacity={0.85} depthWrite={false} />
+        </mesh>
+      ))}
+      {engine.loot.map((loot, i) => (
+        <mesh
+          key={`glimmer-${loot.id}`}
+          ref={(el) => {
+            if (el) items.current[i] = el
+          }}
+          rotation={[-Math.PI / 2, 0, 0]}
+          visible={false}
+        >
+          <ringGeometry args={[0.28, 0.4, 20]} />
+          <meshBasicMaterial color="#9fd7ff" transparent opacity={0.8} depthWrite={false} />
+        </mesh>
+      ))}
     </group>
   )
 }
@@ -329,6 +408,7 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
       {engine.mode === 'duel' && <ClimbBlock />}
       {engine.mode === 'duel' && <VaultBlock />}
       <LootView engine={engine} />
+      <Glimmer engine={engine} />
       <BarriersView engine={engine} />
       <StrikeMarks engine={engine} />
       {engine.mode !== 'duel' && <TrapsView engine={engine} />}

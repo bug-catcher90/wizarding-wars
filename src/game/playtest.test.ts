@@ -73,23 +73,20 @@ test('casts play the matching gesture for the length of the shot', () => {
 
   engine.player.spells = ['skybind', 'downfall', 'ember', '']
   engine.inputKey('Digit1', true)
-  engine.inputKey('Mouse0', true)
   assert.equal(engine.player.castAnim, 'levioso')
-  engine.inputKey('Mouse0', false)
+  engine.inputKey('Digit1', false)
   for (let i = 0; i < 40; i++) engine.step(1 / 60)
   engine.inputKey('Digit2', true)
-  engine.inputKey('Mouse0', true)
   assert.equal(engine.player.castAnim, 'descendo')
-  engine.inputKey('Mouse0', false)
+  engine.inputKey('Digit2', false)
 
   while (engine.time < 8) engine.step(1 / 60)
   const node = engine.loot.find((loot) => loot.defId === 'loadout-drop')
   engine.player.x = node!.x
   engine.player.z = node!.z
   engine.inputKey('KeyF', true)
-  engine.inputKey('Digit1', true)
   const before = engine.projectiles.length
-  engine.inputKey('Mouse0', true)
+  engine.inputKey('Digit1', true)
   let peak = before
   for (let i = 0; i < 40; i++) {
     engine.step(1 / 60)
@@ -97,8 +94,8 @@ test('casts play the matching gesture for the length of the shot', () => {
   }
   assert.equal(peak, before + 1)
   const seen = new Set(engine.projectiles.map((shot) => shot.id))
-  engine.inputKey('Mouse0', false)
-  engine.inputKey('Mouse0', true)
+  engine.inputKey('Digit1', false)
+  engine.inputKey('Digit1', true)
   let again = false
   for (let i = 0; i < 20; i++) {
     engine.step(1 / 60)
@@ -166,13 +163,13 @@ test('a machine-gun wand fires once per click, as fast as its interval', () => {
   const ids = new Set<string>()
   const anims = new Set<string>()
   for (let n = 0; n < 6; n++) {
-    engine.inputKey('Mouse0', true)
+    engine.inputKey('Digit1', true)
     anims.add(engine.player.castAnim)
     if (n === 0) {
       const dur = engine.player.actionUntil - engine.player.actionStart
       assert.ok(Math.abs(dur - 0.1) < 0.02, String(dur))
     }
-    engine.inputKey('Mouse0', false)
+    engine.inputKey('Digit1', false)
     for (let i = 0; i < 8; i++) {
       engine.step(1 / 60)
       for (const shot of engine.projectiles) ids.add(shot.id)

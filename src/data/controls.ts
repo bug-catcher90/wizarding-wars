@@ -21,6 +21,9 @@ export type ActionId =
   | 'interact'
   | 'healItem'
   | 'shieldItem'
+  | 'item'
+  | 'itemWheel'
+  | 'revelio'
 
 export type PadAction =
   | 'basicCast'
@@ -37,6 +40,9 @@ export type PadAction =
   | 'reload'
   | 'wandSwitch'
   | 'crouch'
+  | 'item'
+  | 'heal'
+  | 'revelio'
 
 export type KeyboardBindings = Record<ActionId, string>
 export type PadBindings = Record<PadAction, number>
@@ -50,8 +56,8 @@ export const DEFAULT_KEYBOARD: KeyboardBindings = {
   spell4: 'Digit4',
   protego: 'KeyQ',
   dodge: 'ControlLeft',
-  reload: 'KeyR',
-  wandSwitch: 'Tab',
+  reload: 'KeyB',
+  wandSwitch: 'KeyZ',
   forward: 'KeyW',
   back: 'KeyS',
   left: 'KeyA',
@@ -60,44 +66,56 @@ export const DEFAULT_KEYBOARD: KeyboardBindings = {
   crouch: 'KeyC',
   sprint: 'ShiftLeft',
   interact: 'KeyF',
-  healItem: 'KeyH',
+  healItem: 'KeyG',
   shieldItem: 'KeyX',
+  item: 'KeyV',
+  itemWheel: 'Tab',
+  revelio: 'KeyR',
 }
 
-/** Standard Gamepad API indexes for a DualShock 4. */
+/**
+ * DualShock indexes. Face buttons are movement until R2 is held, then they cast the four spells.
+ * Cross, Triangle, Square, Circle are slots 1–4 in that order.
+ */
 export const DEFAULT_PAD: PadBindings = {
-  basicCast: 5,
-  protego: 1,
-  dodge: 0,
-  jump: 2,
-  aim: 4,
+  basicCast: 7,
+  protego: 3,
+  dodge: 1,
+  jump: 0,
+  aim: 6,
   spellModifier: 7,
-  interact: 9,
+  interact: 2,
   sprint: 10,
   lockOn: 11,
   spellNext: 12,
-  potion: 14,
-  reload: 13,
+  potion: 13,
+  reload: 16,
   wandSwitch: 8,
-  crouch: 3,
+  crouch: 16,
+  item: 4,
+  heal: 13,
+  revelio: 15,
 }
 
 export const KEYBOARD_GROUPS: { title: string; rows: { id: ActionId; label: string; hint?: string }[] }[] = [
   {
     title: 'Battle',
     rows: [
-      { id: 'basicCast', label: 'Cast selected spell', hint: 'Hold for automatic fire or a charged attack.' },
-      { id: 'aim', label: 'Focus' },
-      { id: 'spell1', label: 'Select spell 1' },
-      { id: 'spell2', label: 'Select spell 2' },
-      { id: 'spell3', label: 'Select spell 3' },
-      { id: 'spell4', label: 'Select spell 4' },
-      { id: 'protego', label: 'Ward', hint: 'Raises for at most 0.8 seconds.' },
+      { id: 'basicCast', label: 'Basic cast', hint: 'The training bolt. It is not one of the four spells.' },
+      { id: 'aim', label: 'Aim', hint: 'Hold.' },
+      { id: 'spell1', label: 'Spell 1' },
+      { id: 'spell2', label: 'Spell 2' },
+      { id: 'spell3', label: 'Spell 3' },
+      { id: 'spell4', label: 'Spell 4' },
+      { id: 'protego', label: 'Ward', hint: 'Tap to raise it. Hold to keep it up.' },
       { id: 'dodge', label: 'Roll' },
+      { id: 'revelio', label: 'Glimmer', hint: 'A pulse that outlines nearby rivals and items.' },
+      { id: 'healItem', label: 'Heal' },
+      { id: 'item', label: 'Use item' },
+      { id: 'itemWheel', label: 'Switch item' },
+      { id: 'shieldItem', label: 'Shield potion' },
       { id: 'reload', label: 'Reload' },
       { id: 'wandSwitch', label: 'Switch wand' },
-      { id: 'healItem', label: 'Heal potion' },
-      { id: 'shieldItem', label: 'Shield potion' },
     ],
   },
   {
@@ -116,20 +134,16 @@ export const KEYBOARD_GROUPS: { title: string; rows: { id: ActionId; label: stri
 ]
 
 export const PAD_ROWS: { id: PadAction; label: string; hint?: string }[] = [
-  { id: 'basicCast', label: 'Cast selected spell' },
-  { id: 'protego', label: 'Ward' },
-  { id: 'dodge', label: 'Roll' },
+  { id: 'basicCast', label: 'Basic cast', hint: 'Tap. Hold, then Cross, Triangle, Square, or Circle for the four spells.' },
   { id: 'jump', label: 'Jump' },
-  { id: 'reload', label: 'Reload' },
-  { id: 'wandSwitch', label: 'Switch wand' },
-  { id: 'crouch', label: 'Crouch' },
-  { id: 'aim', label: 'Focus' },
-  { id: 'spellModifier', label: 'Spell slots', hint: 'Hold, then Triangle, Circle, Cross, Square.' },
+  { id: 'dodge', label: 'Roll' },
+  { id: 'protego', label: 'Ward', hint: 'Tap to raise it. Hold to keep it up.' },
   { id: 'interact', label: 'Interact' },
-  { id: 'sprint', label: 'Sprint' },
-  { id: 'lockOn', label: 'Lock on' },
-  { id: 'spellNext', label: 'Next spell' },
-  { id: 'potion', label: 'Use potion' },
+  { id: 'aim', label: 'Aim', hint: 'Hold.' },
+  { id: 'sprint', label: 'Sprint', hint: 'Hold the stick click.' },
+  { id: 'item', label: 'Use item', hint: 'Tap. Hold to switch the active item.' },
+  { id: 'heal', label: 'Heal' },
+  { id: 'revelio', label: 'Glimmer' },
 ]
 
 const PAD_NAMES = [
@@ -177,6 +191,13 @@ export function keyLabel(code: string) {
 
 export function padLabel(index: number) {
   return PAD_NAMES[index] ?? `Button ${index}`
+}
+
+const PAD_HINTS = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', '↑', '↓', '←', '→']
+
+/** Short mark for the battle HUD. Settings keeps the full name. */
+export function padHint(index: number) {
+  return PAD_HINTS[index] ?? padLabel(index)
 }
 
 export function cleanKeyboard(raw: Partial<KeyboardBindings> | undefined): KeyboardBindings {

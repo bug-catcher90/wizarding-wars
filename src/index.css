@@ -528,6 +528,20 @@ button { cursor: pointer; }
 .battle-slot .spell-gem { width: 52px; height: 52px; }
 .battle-slot .spell-diamond { width: 34px; height: 34px; }
 .battle-slot .spell-mark { width: 18px; height: 18px; }
+.battle-slot kbd {
+  margin-top: 3px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.spell-cast {
+  align-self: center;
+  margin-left: 6px;
+  font-family: var(--cinzel);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--parchment);
+  opacity: 0.8;
+}
 .battle-slot em {
   margin-top: 2px;
   font-style: normal;
