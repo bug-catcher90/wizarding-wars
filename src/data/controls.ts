@@ -43,6 +43,7 @@ export type PadAction =
   | 'item'
   | 'heal'
   | 'revelio'
+  | 'shield'
 
 export type KeyboardBindings = Record<ActionId, string>
 export type PadBindings = Record<PadAction, number>
@@ -67,7 +68,7 @@ export const DEFAULT_KEYBOARD: KeyboardBindings = {
   sprint: 'ShiftLeft',
   interact: 'KeyF',
   healItem: 'KeyG',
-  shieldItem: 'KeyX',
+  shieldItem: 'ArrowUp',
   item: 'KeyV',
   itemWheel: 'Tab',
   revelio: 'KeyR',
@@ -87,14 +88,15 @@ export const DEFAULT_PAD: PadBindings = {
   interact: 2,
   sprint: 10,
   lockOn: 11,
-  spellNext: 12,
+  spellNext: 16,
   potion: 13,
   reload: 16,
-  wandSwitch: 8,
+  wandSwitch: 5,
   crouch: 16,
   item: 4,
   heal: 13,
   revelio: 15,
+  shield: 12,
 }
 
 export const KEYBOARD_GROUPS: { title: string; rows: { id: ActionId; label: string; hint?: string }[] }[] = [
@@ -113,9 +115,9 @@ export const KEYBOARD_GROUPS: { title: string; rows: { id: ActionId; label: stri
       { id: 'healItem', label: 'Heal' },
       { id: 'item', label: 'Use item' },
       { id: 'itemWheel', label: 'Switch item' },
-      { id: 'shieldItem', label: 'Shield potion' },
+      { id: 'shieldItem', label: 'Shield potion', hint: 'Up arrow.' },
       { id: 'reload', label: 'Reload' },
-      { id: 'wandSwitch', label: 'Switch wand' },
+      { id: 'wandSwitch', label: 'Switch wand', hint: 'The same action as R1 or RB on a pad.' },
     ],
   },
   {
@@ -143,7 +145,9 @@ export const PAD_ROWS: { id: PadAction; label: string; hint?: string }[] = [
   { id: 'sprint', label: 'Sprint', hint: 'Hold the stick click.' },
   { id: 'item', label: 'Use item', hint: 'Tap. Hold to switch the active item.' },
   { id: 'heal', label: 'Heal' },
+  { id: 'shield', label: 'Shield potion', hint: 'D-pad up. On Xbox that is the same up arrow.' },
   { id: 'revelio', label: 'Glimmer' },
+  { id: 'wandSwitch', label: 'Switch wand', hint: 'R1 on PlayStation, RB on Xbox.' },
 ]
 
 const PAD_NAMES = [
@@ -184,6 +188,10 @@ export function keyLabel(code: string) {
   if (code === 'AltLeft' || code === 'AltRight') return 'Alt'
   if (code === 'Escape') return 'Esc'
   if (code === 'Tab') return 'Tab'
+  if (code === 'ArrowUp') return '↑'
+  if (code === 'ArrowDown') return '↓'
+  if (code === 'ArrowLeft') return '←'
+  if (code === 'ArrowRight') return '→'
   if (code.startsWith('Key') && code.length === 4) return code.slice(3)
   if (code.startsWith('Digit')) return code.slice(5)
   return code

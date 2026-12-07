@@ -75,7 +75,7 @@ function Minimap({ engine }: { engine: GameEngine }) {
     const ctx = c.getContext('2d')
     if (!ctx) return
     let raf = 0
-    const half = 46
+    const half = engine.mode === 'duel' ? 46 : 100
     const draw = () => {
       const w = c.width
       const h = c.height
@@ -127,7 +127,7 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
   const controller = input === 'controller'
   const healKey = controller ? padHint(pad.heal) : keyLabel(keys.healItem)
   const itemKey = controller ? padHint(pad.item) : keyLabel(keys.item)
-  const shieldKey = controller ? '' : keyLabel(keys.shieldItem)
+  const shieldKey = controller ? padHint(pad.shield) : keyLabel(keys.shieldItem)
   const slotKeys = controller
     ? [pad.jump, pad.protego, pad.interact, pad.dodge].map(padHint)
     : [keys.spell1, keys.spell2, keys.spell3, keys.spell4].map(keyLabel)

@@ -38,13 +38,13 @@ export const DUEL_YARD: ServerDef = {
 export const SERVERS: ServerDef[] = [
   {
     id: 'practice',
-    name: 'Candletrial Yard',
+    name: 'Bellhollow',
     region: 'Local Veil',
     ping: 4,
     listedPlayers: 0,
     maxPlayers: 16,
     mode: 'Wardfall',
-    flavor: 'Empty practice ring. Bots fill the wings the moment you join.',
+    flavor: 'The hillside village. Four squads, one cloister, and a veil that closes.',
   },
   {
     id: 'atrium-1',

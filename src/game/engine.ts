@@ -3,10 +3,23 @@ import {
   CHEST_POOL,
   COLLIDERS,
   CRYSTAL_POOL,
-  LOOT_SPOTS,
   PLANT_POOL,
   STATIONS,
+  bindWorld,
+  moveBody,
+  shotBlocked,
+  standOn,
+  worldSolids,
 } from '../data/map'
+import {
+  BELLHOLLOW_BOUND,
+  BELLHOLLOW_FINALS,
+  BELLHOLLOW_LOADOUTS,
+  BELLHOLLOW_LOOT,
+  BELLHOLLOW_SOLIDS,
+  BELLHOLLOW_SPAWNS,
+  BELLHOLLOW_STATIONS,
+} from '../data/bellhollow'
 import { LOOT_BY_ID, RECIPES, SCROLL_TO_SPELL } from '../data/loot'
 import { SPELL_BY_ID } from '../data/spells'
 import { DEFAULT_KEYBOARD, DEFAULT_PAD, keyLabel, normCode, padLabel, type KeyboardBindings, type PadBindings } from '../data/controls'
@@ -260,36 +273,12 @@ function clamp(v: number, a: number, b: number) {
 }
 
 function collide(x: number, z: number, r: number, feet = 0): { x: number; z: number } {
-  let nx = x
-  let nz = z
-  const bound = 43
-  nx = clamp(nx, -bound, bound)
-  nz = clamp(nz, -bound, bound)
-  for (const c of COLLIDERS) {
-    if (c.climb && feet + 0.45 >= (c.h ?? 0)) continue
-    const hx = c.w / 2 + r
-    const hz = c.d / 2 + r
-    const dx = nx - c.x
-    const dz = nz - c.z
-    if (Math.abs(dx) < hx && Math.abs(dz) < hz) {
-      const px = hx - Math.abs(dx)
-      const pz = hz - Math.abs(dz)
-      if (px < pz) nx += dx > 0 ? px : -px
-      else nz += dz > 0 ? pz : -pz
-    }
-  }
-  return { x: nx, z: nz }
+  return moveBody(x, z, r, feet)
 }
 
 /** Top of a climbable block under the feet, or the courtyard. */
 function floorAt(x: number, z: number, feet: number) {
-  let ground = 0
-  for (const c of COLLIDERS) {
-    if (!c.climb || c.h == null) continue
-    const inside = Math.abs(x - c.x) <= c.w / 2 - 0.2 && Math.abs(z - c.z) <= c.d / 2 - 0.2
-    if (inside && feet + 0.35 >= c.h) ground = Math.max(ground, c.h)
-  }
-  return ground
+  return standOn(x, z, feet)
 }
 
 function addItem(inv: InventoryItem[], defId: string, qty = 1) {
@@ -321,16 +310,6 @@ function spawnOffset(teamId: string, slot: number) {
     return { x: t.spawn.x + toward.x, z: t.spawn.z + side }
   }
   return { x: t.spawn.x + side, z: t.spawn.z + toward.z }
-}
-
-function circleSpawn(team: number, teamCount: number, slot: number, squadSize: number) {
-  const ang = (team / Math.max(1, teamCount)) * Math.PI * 2 - Math.PI / 2
-  const ring = 26
-  const side = (slot - (squadSize - 1) / 2) * 2.3
-  return {
-    x: Math.cos(ang) * ring - Math.sin(ang) * side,
-    z: Math.sin(ang) * ring + Math.cos(ang) * side,
-  }
 }
 
 function makeActor(opts: {
@@ -407,6 +386,10 @@ function makeActor(opts: {
 export class GameEngine {
   time = 0
   mode: 'wardfall' | 'duel' = 'wardfall'
+  /** High cutaway view. Roofs hide so the streets stay readable. */
+  overview = false
+  private places = STATIONS
+  private finalSite: { id: string; x: number; z: number } | null = null
   /** Practice fight. The rival stands and can be hit, but never strikes. */
   sandbox = false
   player!: Actor
@@ -545,10 +528,11 @@ export class GameEngine {
     this.loadoutAt = BALANCE.loadoutDrop.delay
     this.claimed = false
     const yaw = p.yaw
+    const drop = this.loadoutSite(p.x, p.z)
     this.loot.push({
       id: 'loadout-drop',
-      x: p.x + Math.sin(yaw) * 3,
-      z: p.z + Math.cos(yaw) * 3,
+      x: drop?.x ?? p.x + Math.sin(yaw) * 3,
+      z: drop?.z ?? p.z + Math.cos(yaw) * 3,
       defId: 'loadout-drop',
       taken: false,
       kind: 'chest',
@@ -557,6 +541,8 @@ export class GameEngine {
   }
 
   private setupDuel(cfg: EngineConfig) {
+    bindWorld(COLLIDERS, 43)
+    this.places = STATIONS
     const playerArch = cfg.archetypeId
     const cpuArch = PLAYABLE_IDS.find((id) => id !== playerArch) ?? 'frost-binder'
     const playerTeam = playerArch === 'cinder-warden' ? 'vesperlyn' : 'caelith'
@@ -597,6 +583,19 @@ export class GameEngine {
   }
 
   private setupRoyale(cfg: EngineConfig) {
+    bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
+    this.places = BELLHOLLOW_STATIONS
+    this.finalSite = BELLHOLLOW_FINALS[Math.floor(Math.random() * BELLHOLLOW_FINALS.length)]
+    this.zone = {
+      x: 0,
+      z: 0,
+      radius: BALANCE.zone.start,
+      target: BALANCE.zone.start,
+      pause: BALANCE.zone.pause,
+      shrinking: false,
+      dps: 4,
+      phase: 0,
+    }
     const archIds = PLAYABLE_IDS.length ? PLAYABLE_IDS : Object.keys(ARCHETYPE_BY_ID)
     const kind: MatchKind = cfg.mode === 'solos' || cfg.mode === 'duos' || cfg.mode === 'squads' ? cfg.mode : 'squads'
     const plan = sidePlan(kind, cfg.players ?? 16)
@@ -605,7 +604,10 @@ export class GameEngine {
     for (let i = 0; i < plan.sides.length; i++) {
       const team = plan.sides[i]
       const slot = used[team]++
-      const pos = circleSpawn(team, plan.teamCount, slot, plan.squadSize)
+      const district = team % 4
+      const lane = Math.floor(team / 4)
+      const spot = BELLHOLLOW_SPAWNS[district * 4 + ((lane * plan.squadSize + slot) % 4)]
+      const pos = { x: spot.x, z: spot.z }
       const mine = i === 0
       const actor = makeActor({
         id: mine ? 'player' : `bot-${this.pid++}`,
@@ -617,6 +619,7 @@ export class GameEngine {
         x: pos.x,
         z: pos.z,
       })
+      actor.yaw = spot.yaw
       if (mine) this.player = actor
       this.actors.push(actor)
     }
@@ -634,20 +637,21 @@ export class GameEngine {
       'movement-pack',
       ...CATALOG_SPELLS.map((s) => s.id),
     ]
-    this.loot = LOOT_SPOTS.map((s, i) => {
-      const pool = s.pool === 'plant' ? PLANT_POOL : s.pool === 'chest' ? CHEST_POOL : CRYSTAL_POOL
+    this.loot = BELLHOLLOW_LOOT.map((s, i) => {
+      const lowered = s.bracket != null && s.bracket > this.bracketTier
+      const pool = lowered || s.pool === 'plant' ? PLANT_POOL : s.pool === 'chest' ? CHEST_POOL : CRYSTAL_POOL
       let defId: string = pick(pool)
-      if (s.pool === 'chest') defId = i % 3 === 0 && gearPool.length ? pick(gearPool).id : pick(packs)
+      if (!lowered && s.pool === 'chest') defId = i % 3 === 0 && gearPool.length ? pick(gearPool).id : pick(packs)
       return {
-        id: `loot-${i}`,
-        x: s.x + rand(-1.2, 1.2),
-        z: s.z + rand(-1.2, 1.2),
+        id: s.id ?? `loot-${i}`,
+        x: s.x,
+        z: s.z,
         defId,
         taken: false,
         kind: s.pool,
       }
     })
-    this.toast('The Aegis Veil holds. Loot, brew, and last.')
+    this.toast('Bellhollow. The veil is still wide.')
   }
 
   toast(text: string) {
@@ -748,7 +752,7 @@ export class GameEngine {
         return
       }
     }
-    for (const s of STATIONS) {
+    for (const s of this.places) {
       if (dist(p.x, p.z, s.x, s.z) < 3.4) {
         this.station = s.kind
         this.toast(`Opened ${s.name}`)
@@ -1644,7 +1648,7 @@ export class GameEngine {
     const z = this.zone
     if (z.shrinking) {
       const speed = 2.8
-      z.radius = Math.max(z.target, z.radius - speed * dt)
+      z.radius = Math.max(z.target, z.radius - BALANCE.zone.shrink * dt)
       if (z.radius <= z.target + 0.05) {
         z.shrinking = false
         z.pause = z.phase === 3 ? 999 : 10
@@ -1654,11 +1658,34 @@ export class GameEngine {
       if (z.pause <= 0 && z.phase < 4) {
         z.phase += 1
         z.shrinking = true
-        z.target = [38, 24, 14, 7][z.phase - 1]
+        z.target = BALANCE.zone.targets[z.phase - 1] ?? 20
         z.dps = 4 + z.phase * 3
+        if (z.phase === 4 && this.finalSite) {
+          z.x = this.finalSite.x
+          z.z = this.finalSite.z
+        }
         this.toast(`The Veil tightens. Phase ${z.phase}.`)
       }
     }
+    if (this.mode !== 'duel') this.keepLoadoutInside()
+  }
+
+  private loadoutSite(x: number, z: number) {
+    if (this.mode === 'duel') return null
+    const inside = BELLHOLLOW_LOADOUTS.filter((s) => dist(s.x, s.z, this.zone.x, this.zone.z) < this.zone.radius - 8)
+    const pool = inside.length ? inside : [{ id: 'center', x: this.zone.x, z: this.zone.z }]
+    return pool.slice().sort((a, b) => dist(a.x, a.z, x, z) - dist(b.x, b.z, x, z))[0]
+  }
+
+  private keepLoadoutInside() {
+    const node = this.loot.find((l) => l.defId === 'loadout-drop' && !l.taken)
+    if (!node) return
+    if (dist(node.x, node.z, this.zone.x, this.zone.z) <= this.zone.radius - 6) return
+    const next = this.loadoutSite(this.zone.x, this.zone.z)
+    if (!next) return
+    node.x = next.x
+    node.z = next.z
+    this.toast('The satchel moved with the veil.')
   }
 
   private inZone(a: Actor) {
@@ -1668,7 +1695,7 @@ export class GameEngine {
   private thinkBot(a: Actor) {
     if (a.isPlayer || !a.alive) return
     const zSafe = this.zone.radius - 4
-    const inStorm = dist(a.x, a.z, 0, 0) > zSafe
+    const inStorm = dist(a.x, a.z, this.zone.x, this.zone.z) > zSafe
     let nearest: Actor | null = null
     let nd = 16
     for (const o of this.actors) {
@@ -1694,8 +1721,8 @@ export class GameEngine {
     }
     if (inStorm) {
       a.ai.kind = 'zone'
-      a.ai.tx = 0
-      a.ai.tz = 0
+      a.ai.tx = this.zone.x
+      a.ai.tz = this.zone.z
     } else if (nearest && nd < 13) {
       a.ai.kind = 'fight'
       a.ai.tx = nearest.x
@@ -1706,8 +1733,8 @@ export class GameEngine {
       a.ai.tz = loot.z
     } else {
       a.ai.kind = 'wander'
-      a.ai.tx = rand(-18, 18)
-      a.ai.tz = rand(-18, 18)
+      a.ai.tx = this.zone.x + rand(-18, 18)
+      a.ai.tz = this.zone.z + rand(-18, 18)
     }
 
     if (loot && ld < 1.8) this.pickup(a, loot)
@@ -1892,6 +1919,7 @@ export class GameEngine {
       this.itemDownAt = -1
     }
     if (pressed(b.heal)) this.usePotion()
+    if (pressed(b.shield)) this.useShieldPotion()
     if (pressed(b.revelio)) this.glimmer()
     if (pressed(b.reload)) this.requestReload()
     if (pressed(b.wandSwitch)) this.switchWand()
@@ -2058,6 +2086,10 @@ export class GameEngine {
       pr.x += pr.vx * dt
       pr.z += pr.vz * dt
       pr.life -= dt
+      if (shotBlocked(pr.x, pr.z, pr.y)) {
+        pr.life = 0
+        continue
+      }
       const owner = this.actors.find((a) => a.id === pr.ownerId)
       const spell = SPELL_BY_ID[pr.spellId] ?? SPELL_BY_ID['basic-bolt']
       for (const wall of this.barriers) {
@@ -2208,7 +2240,7 @@ export class GameEngine {
           this.interact = `${this.controlLabel(this.padBinds.interact, this.bindings.interact)}  ${verb}`
         }
       }
-      for (const s of STATIONS) {
+      for (const s of this.places) {
         if (dist(p.x, p.z, s.x, s.z) < 3.4) {
           const key = this.controlLabel(this.padBinds.interact, this.bindings.interact)
           this.interact = this.station ? `${key}  Close station` : `${key}  ${s.name}`
@@ -2505,7 +2537,7 @@ export class GameEngine {
   private tryMantle() {
     const p = this.player
     if (this.mantle || this.rollT > 0 || this.onLedge || this.leftLedge || p.vy < -0.05) return
-    for (const c of COLLIDERS) {
+    for (const c of worldSolids()) {
       if (!c.climb || c.h == null) continue
       const vault = c.h <= 1.25
       if (!vault && p.vy < 0.15) continue

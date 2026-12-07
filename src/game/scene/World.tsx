@@ -4,11 +4,12 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { Color, Group, Mesh, MeshBasicMaterial, PointLight, Vector3 } from 'three'
 import { BALANCE } from '../../data/balance'
-import { CLIMB_BLOCK, COLLIDERS, VAULT_BLOCK } from '../../data/map'
+import { CLIMB_BLOCK, shotBlocked, VAULT_BLOCK } from '../../data/map'
+import { BellhollowVillage } from './Bellhollow'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
 import type { GameEngine } from '../engine'
-import { Atmosphere } from './Castle'
+import { Atmosphere as NightCourt } from './Castle'
 import { SpellVfx } from './Vfx'
 import { WizardRig } from './Wizard'
 
@@ -280,6 +281,7 @@ function ZoneRing({ engine }: { engine: GameEngine }) {
   useFrame(() => {
     if (!mesh.current) return
     mesh.current.scale.set(engine.zone.radius, 1, engine.zone.radius)
+    mesh.current.position.set(engine.zone.x, 0.2, engine.zone.z)
   })
   return (
     <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.14, 0]}>
@@ -289,20 +291,25 @@ function ZoneRing({ engine }: { engine: GameEngine }) {
   )
 }
 
-function insideSolid(x: number, z: number, r: number) {
-  for (const c of COLLIDERS) {
-    const hx = c.w / 2 + r
-    const hz = c.d / 2 + r
-    if (Math.abs(x - c.x) < hx && Math.abs(z - c.z) < hz) return true
-  }
-  return false
+function insideSolid(x: number, y: number, z: number) {
+  return shotBlocked(x, z, y)
 }
 
 function CameraRig({ engine }: { engine: GameEngine }) {
   const { camera } = useThree()
   const booted = useRef(false)
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     engine.step(dt)
+    const info = state.gl.info.render
+    ;(globalThis as { __WW_FRAME?: { calls: number; triangles: number } }).__WW_FRAME = {
+      calls: info.calls,
+      triangles: info.triangles,
+    }
+    if (engine.overview) {
+      camera.position.set(0, 128, 8)
+      camera.lookAt(0, 0, 0)
+      return
+    }
     const p = engine.player
     const pitch = engine.cameraPitch
     const yaw = engine.cameraYaw
@@ -321,7 +328,7 @@ function CameraRig({ engine }: { engine: GameEngine }) {
         const shoulder = baseShoulder * shMul
         const x = p.x - vx * dist + Math.cos(yaw) * shoulder
         const z = p.z - vz * dist - Math.sin(yaw) * shoulder
-        if (!insideSolid(x, z, 0.5)) {
+        if (!insideSolid(x, aimY - vy * dist, z)) {
           _cam.set(x, Math.max(0.35, aimY - vy * dist), z)
           placed = true
           break
@@ -397,10 +404,25 @@ function DuelRing() {
   )
 }
 
+function Sky({ engine }: { engine: GameEngine }) {
+  if (engine.mode !== 'duel') {
+    return (
+      <>
+        <color attach="background" args={['#d5e6f4']} />
+        <fog attach="fog" args={['#d5e6f4', 70, 360]} />
+        <hemisphereLight args={['#f4fbff', '#c4b496', 0.72]} />
+        <ambientLight intensity={0.38} color="#fff4e8" />
+        <BellhollowVillage engine={engine} />
+      </>
+    )
+  }
+  return <NightCourt />
+}
+
 export function MatchWorld({ engine }: { engine: GameEngine }) {
   return (
     <>
-      <Atmosphere />
+      <Sky engine={engine} />
       <CameraRig engine={engine} />
       <Actors engine={engine} />
       <SpellVfx engine={engine} />

@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   invertY: false,
   reducedMotion: false,
   input: 'keyboard',
-  controlsRev: 2,
+  controlsRev: 3,
   keyboard: cleanKeyboard(undefined),
   controller: cleanPad(undefined),
 }
@@ -41,7 +41,14 @@ export function cleanSettings(s: Partial<Settings> | undefined): Settings {
   const quality: Quality = s?.quality === 'low' || s?.quality === 'high' || s?.quality === 'medium' ? s.quality : d.quality
   const volume = clamp(s?.volume ?? d.volume, 0, 1)
   const mouseSensitivity = clamp(s?.mouseSensitivity ?? d.mouseSensitivity, 0.2, 3)
-  const freshControls = s?.controlsRev !== 2
+  const rev = s?.controlsRev ?? 0
+  const keyboard = rev >= 2 ? cleanKeyboard(s?.keyboard) : cleanKeyboard(undefined)
+  const controller = rev >= 2 ? cleanPad(s?.controller) : cleanPad(undefined)
+  if (rev < 3) {
+    keyboard.shieldItem = 'ArrowUp'
+    controller.wandSwitch = 5
+    controller.shield = 12
+  }
   return {
     volume,
     quality,
@@ -49,9 +56,9 @@ export function cleanSettings(s: Partial<Settings> | undefined): Settings {
     invertY: Boolean(s?.invertY),
     reducedMotion: Boolean(s?.reducedMotion),
     input: s?.input === 'controller' ? 'controller' : 'keyboard',
-    controlsRev: 2,
-    keyboard: freshControls ? cleanKeyboard(undefined) : cleanKeyboard(s?.keyboard),
-    controller: freshControls ? cleanPad(undefined) : cleanPad(s?.controller),
+    controlsRev: 3,
+    keyboard,
+    controller,
   }
 }
 

@@ -49,7 +49,7 @@ export default function App() {
         store.startSandbox()
         return
       }
-      if (hash === 'cinder' || hash === 'frost' || hash === 'match') {
+      if (hash === 'cinder' || hash === 'frost' || hash === 'match' || hash === 'overview') {
         if (hash === 'frost') store.selectArchetype('frost-binder')
         else store.selectArchetype('cinder-warden')
         store.selectGame('squads')

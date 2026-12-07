@@ -91,6 +91,8 @@ export const BALANCE = {
   cast: { buffer: 0.1 },
   wandSwitch: { time: 0.4, lower: 0.15 },
   loadoutDrop: { delay: 8 },
+  /** Bellhollow veil. Distances are meters. The last phase recenters on a tested courtyard. */
+  zone: { pause: 40, shrink: 8, start: 120, targets: [86, 58, 36, 20] },
   /** Firing patterns. Damage, range, and spread are the playtest defaults for each wand. */
   wands: {
     default: { auto: false, windup: 0.05, recovery: 0.35, interval: 0.4, charge: 0, chargeHold: 0, magazine: 0, reload: 0, damage: 10, range: 40, spread: 0, speed: 100, move: 1 },

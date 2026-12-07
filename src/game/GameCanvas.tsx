@@ -47,6 +47,7 @@ export function GameCanvas() {
   engine.usePad = settings.input === 'controller'
   engine.invertY = settings.invertY
   engine.reducedMotion = settings.reducedMotion
+  engine.overview = window.location.hash.includes('overview')
 
   useEffect(() => {
     const id = window.setInterval(() => setHud(engine.hud()), 80)
@@ -61,7 +62,7 @@ export function GameCanvas() {
         return
       }
       engine.inputKey(e.code, true, e.repeat)
-      if (['Space', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight', 'KeyC', 'KeyQ', 'KeyR', 'KeyH'].includes(e.code)) e.preventDefault()
+      if (['Space', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight', 'KeyC', 'KeyQ', 'KeyR', 'KeyH', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
     }
     const up = (e: KeyboardEvent) => engine.inputKey(e.code, false)
     const move = (e: MouseEvent) => {
