@@ -20,7 +20,7 @@ export function HudBtn({
   )
 }
 
-export function StatIcon({ kind }: { kind: 'health' | 'defence' | 'offence' | 'gold' }) {
+export function StatIcon({ kind }: { kind: 'health' | 'defence' | 'offence' | 'gold' | 'speed' }) {
   if (kind === 'health') {
     return (
       <svg className="stat-icon health" viewBox="0 0 32 32" aria-hidden="true">
@@ -43,6 +43,13 @@ export function StatIcon({ kind }: { kind: 'health' | 'defence' | 'offence' | 'g
       </svg>
     )
   }
+  if (kind === 'speed') {
+    return (
+      <svg className="stat-icon speed" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M6 22c6-2 10-8 20-10M8 26c5-1 8-5 16-7" />
+      </svg>
+    )
+  }
   return (
     <svg className="stat-icon gold" viewBox="0 0 32 32" aria-hidden="true">
       <circle cx="16" cy="16" r="12" />
@@ -55,10 +62,12 @@ export function StatPills({
   health,
   defence,
   offence,
+  speed,
 }: {
   health: number
   defence: number
   offence: number
+  speed?: number
 }) {
   return (
     <div className="stat-pills">
@@ -73,16 +82,25 @@ export function StatPills({
         <span>Defence</span>
         <b>
           <StatIcon kind="defence" />
-          {defence}
+          {defence}%
         </b>
       </div>
       <div className="stat-pill">
         <span>Offence</span>
         <b>
           <StatIcon kind="offence" />
-          {offence}
+          {offence}%
         </b>
       </div>
+      {speed != null && (
+        <div className="stat-pill">
+          <span>Speed</span>
+          <b>
+            <StatIcon kind="speed" />
+            {speed}%
+          </b>
+        </div>
+      )}
     </div>
   )
 }

@@ -1146,4 +1146,69 @@ button.title-screen {
   .skills { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; }
   .skills-cats { flex-direction: row; flex-wrap: wrap; }
   .skills-board { grid-template-columns: 1fr; }
+  .lg-loadout { left: 12px; right: 12px; }
 }
+
+.lg-slot-name { display: block; font-size: 11px; letter-spacing: 0.04em; color: var(--parchment-dim); margin-top: 4px; }
+.lg-rail.catalog { width: min(360px, 34vw); }
+.lg-catalog { display: flex; flex-direction: column; gap: 8px; }
+.lg-item, .talent-card {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(212, 177, 90, 0.28);
+  background: rgba(12, 8, 16, 0.72);
+  color: var(--parchment);
+}
+.lg-item b, .talent-card b { display: flex; justify-content: space-between; gap: 8px; font-family: var(--cinzel); }
+.lg-item i, .talent-card i { font-style: normal; color: var(--gold); font-size: 12px; letter-spacing: 0.08em; }
+.lg-item.equipped, .talent-card.equipped { border-color: var(--gold); }
+.lg-item.locked, .talent-card.locked { opacity: 0.72; }
+.lg-item span, .talent-card span { font-size: 13px; color: var(--parchment-dim); }
+.lg-note { color: var(--gold); }
+.lg-loadout {
+  position: absolute;
+  z-index: 4;
+  left: 28px;
+  bottom: 148px;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--parchment);
+}
+.lg-loadout.gone { display: none; }
+.lg-loadout button, .lg-loadout span { margin-right: 6px; }
+.lg-loadout p { margin: 0; color: var(--parchment-dim); font-size: 13px; }
+.rewards, .lobby { position: relative; z-index: 2; padding: 48px 40px 120px; max-width: 880px; }
+.rewards-copy h2, .rewards-copy h3 { font-family: var(--cinzel); }
+.dev-note { color: var(--gold); }
+.reward-reveal { border: 1px solid var(--gold); padding: 12px 14px; margin: 12px 0; }
+.collection { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; max-height: 240px; overflow: auto; }
+.result-list { list-style: none; padding: 0; margin: 12px 0; }
+.result-list li { padding: 3px 0; border-bottom: 1px solid rgba(212, 177, 90, 0.2); }
+.results-layout { align-items: flex-start; overflow: auto; }
+.kitbar {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--parchment);
+  text-shadow: 0 1px 2px #000;
+}
+.hud.obscured::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(28, 24, 16, 0.45);
+  pointer-events: none;
+}
+.hud.veiled .crosshair { box-shadow: 0 0 12px rgba(215, 196, 255, 0.8); }
+.stat-icon.speed { stroke: #b8f0d8; fill: none; stroke-width: 2; }
+.talent-card { width: 100%; margin-bottom: 8px; }

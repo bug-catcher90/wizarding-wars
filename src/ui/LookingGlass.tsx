@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ARCHETYPE_BY_ID } from '../data/archetypes'
+import { EFFECT_LABEL, GEAR_BY_ID, SLOT_LABEL as GEAR_LABEL, gearForSlot, type GearSlotId } from '../data/gearCatalog'
+import { CATALOG_BY_ID, spellsOfRole } from '../data/spellKit'
+import { BRANCHES, TALENT_BY_ID } from '../data/branches'
 import {
-  ASSETS_BY_SLOT,
   ASSET_BY_ID,
   GEAR_SLOTS,
   SLOT_LABEL,
   fullLoadout,
   wornSlots,
   type GearSlot,
-  type WardrobeAsset,
   type WardrobeLoadout,
 } from '../data/wardrobe'
 import { CharacterStudioFigure, type StudioPose } from '../game/scene/CharacterStudio'
 import type { BodyClip, SpellClip, Stance } from '../game/scene/characterPlayer'
 import { sfx } from '../game/audio'
-import { useGame } from '../state/store'
+import { accountOf, playerStats, useGame } from '../state/store'
+import { compareEquip, equippedItems, formatStat } from '../rules/progression'
 import { HudBack, HudBtn, StatPills, WandGlyph } from './HudChrome'
 import { ProfileMark } from './ProfileMark'
 import { StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
@@ -54,49 +55,21 @@ const STANCE_BUTTONS: { id: Stance; label: string }[] = [
 
 const LAYER_ONE: GearSlot[] = ['headwear', 'facewear', 'handwear', 'outfit', 'shoes']
 
-function SlotCard({ slot, equippedId, onOpen, onToggle }: {
-  slot: GearSlot
-  equippedId: string | null
-  onOpen: () => void
-  onToggle: () => void
-}) {
-  const asset = equippedId ? ASSET_BY_ID[equippedId] : null
+function spellName(id: string) {
+  return CATALOG_BY_ID[id]?.name ?? id
+}
+
+function SlotCard({ slot, onOpen }: { slot: GearSlot; onOpen: () => void }) {
+  const gearId = useGame((s) => s.equipped[slot])
+  const item = gearId ? GEAR_BY_ID[gearId] : null
+  const asset = item?.visual ? ASSET_BY_ID[item.visual] : null
   return (
-    <button
-      className={`lg-slot ${asset ? 'filled' : 'empty'}`}
-      onClick={onOpen}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        onToggle()
-      }}
-      aria-label={SLOT_LABEL[slot]}
-    >
+    <button className={`lg-slot ${item ? 'filled' : 'empty'}`} onClick={onOpen} aria-label={SLOT_LABEL[slot]}>
       <div className="lg-slot-label">{SLOT_LABEL[slot]}</div>
       <div className="lg-slot-face">
         {asset?.icon && <img src={asset.icon} alt="" draggable={false} />}
+        <span className="lg-slot-name">{item?.name ?? 'Empty'}</span>
       </div>
-    </button>
-  )
-}
-
-function AssetTile({ asset, selected, onPick }: {
-  asset: WardrobeAsset | null
-  selected: boolean
-  onPick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      className={`lg-tile ${selected ? 'selected' : ''} ${asset ? '' : 'none'}`}
-      aria-label={asset ? asset.name : 'None'}
-      onClick={onPick}
-    >
-      {asset?.icon ? <img src={asset.icon} alt="" draggable={false} /> : <span className="lg-tile-empty">○</span>}
-      {asset && (
-        <span className="lg-tile-stats">
-          {asset.defence} / {asset.offence} / {asset.weight}
-        </span>
-      )}
     </button>
   )
 }
@@ -104,14 +77,19 @@ function AssetTile({ asset, selected, onPick }: {
 export function LookingGlass() {
   const setPhase = useGame((s) => s.setPhase)
   const look = useGame((s) => s.appearance)
-  const archetypeId = useGame((s) => s.selectedArchetype)
-  const arch = ARCHETYPE_BY_ID[archetypeId] ?? ARCHETYPE_BY_ID['cinder-warden']
   const loadout = useGame((s) => s.wardrobe)
-  const setSlot = useGame((s) => s.setWardrobeSlot)
+  const equipped = useGame((s) => s.equipped)
+  const owned = useGame((s) => s.owned)
+  const level = useGame((s) => s.level)
+  const spells = useGame((s) => s.spells)
+  const picks = useGame((s) => s.talentPicks)
   const setWardrobe = useGame((s) => s.setWardrobe)
   const resetWardrobe = useGame((s) => s.resetWardrobe)
+  const equipGear = useGame((s) => s.equipGear)
+  const setSpellLoadout = useGame((s) => s.setSpellLoadout)
   const [yaw, setYaw] = useState(0)
-  const [openSlot, setOpenSlot] = useState<GearSlot | null>(null)
+  const [openSlot, setOpenSlot] = useState<GearSlotId | null>(null)
+  const [notice, setNotice] = useState('')
   const [stance, setStance] = useState<Stance>('stand')
   const [body, setBody] = useState<StudioPose['body']>('idle')
   const [spell, setSpell] = useState<SpellClip | null>(null)
@@ -210,7 +188,7 @@ export function LookingGlass() {
       }
       if (e.code === 'Escape') {
         if (openSlot) setOpenSlot(null)
-        else setPhase('menu')
+        else setPhase(useGame.getState().hub === 'lobby' ? 'lobby' : 'menu')
       }
     }
     window.addEventListener('keydown', onKey)
@@ -231,35 +209,38 @@ export function LookingGlass() {
     }
   }, [setWardrobe])
 
-  const stats = useMemo(() => {
-    const gear = GEAR_SLOTS.map((slot) => (loadout[slot] ? ASSET_BY_ID[loadout[slot]!] : null))
-    return {
-      health: arch.maxHp * 14,
-      defence: arch.stats.defense * 3 + gear.reduce((n, a) => n + (a?.defence ?? 0), 0),
-      offence: arch.stats.damage * 3 + gear.reduce((n, a) => n + (a?.offence ?? 0), 0),
-    }
-  }, [arch, loadout])
-
+  const stats = useMemo(() => playerStats(), [equipped, level])
   const worn = useMemo(() => wornSlots(loadout), [loadout])
   const pose: StudioPose = { body, spell, stance, worn }
-  const leftSlots = LEFT_SLOTS
-  const rightSlots = RIGHT_SLOTS
   const slotCards = (slots: readonly GearSlot[]) =>
     slots.map((slot) => (
       <SlotCard
         key={slot}
         slot={slot}
-        equippedId={loadout[slot]}
         onOpen={() => {
           sfx.ui()
+          setNotice('')
           setOpenSlot(slot)
-        }}
-        onToggle={() => {
-          sfx.confirm()
-          setSlot(slot, loadout[slot] ? null : ASSETS_BY_SLOT[slot][0]?.id ?? null)
         }}
       />
     ))
+  const robe = equipped.robes ? GEAR_BY_ID[equipped.robes] : undefined
+  const cycleSpell = (role: 'attack' | 'control' | 'movement', index: 0 | 1) => {
+    const list = spellsOfRole(role)
+    const current = role === 'attack' ? spells.attacks[index] : role === 'control' ? spells.control : spells.movement
+    let nextAt = (list.findIndex((s) => s.id === current) + 1) % list.length
+    if (role === 'attack' && list[nextAt]?.id === spells.attacks[index === 0 ? 1 : 0]) nextAt = (nextAt + 1) % list.length
+    const next = list[nextAt]
+    const attacks: [string, string] = [spells.attacks[0], spells.attacks[1]]
+    if (role === 'attack') attacks[index] = next.id
+    const reason = setSpellLoadout({
+      attacks,
+      control: role === 'control' ? next.id : spells.control,
+      movement: role === 'movement' ? next.id : spells.movement,
+    })
+    setNotice(reason ?? '')
+    if (!reason) sfx.confirm()
+  }
 
   return (
     <div className={`app looking-glass ${openSlot ? 'inspecting' : ''}`}>
@@ -272,45 +253,95 @@ export function LookingGlass() {
 
       <header className="lg-top">
         <ProfileMark />
-        <StatPills health={stats.health} defence={stats.defence} offence={stats.offence} />
+        <StatPills
+          health={Math.round(stats.health)}
+          defence={Math.round(stats.defense * 10) / 10}
+          offence={Math.round(stats.offense * 10) / 10}
+          speed={Math.round(stats.speed * 10) / 10}
+        />
       </header>
 
       <div className={`lg-wand ${openSlot ? 'gone' : ''}`}>
-        <div className="lg-slot filled">
+        <button
+          className={`lg-slot ${equipped.wand ? 'filled' : 'empty'}`}
+          onClick={() => {
+            sfx.ui()
+            setOpenSlot('wand')
+          }}
+        >
           <div className="lg-slot-label">Wand</div>
           <div className="lg-slot-face">
             <WandGlyph />
+            <span className="lg-slot-name">{equipped.wand ? GEAR_BY_ID[equipped.wand]?.name : 'Empty'}</span>
           </div>
-        </div>
+        </button>
       </div>
-      <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>{slotCards(leftSlots)}</div>
-      <div className={`lg-slots right ${openSlot ? 'gone' : ''}`}>{slotCards(rightSlots)}</div>
+      <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>{slotCards(LEFT_SLOTS)}</div>
+      <div className={`lg-slots right ${openSlot ? 'gone' : ''}`}>{slotCards(RIGHT_SLOTS)}</div>
 
       {openSlot && (
-        <aside className="lg-rail">
-          <div className="lg-tiles">
-            <AssetTile
-              asset={null}
-              selected={loadout[openSlot] === null}
-              onPick={() => {
-                sfx.ui()
-                setSlot(openSlot, null)
-              }}
-            />
-            {ASSETS_BY_SLOT[openSlot].map((asset) => (
-              <AssetTile
-                key={asset.id}
-                asset={asset}
-                selected={loadout[openSlot] === asset.id}
-                onPick={() => {
-                  sfx.confirm()
-                  setSlot(openSlot, asset.id)
-                }}
-              />
-            ))}
+        <aside className="lg-rail catalog">
+          <h3>{GEAR_LABEL[openSlot]}</h3>
+          {notice && <p className="lg-note">{notice}</p>}
+          <div className="lg-catalog">
+            {gearForSlot(openSlot)
+              .filter((item) => owned.includes(item.id))
+              .map((item) => {
+                const on = equipped[openSlot] === item.id
+                const locked = level < item.level
+                const cmp = compareEquip(equippedItems(accountOf(useGame.getState())), openSlot, item)
+                return (
+                  <button
+                    key={item.id}
+                    className={`lg-item ${on ? 'equipped' : ''} ${locked ? 'locked' : ''}`}
+                    onClick={() => {
+                      const reason = equipGear(openSlot, item.id)
+                      setNotice(reason ?? '')
+                      if (reason) sfx.ui()
+                      else sfx.confirm()
+                    }}
+                  >
+                    <b>
+                      {item.name}
+                      <i>{on ? 'Equipped' : locked ? `Level locked · ${item.level}` : 'Owned'}</i>
+                    </b>
+                    <span>
+                      Tier {item.tier} · level {item.level}
+                    </span>
+                    <span>
+                      HP {formatStat('health', item.stats.health)} · Def {formatStat('defense', item.stats.defense)} · Off {formatStat('offense', item.stats.offense)} · Spd {formatStat('speed', item.stats.speed)}
+                    </span>
+                    <span>
+                      {EFFECT_LABEL[item.effect]}
+                      {item.active ? ` · active ${item.magnitude}s, V, 30s cooldown` : ''}
+                    </span>
+                    <span className="muted">{item.blurb}</span>
+                    {cmp.notes.map((n) => (
+                      <span key={n.key}>
+                        Cap holds {n.key} at {formatStat(n.key, cmp.after[n.key])}. {formatStat(n.key, n.discarded)} is not applied.
+                      </span>
+                    ))}
+                  </button>
+                )
+              })}
           </div>
         </aside>
       )}
+
+      <div className={`lg-loadout ${openSlot ? 'gone' : ''}`}>
+        <div>
+          <span>Starting spells</span>
+          <button onClick={() => cycleSpell('attack', 0)}>{spellName(spells.attacks[0])}</button>
+          <button onClick={() => cycleSpell('attack', 1)}>{spellName(spells.attacks[1])}</button>
+          <button onClick={() => cycleSpell('control', 0)}>{spellName(spells.control)}</button>
+          <button onClick={() => cycleSpell('movement', 0)}>{spellName(spells.movement)}</button>
+        </div>
+        <p>
+          Talents {BRANCHES.map((b) => TALENT_BY_ID[picks[b.id] ?? '']?.name ?? 'open').join(' · ')}
+          {' · '}
+          {robe?.active === 'veilweave' ? `Veilweave ${robe.magnitude}s on V` : 'No active ability'}
+        </p>
+      </div>
 
       <div className="lg-dock">
         <div className="lg-dock-row">
@@ -393,7 +424,7 @@ export function LookingGlass() {
           onClick={() => {
             sfx.ui()
             if (openSlot) setOpenSlot(null)
-            else setPhase('menu')
+            else setPhase(useGame.getState().hub === 'lobby' ? 'lobby' : 'menu')
           }}
         >
           Back

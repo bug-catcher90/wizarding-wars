@@ -60,14 +60,18 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       title: hud.endTitle,
       detail: hud.endDetail,
       kills: hud.kills,
-      placed: hud.alive,
+      placed: hud.placement,
       teamId: hud.teamId,
       aliveCount: hud.alive,
+      assists: hud.assists,
+      revives: hud.revives,
+      grantId: hud.grantId,
+      participated: hud.participated || hud.won,
     })
-  }, [hud.ended, hud.won, hud.endTitle, hud.endDetail, hud.kills, hud.alive, hud.teamId, endMatch])
+  }, [hud.ended, hud.won, hud.endTitle, hud.endDetail, hud.kills, hud.alive, hud.teamId, hud.placement, hud.assists, hud.revives, hud.grantId, hud.participated, endMatch])
 
   return (
-    <div className="hud">
+    <div className={`hud${hud.obscured ? ' obscured' : ''}${hud.veilOn ? ' veiled' : ''}`}>
       {!locked && (
         <button className="lock-hint" onClick={onLock}>
           Click to bind wand and gaze
@@ -102,9 +106,10 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
             <>
               <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
               <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck · <kbd>Q</kbd> dodge</div>
-              <div><kbd>1-4</kbd> switch spell · <kbd>LMB</kbd> cast</div>
-              <div><kbd>RMB</kbd> Protego</div>
-              <div><kbd>E</kbd> loot / stations · <kbd>R</kbd> potion · <kbd>G</kbd> trap</div>
+              <div><kbd>1-4</kbd> spells · <kbd>LMB</kbd> cast · <kbd>F</kbd> bolt</div>
+              <div><kbd>RMB</kbd> ward</div>
+              <div><kbd>E</kbd> loot · <kbd>R</kbd> heal · <kbd>T</kbd> haste · <kbd>Y</kbd> cleanse · <kbd>U</kbd> spore</div>
+              <div><kbd>G</kbd> trap · <kbd>V</kbd> Veilweave</div>
             </>
           )}
           <div><kbd>H</kbd> hide this</div>
@@ -119,7 +124,7 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       <div className="spellbar">
         {hud.spells.map((s, i) => (
           <div
-            key={s.id}
+            key={`${i}-${s.id}`}
             className={`slot${i === hud.spellIndex ? ' active' : ''}`}
             style={{ boxShadow: `inset 0 0 12px ${s.color}` }}
           >
@@ -128,6 +133,14 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
             {s.cd > 0 && <div className="cd">{s.cd.toFixed(1)}</div>}
           </div>
         ))}
+      </div>
+      <div className="kitbar">
+        <span>Atk {hud.ammo.attack}</span>
+        <span>Ctl {hud.ammo.control}</span>
+        <span>Mov {hud.ammo.movement}</span>
+        <span>Heal {hud.supplies.heal}</span>
+        <span>Trap {hud.supplies.snare + hud.supplies.blast}</span>
+        {(hud.veilCd > 0 || hud.veilOn) && <span>Veil {hud.veilOn ? 'on' : `${hud.veilCd.toFixed(0)}s`} · V</span>}
       </div>
       <div className="toasts">
         {hud.toasts.map((t) => (

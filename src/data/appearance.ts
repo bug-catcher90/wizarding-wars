@@ -76,6 +76,7 @@ export const HAIR_COLORS: Swatch[] = [
   { id: 'silver', name: 'Silver', color: '#c6c9cf' },
   { id: 'plum', name: 'Plum', color: '#4a2147' },
   { id: 'midnight', name: 'Midnight', color: '#1a2a4d' },
+  { id: 'gilded-hair', name: 'Gilded', color: '#e4c56a' },
 ]
 
 export const EYE_COLORS: Swatch[] = [

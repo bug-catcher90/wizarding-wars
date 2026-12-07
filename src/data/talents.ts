@@ -1,4 +1,5 @@
-/** Conservatory talents. Recorded on the profile; they do not yet change a match. */
+import { BALANCE, xpToNext, MAX_LEVEL } from './balance'
+import { BRANCH_IDS } from './branches'
 
 export type TalentCategoryId = 'duelcraft' | 'warding' | 'charms' | 'veilcraft' | 'fieldcraft'
 
@@ -194,14 +195,11 @@ export const TALENTS_BY_CATEGORY = TALENT_CATEGORIES.reduce(
 )
 
 /** XP needed to leave this level. */
-export function xpToNext(level: number) {
-  return 80 + level * 40
-}
+export { xpToNext, MAX_LEVEL }
 
-export const MAX_LEVEL = 40
-
-export function talentPointsOf(level: number, unlocked: Record<string, boolean>) {
-  return Math.max(0, level - Object.keys(unlocked).filter((id) => unlocked[id] && TALENT_BY_ID[id]).length)
+export function talentPointsOf(_level: number, unlocked: Record<string, boolean>) {
+  const spent = Object.keys(unlocked).filter((id) => unlocked[id] && BRANCH_IDS.has(id)).length
+  return Math.max(0, BALANCE.talents.points - spent)
 }
 
 export function canUnlock(talent: Talent, level: number, unlocked: Record<string, boolean>, points: number) {

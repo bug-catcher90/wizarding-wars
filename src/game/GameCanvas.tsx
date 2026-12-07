@@ -1,9 +1,11 @@
 import { Canvas } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useState } from 'react'
+import { bracketForLevels } from '../data/balance'
+import { PRACTICE_SQUAD } from '../data/squad'
 import { GameEngine } from './engine'
 import { MatchWorld } from './scene/World'
 import { HUD } from '../ui/HUD'
-import { useGame } from '../state/store'
+import { accountOf, useGame } from '../state/store'
 import { sfx } from './audio'
 import { useCanvasQuality } from './graphics'
 
@@ -19,9 +21,12 @@ export function GameCanvas() {
         teamId: cfg.assignedTeam,
         serverId: cfg.selectedServer,
         mode: cfg.selectedGame === 'duel-circle' ? 'duel' : 'wardfall',
+        account: accountOf(cfg),
+        bracketTier: bracketForLevels([cfg.level, ...PRACTICE_SQUAD.map((m) => m.level)]).gearTier,
       }),
     [cfg.playerName, cfg.selectedArchetype, cfg.assignedTeam, cfg.selectedServer, cfg.selectedGame],
   )
+  if (import.meta.env.DEV) (globalThis as { __WW_ENGINE__?: GameEngine }).__WW_ENGINE__ = engine
   const [hud, setHud] = useState(() => engine.hud())
   const [locked, setLocked] = useState(false)
   const toggleHelp = useGame((s) => s.toggleHelp)

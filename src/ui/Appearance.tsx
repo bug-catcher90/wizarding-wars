@@ -13,6 +13,7 @@ import {
   type Gender,
   type WandHand,
 } from '../data/appearance'
+import { BALANCE } from '../data/balance'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
 import { EyeGlyph, GenderGlyph, HandGlyph, HudBack, HudBtn } from './HudChrome'
@@ -44,8 +45,10 @@ function Swatch({ color, selected, label, onPick }: { color: string; selected: b
 
 export function AppearancePage() {
   const look = useGame((s) => s.appearance)
+  const cosmetics = useGame((s) => s.cosmetics)
   const setAppearance = useGame((s) => s.setAppearance)
   const setPhase = useGame((s) => s.setPhase)
+  const hairColors = HAIR_COLORS.filter((c) => c.id !== BALANCE.cosmeticId || cosmetics.includes(BALANCE.cosmeticId))
   const [yaw, setYaw] = useState(0)
   const [panel, setPanel] = useState<Panel>('gender')
 
@@ -165,7 +168,7 @@ export function AppearancePage() {
               ))}
             </div>
             <div className="ap-swatches">
-              {HAIR_COLORS.map((c) => (
+              {hairColors.map((c) => (
                 <Swatch key={c.id} color={c.color} selected={look.hairColor === c.id} label={c.name} onPick={() => pick({ hairColor: c.id })} />
               ))}
             </div>

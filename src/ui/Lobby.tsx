@@ -1,6 +1,11 @@
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Suspense, useEffect, type ReactNode } from 'react'
+import { bracketForLevels } from '../data/balance'
+import { GEAR_BY_ID } from '../data/gearCatalog'
+import { CATALOG_BY_ID } from '../data/spellKit'
+import { PRACTICE_SQUAD } from '../data/squad'
+import { TALENT_BY_ID } from '../data/branches'
 import { GAME_MODES } from '../data/servers'
 import { Atmosphere } from '../game/scene/Castle'
 import { sfx, unlockAudio } from '../game/audio'
@@ -55,10 +60,11 @@ export function TitleScreen() {
   )
 }
 
-const MENU: { phase: 'appearance' | 'gear' | 'skills' | 'settings' | 'gameSelect'; label: string }[] = [
+const MENU: { phase: 'appearance' | 'gear' | 'skills' | 'rewards' | 'settings' | 'gameSelect'; label: string }[] = [
   { phase: 'appearance', label: 'Appearance' },
   { phase: 'gear', label: 'Gear' },
-  { phase: 'skills', label: 'Skills' },
+  { phase: 'skills', label: 'Talents' },
+  { phase: 'rewards', label: 'Rewards' },
   { phase: 'settings', label: 'Settings' },
   { phase: 'gameSelect', label: 'Go to War' },
 ]
@@ -104,8 +110,11 @@ export function MainMenu() {
 export function GameSelect() {
   const selected = useGame((s) => s.selectedGame)
   const select = useGame((s) => s.selectGame)
-  const start = useGame((s) => s.startMatch)
   const setPhase = useGame((s) => s.setPhase)
+  const enterLobby = () => {
+    sfx.confirm()
+    setPhase('lobby')
+  }
   const chosen = GAME_MODES.find((m) => m.id === selected)
   return (
     <Stage>
@@ -127,9 +136,8 @@ export function GameSelect() {
               }}
               onDoubleClick={() => {
                 if (m.locked) return
-                sfx.confirm()
                 select(m.id)
-                start()
+                enterLobby()
               }}
             >
               <div className="tag">{m.tag}</div>
@@ -142,12 +150,9 @@ export function GameSelect() {
           <button
             className="btn primary"
             disabled={!chosen || chosen.locked}
-            onClick={() => {
-              sfx.confirm()
-              start()
-            }}
+            onClick={enterLobby}
           >
-            Play
+            Continue
           </button>
         </div>
         <HudBack>
@@ -159,6 +164,65 @@ export function GameSelect() {
           >
             Back
           </HudBtn>
+        </HudBack>
+      </div>
+    </Stage>
+  )
+}
+
+export function WarLobby() {
+  const name = useGame((s) => s.playerName)
+  const level = useGame((s) => s.level)
+  const ready = useGame((s) => s.ready)
+  const setReady = useGame((s) => s.setReady)
+  const start = useGame((s) => s.startMatch)
+  const setPhase = useGame((s) => s.setPhase)
+  const equipped = useGame((s) => s.equipped)
+  const picks = useGame((s) => s.talentPicks)
+  const spells = useGame((s) => s.spells)
+  const mode = useGame((s) => s.selectedGame)
+  const members = [{ name: name.trim() || 'You', level }, ...PRACTICE_SQUAD]
+  const bracket = bracketForLevels(members.map((m) => m.level))
+  const gear = Object.values(equipped)
+    .map((id) => (id ? GEAR_BY_ID[id]?.name : null))
+    .filter(Boolean)
+    .join(', ')
+  return (
+    <Stage>
+      <div className="overlay lobby">
+        <div className="filigree sort-stage">
+          <p className="kicker">{mode === 'duel-circle' ? 'Duel Circle' : 'Courtyard of Veils'}</p>
+          <h1 className="title" style={{ fontSize: 42 }}>Lobby</h1>
+          <p>Bracket {bracket.name}. Gear found in this match is tier {bracket.gearTier}.</p>
+          <ul className="result-list">
+            {members.map((m) => (
+              <li key={m.name}>
+                {m.name} · level {m.level}
+                {m.name === (name.trim() || 'You') ? (ready ? ' · ready' : ' · not ready') : ' · ready'}
+              </li>
+            ))}
+          </ul>
+          <p>{gear}</p>
+          <p>
+            {CATALOG_BY_ID[spells.attacks[0]]?.name}, {CATALOG_BY_ID[spells.attacks[1]]?.name}, {CATALOG_BY_ID[spells.control]?.name},{' '}
+            {CATALOG_BY_ID[spells.movement]?.name}
+          </p>
+          <p>
+            {[picks.combat, picks.survival, picks.teamwork].map((id) => (id ? TALENT_BY_ID[id]?.name : 'No talent')).join(' · ')}
+          </p>
+          <div className="row">
+            <button className="btn" onClick={() => setPhase('gear')}>Gear</button>
+            <button className="btn" onClick={() => setPhase('skills')}>Talents</button>
+            <button className={`btn ${ready ? 'primary' : ''}`} onClick={() => setReady(!ready)}>
+              {ready ? 'Ready' : 'Ready up'}
+            </button>
+            <button className="btn primary" disabled={!ready} onClick={() => { sfx.confirm(); start() }}>
+              Start
+            </button>
+          </div>
+        </div>
+        <HudBack>
+          <HudBtn onClick={() => setPhase('gameSelect')}>Back</HudBtn>
         </HudBack>
       </div>
     </Stage>

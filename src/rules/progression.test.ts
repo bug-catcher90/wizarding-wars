@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { BALANCE } from '../data/balance.ts'
+import { GEAR, GEAR_BY_ID, GEAR_SLOTS, STARTER_IDS } from '../data/gearCatalog.ts'
+import { DEFAULT_SPELLS } from '../data/spellKit.ts'
+import {
+  assignSpells,
+  claimPickup,
+  compareEquip,
+  directDamage,
+  equipOwned,
+  freshAccount,
+  grantPurchasedBox,
+  openBox,
+  resolveStats,
+  settleMatch,
+  sumGear,
+} from './progression.ts'
+
+test('catalog has two different builds in every slot and tier', () => {
+  assert.equal(GEAR.length, 42)
+  for (const slot of GEAR_SLOTS) {
+    for (const tier of [1, 2, 3] as const) {
+      const pair = GEAR.filter((g) => g.slot === slot && g.tier === tier)
+      assert.equal(pair.length, 2)
+      assert.equal(pair[0].level, BALANCE.tiers[tier].level)
+      const spent = Object.values(pair[0].points).reduce((n, v) => n + v, 0)
+      assert.equal(spent, BALANCE.tiers[tier].budget)
+      const used = Object.values(pair[0].points).filter((v) => v > 0).length
+      if (used > 1) assert.notDeepEqual(pair[0].stats, pair[1].stats)
+      assert.notEqual(pair[0].effect, pair[1].effect)
+    }
+  }
+})
+
+test('stats cap defense, offense, and gear speed', () => {
+  const wand = GEAR.find((g) => g.slot === 'wand' && g.tier === 3)!
+  const resolved = resolveStats(sumGear(Array.from({ length: 12 }, () => wand)))
+  assert.equal(resolved.offense, BALANCE.caps.offense)
+  assert.ok((resolved.capped.offense ?? 0) > 0)
+  assert.ok(resolved.defense <= BALANCE.caps.defense)
+  assert.ok(resolved.speed <= BALANCE.caps.speed)
+  assert.equal(directDamage(20, 0, 1, 0), 20)
+  assert.equal(Math.round(directDamage(20, 10, 1, 0) * 10) / 10, 22)
+})
+
+test('owned gear can be equipped and level-locked gear cannot', () => {
+  const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
+  const starter = GEAR_BY_ID[STARTER_IDS[0]]
+  const other = GEAR.find((g) => g.slot === starter.slot && g.id !== starter.id && g.tier === 1)!
+  const missing = equipOwned(account, other.id, other.slot)
+  assert.equal(missing.ok, false)
+  const lockedItem = GEAR.find((g) => g.tier === 3)!
+  const holding = { ...account, owned: [...account.owned, lockedItem.id] }
+  const locked = equipOwned(holding, lockedItem.id, lockedItem.slot)
+  assert.equal(locked.ok, false)
+  assert.match(locked.reason ?? '', /level/i)
+  const owned = { ...account, owned: [...account.owned, other.id] }
+  const equipped = equipOwned(owned, other.id, other.slot)
+  assert.equal(equipped.ok, true)
+  assert.equal(equipped.account.equipped[other.slot], other.id)
+  const notes = compareEquip([starter], starter.slot, other)
+  assert.ok(notes.after.health >= BALANCE.base.health)
+})
+
+test('spell slots reject the wrong role', () => {
+  const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
+  const bad = assignSpells(account, { attacks: ['ember-lance', 'skybind'], control: 'skybind', movement: 'rift-step' })
+  assert.equal(bad.ok, false)
+  const good = assignSpells(account, { attacks: ['thunder-orb', 'frost-shard'], control: 'downfall', movement: 'gale-leap' })
+  assert.equal(good.ok, true)
+  assert.equal(good.account.spells.attacks[0], 'thunder-orb')
+})
+
+test('match rewards grant once and ignore a repeat', () => {
+  const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
+  const report = { grantId: 'match-a', placement: 1 as const, eliminations: 2, assists: 1, revives: 1, participated: true }
+  const first = settleMatch(account, report)
+  const second = settleMatch(first.account, report)
+  assert.equal(second.already, true)
+  assert.equal(second.account.gold, first.account.gold)
+  assert.equal(second.account.xp, first.account.xp)
+  assert.ok(first.receipt.xp > 0)
+  assert.ok(first.receipt.gold > 0)
+  const idle = settleMatch(account, { ...report, grantId: 'match-b', participated: false, eliminations: 0, assists: 0, revives: 0 })
+  assert.equal(idle.receipt.xp, 0)
+  assert.equal(idle.receipt.gold, 0)
+})
+
+test('opening a box is idempotent and duplicates pay currency', () => {
+  const account = { ...freshAccount(STARTER_IDS, DEFAULT_SPELLS), boxes: 2 }
+  const rng = () => 0
+  const first = openBox(account, 'open-1', rng, GEAR)
+  assert.equal(first.ok, true)
+  assert.equal(first.receipt?.tier, 1)
+  const retry = openBox(first.account, 'open-1', rng, GEAR)
+  assert.equal(retry.account.boxes, first.account.boxes)
+  assert.equal(retry.account.gold, first.account.gold)
+  const owned = first.receipt?.itemId
+  const again = openBox({ ...first.account, boxes: first.account.boxes }, 'open-2', () => 0, GEAR.filter((g) => g.id === owned))
+  assert.equal(again.receipt?.duplicate, true)
+  assert.equal(again.account.gold, first.account.gold + BALANCE.gold.duplicate[0])
+  assert.equal(again.account.owned.filter((id) => id === owned).length, 1)
+})
+
+test('a purchase charges once and refuses a negative balance', () => {
+  const poor = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
+  poor.gold = 10
+  const refused = grantPurchasedBox(poor, 'buy-1')
+  assert.equal(refused.ok, false)
+  assert.equal(refused.account.gold, 10)
+  const rich = { ...poor, gold: 300 }
+  const bought = grantPurchasedBox(rich, 'buy-2')
+  assert.equal(bought.ok, true)
+  assert.equal(bought.account.gold, 0)
+  assert.equal(bought.account.boxes, 1)
+  const retry = grantPurchasedBox(bought.account, 'buy-2')
+  assert.equal(retry.ok, true)
+  assert.equal(retry.account.gold, 0)
+  assert.equal(retry.account.boxes, 1)
+})
+
+test('two actors cannot collect the same pickup', () => {
+  const pickups = [{ id: 'gem', claimedBy: null as string | null }]
+  assert.equal(claimPickup(pickups, 'gem', 'a'), true)
+  assert.equal(claimPickup(pickups, 'gem', 'b'), false)
+  assert.equal(pickups[0].claimedBy, 'a')
+})

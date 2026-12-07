@@ -11,6 +11,8 @@ export type Phase =
   | 'teamSorting'
   | 'lookingGlass'
   | 'match'
+  | 'lobby'
+  | 'rewards'
   | 'results'
 
 export type ElementKind = 'fire' | 'ice' | 'lightning' | 'force' | 'air' | 'utility'

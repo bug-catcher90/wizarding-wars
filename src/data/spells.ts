@@ -1,4 +1,5 @@
 import type { SpellDef } from './types'
+import { CATALOG_SPELLS } from './spellKit'
 
 export const SPELLS: SpellDef[] = [
   {
@@ -241,6 +242,22 @@ export const SPELLS: SpellDef[] = [
     control: 0.15,
     color: '#ffd27a',
   },
+  ...CATALOG_SPELLS.map((s) => ({
+    id: s.id,
+    name: s.name,
+    element: s.element,
+    kind: s.kind,
+    description: s.description,
+    damage: s.damage,
+    heal: 0,
+    stamina: 0,
+    cooldown: s.cooldown,
+    speed: Math.max(s.speed, 0.01),
+    radius: s.radius,
+    range: s.range,
+    control: s.role === 'control' ? 0.8 : 0,
+    color: s.color,
+  })),
 ]
 
 export const SPELL_BY_ID = Object.fromEntries(SPELLS.map((s) => [s.id, s]))

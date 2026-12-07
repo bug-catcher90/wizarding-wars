@@ -1,18 +1,22 @@
 import { useEffect } from 'react'
 import { useGame } from './state/store'
 import { AppearancePage } from './ui/Appearance'
-import { GameSelect, MainMenu, TitleScreen } from './ui/Lobby'
+import { GameSelect, MainMenu, TitleScreen, WarLobby } from './ui/Lobby'
+import { RewardsPage } from './ui/Rewards'
 import { LookingGlass } from './ui/LookingGlass'
 import { Results } from './ui/Results'
 import { SettingsPage } from './ui/SettingsPage'
 import { SkillsPage } from './ui/Skills'
 import { GameCanvas } from './game/GameCanvas'
 
-const MENU_HASH: Record<string, 'menu' | 'appearance' | 'gear' | 'skills' | 'settings'> = {
+const MENU_HASH: Record<string, 'menu' | 'appearance' | 'gear' | 'skills' | 'settings' | 'rewards' | 'lobby'> = {
   menu: 'menu',
   appearance: 'appearance',
   gear: 'gear',
   skills: 'skills',
+  talents: 'skills',
+  rewards: 'rewards',
+  lobby: 'lobby',
   settings: 'settings',
   wardrobe: 'gear',
   'looking-glass': 'gear',
@@ -56,6 +60,8 @@ export default function App() {
   if (phase === 'appearance') return <AppearancePage />
   if (phase === 'gear' || phase === 'lookingGlass') return <LookingGlass />
   if (phase === 'skills') return <SkillsPage />
+  if (phase === 'rewards') return <RewardsPage />
+  if (phase === 'lobby') return <WarLobby />
   if (phase === 'settings') return <SettingsPage />
   if (phase === 'gameSelect' || phase === 'serverSelect' || phase === 'characterSelect' || phase === 'teamSorting') {
     return <GameSelect />

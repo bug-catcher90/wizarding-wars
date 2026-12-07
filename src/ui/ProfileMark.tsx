@@ -38,6 +38,7 @@ export function ProfileMark({ editable }: { editable?: boolean }) {
   const level = useGame((s) => s.level)
   const xp = useGame((s) => s.xp)
   const gold = useGame((s) => s.gold)
+  const boxes = useGame((s) => s.boxes)
   const talents = useGame((s) => s.talents)
   const points = talentPointsOf(level, talents)
   return (
@@ -61,7 +62,7 @@ export function ProfileMark({ editable }: { editable?: boolean }) {
           {gold.toLocaleString()}
         </p>
         <p className="lg-gold">
-          {points} talent {points === 1 ? 'point' : 'points'}
+          {points} talent {points === 1 ? 'point' : 'points'} · {boxes} {boxes === 1 ? 'box' : 'boxes'}
         </p>
       </div>
     </div>
