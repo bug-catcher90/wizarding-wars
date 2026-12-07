@@ -172,6 +172,13 @@ export function SettingsPage() {
               onChange={(e) => setSettings({ invertY: e.target.checked })}
             />
           </Row>
+          <Row label="Reduced motion" hint="Turns off head bob and camera impulse.">
+            <input
+              type="checkbox"
+              checked={settings.reducedMotion}
+              onChange={(e) => setSettings({ reducedMotion: e.target.checked })}
+            />
+          </Row>
         </div>
         <div className="set-card">
           <p className="set-group">{padOn ? 'Controller' : 'Keyboard and mouse'}</p>

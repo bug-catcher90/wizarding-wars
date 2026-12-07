@@ -21,6 +21,7 @@ export type PlayerKit = {
   burnFrom: string
   liftUntil: number
   liftImmuneUntil: number
+  liftBase: number
   slowUntil: number
   slowPct: number
   invisibleUntil: number
@@ -78,6 +79,7 @@ export function makeKit(account: Account): PlayerKit {
     burnFrom: '',
     liftUntil: 0,
     liftImmuneUntil: 0,
+    liftBase: 0,
     slowUntil: 0,
     slowPct: 0,
     invisibleUntil: 0,

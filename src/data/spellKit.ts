@@ -20,172 +20,115 @@ export type CatalogSpell = {
 }
 
 export const CATALOG_SPELLS: CatalogSpell[] = [
-  {
-    id: 'ember-lance',
-    name: 'Ember Lance',
-    role: 'attack',
-    element: 'fire',
-    kind: 'projectile',
-    description: 'A fast lance. 20 damage, then 6 burn over 3 seconds. Burn refreshes and does not stack.',
-    damage: BALANCE.spells.ember.damage,
-    cooldown: BALANCE.spells.ember.cooldown,
-    cost: BALANCE.spells.ember.cost,
-    speed: 36,
-    range: 24,
-    radius: 0.28,
-    color: '#ff6a2a',
-  },
-  {
-    id: 'frost-shard',
-    name: 'Frost Shard',
-    role: 'attack',
-    element: 'ice',
-    kind: 'projectile',
-    description: '18 damage and a 20% slow for 1.5 seconds.',
-    damage: BALANCE.spells.frost.damage,
-    cooldown: BALANCE.spells.frost.cooldown,
-    cost: BALANCE.spells.frost.cost,
-    speed: 32,
-    range: 22,
-    radius: 0.28,
-    color: '#7fd7ff',
-  },
-  {
-    id: 'thunder-orb',
-    name: 'Thunder Orb',
-    role: 'attack',
-    element: 'lightning',
-    kind: 'projectile',
-    description: 'A slower orb. 28 damage at the center, 12 at the edge of 2.5 meters. Costs 2 charges.',
-    damage: BALANCE.spells.thunder.center,
-    cooldown: BALANCE.spells.thunder.cooldown,
-    cost: BALANCE.spells.thunder.cost,
-    speed: 14,
-    range: 18,
-    radius: BALANCE.spells.thunder.radius,
-    color: '#ffe566',
-  },
-  {
-    id: 'skybind',
-    name: 'Skybind',
-    role: 'control',
-    element: 'force',
-    kind: 'control',
-    description: 'Lifts one enemy for 1.2 seconds. They can still aim, cast, and ward. A lift cannot be reapplied for 3 seconds after it ends.',
-    damage: 0,
-    cooldown: BALANCE.spells.skybind.cooldown,
-    cost: BALANCE.spells.skybind.cost,
-    speed: 22,
-    range: 16,
-    radius: 0.35,
-    color: '#c4b5fd',
-  },
-  {
-    id: 'downfall',
-    name: 'Downfall',
-    role: 'control',
-    element: 'force',
-    kind: 'control',
-    description: 'Marks a small area. After a 0.7-second warning it deals 16 damage, interrupts casting, and slams a suspended target for 12 more.',
-    damage: BALANCE.spells.downfall.damage,
-    cooldown: BALANCE.spells.downfall.cooldown,
-    cost: BALANCE.spells.downfall.cost,
-    speed: 0,
-    range: 14,
-    radius: 2.2,
-    color: '#8b6cff',
-  },
-  {
-    id: 'repulse',
-    name: 'Repulse',
-    role: 'control',
-    element: 'air',
-    kind: 'control',
-    description: 'A short cone. 8 damage and a push, plus 8 if they hit a wall.',
-    damage: BALANCE.spells.repulse.damage,
-    cooldown: BALANCE.spells.repulse.cooldown,
-    cost: BALANCE.spells.repulse.cost,
-    speed: 0,
-    range: 4.2,
-    radius: 0.7,
-    color: '#b8f0d8',
-  },
-  {
-    id: 'rift-step',
-    name: 'Rift Step',
-    role: 'movement',
-    element: 'air',
-    kind: 'dash',
-    description: 'Teleport up to 6 meters along your aim, stopping before solid ground. The destination flashes.',
-    damage: 0,
-    cooldown: BALANCE.spells.rift.cooldown,
-    cost: BALANCE.spells.rift.cost,
-    speed: 0,
-    range: BALANCE.spells.rift.distance,
-    radius: 0,
-    color: '#e8fff4',
-  },
-  {
-    id: 'gale-leap',
-    name: 'Gale Leap',
-    role: 'movement',
-    element: 'air',
-    kind: 'dash',
-    description: 'Launch upward and forward on a visible trail of air.',
-    damage: 0,
-    cooldown: BALANCE.spells.gale.cooldown,
-    cost: BALANCE.spells.gale.cost,
-    speed: 0,
-    range: BALANCE.spells.gale.forward,
-    radius: 0,
-    color: '#d7fff0',
-  },
+  attack('arc', 'Arc', 'force', 'Full direct damage. The wand decides the firing pattern.', '#f4efe2'),
+  attack('ember', 'Ember', 'fire', '85% direct damage, then 6 burn over 3 seconds.', '#ff6a2a'),
+  attack('rime', 'Rime', 'ice', '85% direct damage and a 15% slow for 1 second.', '#7fd7ff'),
+  attack('rend', 'Rend', 'lightning', '90% direct damage, and half again against wards, barriers, and traps.', '#e7d2ff'),
+  utility('skybind', 'Skybind', 'control', 'force', 'control', 'Lifts a target about 1.2 meters for 0.9 seconds. They can still aim, cast, and ward.', BALANCE.spells.skybind),
+  utility('downfall', 'Downfall', 'control', 'force', 'aoe', 'A marked circle strikes 0.65 seconds after release.', BALANCE.spells.downfall),
+  utility('repulse', 'Repulse', 'control', 'air', 'control', 'A short cone that pushes and can add a wall hit.', BALANCE.spells.repulse),
+  utility('frostbind', 'Frostbind', 'control', 'ice', 'projectile', '10 damage and a 30% slow for 1.5 seconds.', BALANCE.spells.frostbind),
+  utility('prism-wall', 'Prism Wall', 'control', 'utility', 'control', 'A short barrier. It stops bolts from both teams and lets people through.', BALANCE.spells.prism),
+  utility('echo-mark', 'Echo Mark', 'control', 'utility', 'projectile', 'Reveals a target to the squad. Invisibility ends the mark.', BALANCE.spells.echo),
+  utility('rift-step', 'Rift Step', 'movement', 'air', 'dash', 'Step up to 6 meters along aim. The path is checked and the arrival is visible.', BALANCE.spells.rift),
+  utility('gale-leap', 'Gale Leap', 'movement', 'air', 'dash', 'A high leap with its own arc. Attacks are legal again after recovery, even in the air.', BALANCE.spells.gale),
 ]
+
+function attack(id: string, name: string, element: CatalogSpell['element'], description: string, color: string): CatalogSpell {
+  return { id, name, role: 'attack', element, kind: 'projectile', description, damage: 0, cooldown: 0, cost: 1, speed: 0, range: 0, radius: 0.3, color }
+}
+
+function utility(
+  id: string,
+  name: string,
+  role: SpellRole,
+  element: CatalogSpell['element'],
+  kind: CatalogSpell['kind'],
+  description: string,
+  spec: { cooldown: number; speed?: number; range?: number; distance?: number; length?: number; damage?: number; radius?: number },
+): CatalogSpell {
+  return {
+    id,
+    name,
+    role,
+    element,
+    kind,
+    description,
+    damage: spec.damage ?? 0,
+    cooldown: spec.cooldown,
+    cost: 0,
+    speed: spec.speed ?? 0,
+    range: spec.range ?? spec.distance ?? spec.length ?? 0,
+    radius: spec.radius ?? 0.4,
+    color: '#d4b15a',
+  }
+}
 
 export const CATALOG_BY_ID = Object.fromEntries(CATALOG_SPELLS.map((s) => [s.id, s])) as Record<string, CatalogSpell>
 
-/** One wand's wheel: four slots, any of which may be empty. */
+/** Four unrestricted slots. One set for the loadout. */
 export type SpellSet = [string | null, string | null, string | null, string | null]
-/** Two wands. A match shows the wand in hand, and the mouse wheel swaps wands. */
-export type SpellLoadout = { sets: [SpellSet, SpellSet] }
+export type SpellLoadout = { slots: SpellSet }
 
 export const DEFAULT_SPELLS: SpellLoadout = {
-  sets: [
-    ['ember-lance', 'frost-shard', 'skybind', 'rift-step'],
-    ['thunder-orb', 'downfall', 'repulse', 'gale-leap'],
-  ],
+  slots: ['ember', 'rime', 'skybind', 'rift-step'],
 }
 
-function knownSpell(id: unknown) {
-  return typeof id === 'string' && CATALOG_BY_ID[id] ? id : null
+const LEGACY_SPELL: Record<string, string> = {
+  'ember-lance': 'ember',
+  'frost-shard': 'rime',
+  'thunder-orb': 'arc',
 }
 
-function asSet(value: unknown): SpellSet {
+export type LoadoutRead = { loadout: SpellLoadout; changed: boolean; notice: string }
+
+function knownSpell(id: unknown, changed: { value: boolean }) {
+  if (typeof id !== 'string' || id === '') return null
+  const mapped = LEGACY_SPELL[id] ?? id
+  if (mapped !== id) changed.value = true
+  return CATALOG_BY_ID[mapped] ? mapped : null
+}
+
+function asSet(value: unknown, changed: { value: boolean }): SpellSet {
   const list = Array.isArray(value) ? value : []
-  return [knownSpell(list[0]), knownSpell(list[1]), knownSpell(list[2]), knownSpell(list[3])]
+  return [knownSpell(list[0], changed), knownSpell(list[1], changed), knownSpell(list[2], changed), knownSpell(list[3], changed)]
 }
 
-/** Accept a two-wand loadout, an older four-wheel save, and the two-attack loadout before that. */
-export function normalizeSpellLoadout(raw: unknown): SpellLoadout {
+const NOTICE = 'Your saved spells were updated. Only the first four slots were kept, and older spell names were matched to the current list.'
+
+/** Keep a single four-slot set. A two-set or four-set save keeps Set A and reports the change. */
+export function readSpellLoadout(raw: unknown): LoadoutRead {
+  const changed = { value: false }
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { slots?: unknown }).slots)) {
+    return { loadout: { slots: asSet((raw as { slots: unknown }).slots, changed) }, changed: changed.value, notice: changed.value ? NOTICE : '' }
+  }
   if (raw && typeof raw === 'object' && Array.isArray((raw as { sets?: unknown }).sets)) {
     const sets = (raw as { sets: unknown[] }).sets
-    return { sets: [asSet(sets[0]), asSet(sets[1] ?? DEFAULT_SPELLS.sets[1])] }
+    if (sets.length > 1) changed.value = true
+    const second = Array.isArray(sets[1]) ? sets[1].some((id) => id) : false
+    if (second) changed.value = true
+    return { loadout: { slots: asSet(sets[0], changed) }, changed: changed.value, notice: changed.value ? NOTICE : '' }
   }
   if (raw && typeof raw === 'object' && 'attacks' in raw) {
     const old = raw as { attacks?: unknown[]; control?: unknown; movement?: unknown }
     return {
-      sets: [
-        [
-          knownSpell(old.attacks?.[0]) ?? 'ember-lance',
-          knownSpell(old.attacks?.[1]) ?? 'frost-shard',
-          knownSpell(old.control) ?? 'skybind',
-          knownSpell(old.movement) ?? 'rift-step',
+      loadout: {
+        slots: [
+          knownSpell(old.attacks?.[0], changed) ?? 'ember',
+          knownSpell(old.attacks?.[1], changed) ?? 'rime',
+          knownSpell(old.control, changed) ?? 'skybind',
+          knownSpell(old.movement, changed) ?? 'rift-step',
         ],
-        asSet(DEFAULT_SPELLS.sets[1]),
-      ],
+      },
+      changed: true,
+      notice: NOTICE,
     }
   }
-  return { sets: [asSet(DEFAULT_SPELLS.sets[0]), asSet(DEFAULT_SPELLS.sets[1])] }
+  return { loadout: { slots: [...DEFAULT_SPELLS.slots] }, changed: false, notice: '' }
+}
+
+export function normalizeSpellLoadout(raw: unknown): SpellLoadout {
+  return readSpellLoadout(raw).loadout
 }
 
 export function spellsOfRole(role: SpellRole) {

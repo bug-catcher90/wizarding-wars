@@ -6,7 +6,7 @@ import { ARCHETYPES, ARCHETYPE_TEAM_BIAS } from '../data/archetypes'
 import { MAX_LEVEL } from '../data/balance'
 import { BRANCH_TALENTS, type TalentBranch } from '../data/branches'
 import { GEAR_BY_ID, STARTER_IDS, type GearSlotId } from '../data/gearCatalog'
-import { DEFAULT_SPELLS, normalizeSpellLoadout } from '../data/spellKit'
+import { DEFAULT_SPELLS, readSpellLoadout } from '../data/spellKit'
 import { SERVERS } from '../data/servers'
 import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '../data/settings'
 import { TEAMS } from '../data/teams'
@@ -67,6 +67,7 @@ type Store = {
   owned: string[]
   equipped: Record<GearSlotId, string | null>
   spells: SpellLoadout
+  loadoutNotice: string
   talentPicks: TalentPicks
   matchesPlayed: number
   cosmetics: string[]
@@ -218,6 +219,7 @@ export const useGame = create<Store>()(
       owned: INITIAL.owned,
       equipped: INITIAL.equipped,
       spells: INITIAL.spells,
+      loadoutNotice: '',
       talentPicks: INITIAL.talents,
       matchesPlayed: INITIAL.matchesPlayed,
       cosmetics: INITIAL.cosmetics,
@@ -406,7 +408,7 @@ export const useGame = create<Store>()(
       setSpellLoadout: (spells) => {
         const next = assignSpells(accountOf(get()), spells)
         if (!next.ok) return next.reason ?? 'That spell does not fit.'
-        set({ spells: next.account.spells })
+        set({ spells: next.account.spells, loadoutNotice: '' })
         return null
       },
       openMysteryBox: (openId) => {
@@ -463,6 +465,7 @@ export const useGame = create<Store>()(
         }
         const level = Math.min(MAX_LEVEL, Math.max(1, Math.round(p.level ?? 1)))
         const talentPicks = sanitizePicks(p.talentPicks, level)
+        const savedSpells = readSpellLoadout(p.spells)
         return {
           ...current,
           ...p,
@@ -473,7 +476,8 @@ export const useGame = create<Store>()(
           boxes: typeof p.boxes === 'number' ? Math.max(0, Math.round(p.boxes)) : 0,
           owned,
           equipped,
-          spells: sanitizeSpells(p.spells),
+          spells: savedSpells.loadout,
+          loadoutNotice: savedSpells.notice,
           talentPicks,
           talents: picksRecord(talentPicks),
           matchesPlayed: typeof p.matchesPlayed === 'number' ? p.matchesPlayed : 0,
@@ -498,10 +502,6 @@ export const useGame = create<Store>()(
     },
   ),
 )
-
-function sanitizeSpells(spells: SpellLoadout | undefined): SpellLoadout {
-  return normalizeSpellLoadout(spells ?? DEFAULT_SPELLS)
-}
 
 function sanitizePicks(picks: TalentPicks | undefined, level: number): TalentPicks {
   const out: TalentPicks = { combat: null, survival: null, teamwork: null }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BALANCE } from '../data/balance.ts'
 import { GEAR, GEAR_BY_ID, GEAR_SLOTS, STARTER_IDS } from '../data/gearCatalog.ts'
-import { DEFAULT_SPELLS } from '../data/spellKit.ts'
+import { DEFAULT_SPELLS, readSpellLoadout } from '../data/spellKit.ts'
 import {
   assignSpells,
   claimPickup,
@@ -64,25 +64,29 @@ test('owned gear can be equipped and level-locked gear cannot', () => {
   assert.ok(notes.after.health >= BALANCE.base.health)
 })
 
-test('spell wheels accept catalog spells and reject unknown ones', () => {
+test('four spell slots accept any catalog spell and reject unknown ones', () => {
   const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
-  const bad = assignSpells(account, {
-    sets: [
-      ['ember-lance', 'not-a-spell', null, null],
-      [null, null, null, null],
-    ],
-  })
+  const bad = assignSpells(account, { slots: ['ember', 'not-a-spell', null, null] })
   assert.equal(bad.ok, false)
-  const good = assignSpells(account, {
+  const good = assignSpells(account, { slots: ['arc', 'skybind', 'gale-leap', 'prism-wall'] })
+  assert.equal(good.ok, true)
+  assert.equal(good.account.spells.slots[0], 'arc')
+  assert.equal(good.account.spells.slots[3], 'prism-wall')
+  assert.equal(good.account.spells.slots.length, 4)
+})
+
+test('an older two-set save keeps the first four slots', () => {
+  const read = readSpellLoadout({
     sets: [
-      ['thunder-orb', 'frost-shard', 'downfall', 'gale-leap'],
-      ['ember-lance', null, 'skybind', null],
+      ['ember-lance', 'frost-shard', 'skybind', 'rift-step'],
+      ['thunder-orb', 'downfall', 'repulse', 'gale-leap'],
     ],
   })
-  assert.equal(good.ok, true)
-  assert.equal(good.account.spells.sets[0][0], 'thunder-orb')
-  assert.equal(good.account.spells.sets[1][1], null)
-  assert.equal(good.account.spells.sets.length, 2)
+  assert.equal(read.changed, true)
+  assert.equal(read.loadout.slots[0], 'ember')
+  assert.equal(read.loadout.slots[1], 'rime')
+  assert.equal(read.loadout.slots[2], 'skybind')
+  assert.ok(read.notice.length > 0)
 })
 
 test('match rewards grant once and ignore a repeat', () => {

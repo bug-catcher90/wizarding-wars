@@ -215,20 +215,16 @@ export function selectTalent(account: Account, id: string | null, branch: Talent
 }
 
 export function assignSpells(account: Account, spells: SpellLoadout): { ok: boolean; reason?: string; account: Account } {
-  if (!spells.sets || spells.sets.length !== 2) return { ok: false, reason: 'A loadout has two wands.', account }
-  const sets: SpellSet[] = []
-  for (const row of spells.sets) {
-    if (!row || row.length !== 4) return { ok: false, reason: 'Each set has four slots.', account }
-    const clean: SpellSet = [null, null, null, null]
-    for (let i = 0; i < 4; i++) {
-      const id = row[i]
-      if (id == null || id === '') continue
-      if (!CATALOG_BY_ID[id]) return { ok: false, reason: 'Unknown spell.', account }
-      clean[i] = id
-    }
-    sets.push(clean)
+  const row = spells.slots
+  if (!row || row.length !== 4) return { ok: false, reason: 'A wand has four spell slots.', account }
+  const clean: SpellSet = [null, null, null, null]
+  for (let i = 0; i < 4; i++) {
+    const id = row[i]
+    if (id == null || id === '') continue
+    if (!CATALOG_BY_ID[id]) return { ok: false, reason: 'Unknown spell.', account }
+    clean[i] = id
   }
-  return { ok: true, account: { ...account, spells: { sets: sets as SpellLoadout['sets'] } } }
+  return { ok: true, account: { ...account, spells: { slots: clean } } }
 }
 
 export function clearTalents(account: Account): Account {

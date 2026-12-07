@@ -10,17 +10,18 @@ import { PlayerFigure, StudioCamera, StudioCanvas, StudioFloor, StudioLights } f
 
 const ROLE_LABEL: Record<SpellRole, string> = { attack: 'Attack', control: 'Control', movement: 'Movement' }
 
-function copySets(spells: SpellLoadout): SpellSet[] {
-  return spells.sets.map((row) => [...row]) as SpellSet[]
+function copySlots(spells: SpellLoadout): SpellSet {
+  return [...spells.slots]
 }
 
 export function SpellsPage() {
   const spells = useGame((s) => s.spells)
+  const loadoutNotice = useGame((s) => s.loadoutNotice)
   const equippedWand = useGame((s) => s.equipped.wand)
   const owned = useGame((s) => s.owned)
   const setSpellLoadout = useGame((s) => s.setSpellLoadout)
   const setPhase = useGame((s) => s.setPhase)
-  const [picked, setPicked] = useState<{ set: number; slot: number }>({ set: 0, slot: 0 })
+  const [picked, setPicked] = useState(0)
   const [hover, setHover] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const leave = () => setPhase(useGame.getState().hub === 'lobby' ? 'lobby' : 'menu')
@@ -34,10 +35,9 @@ export function SpellsPage() {
   }, [setPhase])
 
   const assign = (spell: CatalogSpell) => {
-    const next = copySets(spells)
-    const current = next[picked.set][picked.slot]
-    next[picked.set][picked.slot] = current === spell.id ? null : spell.id
-    const reason = setSpellLoadout({ sets: next as SpellLoadout['sets'] })
+    const next = copySlots(spells)
+    next[picked] = next[picked] === spell.id ? null : spell.id
+    const reason = setSpellLoadout({ slots: next })
     setNotice(reason ?? '')
     if (reason) sfx.ui()
     else sfx.confirm()
@@ -47,7 +47,7 @@ export function SpellsPage() {
   const ownedWands = owned.map((id) => GEAR_BY_ID[id]).filter((item) => item?.slot === 'wand')
   const primary = (equippedWand && GEAR_BY_ID[equippedWand]) || ownedWands[0]
   const secondary = ownedWands.find((item) => item.id !== primary?.id)
-  const wands = [primary, secondary]
+  const armed = spells.slots.some((id) => id && CATALOG_BY_ID[id]?.role === 'attack')
 
   return (
     <div className="app looking-glass spells-page">
@@ -61,45 +61,43 @@ export function SpellsPage() {
       <div className="spell-layout">
         <section className="spell-loadout">
           <h2>Loadout</h2>
+          <p className="muted">Four slots. Any spell can sit in any of them. Both wands use this set, and each wand keeps its own firing pattern.</p>
+          {(loadoutNotice || !armed) && (
+            <p className="set-warn">{loadoutNotice || 'This loadout has no damage spell. You can still take it.'}</p>
+          )}
           <div className="spell-sets">
-            {spells.sets.map((row, setIndex) => {
-              const wand = wands[setIndex]
-              const wandName = wand?.name ?? (setIndex === 0 ? 'First wand' : 'Second wand')
-              return (
-                <div className="spell-set-row" key={setIndex}>
-                  <span className="spell-wand-name">
-                    <WandGlyph />
-                    {wandName}
-                  </span>
-                  <div className="spell-diamonds">
-                    {row.map((id, slotIndex) => {
-                      const spell = id ? CATALOG_BY_ID[id] : undefined
-                      const on = picked.set === setIndex && picked.slot === slotIndex
-                      return (
-                        <button
-                          key={`${setIndex}-${slotIndex}`}
-                          type="button"
-                          className={`spell-slot ${on ? 'on' : ''}`}
-                          onClick={() => {
-                            sfx.ui()
-                            setPicked({ set: setIndex, slot: slotIndex })
-                            setNotice('')
-                          }}
-                          aria-label={`${wandName} spell ${slotIndex + 1}${spell ? `, ${spell.name}` : ''}`}
-                        >
-                          <span className="spell-gem">
-                            <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
-                              {spell && <SpellMark spell={spell} />}
-                            </span>
-                          </span>
-                          <b>{spell?.name ?? ''}</b>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
+            <div className="spell-set-row">
+              <span className="spell-wand-name">
+                <WandGlyph />
+                {primary?.name ?? 'First wand'}
+                {secondary ? ` · ${secondary.name}` : ''}
+              </span>
+              <div className="spell-diamonds">
+                {spells.slots.map((id, slotIndex) => {
+                  const spell = id ? CATALOG_BY_ID[id] : undefined
+                  return (
+                    <button
+                      key={slotIndex}
+                      type="button"
+                      className={`spell-slot ${picked === slotIndex ? 'on' : ''}`}
+                      onClick={() => {
+                        sfx.ui()
+                        setPicked(slotIndex)
+                        setNotice('')
+                      }}
+                      aria-label={`Spell ${slotIndex + 1}${spell ? `, ${spell.name}` : ''}`}
+                    >
+                      <span className="spell-gem">
+                        <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
+                          {spell && <SpellMark spell={spell} />}
+                        </span>
+                      </span>
+                      <b>{spell?.name ?? ''}</b>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           </div>
         </section>
         <section className="spell-book">
@@ -108,7 +106,7 @@ export function SpellsPage() {
               <h3>{ROLE_LABEL[role]}</h3>
               <div className="spell-grid">
                 {CATALOG_SPELLS.filter((s) => s.role === role).map((spell) => {
-                  const used = spells.sets.some((row) => row.includes(spell.id))
+                  const used = spells.slots.includes(spell.id)
                   return (
                     <button
                       key={spell.id}

@@ -90,6 +90,75 @@ function LootView({ engine }: { engine: GameEngine }) {
   )
 }
 
+function BarriersView({ engine }: { engine: GameEngine }) {
+  const refs = useRef<Mesh[]>([])
+  useFrame(() => {
+    for (let i = 0; i < refs.current.length; i++) {
+      const mesh = refs.current[i]
+      const wall = engine.barriers[i]
+      if (!mesh) continue
+      if (!wall) {
+        mesh.visible = false
+        continue
+      }
+      mesh.visible = true
+      mesh.position.set(wall.x, 1.25, wall.z)
+      mesh.rotation.y = wall.yaw
+    }
+  })
+  return (
+    <group>
+      {Array.from({ length: 4 }).map((_, i) => (
+        <mesh
+          key={i}
+          ref={(el) => {
+            if (el) refs.current[i] = el
+          }}
+          visible={false}
+        >
+          <boxGeometry args={[3, 2.5, 0.12]} />
+          <meshStandardMaterial color="#d7e6ff" transparent opacity={0.42} emissive="#9ecbff" emissiveIntensity={0.35} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function StrikeMarks({ engine }: { engine: GameEngine }) {
+  const refs = useRef<Mesh[]>([])
+  useFrame(() => {
+    const pending = engine.strikes.filter((s) => Number.isFinite(s.at) && engine.time < s.at)
+    for (let i = 0; i < refs.current.length; i++) {
+      const mesh = refs.current[i]
+      const mark = pending[i]
+      if (!mesh) continue
+      if (!mark) {
+        mesh.visible = false
+        continue
+      }
+      mesh.visible = true
+      mesh.position.set(mark.x, 0.05, mark.z)
+    }
+  })
+  return (
+    <group>
+      {Array.from({ length: 8 }).map((_, i) => (
+        <mesh
+          key={i}
+          ref={(el) => {
+            if (el) refs.current[i] = el
+          }}
+          visible={false}
+          rotation={[-Math.PI / 2, 0, 0]}
+        >
+          <ringGeometry args={[1.55, 2, 32]} />
+          <meshBasicMaterial color="#c4b5fd" transparent opacity={0.7} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
 function TrapsView({ engine }: { engine: GameEngine }) {
   const refs = useRef<Mesh[]>([])
   useFrame(() => {
@@ -157,7 +226,9 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     const pitch = engine.cameraPitch
     const yaw = engine.cameraYaw
     const baseShoulder = engine.mode === 'duel' ? 0.82 : 0.48
-    const eye = 1.62 + p.airY
+    const eyeBase = 1.62 + (1.05 - 1.62) * engine.crouchBlend + p.airY
+    const bob = !engine.reducedMotion && p.speed > 0.4 && p.airY < 0.08 ? Math.sin(engine.time * 9) * 0.015 * Math.min(1, p.speed / 4.5) : 0
+    const eye = eyeBase + bob
     const aimY = eye - 0.12
     const vx = Math.sin(yaw) * Math.cos(pitch)
     const vy = Math.sin(pitch)
@@ -219,7 +290,9 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
       <Actors engine={engine} />
       <SpellVfx engine={engine} />
       {engine.mode === 'duel' && <DuelRing />}
-      {engine.mode !== 'duel' && <LootView engine={engine} />}
+      <LootView engine={engine} />
+      <BarriersView engine={engine} />
+      <StrikeMarks engine={engine} />
       {engine.mode !== 'duel' && <TrapsView engine={engine} />}
       {engine.mode !== 'duel' && <ZoneRing engine={engine} />}
       <EffectComposer enableNormalPass={false} multisampling={0}>

@@ -9,7 +9,7 @@ import {
 } from '../data/map'
 import { LOOT_BY_ID, RECIPES, SCROLL_TO_SPELL } from '../data/loot'
 import { SPELL_BY_ID } from '../data/spells'
-import { DEFAULT_KEYBOARD, DEFAULT_PAD, normCode, type KeyboardBindings, type PadBindings } from '../data/controls'
+import { DEFAULT_KEYBOARD, DEFAULT_PAD, keyLabel, normCode, type KeyboardBindings, type PadBindings } from '../data/controls'
 import { TEAM_BY_ID, teamLook } from '../data/teams'
 import { sidePlan, type MatchKind } from '../rules/queue'
 import { BALANCE } from '../data/balance'
@@ -18,6 +18,9 @@ import { CATALOG_SPELLS } from '../data/spellKit'
 import type { Account } from '../rules/progression'
 import type { ElementKind, InventoryItem, SpellDef } from '../data/types'
 import { addAmmo, catalogOf, effectMag, giveSupply, makeKit, noteElement, refreshKitStats, spellDamage, spendAmmo, takeSupply, type PlayerKit, type SupplyKey } from './playerKit'
+import { advanceClock, beginCast, beginSwitch, beginWard, cancelReload, clearCombat, freshClock, releaseButton, specFor, startReload, type CastSpec, type Clock } from './combatClock'
+import { feetRate, galeLaunch, integrateVelocity, jumpSpeed, targetVelocity, type Stance } from './locomotion'
+import { patternForWand, wandStats, type WandPatternId } from '../data/wands'
 
 const BOT_NAMES = [
   'Alaric', 'Briony', 'Cressida', 'Dorian', 'Elowen', 'Fenwick', 'Gisele',
@@ -114,6 +117,11 @@ export type Projectile = {
   element: ElementKind
   height: 'high' | 'mid' | 'low'
   heavy: boolean
+  power?: number
+  burn?: number
+  slow?: number
+  slowTime?: number
+  wardMult?: number
 }
 
 export type LootNode = {
@@ -188,6 +196,9 @@ export type HudSnap = {
   spellIndex: number
   spellSet: number
   spellSetCount: number
+  magazine: number
+  wandName: string
+  spareName: string
   inventory: InventoryItem[]
   zoneRadius: number
   zoneTarget: number
@@ -400,13 +411,9 @@ export class GameEngine {
   private wishX = 0
   private wishZ = 0
   private guarding = false
-  private protegoAt = 0
-  private stupefySent = false
   private rmbPad = false
   private padPrev: boolean[] = []
   private padSeen = false
-  private r1Since = 0
-  private r1Cycled = false
   ended = false
   won = false
   endTitle = ''
@@ -425,6 +432,39 @@ export class GameEngine {
   lmb = false
   rmb = false
   pid = 1
+  reducedMotion = false
+  debugOpen = false
+  measures = { speed: 0, apex: 0, airTime: 0, roll: 0, interval: 0 }
+  private accum = 0
+  private velX = 0
+  private velZ = 0
+  private coyote = 0
+  private jumpBuffer = 0
+  private jumpHeld = false
+  private jumpLatched = false
+  private crouching = false
+  crouchBlend = 0
+  private sprintExit = 0
+  private rollT = 0
+  private rollRecover = 0
+  private rollReady = 0
+  private rollX = 0
+  private rollZ = 0
+  private rollTravel = 0
+  private airborne = false
+  private airStart = 0
+  private lastRelease = -1
+  private clock: Clock = freshClock()
+  private pattern: WandPatternId = 'default'
+  private mags: Record<string, number> = {}
+  private wandIds: string[] = []
+  private wandSlot = 0
+  private savedAccount: Account | null = null
+  private loadoutAt = 0
+  private claimed = false
+  private queuedCast: CastSpec | null = null
+  private padAim = false
+  barriers: { id: string; x: number; z: number; yaw: number; hp: number; until: number }[] = []
 
   constructor(cfg: EngineConfig) {
     this.sandbox = cfg.mode === 'sandbox'
@@ -438,17 +478,45 @@ export class GameEngine {
   }
 
   private bindAccount(account: Account) {
-    const kit = makeKit(account)
+    this.savedAccount = account
+    const bare = {
+      ...account,
+      talents: { combat: null, survival: null, teamwork: null },
+      equipped: {
+        headwear: null,
+        facewear: null,
+        handwear: null,
+        outfit: null,
+        robes: null,
+        shoes: null,
+        wand: null,
+      },
+    }
+    const kit = makeKit(bare)
+    kit.maxHealth = BALANCE.base.health
     const p = this.player
     p.kit = kit
-    p.maxHp = kit.maxHealth
-    p.hp = kit.maxHealth
-    const sets = account.spells.sets.map((set) => set.map((id) => id ?? ''))
-    p.spellSets = sets
+    p.maxHp = BALANCE.base.health
+    p.hp = BALANCE.base.health
+    p.spells = ['basic-bolt', '', '', '']
+    p.spellSets = [p.spells]
     p.spellSet = 0
-    p.spells = [...sets[0]]
     p.spellIndex = 0
-    for (const set of sets) for (const id of set) if (id) p.cds[id] = 0
+    p.cds['basic-bolt'] = 0
+    this.pattern = 'default'
+    this.clock = freshClock()
+    this.loadoutAt = BALANCE.loadoutDrop.delay
+    this.claimed = false
+    const yaw = p.yaw
+    this.loot.push({
+      id: 'loadout-drop',
+      x: p.x + Math.sin(yaw) * 3,
+      z: p.z + Math.cos(yaw) * 3,
+      defId: 'loadout-drop',
+      taken: false,
+      kind: 'chest',
+    })
+    this.toast('Your loadout is on its way.')
   }
 
   private setupDuel(cfg: EngineConfig) {
@@ -558,33 +626,40 @@ export class GameEngine {
     const key = normCode(code)
     if (down) this.keys.add(key)
     else this.keys.delete(key)
-    if (!down || repeat) return
+    if (!down) {
+      if (key === this.bindings.basicCast) this.releasePlayerCast()
+      if (key === this.bindings.jump) this.jumpHeld = false
+      if (key === this.bindings.protego) this.lowerWard()
+      return
+    }
+    if (repeat) return
     const b = this.bindings
     if (key === b.interact) this.tryInteract()
-    if (key === 'KeyR') this.usePotion()
-    if (key === 'KeyX') this.useShieldPotion()
+    if (key === b.healItem) this.usePotion()
+    if (key === b.shieldItem) this.useShieldPotion()
     if (key === 'KeyT') this.useSupply('haste')
     if (key === 'KeyY') this.useSupply('cleanse')
     if (key === 'KeyU') this.useSupply('spore')
     if (key === 'KeyG') this.placeTrap()
     if (key === 'KeyV') this.useVeil()
-    if (key === b.ancientThrow) this.heavyAttack(this.player)
-    if (key === b.spell1) this.castSlot(0)
-    if (key === b.spell2) this.castSlot(1)
-    if (key === b.spell3) this.castSlot(2)
-    if (key === b.spell4) this.castSlot(3)
-    if (key === b.basicCast) this.lightAttack(this.player)
-    if (key === b.spellSetNext) this.cycleSpellSet(1)
-    if (key === b.spellSetPrev) this.cycleSpellSet(-1)
-    if (key === b.jump) this.jump(this.player)
+    if (key === b.spell1) this.selectSpell(0)
+    if (key === b.spell2) this.selectSpell(1)
+    if (key === b.spell3) this.selectSpell(2)
+    if (key === b.spell4) this.selectSpell(3)
+    if (key === b.basicCast) this.requestPlayerCast()
+    if (key === b.reload) this.requestReload()
+    if (key === b.wandSwitch) this.switchWand()
+    if (key === b.jump) {
+      this.jumpHeld = true
+      this.jump(this.player)
+    }
     if (key === b.dodge) this.dodge(this.player)
     if (key === b.protego) {
       this.guarding = true
-      this.protegoAt = this.time
-      this.stupefySent = false
       this.raiseWard()
     }
-    if (key === b.walk) this.walking = !this.walking
+    if (key === b.crouch) this.crouching = !this.crouching
+    if (key === 'F3') this.debugOpen = !this.debugOpen
     if (key === 'Escape') this.station = null
   }
 
@@ -605,6 +680,7 @@ export class GameEngine {
       }
     }
     if (node) {
+      if (node.defId === 'loadout-drop' && !this.claimLoadout()) return
       this.pickup(p, node)
       return
     }
@@ -650,7 +726,7 @@ export class GameEngine {
   }
 
   private pickup(actor: Actor, node: LootNode) {
-    if (node.taken) return
+    if (node.taken || node.defId === 'loadout-drop') return
     node.taken = true
     const gear = GEAR_BY_ID[node.defId]
     if (gear && actor.kit) {
@@ -753,10 +829,11 @@ export class GameEngine {
   private replaceSpell(actor: Actor, spellId: string) {
     const cat = catalogOf(spellId)
     if (!cat) return false
-    const index = cat.role === 'attack' ? (actor.spellIndex < 2 ? actor.spellIndex : 0) : cat.role === 'control' ? 2 : 3
-    actor.spells[index] = spellId
-    if (actor.spellSets[actor.spellSet]) actor.spellSets[actor.spellSet][index] = spellId
-    actor.cds[spellId] = 0
+    const index = actor.spells.findIndex((id) => !id)
+    const slot = index >= 0 ? index : actor.spellIndex
+    actor.spells[slot] = spellId
+    if (actor.spellSets[0]) actor.spellSets[0][slot] = spellId
+    if (actor.cds[spellId] == null) actor.cds[spellId] = 0
     return true
   }
 
@@ -838,23 +915,10 @@ export class GameEngine {
       return
     }
     kit.invisibleUntil = this.time + dur
+    kit.revealUntil = this.time
     kit.veilReady = this.time + BALANCE.veil.cooldown
     this.float(p.x, p.z, 'veil', '#d7c4ff')
     this.toast('Veilweave')
-  }
-
-  private basicBolt(a: Actor) {
-    const kit = a.kit
-    if (!kit || !a.alive || this.time < kit.boltReady) return
-    if (kit.channel) this.cancelChannel(a, true)
-    kit.boltReady = this.time + BALANCE.bolt.interval
-    kit.participated = true
-    this.breakInvisibility(a)
-    const spell = { ...SPELL_BY_ID['basic-bolt'] }
-    spell.damage = BALANCE.bolt.damage
-    const speedBonus = kit.talents.includes('steady-hand') ? 1.2 : 1
-    spell.speed = BALANCE.bolt.speed * speedBonus * (1 + effectMag(kit, 'projectileSpeed'))
-    this.spawnBolt(a, spell)
   }
 
   private breakInvisibility(a: Actor) {
@@ -936,18 +1000,8 @@ export class GameEngine {
 
   private selectSpell(i: number) {
     if (i < 0 || i >= this.player.spells.length) return
+    if (this.clock.charge) this.clock = { ...this.clock, charge: null }
     this.player.spellIndex = i
-  }
-
-  private cycleSpellSet(dir = 1) {
-    const sets = this.player.spellSets
-    if (!sets || sets.length < 2) return
-    const count = sets.length
-    const next = (this.player.spellSet + (dir < 0 ? count - 1 : 1)) % count
-    this.player.spellSet = next
-    this.player.spells = [...sets[next]]
-    if (this.player.spellIndex >= this.player.spells.length) this.player.spellIndex = 0
-    this.toast(next === 0 ? 'First wand' : 'Second wand')
   }
 
   private held(id: keyof KeyboardBindings) {
@@ -956,15 +1010,30 @@ export class GameEngine {
 
   private raiseWard() {
     const p = this.player
-    if (!p.kit || p.pendingCast?.fired === false) return
+    if (!p.kit) return
     if (this.time < p.kit.wardReady) return
+    this.clock = beginWard(this.clock)
+    this.clock = cancelReload(this.clock)
     p.kit.wardAbsorb = BALANCE.ward.absorb
     p.wardUntil = this.time + BALANCE.ward.duration
     p.kit.wardReady = this.time + BALANCE.ward.cooldown
     this.float(p.x, p.z, 'ward', '#f0d48a')
   }
 
+  private lowerWard() {
+    if (!this.guarding) return
+    this.guarding = false
+    const p = this.player
+    p.wardUntil = this.time
+    if (p.kit) p.kit.wardAbsorb = 0
+    this.clock = { ...this.clock, ready: Math.max(this.clock.ready, this.clock.t + BALANCE.ward.recover) }
+  }
+
   private jump(a: Actor) {
+    if (a.isPlayer) {
+      this.jumpBuffer = BALANCE.jump.buffer
+      return
+    }
     if (!a.alive || a.airY > 0.08 || a.stamina < 10) return
     if (this.time < a.actionUntil && (a.action === 'hitHeavy' || a.action === 'cast' || a.action === 'combo')) return
     a.stamina -= 10
@@ -973,11 +1042,14 @@ export class GameEngine {
   }
 
   private dodge(a: Actor) {
+    if (a.isPlayer) {
+      this.startRoll()
+      return
+    }
     if (this.time < a.dodgeUntil || a.stamina < 18 || !a.alive) return
     a.stamina -= 18
     a.dodgeUntil = this.time + 0.55
     a.invulnUntil = this.time + 0.32
-    if (a.isPlayer && Math.hypot(this.wishX, this.wishZ) > 0.2) a.yaw = Math.atan2(this.wishX, this.wishZ)
     this.beginAction(a, 'dodge', 0.42)
     const sp = this.mode === 'duel' ? 4.2 : 7
     const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, 0.6)
@@ -1080,9 +1152,10 @@ export class GameEngine {
         tgtKit.slowPct = opts.slow
       }
       if (opts?.lift && this.time >= tgtKit.liftImmuneUntil) {
-        const time = BALANCE.spells.skybind.lift * (1 - effectMag(tgtKit, 'liftResist'))
+        const time = BALANCE.spells.skybind.liftTime * (1 - effectMag(tgtKit, 'liftResist'))
+        tgtKit.liftBase = target.airY
         tgtKit.liftUntil = this.time + time
-        tgtKit.liftImmuneUntil = tgtKit.liftUntil + BALANCE.spells.skybind.liftImmune
+        tgtKit.liftImmuneUntil = tgtKit.liftUntil + BALANCE.spells.skybind.immune
         this.float(target.x, target.z, 'lift', '#c4b5fd')
       }
       if (srcKit && dmg > 0 && effectMag(srcKit, 'reveal') > 0) tgtKit.revealUntil = this.time + effectMag(srcKit, 'reveal')
@@ -1135,7 +1208,8 @@ export class GameEngine {
     if (heavy) target.rootUntil = Math.max(target.rootUntil, this.time + 0.7)
   }
 
-  private spawnBolt(a: Actor, spell: SpellDef, yaw = a.yaw) {
+  private spawnBolt(a: Actor, spell: SpellDef, yaw = a.yaw, shot?: { power?: number; burn?: number; slow?: number; slowTime?: number; wardMult?: number; spread?: number }) {
+    if (shot?.spread) yaw += (Math.random() - 0.5) * shot.spread
     const fx = Math.sin(yaw)
     const fz = Math.cos(yaw)
     const height: Projectile['height'] = a.castStyle === 0 ? 'high' : a.castStyle === 2 ? 'low' : 'mid'
@@ -1156,6 +1230,11 @@ export class GameEngine {
       element: spell.element,
       height,
       heavy: spell.damage >= 24 || a.combo >= 3,
+      power: shot?.power,
+      burn: shot?.burn,
+      slow: shot?.slow,
+      slowTime: shot?.slowTime,
+      wardMult: shot?.wardMult,
     })
   }
 
@@ -1246,11 +1325,14 @@ export class GameEngine {
       return
     }
     if (spell.id === 'downfall') {
-      const { fx, fz } = this.facing(a)
+      const aim = a.isPlayer ? this.cameraYaw : a.yaw
+      const fx = Math.sin(aim)
+      const fz = Math.cos(aim)
+      const reach = Math.min(BALANCE.spells.downfall.range, spell.range || BALANCE.spells.downfall.range)
       this.strikes.push({
         id: `st-${this.pid++}`,
-        x: a.x + fx * Math.min(12, spell.range),
-        z: a.z + fz * Math.min(12, spell.range),
+        x: a.x + fx * reach,
+        z: a.z + fz * reach,
         at: this.time + BALANCE.spells.downfall.warn,
         ownerId: a.id,
         spellId: spell.id,
@@ -1262,25 +1344,23 @@ export class GameEngine {
       this.repulse(a)
       return
     }
+    if (spell.id === 'prism-wall') {
+      if (!this.placePrism(a)) {
+        a.cds[spell.id] = 0
+        if (a.isPlayer) {
+          this.clock.cds[spell.id] = 0
+          this.clock.ready = this.clock.t
+          this.toast('No room for a wall.')
+        }
+      }
+      return
+    }
     if (spell.id === 'rift-step') {
-      const bonus = 1 + effectMag(kit, 'moveDistance')
-      const distWant = BALANCE.spells.rift.distance * bonus
-      const { fx, fz } = this.facing(a)
-      const n = collide(a.x + fx * distWant, a.z + fz * distWant, 0.6)
-      this.float(n.x, n.z, 'rift', spell.color)
-      a.x = n.x
-      a.z = n.z
-      a.invulnUntil = this.time + 0.12
+      this.riftStep(a, spell)
       return
     }
     if (spell.id === 'gale-leap') {
-      const bonus = 1 + effectMag(kit, 'moveDistance')
-      const { fx, fz } = this.facing(a)
-      a.vy = BALANCE.spells.gale.lift
-      const n = collide(a.x + fx * BALANCE.spells.gale.forward * bonus, a.z + fz * BALANCE.spells.gale.forward * bonus, 0.6)
-      a.x = n.x
-      a.z = n.z
-      this.float(a.x, a.z, 'gale', spell.color)
+      this.galeLeap(a)
       return
     }
     if (spell.kind === 'projectile' || spell.kind === 'control') {
@@ -1303,22 +1383,32 @@ export class GameEngine {
   }
 
   private repulse(a: Actor) {
-    const { fx, fz } = this.facing(a)
+    const aim = a.isPlayer ? this.cameraYaw : a.yaw
+    const fx = Math.sin(aim)
+    const fz = Math.cos(aim)
+    const reach = BALANCE.spells.repulse.length
+    const limit = Math.cos((BALANCE.spells.repulse.angle / 2) * Math.PI / 180)
     for (const t of this.actors) {
       if (!t.alive || t.teamId === a.teamId) continue
       const dx = t.x - a.x
       const dz = t.z - a.z
       const d = Math.hypot(dx, dz)
-      if (d > 4.2 || d < 0.01) continue
+      if (d > reach || d < 0.01) continue
       const dot = (dx / d) * fx + (dz / d) * fz
-      if (dot < 0.45) continue
+      if (dot < limit) continue
       this.hurt(t, BALANCE.spells.repulse.damage, a, 'air', 0.2)
-      const nx = t.x + fx * BALANCE.spells.repulse.push
-      const nz = t.z + fz * BALANCE.spells.repulse.push
-      const moved = collide(nx, nz, 0.6)
-      const hitWall = Math.hypot(moved.x - nx, moved.z - nz) > 0.4
-      t.x = moved.x
-      t.z = moved.z
+      const steps = 4
+      const step = BALANCE.spells.repulse.push / steps
+      let hitWall = false
+      for (let i = 0; i < steps; i++) {
+        const nx = t.x + fx * step
+        const nz = t.z + fz * step
+        const moved = collide(nx, nz, 0.55)
+        if (Math.hypot(moved.x - nx, moved.z - nz) > 0.05) hitWall = true
+        t.x = moved.x
+        t.z = moved.z
+        if (hitWall) break
+      }
       if (hitWall) this.hurt(t, BALANCE.spells.repulse.wall, a, 'air', 0)
     }
   }
@@ -1652,28 +1742,27 @@ export class GameEngine {
     const released = (i: number) => !down[i] && this.padPrev[i]
     const b = this.padBinds
     const spells = down[b.spellModifier]
-    this.aiming = down[b.aim]
+    this.padAim = down[b.aim]
     if (!spells) {
-      if (pressed(b.jump)) this.jump(this.player)
+      if (pressed(b.jump)) {
+        this.jumpHeld = true
+        this.jump(this.player)
+      }
+      if (released(b.jump)) this.jumpHeld = false
       if (pressed(b.dodge)) this.dodge(this.player)
-      if (pressed(b.ancientThrow) || pressed(b.ancientMagic)) this.heavyAttack(this.player)
+      if (pressed(b.crouch)) this.crouching = !this.crouching
       this.rmbPad = down[b.protego]
     } else {
       this.rmbPad = false
-      if (pressed(3)) this.castSlot(0)
-      if (pressed(1)) this.castSlot(1)
-      if (pressed(0)) this.castSlot(2)
-      if (pressed(2)) this.castSlot(3)
+      if (pressed(3)) this.selectSpell(0)
+      if (pressed(1)) this.selectSpell(1)
+      if (pressed(0)) this.selectSpell(2)
+      if (pressed(2)) this.selectSpell(3)
     }
-    if (pressed(b.basicCast)) {
-      this.r1Since = this.time
-      this.r1Cycled = false
-    }
-    if (down[b.basicCast] && !this.r1Cycled && this.time - this.r1Since > 0.4) {
-      this.cycleSpellSet(1)
-      this.r1Cycled = true
-    }
-    if (released(b.basicCast) && !this.r1Cycled) this.lightAttack(this.player)
+    if (pressed(b.basicCast)) this.requestPlayerCast()
+    if (released(b.basicCast)) this.releasePlayerCast()
+    if (pressed(b.reload)) this.requestReload()
+    if (pressed(b.wandSwitch)) this.switchWand()
     if (pressed(b.sprint)) this.sprintHeld = !this.sprintHeld
     if (pressed(b.lockOn)) this.lockOn = !this.lockOn
     if (pressed(b.interact)) this.tryInteract()
@@ -1698,12 +1787,6 @@ export class GameEngine {
     return [...pads].find((pad) => pad && pad.connected) ?? null
   }
 
-  private castSlot(i: number) {
-    this.selectSpell(i)
-    const spell = SPELL_BY_ID[this.player.spells[i]]
-    if (spell && spell.kind !== 'shield') this.cast(this.player, spell)
-  }
-
   private pullLock() {
     const p = this.player
     let best: Actor | null = null
@@ -1726,30 +1809,44 @@ export class GameEngine {
 
   step(dt: number) {
     if (this.ended) return
-    dt = clamp(dt, 0, 0.05)
-    this.time += dt
-    this.updateZone(dt)
-
+    const frame = clamp(dt, 0, 0.05)
+    this.applyLook(frame)
     this.readPad()
-    const lookScale = this.aiming ? 0.62 : 1
-    this.cameraYaw -= this.mouseDx * 0.0024 + this.lookStickX * 2.5 * dt * lookScale
-    this.cameraPitch = clamp(this.cameraPitch - this.mouseDy * 0.002 - this.lookStickY * 2.1 * dt * lookScale, -1.2, 0.95)
+    this.accum += frame
+    const h = 1 / 60
+    let n = 0
+    while (this.accum >= h - 1e-8 && n < 6) {
+      this.accum -= h
+      this.simulate(h)
+      n++
+    }
+    if (n === 0 && this.accum > 0) {
+      const rest = this.accum
+      this.accum = 0
+      this.simulate(rest)
+    }
+  }
+
+  private applyLook(dt: number) {
+    const limit = (BALANCE.look.pitch * Math.PI) / 180
+    this.cameraYaw -= this.mouseDx * BALANCE.look.yawPerPx + this.lookStickX * 2.5 * dt
+    this.cameraPitch = clamp(this.cameraPitch - this.mouseDy * 0.002 - this.lookStickY * 2.1 * dt, -limit, limit)
     this.mouseDx = 0
     this.mouseDy = 0
     if (this.lockOn) this.pullLock()
+  }
+
+  private simulate(dt: number) {
+    this.time += dt
+    this.updateZone(dt)
 
     const p = this.player
-    p.ducking = false
+    p.ducking = this.crouchBlend > 0.45
     const guard = this.held('protego') || this.rmbPad
     if (guard && !this.guarding) {
       this.guarding = true
-      this.protegoAt = this.time
-      this.stupefySent = false
       this.raiseWard()
-    } else if (guard && !this.stupefySent && this.time - this.protegoAt > 0.32) {
-      this.stupefySent = true
-      this.basicBolt(p)
-    } else if (!guard) this.guarding = false
+    } else if (!guard && this.guarding) this.lowerWard()
     if (p.kit) {
       p.blocking = p.kit.wardAbsorb > 0 && this.time < p.wardUntil
       this.tickKit(p, dt)
@@ -1769,14 +1866,16 @@ export class GameEngine {
     const rz = Math.sin(yaw)
     this.wishX = fx * f + rx * r
     this.wishZ = fz * f + rz * r
-    this.moveActor(p, this.wishX, this.wishZ, dt, this.sprintHeld || this.held('sprint'), false, pace)
-    if (this.held('basicCast') && !this.guarding && this.time >= p.dodgeUntil && p.attackCd <= 0) this.lightAttack(p)
+    this.aiming = this.held('aim') || this.padAim
+    this.movePlayer(dt, pace)
+    this.tickPlayerCombat(dt)
 
     for (const a of this.actors) {
-      if (a.kit && this.time < a.kit.liftUntil) {
-        a.airY = 1.7
+      if (!a.isPlayer && a.kit && this.time < a.kit.liftUntil) {
+        const goal = a.kit.liftBase + BALANCE.spells.skybind.lift
+        a.airY += Math.sign(goal - a.airY) * Math.min(Math.abs(goal - a.airY), 6 * dt)
         a.vy = 0
-      } else {
+      } else if (!a.isPlayer) {
         a.vy -= 18 * dt
         a.airY += a.vy * dt
         if (a.airY <= 0) {
@@ -1785,7 +1884,7 @@ export class GameEngine {
         }
       }
       if (!a.alive) continue
-      a.attackCd = Math.max(0, a.attackCd - dt)
+      if (!a.isPlayer) a.attackCd = Math.max(0, a.attackCd - dt)
       for (const k of Object.keys(a.cds)) a.cds[k] = Math.max(0, a.cds[k] - dt)
       a.stamina = Math.min(a.maxStamina, a.stamina + (a.blocking ? 4 : 18) * dt)
       if (this.time < a.shockUntil) a.stamina = Math.min(a.stamina, a.maxStamina * 0.7)
@@ -1843,6 +1942,19 @@ export class GameEngine {
       pr.life -= dt
       const owner = this.actors.find((a) => a.id === pr.ownerId)
       const spell = SPELL_BY_ID[pr.spellId] ?? SPELL_BY_ID['basic-bolt']
+      for (const wall of this.barriers) {
+        if (wall.hp <= 0 || this.time > wall.until) continue
+        const dx = pr.x - wall.x
+        const dz = pr.z - wall.z
+        const along = dx * Math.cos(wall.yaw) + dz * Math.sin(wall.yaw)
+        const across = -dx * Math.sin(wall.yaw) + dz * Math.cos(wall.yaw)
+        if (Math.abs(along) < BALANCE.spells.prism.width / 2 && Math.abs(across) < 0.45) {
+          wall.hp -= (pr.power ?? spell.damage ?? 10) * (pr.wardMult ?? 1)
+          pr.life = 0
+          break
+        }
+      }
+      if (pr.life <= 0) continue
       let brokeTrap = false
       for (const tr of this.traps) {
         if (tr.life <= 0 || tr.teamId === pr.teamId) continue
@@ -1866,15 +1978,17 @@ export class GameEngine {
             this.float(t.x, t.z, 'over', '#c9d6e8')
             continue
           }
-          const dmg = pr.heavy && !catalogOf(spell.id) ? spell.damage * 1.15 : spell.damage
+          let dmg = pr.power ?? (pr.heavy && !catalogOf(spell.id) ? spell.damage * 1.15 : spell.damage)
+          if ((pr.wardMult ?? 1) > 1 && (t.blocking || (t.kit?.wardAbsorb ?? 0) > 0)) dmg *= pr.wardMult ?? 1
           const extra = {
             height: pr.height,
             heavy: pr.heavy,
-            burn: spell.id === 'ember-lance' ? BALANCE.spells.ember.burn : 0,
-            slow: spell.id === 'frost-shard' ? BALANCE.spells.frost.slow : 0,
-            slowTime: spell.id === 'frost-shard' ? BALANCE.spells.frost.slowTime : 0,
+            burn: pr.burn ?? (spell.id === 'ember' ? BALANCE.elements.ember.burn : 0),
+            slow: pr.slow ?? (spell.id === 'rime' ? BALANCE.elements.rime.slow : spell.id === 'frostbind' ? BALANCE.spells.frostbind.slow : 0),
+            slowTime: pr.slowTime ?? (spell.id === 'rime' ? BALANCE.elements.rime.slowTime : spell.id === 'frostbind' ? BALANCE.spells.frostbind.slowTime : 0),
             lift: spell.id === 'skybind',
           }
+          if (spell.id === 'echo-mark' && t.kit) t.kit.revealUntil = Math.max(t.kit.revealUntil, this.time + BALANCE.spells.echo.reveal)
           if (owner && spell.id === 'thunder-orb') {
             this.thunder(owner, pr.x, pr.z)
           } else if (owner) {
@@ -1972,15 +2086,16 @@ export class GameEngine {
         const d = dist(p.x, p.z, l.x, l.z)
         if (d < best) {
           best = d
-          this.interact = `E  Gather ${this.lootLabel(l.defId)}`
+          const verb = l.defId === 'loadout-drop' ? 'Collect your loadout' : `Gather ${this.lootLabel(l.defId)}`
+          this.interact = `${keyLabel(this.bindings.interact)}  ${verb}`
         }
       }
       for (const s of STATIONS) {
-        if (dist(p.x, p.z, s.x, s.z) < 3.4) this.interact = this.station ? 'E  Close station' : `E  ${s.name}`
+        if (dist(p.x, p.z, s.x, s.z) < 3.4) this.interact = this.station ? `${keyLabel(this.bindings.interact)}  Close station` : `${keyLabel(this.bindings.interact)}  ${s.name}`
       }
       for (const mate of this.actors) {
         if (mate.alive || mate.teamId !== p.teamId || !mate.kit || mate.kit.downedUntil <= this.time) continue
-        if (dist(p.x, p.z, mate.x, mate.z) < 2.4) this.interact = `E  Revive ${mate.name}`
+        if (dist(p.x, p.z, mate.x, mate.z) < 2.4) this.interact = `${keyLabel(this.bindings.interact)}  Revive ${mate.name}`
       }
       if (p.kit) {
         const sense = effectMag(p.kit, 'trapDetect')
@@ -2051,6 +2166,319 @@ export class GameEngine {
     }
   }
 
+  private movePlayer(dt: number, pace: number) {
+    const p = this.player
+    if (!p.alive) {
+      this.clock = clearCombat(this.clock)
+      return
+    }
+    if (this.rollRecover > 0) this.rollRecover = Math.max(0, this.rollRecover - dt)
+    if (this.sprintExit > 0) this.sprintExit = Math.max(0, this.sprintExit - dt)
+    const lifted = p.kit && this.time < p.kit.liftUntil
+    if (lifted && p.kit) {
+      const goal = p.kit.liftBase + BALANCE.spells.skybind.lift
+      p.airY += Math.sign(goal - p.airY) * Math.min(Math.abs(goal - p.airY), 6 * dt)
+      p.vy = 0
+    } else {
+      p.vy -= BALANCE.jump.gravity * dt
+      p.airY += p.vy * dt
+      if (p.airY <= 0) {
+        if (this.airborne) this.measures.airTime = this.time - this.airStart
+        p.airY = 0
+        p.vy = 0
+        this.airborne = false
+        this.coyote = BALANCE.jump.coyote
+      } else {
+        this.coyote = Math.max(0, this.coyote - dt)
+        if (!this.airborne && p.vy > 0) {
+          this.airborne = true
+          this.airStart = this.time
+          this.measures.apex = 0
+        }
+        this.measures.apex = Math.max(this.measures.apex, p.airY)
+      }
+    }
+    if (!this.jumpHeld) this.jumpLatched = false
+    if (this.jumpBuffer > 0) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
+    const grounded = p.airY <= 0.001
+    if (this.jumpBuffer > 0 && !this.jumpLatched && (grounded || this.coyote > 0) && this.rollT <= 0) {
+      p.vy = jumpSpeed()
+      p.airY = Math.max(p.airY, 0.02)
+      this.jumpLatched = true
+      this.jumpBuffer = 0
+      this.coyote = 0
+      this.airborne = true
+      this.airStart = this.time
+      this.measures.apex = 0
+    }
+    const crouchTarget = this.crouching ? 1 : 0
+    if (crouchTarget === 0 && !this.headroom(p.x, p.z)) this.crouching = true
+    const blend = dt / Math.max(0.05, BALANCE.move.crouchBlend)
+    this.crouchBlend = crouchTarget > this.crouchBlend ? Math.min(1, this.crouchBlend + blend) : Math.max(0, this.crouchBlend - blend)
+    if (this.rollT > 0) {
+      const speed = BALANCE.roll.distance / BALANCE.roll.duration
+      const next = collide(p.x + this.rollX * speed * dt, p.z + this.rollZ * speed * dt, 0.55)
+      this.rollTravel += Math.hypot(next.x - p.x, next.z - p.z)
+      p.x = next.x
+      p.z = next.z
+      this.rollT = Math.max(0, this.rollT - dt)
+      if (this.rollT === 0) this.rollRecover = BALANCE.roll.recovery
+      p.speed = speed
+      this.measures.speed = speed
+      this.measures.roll = this.rollTravel
+      p.action = 'dodge'
+      return
+    }
+    const sprinting = (this.sprintHeld || this.held('sprint')) && this.sprintExit <= 0 && !this.crouching && !this.aiming && this.clock.charge == null
+    const stance: Stance = this.crouching ? 'crouch' : this.aiming ? 'aim' : sprinting ? 'sprint' : 'walk'
+    const forward = Math.max(-1, Math.min(1, (this.held('forward') ? 1 : 0) + (this.held('back') ? -1 : 0) - this.moveStickY))
+    const strafe = Math.max(-1, Math.min(1, (this.held('right') ? 1 : 0) + (this.held('left') ? -1 : 0) + this.moveStickX))
+    const wish = targetVelocity(forward, strafe, stance, this.clock.charge != null)
+    const scaled = Math.min(1, pace)
+    const yaw = this.cameraYaw
+    const fx = Math.sin(yaw)
+    const fz = Math.cos(yaw)
+    const rx = -Math.cos(yaw)
+    const rz = Math.sin(yaw)
+    const tx = (fx * wish.x + rx * wish.z) * scaled
+    const tz = (fz * wish.x + rz * wish.z) * scaled
+    const next = integrateVelocity(this.velX, this.velZ, tx, tz, dt, grounded)
+    this.velX = next.vx
+    this.velZ = next.vz
+    const moved = collide(p.x + this.velX * dt, p.z + this.velZ * dt, 0.55)
+    if (Math.hypot(moved.x - (p.x + this.velX * dt), moved.z - (p.z + this.velZ * dt)) > 0.02) {
+      this.velX *= 0.2
+      this.velZ *= 0.2
+    }
+    p.x = moved.x
+    p.z = moved.z
+    p.speed = Math.hypot(this.velX, this.velZ)
+    this.measures.speed = p.speed
+    if (Math.hypot(this.wishX, this.wishZ) > 0.2) this.turnToward(p, this.wishX, this.wishZ, dt, feetRate())
+    else this.turnToward(p, fx, fz, dt, feetRate())
+    if (this.clock.windup || this.clock.charge) p.action = 'cast'
+    else if (this.crouchBlend > 0.5) p.action = 'duck'
+    else if (p.airY > 0.12) p.action = 'jump'
+    else if (p.blocking) p.action = 'block'
+    else if (p.speed > BALANCE.move.walk + 0.4) p.action = 'run'
+    else if (p.speed > 0.4) p.action = 'walk'
+    else p.action = 'idle'
+  }
+
+  /** Outdoor colliders are solid footprints, so standing back up is clear until a ceiling volume exists. */
+  private headroom(_x: number, _z: number) {
+    return true
+  }
+
+  private startRoll() {
+    const p = this.player
+    if (!p.alive || p.airY > 0.08 || this.time < this.rollReady || this.rollT > 0) return
+    const len = Math.hypot(this.wishX, this.wishZ)
+    if (len > 0.2) {
+      this.rollX = this.wishX / len
+      this.rollZ = this.wishZ / len
+    } else {
+      this.rollX = Math.sin(this.cameraYaw)
+      this.rollZ = Math.cos(this.cameraYaw)
+    }
+    this.rollT = BALANCE.roll.duration
+    this.rollReady = this.time + BALANCE.roll.cooldown
+    this.rollTravel = 0
+    this.clock = { ...this.clock, rolling: true, windup: null, charge: null, auto: null }
+    p.dodgeUntil = this.rollReady
+  }
+
+  private tickPlayerCombat(dt: number) {
+    const p = this.player
+    if (!p.alive) return
+    this.clock.t = this.time - dt
+    this.clock.rolling = this.rollT > 0 || this.rollRecover > 0
+    if (this.queuedCast && this.sprintExit <= 0 && this.rollT <= 0) {
+      const spec = this.queuedCast
+      this.queuedCast = null
+      const begun = beginCast(this.clock, spec)
+      this.clock = begun.clock
+      if (begun.release) this.commitRelease(begun.release)
+    }
+    const step = advanceClock(this.clock, dt)
+    this.clock = step.clock
+    if (step.release) this.commitRelease(step.release)
+    p.attackCd = Math.max(0, this.clock.ready - this.clock.t)
+    for (const id of Object.keys(this.clock.cds)) p.cds[id] = this.clock.cds[id]
+    this.barriers = this.barriers.filter((wall) => wall.hp > 0 && this.time < wall.until)
+  }
+
+  private requestPlayerCast() {
+    const spec = this.selectedSpec()
+    if (!spec || !this.player.alive) return
+    if ((this.sprintHeld || this.held('sprint')) && this.sprintExit <= 0 && !this.crouching && !this.aiming) {
+      this.sprintExit = BALANCE.move.sprintBlend
+      this.queuedCast = spec
+      return
+    }
+    if (spec.id === 'rift-step' || spec.id === 'gale-leap') this.clock = cancelReload(this.clock)
+    const begun = beginCast(this.clock, spec)
+    this.clock = begun.clock
+    if (begun.release) this.commitRelease(begun.release)
+  }
+
+  private releasePlayerCast() {
+    const ended = releaseButton(this.clock)
+    this.clock = ended.clock
+    if (ended.release) this.commitRelease(ended.release)
+  }
+
+  private selectedSpec() {
+    const id = this.player.spells[this.player.spellIndex] || ''
+    return specFor(id, this.pattern)
+  }
+
+  private requestReload() {
+    const stats = wandStats(this.pattern)
+    this.clock = startReload(this.clock, stats.reload, stats.magazine)
+  }
+
+  private switchWand() {
+    if (this.wandIds.length < 2) return
+    const current = this.wandIds[this.wandSlot] || 'default'
+    this.mags[current] = this.clock.mag
+    this.wandSlot = (this.wandSlot + 1) % this.wandIds.length
+    const next = this.wandIds[this.wandSlot]
+    this.pattern = patternForWand(next)
+    const stats = wandStats(this.pattern)
+    this.clock = beginSwitch(this.clock, BALANCE.wandSwitch.time)
+    const mag = this.mags[next]
+    this.clock.mag = mag ?? (stats.magazine > 0 ? stats.magazine : Number.POSITIVE_INFINITY)
+    this.clock.magMax = stats.magazine > 0 ? stats.magazine : Number.POSITIVE_INFINITY
+    this.toast(GEAR_BY_ID[next]?.name ?? 'Wand')
+  }
+
+  private commitRelease(spec: CastSpec) {
+    const p = this.player
+    if (this.lastRelease >= 0) this.measures.interval = this.time - this.lastRelease
+    this.lastRelease = this.time
+    if (spec.attack || spec.id === 'basic-bolt') {
+      this.fireWand(spec.id)
+      return
+    }
+    const spell = SPELL_BY_ID[spec.id]
+    if (!spell) return
+    p.cds[spec.id] = spec.cooldown
+    p.pendingCast = { spell, releaseAt: this.time, fired: false }
+    p.castAnim = spec.id === 'gale-leap' || spec.id === 'rift-step' ? 'levioso' : 'spell2'
+    this.firePendingCast(p)
+  }
+
+  private fireWand(id: string) {
+    const stats = wandStats(this.pattern)
+    const elementId = (id === 'ember' || id === 'rime' || id === 'rend' || id === 'arc' ? id : 'arc') as keyof typeof BALANCE.elements
+    const element = BALANCE.elements[elementId]
+    const base = SPELL_BY_ID[id] ?? SPELL_BY_ID['basic-bolt']
+    const spell = { ...base, id, damage: stats.damage * element.direct, speed: stats.speed, range: stats.range }
+    this.spawnBolt(this.player, spell, this.cameraYaw, {
+      power: spell.damage,
+      burn: element.burn,
+      slow: element.slow,
+      slowTime: element.slowTime,
+      wardMult: element.ward,
+      spread: stats.spread,
+    })
+    this.player.castAnim = stats.auto ? 'spell1' : stats.charge > 0 ? 'descendo' : 'spell2'
+  }
+
+  private claimLoadout() {
+    const account = this.savedAccount
+    if (!account || this.claimed) return false
+    if (this.time < this.loadoutAt) {
+      this.toast('The satchel is still settling.')
+      return false
+    }
+    const node = this.loot.find((l) => l.defId === 'loadout-drop' && !l.taken)
+    const kit = makeKit(account)
+    const kept = this.player.kit
+    if (kept) kit.supplies = { ...kept.supplies }
+    this.player.kit = kit
+    this.player.maxHp = kit.maxHealth
+    this.player.hp = kit.maxHealth
+    const slots = account.spells.slots.map((id) => id ?? '')
+    while (slots.length < 4) slots.push('')
+    this.player.spells = slots.slice(0, 4)
+    this.player.spellSets = [this.player.spells]
+    this.player.spellIndex = 0
+    const owned = account.owned.filter((id) => GEAR_BY_ID[id]?.slot === 'wand')
+    const primary = account.equipped.wand && owned.includes(account.equipped.wand) ? account.equipped.wand : owned[0]
+    const spare = owned.find((id) => id !== primary)
+    this.wandIds = [primary, spare].filter((id): id is string => !!id)
+    this.wandSlot = 0
+    this.pattern = patternForWand(this.wandIds[0])
+    this.mags = {}
+    for (const id of this.wandIds) {
+      const mag = wandStats(patternForWand(id)).magazine
+      this.mags[id] = mag > 0 ? mag : Number.POSITIVE_INFINITY
+    }
+    const stats = wandStats(this.pattern)
+    this.clock.mag = this.mags[this.wandIds[0]] ?? Number.POSITIVE_INFINITY
+    this.clock.magMax = stats.magazine > 0 ? stats.magazine : Number.POSITIVE_INFINITY
+    this.claimed = true
+    if (node) node.taken = true
+    this.toast('Loadout collected.')
+    return true
+  }
+
+  private riftStep(a: Actor, spell: SpellDef) {
+    const aim = a.isPlayer ? this.cameraYaw : a.yaw
+    const fx = Math.sin(aim)
+    const fz = Math.cos(aim)
+    const distWant = BALANCE.spells.rift.distance * (1 + effectMag(a.kit, 'moveDistance'))
+    let x = a.x
+    let z = a.z
+    const steps = 8
+    for (let i = 0; i < steps; i++) {
+      const n = collide(x + (fx * distWant) / steps, z + (fz * distWant) / steps, 0.55)
+      if (Math.hypot(n.x - (x + (fx * distWant) / steps), n.z - (z + (fz * distWant) / steps)) > 0.08) break
+      x = n.x
+      z = n.z
+    }
+    const landed = collide(x, z, 0.55)
+    a.x = landed.x
+    a.z = landed.z
+    this.float(a.x, a.z, 'rift', spell.color)
+    this.impacts.push({ id: `i-${this.pid++}`, x: a.x, y: a.airY + 1, z: a.z, color: '#e8fff4', life: 0.45 })
+  }
+
+  private galeLeap(a: Actor) {
+    const aim = a.isPlayer ? this.cameraYaw : a.yaw
+    const launch = galeLaunch()
+    const bonus = 1 + effectMag(a.kit, 'moveDistance')
+    a.vy = launch.vy
+    if (a.isPlayer) {
+      this.velX = Math.sin(aim) * launch.vx * bonus
+      this.velZ = Math.cos(aim) * launch.vx * bonus
+    } else {
+      a.x += Math.sin(aim) * launch.vx * 0.2
+      a.z += Math.cos(aim) * launch.vx * 0.2
+    }
+    this.float(a.x, a.z, 'gale', '#d7fff0')
+  }
+
+  private placePrism(a: Actor) {
+    const aim = a.isPlayer ? this.cameraYaw : a.yaw
+    const x = a.x + Math.sin(aim) * BALANCE.spells.prism.range
+    const z = a.z + Math.cos(aim) * BALANCE.spells.prism.range
+    const spot = collide(x, z, 0.4)
+    if (Math.hypot(spot.x - x, spot.z - z) > 0.25) return false
+    this.barriers.push({
+      id: `wall-${this.pid++}`,
+      x: spot.x,
+      z: spot.z,
+      yaw: aim + Math.PI / 2,
+      hp: BALANCE.spells.prism.health,
+      until: this.time + BALANCE.spells.prism.life,
+    })
+    this.float(spot.x, spot.z, 'wall', '#d7e6ff')
+    return true
+  }
+
   hud(): HudSnap {
     const p = this.player
     const teamAlive: Record<string, number> = {}
@@ -2069,7 +2497,10 @@ export class GameEngine {
       blocking: p.blocking,
       spellIndex: p.spellIndex,
       spellSet: p.spellSet,
-      spellSetCount: p.spellSets.length,
+      spellSetCount: 1,
+      magazine: Number.isFinite(this.clock.mag) ? Math.max(0, Math.floor(this.clock.mag)) : -1,
+      wandName: GEAR_BY_ID[this.wandIds[this.wandSlot] ?? '']?.name ?? 'Training wand',
+      spareName: GEAR_BY_ID[this.wandIds.find((id) => id !== this.wandIds[this.wandSlot]) ?? '']?.name ?? '',
       spells: p.spells.map((id) => {
         const s = id ? SPELL_BY_ID[id] : undefined
         if (!s) return { id: '', name: '', cd: 0, max: 0, color: 'transparent' }

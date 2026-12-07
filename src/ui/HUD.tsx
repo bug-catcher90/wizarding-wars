@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { GEAR_BY_ID } from '../data/gearCatalog'
 import { LOOT_BY_ID, RECIPES } from '../data/loot'
 import { CATALOG_BY_ID } from '../data/spellKit'
 import { teamLook } from '../data/teams'
@@ -117,20 +116,12 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
   const endMatch = useGame((s) => s.endMatch)
   const endedRef = useRef(false)
   const gold = useGame((s) => s.gold)
-  const equippedWand = useGame((s) => s.equipped.wand)
-  const owned = useGame((s) => s.owned)
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100))
   const shieldPct = Math.max(0, Math.min(1, hud.stamina / Math.max(1, hud.maxStamina)))
   const heals = hud.supplies.heal + (hud.inventory.find((i) => i.defId === 'vital-draught')?.qty ?? 0)
   const shields = hud.inventory.find((i) => i.defId === 'ward-tonic')?.qty ?? 0
   const traps = hud.supplies.snare + hud.supplies.blast
   const gadget = traps > 0 ? { kind: 'trap' as const, key: 'G' } : hud.supplies.spore > 0 ? { kind: 'spore' as const, key: 'U' } : { kind: 'veil' as const, key: 'V' }
-  const ownedWands = owned.map((id) => GEAR_BY_ID[id]).filter((item) => item?.slot === 'wand')
-  const primary = (equippedWand && GEAR_BY_ID[equippedWand]) || ownedWands[0]
-  const secondary = ownedWands.find((item) => item.id !== primary?.id)
-  const activeWand = hud.spellSet === 0 ? primary : secondary
-  const spareWand = hud.spellSet === 0 ? secondary : primary
-
   useEffect(() => {
     if (!hud.ended || endedRef.current) return
     endedRef.current = true
@@ -194,7 +185,7 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
           <div className="battle-pot">
             <i className="vial heal" />
             <b>{heals}</b>
-            <kbd>R</kbd>
+            <kbd>H</kbd>
           </div>
         </div>
       </div>
@@ -204,23 +195,25 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
           <GadgetIcon kind={gadget.kind} />
         </div>
         <div className="battle-weapon">
-          <div className="battle-wand" style={{ color: wandTint(activeWand?.name) }}>
+          <div className="battle-wand" style={{ color: wandTint(hud.wandName) }}>
             <WandGlyph />
-            <span>{activeWand?.name ?? 'No wand'}</span>
+            <span>{hud.wandName || 'Training wand'}</span>
           </div>
-          {spareWand && (
+          {hud.spareName && (
             <div className="battle-wand spare">
               <WandGlyph />
-              <span>{spareWand.name}</span>
+              <span>{hud.spareName}</span>
             </div>
           )}
         </div>
         <div className="spellbar">
           {hud.spells.map((s, i) => {
-            const spell = s.id ? CATALOG_BY_ID[s.id] : undefined
-            const ammo = spell ? hud.ammo[spell.role] : null
+            const spell = s.id === 'basic-bolt'
+              ? { ...CATALOG_BY_ID.arc, id: 'basic-bolt', name: 'Basic Bolt' }
+              : s.id ? CATALOG_BY_ID[s.id] : undefined
+            const ammo = spell?.role === 'attack' && hud.magazine >= 0 ? hud.magazine : null
             return (
-              <div key={`${hud.spellSet}-${i}-${s.id || 'empty'}`} className={`battle-slot${i === hud.spellIndex ? ' active' : ''}${s.id ? '' : ' empty'}`}>
+              <div key={`${i}-${s.id || 'empty'}`} className={`battle-slot${i === hud.spellIndex ? ' active' : ''}${s.id ? '' : ' empty'}`}>
                 <span className="spell-gem">
                   <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
                     {spell && <SpellMark spell={spell} />}
@@ -233,6 +226,15 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
           })}
         </div>
       </div>
+      {engine.debugOpen && (
+        <div className="debug-readout">
+          <div>speed {engine.measures.speed.toFixed(2)} m/s</div>
+          <div>apex {engine.measures.apex.toFixed(2)} m</div>
+          <div>air {engine.measures.airTime.toFixed(3)} s</div>
+          <div>roll {engine.measures.roll.toFixed(2)} m</div>
+          <div>release {engine.measures.interval.toFixed(3)} s</div>
+        </div>
+      )}
       <div className="toasts">
         {hud.toasts.map((t) => (
           <div key={t.id} className="toast">{t.text}</div>

@@ -2,33 +2,31 @@
 
 export type ActionId =
   | 'basicCast'
+  | 'aim'
   | 'spell1'
   | 'spell2'
   | 'spell3'
   | 'spell4'
-  | 'spellSetNext'
-  | 'spellSetPrev'
   | 'protego'
   | 'dodge'
-  | 'ancientThrow'
+  | 'reload'
+  | 'wandSwitch'
   | 'forward'
   | 'back'
   | 'left'
   | 'right'
   | 'jump'
-  | 'walk'
+  | 'crouch'
   | 'sprint'
   | 'interact'
-  | 'flyBoost'
-  | 'dismount'
+  | 'healItem'
+  | 'shieldItem'
 
 export type PadAction =
   | 'basicCast'
   | 'protego'
   | 'dodge'
   | 'jump'
-  | 'ancientThrow'
-  | 'ancientMagic'
   | 'aim'
   | 'spellModifier'
   | 'interact'
@@ -36,31 +34,34 @@ export type PadAction =
   | 'lockOn'
   | 'spellNext'
   | 'potion'
+  | 'reload'
+  | 'wandSwitch'
+  | 'crouch'
 
 export type KeyboardBindings = Record<ActionId, string>
 export type PadBindings = Record<PadAction, number>
 
 export const DEFAULT_KEYBOARD: KeyboardBindings = {
   basicCast: 'Mouse0',
+  aim: 'Mouse2',
   spell1: 'Digit1',
   spell2: 'Digit2',
   spell3: 'Digit3',
   spell4: 'Digit4',
-  spellSetNext: 'WheelUp',
-  spellSetPrev: 'WheelDown',
   protego: 'KeyQ',
   dodge: 'ControlLeft',
-  ancientThrow: 'KeyZ',
+  reload: 'KeyR',
+  wandSwitch: 'Tab',
   forward: 'KeyW',
   back: 'KeyS',
   left: 'KeyA',
   right: 'KeyD',
   jump: 'Space',
-  walk: 'KeyC',
+  crouch: 'KeyC',
   sprint: 'ShiftLeft',
   interact: 'KeyF',
-  flyBoost: 'ShiftLeft',
-  dismount: 'KeyB',
+  healItem: 'KeyH',
+  shieldItem: 'KeyX',
 }
 
 /** Standard Gamepad API indexes for a DualShock 4. */
@@ -69,8 +70,6 @@ export const DEFAULT_PAD: PadBindings = {
   protego: 1,
   dodge: 0,
   jump: 2,
-  ancientThrow: 3,
-  ancientMagic: 6,
   aim: 4,
   spellModifier: 7,
   interact: 9,
@@ -78,22 +77,27 @@ export const DEFAULT_PAD: PadBindings = {
   lockOn: 11,
   spellNext: 12,
   potion: 14,
+  reload: 13,
+  wandSwitch: 8,
+  crouch: 3,
 }
 
 export const KEYBOARD_GROUPS: { title: string; rows: { id: ActionId; label: string; hint?: string }[] }[] = [
   {
     title: 'Battle',
     rows: [
-      { id: 'basicCast', label: 'Basic cast' },
-      { id: 'spell1', label: 'Spell 1' },
-      { id: 'spell2', label: 'Spell 2' },
-      { id: 'spell3', label: 'Spell 3' },
-      { id: 'spell4', label: 'Spell 4' },
-      { id: 'spellSetNext', label: 'Next wand', hint: 'Mouse wheel. Each wand carries four spells.' },
-      { id: 'spellSetPrev', label: 'Previous wand' },
-      { id: 'protego', label: 'Protego / Stupefy', hint: 'Tap for Protego. Hold to answer with Stupefy.' },
-      { id: 'dodge', label: 'Dodge roll' },
-      { id: 'ancientThrow', label: 'Ancient Magic Throw' },
+      { id: 'basicCast', label: 'Cast selected spell', hint: 'Hold for automatic fire or a charged attack.' },
+      { id: 'aim', label: 'Focus' },
+      { id: 'spell1', label: 'Select spell 1' },
+      { id: 'spell2', label: 'Select spell 2' },
+      { id: 'spell3', label: 'Select spell 3' },
+      { id: 'spell4', label: 'Select spell 4' },
+      { id: 'protego', label: 'Ward', hint: 'Raises for at most 0.8 seconds.' },
+      { id: 'dodge', label: 'Roll' },
+      { id: 'reload', label: 'Reload' },
+      { id: 'wandSwitch', label: 'Switch wand' },
+      { id: 'healItem', label: 'Heal potion' },
+      { id: 'shieldItem', label: 'Shield potion' },
     ],
   },
   {
@@ -104,28 +108,22 @@ export const KEYBOARD_GROUPS: { title: string; rows: { id: ActionId; label: stri
       { id: 'left', label: 'Move left' },
       { id: 'right', label: 'Move right' },
       { id: 'jump', label: 'Jump' },
-      { id: 'walk', label: 'Walk', hint: 'Press to toggle a slower pace.' },
+      { id: 'crouch', label: 'Crouch' },
       { id: 'sprint', label: 'Sprint' },
       { id: 'interact', label: 'Interact' },
-    ],
-  },
-  {
-    title: 'Flying',
-    rows: [
-      { id: 'flyBoost', label: 'Boost', hint: 'Accelerate with the move keys. Steer and pitch with the mouse.' },
-      { id: 'dismount', label: 'Dismount' },
     ],
   },
 ]
 
 export const PAD_ROWS: { id: PadAction; label: string; hint?: string }[] = [
-  { id: 'basicCast', label: 'Basic cast', hint: 'Hold to switch wand.' },
-  { id: 'protego', label: 'Protego / Stupefy', hint: 'Tap for Protego. Hold to answer with Stupefy.' },
-  { id: 'dodge', label: 'Dodge roll' },
+  { id: 'basicCast', label: 'Cast selected spell' },
+  { id: 'protego', label: 'Ward' },
+  { id: 'dodge', label: 'Roll' },
   { id: 'jump', label: 'Jump' },
-  { id: 'ancientThrow', label: 'Ancient Magic Throw' },
-  { id: 'ancientMagic', label: 'Ancient Magic' },
-  { id: 'aim', label: 'Aim' },
+  { id: 'reload', label: 'Reload' },
+  { id: 'wandSwitch', label: 'Switch wand' },
+  { id: 'crouch', label: 'Crouch' },
+  { id: 'aim', label: 'Focus' },
   { id: 'spellModifier', label: 'Spell slots', hint: 'Hold, then Triangle, Circle, Cross, Square.' },
   { id: 'interact', label: 'Interact' },
   { id: 'sprint', label: 'Sprint' },

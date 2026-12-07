@@ -7,6 +7,7 @@ export type Settings = {
   quality: Quality
   mouseSensitivity: number
   invertY: boolean
+  reducedMotion: boolean
   keyboard: KeyboardBindings
   controller: PadBindings
 }
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'medium',
   mouseSensitivity: 1,
   invertY: false,
+  reducedMotion: false,
   keyboard: cleanKeyboard(undefined),
   controller: cleanPad(undefined),
 }
@@ -36,6 +38,7 @@ export function cleanSettings(s: Partial<Settings> | undefined): Settings {
     quality,
     mouseSensitivity,
     invertY: Boolean(s?.invertY),
+    reducedMotion: Boolean(s?.reducedMotion),
     keyboard: cleanKeyboard(s?.keyboard),
     controller: cleanPad(s?.controller),
   }
