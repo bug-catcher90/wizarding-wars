@@ -704,8 +704,9 @@ export function syncCharacter(
   body: string,
   spell: string | null,
   fade = 0.16,
+  raw = false,
 ) {
-  const want = LOCO_ALIAS[body] ?? body
+  const want = raw ? body : (LOCO_ALIAS[body] ?? body)
   if (current.body === want && current.spell === spell) return current
   const loopBody = !/jump|roll/i.test(want)
   if (current.body !== want) {
@@ -784,14 +785,30 @@ export function driveBodyClip(actions: Record<string, AnimationAction>, actor: A
     action.time = Math.max(0, Math.min(dur - 0.001, u * dur))
     return
   }
+  if (actor.action === 'climb') {
+    const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
+    const u = Math.max(0, Math.min(1, (now - actor.actionStart) / span))
+    const name = u < 0.48 ? 'jump_takeoff' : 'jump_land'
+    const action = actions[name]
+    if (!action) return
+    const local = name === 'jump_takeoff' ? u / 0.48 : (u - 0.48) / 0.52
+    const dur = action.getClip().duration
+    action.paused = true
+    action.time = Math.max(0, Math.min(dur - 0.001, local * dur))
+    return
+  }
   if (actor.action === 'dodge') {
     const action = actions.roll
     if (!action) return
     const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
     const u = Math.max(0, Math.min(1, (now - actor.actionStart) / span))
     const dur = action.getClip().duration
+    // The clip's somersault sits in the middle. Backwards plays that tumble in reverse.
+    const start = 0.34
+    const end = 0.68
+    const frac = actor.rollDir === 'back' ? end - (end - start) * u : start + (end - start) * u
     action.paused = true
-    action.time = dur * (0.12 + 0.66 * u)
+    action.time = dur * frac
   }
 }
 

@@ -95,6 +95,7 @@ export type Actor = {
   actionStart: number
   castStyle: number
   castAnim: 'spell1' | 'spell2' | 'spell3' | 'levioso' | 'descendo'
+  rollDir: 'forward' | 'back' | 'left' | 'right'
   pendingCast: { spell: SpellDef; releaseAt: number; fired: boolean } | null
   ducking: boolean
   airY: number
@@ -382,6 +383,7 @@ function makeActor(opts: {
     speedUntil: 0,
     speed: 0,
     action: 'idle',
+    rollDir: 'forward',
     actionUntil: 0,
     actionStart: 0,
     castStyle: 0,
@@ -481,6 +483,8 @@ export class GameEngine {
   private defenseFlick = 0
   private lateCasts: { at: number; run: () => void }[] = []
   private mantle: { fromX: number; fromZ: number; fromY: number; toX: number; toZ: number; toY: number; t: number; dur: number } | null = null
+  /** True after standing on the climb block, until the player lands back on the courtyard. */
+  private onLedge = false
   private padAim = false
   barriers: { id: string; x: number; z: number; yaw: number; hp: number; until: number }[] = []
 
@@ -2221,12 +2225,13 @@ export class GameEngine {
       p.vy -= BALANCE.jump.gravity * fall * dt
       p.airY += p.vy * dt
       if (!this.jumpHeld && p.vy > 2.2) p.vy = 2.2
-      if (p.airY <= ground) {
+        if (p.airY <= ground) {
         if (this.airborne) this.measures.airTime = this.time - this.airStart
         p.airY = ground
         p.vy = 0
         this.airborne = false
         this.coyote = BALANCE.jump.coyote
+        this.onLedge = ground > 0.4
       } else {
         this.coyote = Math.max(0, this.coyote - dt)
         if (!this.airborne && p.vy > 0) {
@@ -2328,7 +2333,18 @@ export class GameEngine {
       this.rollX = Math.sin(this.cameraYaw)
       this.rollZ = Math.cos(this.cameraYaw)
     }
-    p.yaw = Math.atan2(this.rollX, this.rollZ)
+    const fx = Math.sin(this.cameraYaw)
+    const fz = Math.cos(this.cameraYaw)
+    const rx = -Math.cos(this.cameraYaw)
+    const rz = Math.sin(this.cameraYaw)
+    const ahead = this.rollX * fx + this.rollZ * fz
+    const aside = this.rollX * rx + this.rollZ * rz
+    if (Math.abs(aside) > Math.abs(ahead) && Math.abs(aside) > 0.35) p.rollDir = aside > 0 ? 'right' : 'left'
+    else p.rollDir = ahead < -0.35 ? 'back' : 'forward'
+    if (p.rollDir === 'back') p.yaw = this.cameraYaw
+    else if (p.rollDir === 'left') p.yaw = this.cameraYaw + Math.PI / 2
+    else if (p.rollDir === 'right') p.yaw = this.cameraYaw - Math.PI / 2
+    else p.yaw = Math.atan2(this.rollX, this.rollZ)
     p.vy = 0
     this.lateCasts = []
     this.rollT = BALANCE.roll.duration
@@ -2340,8 +2356,8 @@ export class GameEngine {
   }
 
   private tryMantle() {
-    if (this.mantle || this.rollT > 0) return
     const p = this.player
+    if (this.mantle || this.rollT > 0 || this.onLedge || p.vy < 0.15) return
     for (const c of COLLIDERS) {
       if (!c.climb || c.h == null) continue
       const hx = c.w / 2
@@ -2382,6 +2398,7 @@ export class GameEngine {
       p.airY = m.toY
       this.mantle = null
       this.airborne = false
+      this.onLedge = true
     }
   }
 

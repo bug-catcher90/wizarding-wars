@@ -16,18 +16,22 @@ const UTILITY: Record<string, { windup: number; recovery: number; cooldown: numb
 export function specFor(id: string, pattern: WandPatternId): CastSpec | null {
   if (!id) return null
   const wand = wandStats(pattern)
-  const attack = id === 'basic-bolt' || CATALOG_BY_ID[id]?.role === 'attack'
+  const basic = id === 'basic-bolt'
+  const attack = basic || CATALOG_BY_ID[id]?.role === 'attack'
   if (attack) {
+    // Ember, Rime, and the other slotted attacks fire once per click.
+    // Only the training bolt keeps a wand that sprays while the button is held.
+    const recovery = wand.recovery > 0 ? wand.recovery : Math.max(0.32, wand.interval)
     return {
       id,
       attack: true,
       windup: wand.windup,
-      recovery: wand.recovery,
+      recovery,
       cooldown: 0,
-      auto: wand.auto,
+      auto: basic && wand.auto,
       interval: wand.interval,
-      charge: wand.charge,
-      chargeHold: wand.chargeHold,
+      charge: basic ? wand.charge : 0,
+      chargeHold: basic ? wand.chargeHold : 0,
       magazine: wand.magazine,
     }
   }

@@ -88,15 +88,23 @@ test('casts play the matching gesture for the length of the shot', () => {
   engine.player.z = node!.z
   engine.inputKey('KeyF', true)
   engine.inputKey('Digit1', true)
+  const before = engine.projectiles.length
   engine.inputKey('Mouse0', true)
-  const seen = new Set<string>([engine.player.castAnim])
-  for (let i = 0; i < 24; i++) {
+  let peak = before
+  for (let i = 0; i < 40; i++) {
     engine.step(1 / 60)
-    if (engine.player.action === 'cast') seen.add(engine.player.castAnim)
+    peak = Math.max(peak, engine.projectiles.length)
   }
-  assert.ok(seen.has('spell1') && seen.has('spell2') && seen.has('spell3'))
-  const flick = engine.player.actionUntil - engine.player.actionStart
-  assert.ok(Math.abs(flick - 0.1) < 0.02, String(flick))
+  assert.equal(peak, before + 1)
+  const seen = new Set(engine.projectiles.map((shot) => shot.id))
+  engine.inputKey('Mouse0', false)
+  engine.inputKey('Mouse0', true)
+  let again = false
+  for (let i = 0; i < 20; i++) {
+    engine.step(1 / 60)
+    if (engine.projectiles.some((shot) => !seen.has(shot.id))) again = true
+  }
+  assert.equal(again, true)
 })
 
 test('the blast leaves when the wand finishes its strike', () => {
@@ -123,6 +131,7 @@ test('rolls travel backward and sideways and stay on the ground', () => {
     hopped = Math.max(hopped, back.player.airY)
   }
   assert.ok(back.player.z > z0 + 1.5, String(back.player.z - z0))
+  assert.equal(back.player.rollDir, 'back')
   assert.ok(hopped < 0.08, String(hopped))
 
   const side = sandbox()
@@ -132,6 +141,16 @@ test('rolls travel backward and sideways and stay on the ground', () => {
   side.inputKey('ControlLeft', true)
   for (let i = 0; i < 40; i++) side.step(1 / 60)
   assert.ok(side.player.x < x0 - 1.5, String(side.player.x - x0))
+  assert.equal(side.player.rollDir, 'left')
+
+  const right = sandbox()
+  right.inputKey('KeyD', true)
+  right.step(1 / 60)
+  const xr = right.player.x
+  right.inputKey('ControlLeft', true)
+  for (let i = 0; i < 40; i++) right.step(1 / 60)
+  assert.ok(right.player.x > xr + 1.5, String(right.player.x - xr))
+  assert.equal(right.player.rollDir, 'right')
 })
 
 test('a jump at the ledge grabs it and pulls the player on top', () => {
@@ -143,6 +162,12 @@ test('a jump at the ledge grabs it and pulls the player on top', () => {
   for (let i = 0; i < 70; i++) engine.step(1 / 60)
   assert.ok(engine.player.airY > 2, String(engine.player.airY))
   assert.ok(Math.abs(engine.player.x - CLIMB_BLOCK.x) < CLIMB_BLOCK.w / 2, String(engine.player.x))
+  const top = engine.player.airY
+  engine.inputKey('KeyD', false)
+  engine.inputKey('Space', false)
+  engine.inputKey('KeyA', true)
+  for (let i = 0; i < 50; i++) engine.step(1 / 60)
+  assert.ok(engine.player.airY < top - 1, String(engine.player.airY))
 })
 
 test('the ward plays an attack gesture', () => {

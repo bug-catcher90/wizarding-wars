@@ -23,7 +23,7 @@ import {
   type CharacterKit,
   type PlayerState,
 } from './characterPlayer'
-import { measureStandingHeight, poseMantle } from './mixamoRig'
+import { measureStandingHeight } from './mixamoRig'
 import { BALANCE } from '../../data/balance'
 import { jumpSpeed } from '../locomotion'
 import { useGame } from '../../state/store'
@@ -89,18 +89,17 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     if (!g || !rig || !mixer || !actions) return
     g.visible = actor.alive || actor.action === 'dead'
     mixer.update(dt)
-    const want = locoClip(actor, engine.time)
-    const spell = spellClipFor(actor)
-    syncCharacter(actions, current.current, want, spell)
+    const climbing = actor.action === 'climb'
+    const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
+    const climbU = Math.max(0, Math.min(1, (engine.time - actor.actionStart) / span))
+    const want = climbing ? (climbU < 0.48 ? 'jump_takeoff' : 'jump_land') : locoClip(actor, engine.time)
+    const spell = climbing ? null : spellClipFor(actor)
+    syncCharacter(actions, current.current, want, spell, 0.12, climbing)
     const stance = actor.ducking ? 'crouch' : actor.speed > 0.6 ? 'walk' : 'stand'
     const spellDur = Math.max(0.05, actor.actionUntil - actor.actionStart)
     const t = spell ? Math.min(1, (engine.time - actor.actionStart) / spellDur) : 0
     applyStudioPose(rig.cloned, want, spell, t, stance)
     driveBodyClip(actions, actor, engine.time, jumpSpeed(), BALANCE.jump.apex)
-    if (actor.action === 'climb') {
-      const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
-      poseMantle(rig.cloned, Math.max(0, Math.min(1, (engine.time - actor.actionStart) / span)))
-    }
 
     const flopX = b?.rotation.x ?? 0
     const flopY = b?.position.y ?? 0

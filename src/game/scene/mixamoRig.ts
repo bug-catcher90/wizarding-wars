@@ -1145,24 +1145,6 @@ export function poseJump(root: Object3D, time: number) {
   return 0.72 * Math.max(0, up)
 }
 
-/** Grab a ledge, then pull the chest up over it. `t` runs from 0 to 1. */
-export function poseMantle(root: Object3D, t: number) {
-  const u = Math.max(0, Math.min(1, t))
-  const grab = Math.min(1, u / 0.28)
-  const pull = u < 0.28 ? 0 : (u - 0.28) / 0.72
-  const tuck = Math.sin(Math.min(1, pull) * Math.PI)
-  setEuler(root, 'Spine', -0.45 * pull, 0, 0)
-  setEuler(root, 'Spine1', -0.2 * pull, 0, 0)
-  setEuler(root, 'LeftArm', -2.5 * grab + 1.15 * pull, 0.15 * grab, -0.25)
-  setEuler(root, 'RightArm', -2.5 * grab + 1.15 * pull, -0.15 * grab, 0.25)
-  setEuler(root, 'LeftForeArm', -0.55 * grab, 0, 0)
-  setEuler(root, 'RightForeArm', -0.55 * grab, 0, 0)
-  setEuler(root, 'LeftUpLeg', -1.05 * tuck, 0.04, 0.04)
-  setEuler(root, 'RightUpLeg', -1.05 * tuck, -0.04, -0.04)
-  setEuler(root, 'LeftLeg', 1.25 * tuck, 0, 0)
-  setEuler(root, 'RightLeg', 1.25 * tuck, 0, 0)
-}
-
 /** Looping tucked barrel roll. Returns extra holder Y. */
 export function poseRoll(root: Object3D, time: number) {
   const t = (time % 1.12) / 1.12
