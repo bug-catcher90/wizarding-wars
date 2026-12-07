@@ -407,6 +407,18 @@ export const BELLHOLLOW_LOOT: LootSpot[] = [
   loot('cw-3', 4, 60, 'plant', 'canal'),
 ]
 
+/** Eye-height cameras used to check the dressed village. Y is feet height. */
+export const BELLHOLLOW_VIEWS: Record<string, { x: number; y?: number; z: number; yaw: number; pitch?: number }> = {
+  market: { x: -58, z: 0.4, yaw: 1.15, pitch: -0.04 },
+  cloister: { x: -6, z: 8, yaw: 0.55, pitch: -0.04 },
+  gallery: { x: 16.2, y: 3.05, z: 2, yaw: -1.35, pitch: -0.12 },
+  apothecary: { x: 44.2, z: -4.2, yaw: Math.PI, pitch: -0.08 },
+  greenhouse: { x: 59.2, z: 5.4, yaw: 0.45, pitch: -0.16 },
+  mill: { x: 66.2, z: 74.3, yaw: 1.57, pitch: -0.04 },
+  canal: { x: -12, z: 67, yaw: 1.55, pitch: -0.06 },
+  orchard: { x: -70, z: -64, yaw: 3.45, pitch: -0.03 },
+}
+
 export const BELLHOLLOW_STATIONS = [
   { id: 'alchemy', name: 'Apothecary Bench', x: 47, z: -6, kind: 'alchemy' as const },
   { id: 'enchant', name: 'Cloister Font', x: 0, z: 6, kind: 'enchant' as const },

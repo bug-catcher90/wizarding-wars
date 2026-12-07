@@ -9,3 +9,11 @@ Character GLB (optional / kit) — KayKit Adventurers by Kay Lousberg (CC0 1.0)
 
 Wizarding Wars original names, layout, and generated PBR characters
 are original to this project.
+
+Bellhollow village mesh — built by tools/build_bellhollow.py (original).
+  public/models/bellhollow.glb
+  Generated textures (original, this project): public/textures/generated/
+    plaster.jpg, clay.jpg, timber.jpg, dirt.jpg, grass.jpg, cloth.jpg, mark.jpg
+  Reused Poly Haven CC0 albedo, normal, and roughness maps, scaled to 1024
+  inside the GLB: cobblestone_01, medieval_blocks_02, castle_wall_slates.
+  No third-party meshes. Draco was not available, so the GLB is uncompressed.

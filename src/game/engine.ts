@@ -388,6 +388,8 @@ export class GameEngine {
   mode: 'wardfall' | 'duel' = 'wardfall'
   /** High cutaway view. Roofs hide so the streets stay readable. */
   overview = false
+  /** Named eye-height camera from BELLHOLLOW_VIEWS. Empty during play. */
+  view = ''
   private places = STATIONS
   private finalSite: { id: string; x: number; z: number } | null = null
   /** Practice fight. The rival stands and can be hit, but never strikes. */

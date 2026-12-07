@@ -5,6 +5,7 @@ import { useMemo, useRef } from 'react'
 import { Color, Group, Mesh, MeshBasicMaterial, PointLight, Vector3 } from 'three'
 import { BALANCE } from '../../data/balance'
 import { CLIMB_BLOCK, shotBlocked, VAULT_BLOCK } from '../../data/map'
+import { BELLHOLLOW_VIEWS } from '../../data/bellhollow'
 import { BellhollowVillage } from './Bellhollow'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
@@ -305,9 +306,33 @@ function CameraRig({ engine }: { engine: GameEngine }) {
       calls: info.calls,
       triangles: info.triangles,
     }
+    state.gl.toneMappingExposure = engine.mode === 'duel' ? 1 : 1.05
+    const fog = state.scene.fog as { near: number; far: number } | null
     if (engine.overview) {
-      camera.position.set(0, 128, 8)
+      camera.far = 800
+      camera.updateProjectionMatrix()
+      if (fog) {
+        fog.near = 900
+        fog.far = 1400
+      }
+      camera.position.set(0, 260, 6)
       camera.lookAt(0, 0, 0)
+      return
+    }
+    if (camera.far > 200) {
+      camera.far = 160
+      camera.updateProjectionMatrix()
+      if (fog) {
+        fog.near = 90
+        fog.far = 380
+      }
+    }
+    const view = engine.view ? BELLHOLLOW_VIEWS[engine.view] : undefined
+    if (view) {
+      const eye = (view.y ?? 0) + 1.62
+      const pitch = view.pitch ?? -0.05
+      camera.position.set(view.x, eye, view.z)
+      camera.lookAt(view.x + Math.sin(view.yaw) * 8, eye + Math.sin(pitch) * 8, view.z + Math.cos(view.yaw) * 8)
       return
     }
     const p = engine.player
@@ -408,10 +433,10 @@ function Sky({ engine }: { engine: GameEngine }) {
   if (engine.mode !== 'duel') {
     return (
       <>
-        <color attach="background" args={['#d5e6f4']} />
-        <fog attach="fog" args={['#d5e6f4', 70, 360]} />
-        <hemisphereLight args={['#f4fbff', '#c4b496', 0.72]} />
-        <ambientLight intensity={0.38} color="#fff4e8" />
+        <color attach="background" args={['#b7cbe0']} />
+        <fog attach="fog" args={['#c5d4e6', 90, 380]} />
+        <hemisphereLight args={['#d7e7f6', '#8d7358', 0.42]} />
+        <ambientLight intensity={0.16} color="#fff1df" />
         <BellhollowVillage engine={engine} />
       </>
     )
