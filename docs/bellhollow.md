@@ -42,6 +42,6 @@ The market stair run is the existing flight beside the south shop. It climbs to 
 
 The east privacy screen still occupies the collision volume through the east half of the apothecary, so that east door is not a walking route. The mesh stops at the room so the interior stays open.
 
-The Blender skill pack at github.com/el4cteo/blender-skills targets Blender 5.2 or newer. This machine has Blender 4.0.2, so the village was scripted against the 4.0 API (`blender --background --python tools/build_bellhollow.py`) instead of those skills. Draco compression is not installed; the GLB is uncompressed.
+The village was rebuilt with Blender 5.2.5 LTS (`blender --background --python tools/build_bellhollow.py`). The `blender` command on this machine points at that version. The GLB is uncompressed so the game can load it without a Draco decoder.
 
 There is no separate network session in this project. Every fighter in a match shares one simulation, which is what keeps collision identical between them.
