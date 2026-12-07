@@ -225,16 +225,23 @@ test('running or jumping leaves a crouch, and a waist block can be vaulted', () 
   vault.cameraYaw = Math.PI
   vault.inputKey('KeyW', true)
   let top = 0
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 140; i++) {
     vault.step(1 / 60)
     top = Math.max(top, vault.player.airY)
+    if (vault.player.airY > 0.95 && vault.player.action !== 'climb' && vault.player.action !== 'jump') break
   }
   assert.ok(top > 0.8, String(top))
+  assert.ok(vault.player.airY > 0.9, String(vault.player.airY))
   vault.inputKey('KeyW', false)
   vault.inputKey('KeyS', true)
   const stood = vault.player.airY
-  for (let i = 0; i < 50; i++) vault.step(1 / 60)
-  assert.ok(vault.player.airY < stood - 0.6, String(vault.player.airY))
+  let low = stood
+  for (let i = 0; i < 70; i++) {
+    vault.step(1 / 60)
+    low = Math.min(low, vault.player.airY)
+  }
+  assert.ok(low < stood - 0.6, String(low))
+  assert.ok(vault.player.airY < 0.4, String(vault.player.airY))
 })
 
 test('a normal hop is harmless, a tall fall chips health, and a great fall kills', () => {

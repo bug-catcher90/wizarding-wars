@@ -2,12 +2,16 @@ import { cleanKeyboard, cleanPad, type KeyboardBindings, type PadBindings } from
 
 export type Quality = 'low' | 'medium' | 'high'
 
+export type InputScheme = 'keyboard' | 'controller'
+
 export type Settings = {
   volume: number
   quality: Quality
   mouseSensitivity: number
   invertY: boolean
   reducedMotion: boolean
+  /** Which device drives menus and battle. A connected pad does not switch this by itself. */
+  input: InputScheme
   keyboard: KeyboardBindings
   controller: PadBindings
 }
@@ -18,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mouseSensitivity: 1,
   invertY: false,
   reducedMotion: false,
+  input: 'keyboard',
   keyboard: cleanKeyboard(undefined),
   controller: cleanPad(undefined),
 }
@@ -39,6 +44,7 @@ export function cleanSettings(s: Partial<Settings> | undefined): Settings {
     mouseSensitivity,
     invertY: Boolean(s?.invertY),
     reducedMotion: Boolean(s?.reducedMotion),
+    input: s?.input === 'controller' ? 'controller' : 'keyboard',
     keyboard: cleanKeyboard(s?.keyboard),
     controller: cleanPad(s?.controller),
   }

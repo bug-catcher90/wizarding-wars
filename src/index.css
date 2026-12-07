@@ -1338,6 +1338,17 @@ button.title-screen {
   padding: 8px 12px;
 }
 .bind-key.listening { color: var(--gold); border-color: var(--gold); }
+.scheme-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 12px; }
+.scheme-card {
+  text-align: left;
+  padding: 16px;
+  border: 1px solid rgba(212, 177, 90, 0.35);
+  background: rgba(12, 8, 16, 0.55);
+  color: var(--parchment);
+}
+.scheme-card b { display: block; font-family: var(--cinzel); letter-spacing: 0.12em; margin-bottom: 6px; }
+.scheme-card span { color: var(--parchment-dim); font-size: 14px; }
+.scheme-card.on, .pad-focus { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 
 @media (max-width: 980px) {
   .menu { grid-template-columns: 1fr; }

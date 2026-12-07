@@ -22,6 +22,7 @@ import { advanceClock, beginCast, beginSwitch, beginWard, cancelReload, clearCom
 import { feetRate, galeLaunch, integrateVelocity, jumpSpeed, targetVelocity, type Stance } from './locomotion'
 import { castGesture, castRelease, gestureDuration, type CastAnim } from './castGesture'
 import { patternForWand, wandStats, type WandPatternId } from '../data/wands'
+import { readGamepad } from './pads'
 
 const BOT_NAMES = [
   'Alaric', 'Briony', 'Cressida', 'Dorian', 'Elowen', 'Fenwick', 'Gisele',
@@ -1764,9 +1765,12 @@ export class GameEngine {
 
   /** PlayStation layout from Hogwarts Legacy. Face buttons change while R2 is held. */
   debugPad: { axes: number[]; buttons: { pressed: boolean }[] } | null = null
+  /** Keyboard play leaves the pad alone, including a stick that is resting off centre. */
+  usePad = true
+  invertY = false
 
   private readPad() {
-    const pad = this.connectedPad()
+    const pad = this.usePad ? this.connectedPad() : null
     if (!pad) {
       this.moveStickX = 0
       this.moveStickY = 0
@@ -1848,9 +1852,7 @@ export class GameEngine {
 
   private connectedPad() {
     if (this.debugPad) return this.debugPad
-    const pads = globalThis.navigator?.getGamepads?.()
-    if (!pads) return null
-    return [...pads].find((pad) => pad && pad.connected) ?? null
+    return readGamepad()
   }
 
   private pullLock() {
@@ -1895,8 +1897,9 @@ export class GameEngine {
 
   private applyLook(dt: number) {
     const limit = (BALANCE.look.pitch * Math.PI) / 180
+    const lookY = this.invertY ? -this.lookStickY : this.lookStickY
     this.cameraYaw -= this.mouseDx * BALANCE.look.yawPerPx + this.lookStickX * 2.5 * dt
-    this.cameraPitch = clamp(this.cameraPitch - this.mouseDy * 0.002 - this.lookStickY * 2.1 * dt, -limit, limit)
+    this.cameraPitch = clamp(this.cameraPitch - this.mouseDy * 0.002 - lookY * 2.1 * dt, -limit, limit)
     this.mouseDx = 0
     this.mouseDy = 0
     if (this.lockOn) this.pullLock()
@@ -2456,7 +2459,7 @@ export class GameEngine {
       } else if (p.airY + 1.55 < c.h - 0.02 || p.airY > c.h - 0.3) continue
       const toX = clamp(p.x, c.x - hx + 0.45, c.x + hx - 0.45)
       const toZ = clamp(p.z, c.z - hz + 0.45, c.z + hz - 0.45)
-      const dur = vault ? 0.58 : 0.9
+      const dur = vault ? 0.4 : 0.9
       const kind = vault ? 'vault' : 'high'
       this.mantle = { fromX: p.x, fromZ: p.z, fromY: p.airY, toX, toZ, toY: c.h, t: 0, dur, kind }
       p.climbKind = kind

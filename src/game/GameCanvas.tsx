@@ -44,6 +44,8 @@ export function GameCanvas() {
   const [locked, setLocked] = useState(false)
   engine.bindings = settings.keyboard
   engine.padBinds = settings.controller
+  engine.usePad = settings.input === 'controller'
+  engine.invertY = settings.invertY
   engine.reducedMotion = settings.reducedMotion
 
   useEffect(() => {
@@ -124,7 +126,7 @@ export function GameCanvas() {
           </Suspense>
         </Canvas>
       </div>
-      <HUD engine={engine} hud={hud} locked={locked} onLock={onLock} />
+      <HUD engine={engine} hud={hud} locked={locked || settings.input === 'controller'} onLock={onLock} />
     </div>
   )
 }

@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
+import { startPadWatch } from './game/pads'
 import { tickQueue, useGame } from './state/store'
+import { PadMenu } from './ui/PadMenu'
 import { AppearancePage } from './ui/Appearance'
 import { GameSelect, MainMenu, TitleScreen, WarLobby } from './ui/Lobby'
 import { RewardsPage } from './ui/Rewards'
@@ -59,6 +61,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', applyHash)
   }, [])
   useEffect(() => {
+    startPadWatch()
     const id = window.setInterval(() => tickQueue(), 250)
     return () => window.clearInterval(id)
   }, [])
@@ -66,6 +69,7 @@ export default function App() {
   const selectedGame = useGame((s) => s.selectedGame)
   const selectedArchetype = useGame((s) => s.selectedArchetype)
   const matchPlayers = useGame((s) => s.matchPlayers)
+  const screen = (() => {
   if (phase === 'title') return <TitleScreen />
   if (phase === 'menu') return <MainMenu />
   if (phase === 'appearance') return <AppearancePage />
@@ -80,4 +84,11 @@ export default function App() {
   }
   if (phase === 'match') return <GameCanvas key={`${selectedGame}-${selectedArchetype}-${matchPlayers}`} />
   return <Results />
+  })()
+  return (
+    <>
+      {screen}
+      <PadMenu />
+    </>
+  )
 }

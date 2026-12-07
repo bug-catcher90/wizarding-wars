@@ -23,7 +23,7 @@ import {
   type CharacterKit,
   type PlayerState,
 } from './characterPlayer'
-import { measureStandingHeight, poseClimbArms } from './mixamoRig'
+import { measureStandingHeight } from './mixamoRig'
 import { BALANCE } from '../../data/balance'
 import { jumpSpeed } from '../locomotion'
 import { useGame } from '../../state/store'
@@ -107,19 +107,20 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       const action = actions[want]
       if (action) {
         const high = actor.climbKind === 'high'
-        const split = high ? 0.78 : 0.62
-        const takeoff = climbU < split
-        const local = takeoff ? climbU / split : (climbU - split) / (1 - split)
-        const start = takeoff ? (high ? 0.05 : 0.2) : 0
-        const end = takeoff ? (high ? 0.98 : 0.75) : 0.55
+        const takeoff = climbU < 0.78
         const dur = action.getClip().duration
+        // jump_takeoff's own reach, held while the body pulls, then jump_land to stand.
+        // The highest forward hands in that clip are just past halfway. No extra arm pose.
+        let frac = 0
+        if (takeoff && high) frac = climbU < 0.42 ? 0.18 + (0.5 - 0.18) * (climbU / 0.42) : 0.5
+        else if (takeoff) frac = 0.2 + 0.32 * (climbU / 0.78)
+        else frac = (high ? 0.55 : 0.35) * ((climbU - 0.78) / 0.22)
         action.paused = true
-        action.time = Math.max(0, Math.min(dur - 0.001, dur * (start + (end - start) * Math.max(0, Math.min(1, local)))))
+        action.time = Math.max(0, Math.min(dur - 0.001, dur * frac))
       }
     }
     driveBodyClip(actions, actor, engine.time, jumpSpeed(), BALANCE.jump.apex)
     if (climbing || landing) mixer.update(0)
-    if (climbing) poseClimbArms(rig.cloned, actor.climbKind === 'high' ? 'high' : 'vault', climbU)
 
     const flopX = b?.rotation.x ?? 0
     const flopY = b?.position.y ?? 0

@@ -3,6 +3,7 @@ import { KEYBOARD_GROUPS, PAD_ROWS, keyLabel, padLabel, type ActionId, type Keyb
 import { QUALITY, type Quality } from '../data/settings'
 import { MAX_LEVEL } from '../data/talents'
 import { sfx } from '../game/audio'
+import { padDisplayName, padInfo, readGamepad, subscribePad } from '../game/pads'
 import { useGame } from '../state/store'
 import { MatchQueueChip, Stage } from './Lobby'
 import { HudBack, HudBtn } from './HudChrome'
@@ -20,23 +21,13 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 }
 
 function usePadConnected() {
-  const [on, setOn] = useState(false)
+  const [info, setInfo] = useState(padInfo)
   useEffect(() => {
-    const look = () => {
-      const pads = navigator.getGamepads?.()
-      setOn(Boolean(pads && Array.from(pads).some((pad) => pad && pad.connected)))
-    }
+    const look = () => setInfo(padInfo())
     look()
-    window.addEventListener('gamepadconnected', look)
-    window.addEventListener('gamepaddisconnected', look)
-    const id = window.setInterval(look, 700)
-    return () => {
-      window.removeEventListener('gamepadconnected', look)
-      window.removeEventListener('gamepaddisconnected', look)
-      window.clearInterval(id)
-    }
+    return subscribePad(look)
   }, [])
-  return on
+  return info
 }
 
 export function SettingsPage() {
@@ -45,12 +36,22 @@ export function SettingsPage() {
   const level = useGame((s) => s.level)
   const setLevel = useGame((s) => s.setLevel)
   const setPhase = useGame((s) => s.setPhase)
-  const padOn = usePadConnected()
+  const pad = usePadConnected()
+  const padOn = Boolean(pad)
+  const scheme = settings.input
   const [listen, setListen] = useState<string | null>(null)
 
   useEffect(() => {
+    if (listen) document.body.dataset.padSuspend = '1'
+    else delete document.body.dataset.padSuspend
+    return () => {
+      delete document.body.dataset.padSuspend
+    }
+  }, [listen])
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (listen && !padOn) {
+      if (listen && scheme !== 'controller') {
         e.preventDefault()
         if (e.code !== 'Escape') {
           sfx.ui()
@@ -62,7 +63,7 @@ export function SettingsPage() {
       if (e.code === 'Escape') setPhase(useGame.getState().hub === 'lobby' ? 'lobby' : 'menu')
     }
     const onMouse = (e: MouseEvent) => {
-      if (!listen || padOn) return
+      if (!listen || scheme === 'controller') return
       if (e.target instanceof Element && e.target.closest('.bind-key')) return
       e.preventDefault()
       const code = e.button === 0 ? 'Mouse0' : e.button === 2 ? 'Mouse2' : `Mouse${e.button}`
@@ -71,7 +72,7 @@ export function SettingsPage() {
       setListen(null)
     }
     const onWheel = (e: WheelEvent) => {
-      if (!listen || padOn) return
+      if (!listen || scheme === 'controller') return
       e.preventDefault()
       sfx.ui()
       setSettings({ keyboard: { ...useGame.getState().settings.keyboard, [listen]: e.deltaY < 0 ? 'WheelUp' : 'WheelDown' } as KeyboardBindings })
@@ -85,15 +86,14 @@ export function SettingsPage() {
       window.removeEventListener('mousedown', onMouse)
       window.removeEventListener('wheel', onWheel)
     }
-  }, [setPhase, listen, padOn, setSettings])
+  }, [setPhase, listen, scheme, setSettings])
 
   useEffect(() => {
-    if (!listen || !padOn) return
+    if (!listen || scheme !== 'controller') return
     const held = new Set<number>()
     let primed = false
     const id = window.setInterval(() => {
-      const pads = navigator.getGamepads?.()
-      const pad = pads && Array.from(pads).find((item) => item && item.connected)
+      const pad = readGamepad()
       if (!pad) return
       if (!primed) {
         pad.buttons.forEach((button, i) => {
@@ -115,7 +115,7 @@ export function SettingsPage() {
       }
     }, 40)
     return () => window.clearInterval(id)
-  }, [listen, padOn, setSettings])
+  }, [listen, scheme, setSettings])
 
   return (
     <Stage>
@@ -181,13 +181,45 @@ export function SettingsPage() {
           </Row>
         </div>
         <div className="set-card">
-          <p className="set-group">{padOn ? 'Controller' : 'Keyboard and mouse'}</p>
-          <p className="set-warn">
-            {padOn
-              ? 'A controller is connected. Click a binding, then press the button you want.'
-              : 'Click a binding, then press a key, mouse button, or the wheel. Esc cancels.'}
-          </p>
-          {padOn
+          <p className="set-group">Controls</p>
+          {padOn ? (
+            <>
+              <div className="scheme-cards">
+                <button
+                  type="button"
+                  className={`scheme-card ${scheme === 'keyboard' ? 'on' : ''}`}
+                  onClick={() => {
+                    sfx.ui()
+                    setSettings({ input: 'keyboard' })
+                  }}
+                >
+                  <b>Keyboard</b>
+                  <span>Mouse and keys</span>
+                </button>
+                <button
+                  type="button"
+                  className={`scheme-card ${scheme === 'controller' ? 'on' : ''}`}
+                  onClick={() => {
+                    sfx.ui()
+                    setSettings({ input: 'controller' })
+                  }}
+                >
+                  <b>Controller</b>
+                  <span>{padDisplayName(pad?.id ?? '')}</span>
+                </button>
+              </div>
+              <p className="set-warn">
+                {scheme === 'controller'
+                  ? 'This pad drives menus and battle. Stick moves, Cross confirms, Circle goes back. Click a binding, then press the new button.'
+                  : 'Keyboard and mouse stay in charge. Choose Controller to play the menus and the match with the pad.'}
+              </p>
+            </>
+          ) : (
+            <p className="set-warn">
+              No controller yet. Connect the pad, click this window, then press Cross or any face button. macOS only tells the browser about a PlayStation pad after that press.
+            </p>
+          )}
+          {scheme === 'controller'
             ? PAD_ROWS.map((row) => (
                 <Row key={row.id} label={row.label} hint={row.hint}>
                   <button

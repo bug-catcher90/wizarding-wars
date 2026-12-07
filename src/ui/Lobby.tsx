@@ -8,6 +8,7 @@ import { GAME_MODES } from '../data/servers'
 import { sidePlan, type MatchKind } from '../rules/queue'
 import { Atmosphere } from '../game/scene/Castle'
 import { sfx, unlockAudio } from '../game/audio'
+import { readGamepad } from '../game/pads'
 import { useCanvasQuality } from '../game/graphics'
 import { useGame } from '../state/store'
 import { HudBack, HudBtn } from './HudChrome'
@@ -46,8 +47,20 @@ export function TitleScreen() {
         begin()
       }
     }
+    let prev = false
+    let raf = 0
+    const tick = () => {
+      raf = window.requestAnimationFrame(tick)
+      const down = Boolean(readGamepad()?.buttons[0]?.pressed)
+      if (down && !prev) begin()
+      prev = down
+    }
+    raf = window.requestAnimationFrame(tick)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [])
   return (
     <Stage>

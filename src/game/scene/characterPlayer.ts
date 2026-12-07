@@ -765,11 +765,7 @@ export function locoClip(actor: Actor, now: number): BodyClip {
   if (actor.action === 'jump') return jumpClipAt(now, actor)
   if (actor.action === 'land') return 'jump_land'
   if (actor.action === 'dodge') return 'roll'
-  if (actor.action === 'climb') {
-    const u = climbU(actor, now)
-    if (actor.climbKind === 'high') return u < 0.78 ? 'jump_takeoff' : 'jump_land'
-    return u < 0.62 ? 'jump_takeoff' : 'jump_land'
-  }
+  if (actor.action === 'climb') return climbU(actor, now) < 0.78 ? 'jump_takeoff' : 'jump_land'
   if (actor.ducking && actor.speed > 0.6) return 'crouch_walk'
   if (actor.ducking || actor.action === 'duck') return 'crouch_idle'
   if (actor.action === 'run' || actor.speed > 9.5) return 'run'
