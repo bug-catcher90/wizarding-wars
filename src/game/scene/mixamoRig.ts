@@ -1238,6 +1238,35 @@ export function poseClimb(root: Object3D, kind: ClimbKind, t: number) {
   else poseHighClimb(root, u)
 }
 
+/**
+ * Arms only, laid over the jump clip. A tall lip reaches both hands up and then
+ * bends the elbows. A waist block plants one hand on the top and leaves the
+ * legs on the hop. There is no climb clip in the character set.
+ */
+export function poseClimbArms(root: Object3D, kind: ClimbKind, t: number) {
+  const u = Math.max(0, Math.min(1, t))
+  if (kind === 'vault') {
+    if (u < 0.12 || u > 0.78) return
+    const plant = Math.min(1, (u - 0.12) / 0.22)
+    const hold = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.08
+    const s = plant * hold
+    blendEuler(root, 'RightShoulder', [0.02, 0, -0.02], [0.2, 0, 0], s)
+    blendEuler(root, 'RightArm', ARM_HANG_R, [-1.4, 0, 1.5], s)
+    blendEuler(root, 'RightForeArm', FORE_HANG_R, [0, 0, -0.7], s)
+    return
+  }
+  if (u > 0.84) return
+  const reach = Math.min(1, u / 0.42)
+  const pull = u < 0.42 ? 0 : Math.min(1, (u - 0.42) / 0.28)
+  const fade = u < 0.74 ? 1 : 1 - (u - 0.74) / 0.1
+  blendEuler(root, 'RightShoulder', [0.02, 0, -0.02], [-0.45, 0, 0], reach * fade)
+  blendEuler(root, 'LeftShoulder', [0.02, 0, 0.02], [-0.45, 0, 0], reach * fade)
+  blendEuler(root, 'RightArm', ARM_HANG_R, [1, 0, -2.6], reach * fade)
+  blendEuler(root, 'LeftArm', ARM_HANG_L, [1, 0, 2.6], reach * fade)
+  blendEuler(root, 'RightForeArm', [0, 0, -0.15], [0.15, 0, -1.05], pull * fade)
+  blendEuler(root, 'LeftForeArm', [0, 0, 0.15], [0.15, 0, 1.05], pull * fade)
+}
+
 /** Looping tucked barrel roll. Returns extra holder Y. */
 export function poseRoll(root: Object3D, time: number) {
   const t = (time % 1.12) / 1.12

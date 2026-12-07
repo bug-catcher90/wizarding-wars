@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BALANCE } from '../data/balance.ts'
-import { advanceClock, beginCast, beginSwitch, cancelReload, freshClock, releaseButton, startReload, type CastSpec } from './combatClock.ts'
+import { advanceClock, beginCast, beginSwitch, cancelReload, freshClock, releaseButton, specFor, startReload, type CastSpec } from './combatClock.ts'
 
 const bolt: CastSpec = {
   id: 'basic-bolt',
@@ -53,6 +53,15 @@ test('a basic bolt releases 0.05s after the press and the next release is 0.40s 
     }
   }
   assert.fail('second bolt did not release')
+})
+
+test('a flicker attack keeps the tenth-second gap and does not spray by itself', () => {
+  const ember = specFor('ember', 'flicker')
+  assert.ok(ember)
+  assert.equal(ember.auto, false)
+  assert.ok(Math.abs(ember.recovery - 0.1) < 1e-6)
+  const bolt = specFor('basic-bolt', 'flicker')
+  assert.equal(bolt?.auto, true)
 })
 
 test('flicker fires immediately and then every tenth of a second from one magazine', () => {

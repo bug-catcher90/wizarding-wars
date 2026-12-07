@@ -30,5 +30,5 @@ export function castGesture(id: string, opts: { basic: boolean; rapid: boolean; 
 export function gestureDuration(spec: { auto?: boolean; windup: number; recovery: number; interval?: number; charge?: number }): number {
   if (spec.auto) return Math.max(0.08, spec.interval ?? 0.1)
   if ((spec.charge ?? 0) > 0) return (spec.charge ?? 0) + spec.recovery
-  return Math.max(0.12, spec.windup + (spec.recovery || spec.interval || 0.2))
+  return Math.max(0.08, spec.windup + (spec.recovery || spec.interval || 0.2))
 }

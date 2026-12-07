@@ -154,6 +154,34 @@ test('rolls travel backward and sideways and stay on the ground', () => {
   assert.equal(right.player.rollDir, 'right')
 })
 
+test('a machine-gun wand fires once per click, as fast as its interval', () => {
+  const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
+  const engine = sandbox(account)
+  while (engine.time < 8) engine.step(1 / 60)
+  const node = engine.loot.find((loot) => loot.defId === 'loadout-drop')
+  engine.player.x = node!.x
+  engine.player.z = node!.z
+  engine.inputKey('KeyF', true)
+  assert.equal(engine.player.spells[0], 'ember')
+  const ids = new Set<string>()
+  const anims = new Set<string>()
+  for (let n = 0; n < 6; n++) {
+    engine.inputKey('Mouse0', true)
+    anims.add(engine.player.castAnim)
+    if (n === 0) {
+      const dur = engine.player.actionUntil - engine.player.actionStart
+      assert.ok(Math.abs(dur - 0.1) < 0.02, String(dur))
+    }
+    engine.inputKey('Mouse0', false)
+    for (let i = 0; i < 8; i++) {
+      engine.step(1 / 60)
+      for (const shot of engine.projectiles) ids.add(shot.id)
+    }
+  }
+  assert.ok(ids.size >= 5, String(ids.size))
+  assert.ok(anims.has('spell1') && anims.has('spell2') && anims.has('spell3'))
+})
+
 test('a jump at the ledge grabs it and pulls the player on top', () => {
   const engine = sandbox()
   engine.player.x = CLIMB_BLOCK.x - CLIMB_BLOCK.w / 2 - 0.7
@@ -202,6 +230,41 @@ test('running or jumping leaves a crouch, and a waist block can be vaulted', () 
     top = Math.max(top, vault.player.airY)
   }
   assert.ok(top > 0.8, String(top))
+  vault.inputKey('KeyW', false)
+  vault.inputKey('KeyS', true)
+  const stood = vault.player.airY
+  for (let i = 0; i < 50; i++) vault.step(1 / 60)
+  assert.ok(vault.player.airY < stood - 0.6, String(vault.player.airY))
+})
+
+test('a normal hop is harmless, a tall fall chips health, and a great fall kills', () => {
+  const hop = sandbox()
+  const hp = hop.player.hp
+  hop.inputKey('Space', true)
+  for (let i = 0; i < 90; i++) hop.step(1 / 60)
+  assert.equal(hop.player.hp, hp)
+  assert.equal(hop.player.alive, true)
+
+  const chip = sandbox()
+  const before = chip.player.hp
+  chip.player.airY = 3.2
+  chip.player.vy = 0
+  let landed = false
+  for (let i = 0; i < 100; i++) {
+    chip.step(1 / 60)
+    if (chip.player.action === 'land') landed = true
+  }
+  assert.equal(landed, true)
+  assert.ok(chip.player.hp < before && chip.player.hp > 0, String(chip.player.hp))
+  assert.equal(chip.player.alive, true)
+  assert.ok(chip.player.airY < 0.05, String(chip.player.airY))
+
+  const kill = sandbox()
+  kill.player.airY = 9
+  kill.player.vy = 0
+  for (let i = 0; i < 140; i++) kill.step(1 / 60)
+  assert.equal(kill.player.hp, 0)
+  assert.equal(kill.player.alive, false)
 })
 
 test('the ward plays an attack gesture', () => {

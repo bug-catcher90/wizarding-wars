@@ -87,6 +87,7 @@ export type Actor = {
     | 'duck'
     | 'jump'
     | 'climb'
+    | 'land'
     | 'hitHigh'
     | 'hitLow'
     | 'hitHeavy'
@@ -492,8 +493,12 @@ export class GameEngine {
   private defenseFlick = 0
   private lateCasts: { at: number; run: () => void }[] = []
   private mantle: { fromX: number; fromZ: number; fromY: number; toX: number; toZ: number; toY: number; t: number; dur: number; kind: 'high' | 'vault' } | null = null
-  /** True after standing on the climb block, until the player lands back on the courtyard. */
+  /** True after standing on a climb block, until the player lands back on the courtyard. */
   private onLedge = false
+  /** Set when the player leaves a climbed block, so the lip cannot catch them on the way down. */
+  private leftLedge = false
+  /** Highest feet height since leaving the ground. */
+  private fallPeak = 0
   private padAim = false
   barriers: { id: string; x: number; z: number; yaw: number; hp: number; until: number }[] = []
 
@@ -2268,6 +2273,8 @@ export class GameEngine {
         if (!this.jumpHeld) p.vy = Math.min(p.vy, 4.2)
         this.airborne = true
         this.airStart = this.time
+        this.fallPeak = p.airY
+        if (this.onLedge) this.leftLedge = true
         this.measures.apex = Math.max(0, ground)
       }
     } else {
@@ -2275,24 +2282,33 @@ export class GameEngine {
       p.vy -= BALANCE.jump.gravity * fall * dt
       p.airY += p.vy * dt
       if (!this.jumpHeld && p.vy > 2.2) p.vy = 2.2
-        if (p.airY <= ground) {
+      if (p.airY <= ground) {
+        const fell = this.airborne
+        const drop = this.fallPeak - ground
         if (this.airborne) this.measures.airTime = this.time - this.airStart
         p.airY = ground
         p.vy = 0
         this.airborne = false
         this.coyote = BALANCE.jump.coyote
         this.onLedge = ground > 0.4
+        if (ground < 0.35) this.leftLedge = false
+        if (fell) this.resolveFall(p, drop)
       } else {
         this.coyote = Math.max(0, this.coyote - dt)
-        if (!this.airborne && p.vy > 0) {
+        const wasAir = this.airborne
+        if (!wasAir) {
           this.airborne = true
           this.airStart = this.time
+          this.fallPeak = p.airY
           this.measures.apex = Math.max(0, ground)
-          this.beginAction(p, 'jump', (2 * jumpSpeed()) / BALANCE.jump.gravity)
+          if (this.onLedge) this.leftLedge = true
+          if (p.vy > 0) this.beginAction(p, 'jump', (2 * jumpSpeed()) / BALANCE.jump.gravity)
         }
+        this.fallPeak = Math.max(this.fallPeak, p.airY)
         this.measures.apex = Math.max(this.measures.apex, p.airY)
       }
     }
+    if (!p.alive) return
     if (!this.jumpHeld) this.jumpLatched = false
     if (this.jumpBuffer > 0) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
     const grounded = p.airY <= floorAt(p.x, p.z, p.airY) + 0.02
@@ -2345,6 +2361,11 @@ export class GameEngine {
     const next = integrateVelocity(this.velX, this.velZ, tx, tz, dt, grounded)
     this.velX = next.vx
     this.velZ = next.vz
+    if (p.action === 'land' && this.time < p.actionUntil) {
+      const hard = p.actionUntil - p.actionStart >= 0.4
+      this.velX *= hard ? 0.35 : 0.7
+      this.velZ *= hard ? 0.35 : 0.7
+    }
     const moved = collide(p.x + this.velX * dt, p.z + this.velZ * dt, 0.55, p.airY)
     if (Math.hypot(moved.x - (p.x + this.velX * dt), moved.z - (p.z + this.velZ * dt)) > 0.02) {
       this.velX *= 0.2
@@ -2363,6 +2384,7 @@ export class GameEngine {
     else if (p.jumpWind > 0) p.action = 'jump'
     else if (gesturing || this.clock.windup || this.clock.charge) p.action = 'cast'
     else if (p.airY > floorAt(p.x, p.z, p.airY) + 0.12) p.action = 'jump'
+    else if (p.action === 'land' && this.time < p.actionUntil) p.action = 'land'
     else if (this.crouching && this.crouchBlend > 0.45) p.action = 'duck'
     else if (p.blocking) p.action = 'block'
     else if (p.speed > BALANCE.move.walk + 0.4) p.action = 'run'
@@ -2417,12 +2439,11 @@ export class GameEngine {
 
   private tryMantle() {
     const p = this.player
-    if (this.mantle || this.rollT > 0 || this.onLedge) return
+    if (this.mantle || this.rollT > 0 || this.onLedge || this.leftLedge || p.vy < -0.05) return
     for (const c of COLLIDERS) {
       if (!c.climb || c.h == null) continue
       const vault = c.h <= 1.25
       if (!vault && p.vy < 0.15) continue
-      if (vault && p.vy < -0.5) continue
       const hx = c.w / 2
       const hz = c.d / 2
       const cx = clamp(p.x, c.x - hx, c.x + hx)
@@ -2454,11 +2475,21 @@ export class GameEngine {
     if (!m) return
     m.t = Math.min(m.dur, m.t + dt)
     const u = m.t / m.dur
-    const reach = m.kind === 'high' ? 0.4 : 0.26
-    const s = u < reach ? (u / reach) * 0.06 : 0.06 + ((u - reach) / (1 - reach)) ** 0.9 * 0.94
-    p.x = m.fromX + (m.toX - m.fromX) * s
-    p.z = m.fromZ + (m.toZ - m.fromZ) * s
-    p.airY = m.fromY + (m.toY - m.fromY) * s
+    // Stay outside the solid until the feet clear the top, then step onto it.
+    const riseEnd = m.kind === 'high' ? 0.72 : 0.62
+    let y = m.fromY
+    let across = 0
+    if (u < 0.28) y = m.fromY + (m.toY - m.fromY) * (u / 0.28) * 0.12
+    else if (u < riseEnd) {
+      const k = (u - 0.28) / (riseEnd - 0.28)
+      y = m.fromY + (m.toY - m.fromY) * (0.12 + 0.88 * k)
+    } else {
+      y = m.toY
+      across = (u - riseEnd) / (1 - riseEnd)
+    }
+    p.x = m.fromX + (m.toX - m.fromX) * across
+    p.z = m.fromZ + (m.toZ - m.fromZ) * across
+    p.airY = y
     p.vy = 0
     p.speed = 0
     p.action = 'climb'
@@ -2469,6 +2500,32 @@ export class GameEngine {
       this.mantle = null
       this.airborne = false
       this.onLedge = true
+      this.leftLedge = false
+      this.fallPeak = m.toY
+    }
+  }
+
+  /** A short hop is silent. Taller drops play a heavier landing and then start taking health. */
+  private resolveFall(p: Actor, drop: number) {
+    if (drop < BALANCE.fall.landAt) return
+    const hard = drop >= BALANCE.fall.hardAt
+    const dur = hard ? 0.52 : drop >= 1.6 ? 0.3 : 0.16
+    if (p.alive) this.beginAction(p, 'land', dur)
+    this.velX *= hard ? 0.25 : 0.6
+    this.velZ *= hard ? 0.25 : 0.6
+    if (drop <= BALANCE.fall.safe || !p.alive) return
+    const span = BALANCE.fall.lethal - BALANCE.fall.safe
+    const t = Math.min(1, (drop - BALANCE.fall.safe) / span)
+    const dmg = drop >= BALANCE.fall.lethal ? p.hp : Math.max(1, Math.round(p.maxHp * t))
+    if (dmg <= 0) return
+    p.hp = Math.max(0, p.hp - dmg)
+    this.float(p.x, p.z, p.hp <= 0 ? 'fall' : `-${dmg}`, '#ffb4a8')
+    if (p.hp <= 0) {
+      p.hp = 0
+      p.alive = false
+      this.beginAction(p, 'dead', 2.2)
+      this.toast(`${p.name} fell`)
+      this.checkEnd()
     }
   }
 
@@ -2534,7 +2591,7 @@ export class GameEngine {
   /** Play the wand gesture for this cast, timed to the shot. A running gesture is left alone unless the wand is firing automatically. */
   private showCast(spec: CastSpec, phase: 'start' | 'shot' = 'start') {
     const p = this.player
-    const rapid = spec.attack && spec.auto
+    const rapid = spec.attack && (spec.auto || spec.recovery <= 0.16)
     const playing = p.action === 'cast' && this.time < p.actionUntil - 0.03
     if (!rapid && playing) return
     const anim: CastAnim = castGesture(spec.id, { basic: spec.id === 'basic-bolt', rapid, rapidIndex: this.flick })

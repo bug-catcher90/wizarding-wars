@@ -763,8 +763,13 @@ function climbU(actor: Actor, now: number) {
 
 export function locoClip(actor: Actor, now: number): BodyClip {
   if (actor.action === 'jump') return jumpClipAt(now, actor)
+  if (actor.action === 'land') return 'jump_land'
   if (actor.action === 'dodge') return 'roll'
-  if (actor.action === 'climb') return actor.climbKind === 'high' ? (climbU(actor, now) < 0.55 ? 'jump_takeoff' : 'jump_land') : climbU(actor, now) < 0.4 ? 'jump_takeoff' : 'jump_land'
+  if (actor.action === 'climb') {
+    const u = climbU(actor, now)
+    if (actor.climbKind === 'high') return u < 0.78 ? 'jump_takeoff' : 'jump_land'
+    return u < 0.62 ? 'jump_takeoff' : 'jump_land'
+  }
   if (actor.ducking && actor.speed > 0.6) return 'crouch_walk'
   if (actor.ducking || actor.action === 'duck') return 'crouch_idle'
   if (actor.action === 'run' || actor.speed > 9.5) return 'run'
@@ -790,6 +795,17 @@ export function driveBodyClip(actions: Record<string, AnimationAction>, actor: A
     const dropped = 1 - Math.min(1, actor.airY / Math.max(0.2, apex))
     const u = rising ? climbed : dropped
     action.time = Math.max(0, Math.min(dur - 0.001, dur * (crouchEnd + (1 - crouchEnd) * u)))
+    return
+  }
+  if (actor.action === 'land') {
+    const action = actions.jump_land ?? actions.jump
+    if (!action) return
+    const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
+    const u = Math.max(0, Math.min(1, (now - actor.actionStart) / span))
+    const dur = action.getClip().duration
+    const end = span >= 0.4 ? 0.86 : span >= 0.26 ? 0.55 : 0.32
+    action.paused = true
+    action.time = Math.max(0, Math.min(dur - 0.001, dur * end * u))
     return
   }
   if (actor.action === 'dodge') {

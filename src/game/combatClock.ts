@@ -19,9 +19,9 @@ export function specFor(id: string, pattern: WandPatternId): CastSpec | null {
   const basic = id === 'basic-bolt'
   const attack = basic || CATALOG_BY_ID[id]?.role === 'attack'
   if (attack) {
-    // Ember, Rime, and the other slotted attacks fire once per click.
-    // Only the training bolt keeps a wand that sprays while the button is held.
-    const recovery = wand.recovery > 0 ? wand.recovery : Math.max(0.32, wand.interval)
+    // Slotted attacks fire once per click. A machine-gun wand keeps its short
+    // interval, so several clicks a second still empty the magazine.
+    const recovery = wand.auto ? Math.max(0.08, wand.interval) : wand.recovery > 0 ? wand.recovery : wand.interval
     return {
       id,
       attack: true,

@@ -23,7 +23,7 @@ import {
   type CharacterKit,
   type PlayerState,
 } from './characterPlayer'
-import { measureStandingHeight } from './mixamoRig'
+import { measureStandingHeight, poseClimbArms } from './mixamoRig'
 import { BALANCE } from '../../data/balance'
 import { jumpSpeed } from '../locomotion'
 import { useGame } from '../../state/store'
@@ -91,12 +91,13 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     mixer.update(dt)
     const climbing = actor.action === 'climb'
     const rolling = actor.action === 'dodge'
+    const landing = actor.action === 'land'
     const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
     const climbU = Math.max(0, Math.min(1, (engine.time - actor.actionStart) / span))
     const want = locoClip(actor, engine.time)
-    const spell = climbing || rolling ? null : spellClipFor(actor)
-    syncCharacter(actions, current.current, want, spell, 0.1, climbing)
-    if (!climbing && !rolling) {
+    const spell = climbing || rolling || landing ? null : spellClipFor(actor)
+    syncCharacter(actions, current.current, want, spell, 0.1, climbing || landing)
+    if (!climbing && !rolling && !landing) {
       const stance = actor.ducking ? 'crouch' : actor.speed > 0.6 ? 'walk' : 'stand'
       const spellDur = Math.max(0.05, actor.actionUntil - actor.actionStart)
       const t = spell ? Math.min(1, (engine.time - actor.actionStart) / spellDur) : 0
@@ -106,16 +107,19 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
       const action = actions[want]
       if (action) {
         const high = actor.climbKind === 'high'
-        const takeoff = high ? climbU < 0.55 : climbU < 0.4
-        const local = takeoff ? climbU / (high ? 0.55 : 0.4) : (climbU - (high ? 0.55 : 0.4)) / (high ? 0.45 : 0.6)
-        const start = takeoff ? (high ? 0.08 : 0.3) : 0
-        const end = takeoff ? (high ? 0.95 : 0.7) : 0.82
+        const split = high ? 0.78 : 0.62
+        const takeoff = climbU < split
+        const local = takeoff ? climbU / split : (climbU - split) / (1 - split)
+        const start = takeoff ? (high ? 0.05 : 0.2) : 0
+        const end = takeoff ? (high ? 0.98 : 0.75) : 0.55
         const dur = action.getClip().duration
         action.paused = true
         action.time = Math.max(0, Math.min(dur - 0.001, dur * (start + (end - start) * Math.max(0, Math.min(1, local)))))
       }
     }
     driveBodyClip(actions, actor, engine.time, jumpSpeed(), BALANCE.jump.apex)
+    if (climbing || landing) mixer.update(0)
+    if (climbing) poseClimbArms(rig.cloned, actor.climbKind === 'high' ? 'high' : 'vault', climbU)
 
     const flopX = b?.rotation.x ?? 0
     const flopY = b?.position.y ?? 0
