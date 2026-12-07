@@ -94,6 +94,16 @@ export function MainMenu() {
               </button>
             ))}
           </nav>
+          <button
+            className="menu-link sandbox"
+            onClick={() => {
+              unlockAudio()
+              sfx.confirm()
+              useGame.getState().startSandbox()
+            }}
+          >
+            Sandbox
+          </button>
         </div>
         <div className="menu-figure">
           <StudioCanvas alpha className="menu-stage">

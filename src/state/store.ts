@@ -114,6 +114,7 @@ type Store = {
   finishSorting: () => void
   setReady: (ready: boolean) => void
   startMatch: () => void
+  startSandbox: () => void
   endMatch: (result: MatchResult) => void
   playAgain: () => void
   toggleHelp: (open?: boolean) => void
@@ -325,6 +326,21 @@ export const useGame = create<Store>()(
           ready: false,
         })
       },
+      startSandbox: () =>
+        set({
+          phase: 'match',
+          hub: 'menu',
+          selectedGame: 'sandbox',
+          selectedServer: 'practice',
+          matchPlayers: 2,
+          queueStartedAt: null,
+          lastArrivalAt: null,
+          eighthAt: null,
+          countdownEndsAt: null,
+          matchResult: null,
+          helpOpen: true,
+          ready: false,
+        }),
       endMatch: (matchResult) => {
         const grantId = matchResult.grantId || `match-${matchResult.teamId}-${matchResult.kills}-${matchResult.placed}`
         const report: MatchReport = {

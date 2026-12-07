@@ -22,7 +22,10 @@ export function GameCanvas() {
   const engine = useMemo(
     () => {
       const cfg = useGame.getState()
-      const mode = selectedGame === 'solos' || selectedGame === 'duos' || selectedGame === 'squads' ? selectedGame : 'squads'
+      const mode =
+        selectedGame === 'sandbox' || selectedGame === 'solos' || selectedGame === 'duos' || selectedGame === 'squads'
+          ? selectedGame
+          : 'squads'
       return new GameEngine({
         playerName,
         archetypeId: selectedArchetype,
@@ -49,6 +52,11 @@ export function GameCanvas() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.code === 'KeyH') toggleHelp()
+      if (e.code === 'Escape' && engine.sandbox) {
+        document.exitPointerLock()
+        useGame.getState().setPhase('menu')
+        return
+      }
       engine.inputKey(e.code, true)
       if (['Space', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight'].includes(e.code)) e.preventDefault()
     }

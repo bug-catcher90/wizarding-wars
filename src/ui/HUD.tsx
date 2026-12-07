@@ -81,11 +81,15 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
         <div className="house" style={{ color: team.colors.secondary }}>{team.name}</div>
         <div>{hud.playerName}</div>
         <div className="muted">
-          {engine.mode === 'duel' ? `${hud.kills ? 'Rival down' : '1v1'} · combo ${engine.player.combo}` : `${hud.kills} felled · ${hud.alive} remain`}
+          {engine.sandbox
+            ? 'Sandbox · the rival will not strike'
+            : engine.mode === 'duel'
+              ? `${hud.kills ? 'Rival down' : '1v1'} · combo ${engine.player.combo}`
+              : `${hud.kills} felled · ${hud.alive} remain`}
         </div>
       </div>
       <div className="topright">
-        <div>{engine.mode === 'duel' ? 'Duel Circle' : `Veil ${hud.zoneRadius.toFixed(0)}`}</div>
+        <div>{engine.sandbox ? 'Sandbox' : engine.mode === 'duel' ? 'Duel Circle' : `Veil ${hud.zoneRadius.toFixed(0)}`}</div>
         <div className="muted">
           {Object.keys(hud.teamAlive).length <= 8 &&
             Object.entries(hud.teamAlive).map(([id, n]) => (
@@ -96,7 +100,14 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       {help && (
         <div className="help panel">
           <h4>How to play</h4>
-          {engine.mode === 'duel' ? (
+          {engine.sandbox ? (
+            <>
+              <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
+              <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck · <kbd>Q</kbd> dodge</div>
+              <div><kbd>1-4</kbd> spells · <kbd>Tab</kbd> next set · <kbd>LMB</kbd> cast · <kbd>F</kbd> bolt</div>
+              <div><kbd>RMB</kbd> ward · <kbd>Esc</kbd> main menu</div>
+            </>
+          ) : engine.mode === 'duel' ? (
             <>
               <div><kbd>WASD</kbd> move · <kbd>Shift</kbd> run</div>
               <div><kbd>Space</kbd> jump · <kbd>Ctrl</kbd> duck</div>

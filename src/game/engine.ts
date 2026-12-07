@@ -171,7 +171,7 @@ export type EngineConfig = {
   archetypeId: string
   teamId: string
   serverId: string
-  mode?: 'wardfall' | 'duel' | 'solos' | 'duos' | 'squads'
+  mode?: 'wardfall' | 'duel' | 'solos' | 'duos' | 'squads' | 'sandbox'
   players?: number
   account?: Account
   bracketTier?: 1 | 2 | 3
@@ -372,6 +372,8 @@ function makeActor(opts: {
 export class GameEngine {
   time = 0
   mode: 'wardfall' | 'duel' = 'wardfall'
+  /** Practice fight. The rival stands and can be hit, but never strikes. */
+  sandbox = false
   player!: Actor
   actors: Actor[] = []
   projectiles: Projectile[] = []
@@ -404,7 +406,8 @@ export class GameEngine {
   private lmbWas = false
 
   constructor(cfg: EngineConfig) {
-    this.mode = cfg.mode === 'duel' || cfg.serverId === 'duel-yard' ? 'duel' : 'wardfall'
+    this.sandbox = cfg.mode === 'sandbox'
+    this.mode = this.sandbox || cfg.mode === 'duel' || cfg.serverId === 'duel-yard' ? 'duel' : 'wardfall'
     this.bracketTier = cfg.bracketTier ?? 1
     this.grantId = `match-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`
     if (this.mode === 'duel') this.setupDuel(cfg)
@@ -464,7 +467,7 @@ export class GameEngine {
     this.player.hp = this.player.maxHp
     this.loot = []
     this.zone = { x: 0, z: 0, radius: 80, target: 80, pause: 999, shrinking: false, dps: 0, phase: 0 }
-    this.toast('Duel Circle. One rival. Finish them.')
+    this.toast(this.sandbox ? 'Sandbox. This rival will not strike back.' : 'Duel Circle. One rival. Finish them.')
   }
 
   private setupRoyale(cfg: EngineConfig) {
@@ -1630,6 +1633,24 @@ export class GameEngine {
         }
       }
       if (!a.isPlayer) {
+        if (this.sandbox) {
+          a.blocking = false
+          a.speed = 0
+          if (!a.alive && this.time >= a.actionUntil) {
+            a.alive = true
+            a.hp = a.maxHp
+            a.x = 18
+            a.z = -6.4
+            a.airY = 0
+            a.vy = 0
+            a.action = 'idle'
+            a.actionUntil = 0
+          } else if (a.alive && this.time >= a.actionUntil) {
+            a.yaw = Math.atan2(this.player.x - a.x, this.player.z - a.z)
+            a.action = 'idle'
+          }
+          continue
+        }
         if (this.mode === 'duel' && this.time < 1.6) {
           a.action = 'idle'
           a.speed = 0
@@ -1807,7 +1828,7 @@ export class GameEngine {
   }
 
   private checkEnd() {
-    if (this.ended) return
+    if (this.ended || this.sandbox) return
     const living = this.actors.filter((a) => a.alive)
     const teams = new Set(living.map((a) => a.teamId))
     if (this.mode === 'duel') {

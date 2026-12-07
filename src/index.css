@@ -1028,6 +1028,11 @@ button.title-screen {
   background: linear-gradient(180deg, #8c1c24, #4a1014);
   text-align: center;
 }
+.menu-link.sandbox {
+  margin-top: 10px;
+  border: 1px solid rgba(212, 177, 90, 0.7);
+  text-align: center;
+}
 .menu-figure {
   position: relative;
   min-height: 100%;

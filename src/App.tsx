@@ -43,6 +43,10 @@ export default function App() {
         store.setPhase(MENU_HASH[hash])
         return
       }
+      if (hash === 'sandbox') {
+        store.startSandbox()
+        return
+      }
       if (hash === 'cinder' || hash === 'frost' || hash === 'match') {
         if (hash === 'frost') store.selectArchetype('frost-binder')
         else store.selectArchetype('cinder-warden')
