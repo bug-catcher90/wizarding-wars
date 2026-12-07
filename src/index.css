@@ -419,47 +419,46 @@ button { cursor: pointer; }
   top: 18px;
   right: 20px;
   display: flex;
-  gap: 18px;
-  text-align: right;
+  gap: 16px;
+  align-items: center;
 }
+.battle-score div { display: flex; align-items: center; gap: 6px; }
 .battle-score b {
-  display: block;
   font-family: var(--cinzel);
-  font-size: 28px;
+  font-size: 26px;
   line-height: 1;
   font-weight: 600;
 }
-.battle-score span {
-  display: block;
-  font-family: var(--cinzel);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  font-size: 10px;
-  color: var(--parchment-dim);
-}
-.battle-score div:first-child b { color: #e05a6a; }
+.battle-score div:first-child { color: #f3e6c8; }
+.battle-score div:last-child { color: #e7e0d2; }
+.hud-ico { width: 22px; height: 22px; display: block; }
 .battle-plate {
   position: absolute;
   left: 18px;
   bottom: 18px;
-  width: 280px;
+  width: 300px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .battle-gold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--cinzel);
   color: var(--gold);
   letter-spacing: 0.08em;
   font-size: 18px;
 }
+.battle-gold .hud-ico { width: 18px; height: 18px; }
 .battle-name {
   font-family: var(--cinzel);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   font-size: 13px;
 }
-.battle-shield { display: flex; gap: 4px; height: 8px; }
+.battle-bar-row { display: flex; align-items: center; gap: 8px; }
+.battle-shield { display: flex; gap: 3px; height: 10px; flex: 1; }
 .battle-shield i {
   flex: 1;
   background: rgba(255, 255, 255, 0.12);
@@ -468,14 +467,13 @@ button { cursor: pointer; }
 .battle-shield i.on { background: linear-gradient(90deg, #1d4e68, #7fd7ff); }
 .battle-health {
   height: 10px;
+  flex: 1;
   background: rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(224, 90, 106, 0.45);
 }
-.battle-health i { display: block; height: 100%; background: linear-gradient(90deg, #6a1018, #e05a6a); }
-.battle-pots { display: flex; gap: 14px; margin-top: 4px; align-items: center; }
-.battle-pots div { display: flex; align-items: center; gap: 6px; }
-.battle-pots b { font-family: var(--cinzel); min-width: 1ch; }
-.battle-pots kbd, .battle-gadget kbd {
+.battle-health i { display: block; height: 100%; background: #3ecf6e; }
+.battle-pot { display: flex; align-items: center; gap: 4px; min-width: 52px; }
+.battle-pot b { font-family: var(--cinzel); font-size: 16px; min-width: 1ch; }
+.battle-pot kbd, .battle-gadget kbd {
   font-family: var(--cinzel);
   font-size: 11px;
   border: 1px solid rgba(212, 177, 90, 0.7);
@@ -489,7 +487,7 @@ button { cursor: pointer; }
   border: 1px solid rgba(248, 231, 176, 0.7);
   display: block;
 }
-.vial.heal { background: #e05a6a; }
+.vial.heal { background: #3ecf6e; }
 .vial.ward { background: #7fd7ff; }
 .battle-arms {
   position: absolute;
@@ -504,27 +502,54 @@ button { cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
-  border: 1px solid rgba(212, 177, 90, 0.35);
-  background: rgba(8, 6, 10, 0.55);
+  color: var(--parchment);
+}
+.gadget-ico { width: 36px; height: 36px; display: block; }
+.battle-weapon { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.battle-wand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--cinzel);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  font-size: 12px;
-}
-.battle-weapon { text-align: right; }
-.battle-ammo {
-  font-family: var(--cinzel);
-  font-size: 28px;
-  line-height: 1;
-}
-.battle-wand {
-  font-family: var(--cinzel);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   font-size: 14px;
 }
-.battle-wand.spare { font-size: 11px; color: var(--parchment-dim); }
+.battle-wand .wand-glyph { width: 28px; height: 28px; stroke: currentColor; }
+.battle-wand.spare { font-size: 11px; opacity: 0.55; }
+.battle-wand.spare .wand-glyph { width: 20px; height: 20px; }
+.battle-slot {
+  position: relative;
+  width: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.battle-slot .spell-gem { width: 52px; height: 52px; }
+.battle-slot .spell-diamond { width: 34px; height: 34px; }
+.battle-slot .spell-mark { width: 18px; height: 18px; }
+.battle-slot em {
+  margin-top: 2px;
+  font-style: normal;
+  font-family: var(--cinzel);
+  font-size: 16px;
+  line-height: 1;
+  color: var(--parchment);
+}
+.battle-slot.active .spell-diamond { box-shadow: 0 0 0 2px #f8e7b0; }
+.battle-slot.empty { opacity: 0.45; }
+.battle-slot .cd {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--parchment);
+  font-size: 12px;
+}
 .prompt, .interact {
   position: absolute;
   left: 50%;
@@ -1434,15 +1459,19 @@ button.title-screen {
 }
 .spell-loadout p { color: var(--parchment-dim); }
 .spell-sets { display: grid; gap: 14px; }
-.spell-set-row { display: grid; grid-template-columns: 52px 1fr; align-items: start; gap: 8px; }
-.spell-set-row > span {
+.spell-set-row { display: grid; grid-template-columns: 168px 1fr; align-items: start; gap: 8px; }
+.spell-wand-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--cinzel);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--gold);
-  font-size: 12px;
-  padding-top: 28px;
+  font-size: 13px;
+  padding-top: 22px;
 }
+.spell-wand-name .wand-glyph { width: 28px; height: 28px; stroke: currentColor; }
 .spell-diamonds { display: grid; grid-template-columns: repeat(4, 96px); gap: 8px 10px; }
 .spell-slot {
   position: relative;

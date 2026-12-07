@@ -70,8 +70,6 @@ test('spell wheels accept catalog spells and reject unknown ones', () => {
     sets: [
       ['ember-lance', 'not-a-spell', null, null],
       [null, null, null, null],
-      [null, null, null, null],
-      [null, null, null, null],
     ],
   })
   assert.equal(bad.ok, false)
@@ -79,14 +77,12 @@ test('spell wheels accept catalog spells and reject unknown ones', () => {
     sets: [
       ['thunder-orb', 'frost-shard', 'downfall', 'gale-leap'],
       ['ember-lance', null, 'skybind', null],
-      [null, null, null, null],
-      [null, null, null, null],
     ],
   })
   assert.equal(good.ok, true)
   assert.equal(good.account.spells.sets[0][0], 'thunder-orb')
   assert.equal(good.account.spells.sets[1][1], null)
-  assert.equal(good.account.spells.sets.length, 4)
+  assert.equal(good.account.spells.sets.length, 2)
 })
 
 test('match rewards grant once and ignore a repeat', () => {

@@ -89,8 +89,8 @@ export const KEYBOARD_GROUPS: { title: string; rows: { id: ActionId; label: stri
       { id: 'spell2', label: 'Spell 2' },
       { id: 'spell3', label: 'Spell 3' },
       { id: 'spell4', label: 'Spell 4' },
-      { id: 'spellSetNext', label: 'Next spell set', hint: 'Mouse wheel by default.' },
-      { id: 'spellSetPrev', label: 'Previous spell set' },
+      { id: 'spellSetNext', label: 'Next wand', hint: 'Mouse wheel. Each wand carries four spells.' },
+      { id: 'spellSetPrev', label: 'Previous wand' },
       { id: 'protego', label: 'Protego / Stupefy', hint: 'Tap for Protego. Hold to answer with Stupefy.' },
       { id: 'dodge', label: 'Dodge roll' },
       { id: 'ancientThrow', label: 'Ancient Magic Throw' },
@@ -119,7 +119,7 @@ export const KEYBOARD_GROUPS: { title: string; rows: { id: ActionId; label: stri
 ]
 
 export const PAD_ROWS: { id: PadAction; label: string; hint?: string }[] = [
-  { id: 'basicCast', label: 'Basic cast', hint: 'Hold to switch spell set.' },
+  { id: 'basicCast', label: 'Basic cast', hint: 'Hold to switch wand.' },
   { id: 'protego', label: 'Protego / Stupefy', hint: 'Tap for Protego. Hold to answer with Stupefy.' },
   { id: 'dodge', label: 'Dodge roll' },
   { id: 'jump', label: 'Jump' },

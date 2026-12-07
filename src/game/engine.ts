@@ -947,7 +947,7 @@ export class GameEngine {
     this.player.spellSet = next
     this.player.spells = [...sets[next]]
     if (this.player.spellIndex >= this.player.spells.length) this.player.spellIndex = 0
-    this.toast(`Spell set ${next + 1}`)
+    this.toast(next === 0 ? 'First wand' : 'Second wand')
   }
 
   private held(id: keyof KeyboardBindings) {

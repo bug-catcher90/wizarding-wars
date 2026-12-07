@@ -1,33 +1,14 @@
 import { useEffect, useState } from 'react'
+import { GEAR_BY_ID } from '../data/gearCatalog'
 import { CATALOG_BY_ID, CATALOG_SPELLS, type CatalogSpell, type SpellLoadout, type SpellRole, type SpellSet } from '../data/spellKit'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
-import { PromptBtn } from './HudChrome'
+import { PromptBtn, WandGlyph } from './HudChrome'
 import { MatchQueueChip } from './Lobby'
+import { SpellMark } from './SpellMark'
 import { PlayerFigure, StudioCamera, StudioCanvas, StudioFloor, StudioLights } from './StudioStage'
 
 const ROLE_LABEL: Record<SpellRole, string> = { attack: 'Attack', control: 'Control', movement: 'Movement' }
-
-function SpellMark({ spell }: { spell: CatalogSpell }) {
-  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
-  return (
-    <svg className="spell-mark" viewBox="0 0 48 48" aria-hidden="true">
-      {spell.id === 'ember-lance' && <path {...common} d="M24 6l4 12h12L30 26l4 14-10-8-10 8 4-14L8 18h12z" />}
-      {spell.id === 'frost-shard' && <path {...common} d="M24 4v40M10 14l28 20M38 14L10 34M14 8l10 8 10-8M14 40l10-8 10 8" />}
-      {spell.id === 'thunder-orb' && (
-        <>
-          <circle {...common} cx="24" cy="24" r="10" />
-          <path {...common} d="M26 8l-6 14h8l-6 16" />
-        </>
-      )}
-      {spell.id === 'skybind' && <path {...common} d="M24 40V16M16 22l8-10 8 10M14 40h20" />}
-      {spell.id === 'downfall' && <path {...common} d="M24 6v18M16 16l8 8 8-8M10 34h28M16 40h16" />}
-      {spell.id === 'repulse' && <path {...common} d="M8 24h14M28 12l10 12-10 12M22 16c6 2 6 14 0 16" />}
-      {spell.id === 'rift-step' && <path {...common} d="M8 32l12-16h8M28 16l12 16M18 28h8" />}
-      {spell.id === 'gale-leap' && <path {...common} d="M10 34c8-2 10-10 14-16 4 4 8 6 14 6M18 18c2 6 2 12 0 18" />}
-    </svg>
-  )
-}
 
 function copySets(spells: SpellLoadout): SpellSet[] {
   return spells.sets.map((row) => [...row]) as SpellSet[]
@@ -35,6 +16,8 @@ function copySets(spells: SpellLoadout): SpellSet[] {
 
 export function SpellsPage() {
   const spells = useGame((s) => s.spells)
+  const equippedWand = useGame((s) => s.equipped.wand)
+  const owned = useGame((s) => s.owned)
   const setSpellLoadout = useGame((s) => s.setSpellLoadout)
   const setPhase = useGame((s) => s.setPhase)
   const [picked, setPicked] = useState<{ set: number; slot: number }>({ set: 0, slot: 0 })
@@ -61,6 +44,10 @@ export function SpellsPage() {
   }
 
   const hovered = hover ? CATALOG_BY_ID[hover] : undefined
+  const ownedWands = owned.map((id) => GEAR_BY_ID[id]).filter((item) => item?.slot === 'wand')
+  const primary = (equippedWand && GEAR_BY_ID[equippedWand]) || ownedWands[0]
+  const secondary = ownedWands.find((item) => item.id !== primary?.id)
+  const wands = [primary, secondary]
 
   return (
     <div className="app looking-glass spells-page">
@@ -75,38 +62,44 @@ export function SpellsPage() {
         <section className="spell-loadout">
           <h2>Loadout</h2>
           <div className="spell-sets">
-            {spells.sets.map((row, setIndex) => (
-              <div className="spell-set-row" key={setIndex}>
-                <span>Set {setIndex + 1}</span>
-                <div className="spell-diamonds">
-                  {row.map((id, slotIndex) => {
-                    const spell = id ? CATALOG_BY_ID[id] : undefined
-                    const on = picked.set === setIndex && picked.slot === slotIndex
-                    return (
-                      <button
-                        key={`${setIndex}-${slotIndex}`}
-                        type="button"
-                        className={`spell-slot ${on ? 'on' : ''}`}
-                        onClick={() => {
-                          sfx.ui()
-                          setPicked({ set: setIndex, slot: slotIndex })
-                          setNotice('')
-                        }}
-                        aria-label={`Set ${setIndex + 1} slot ${slotIndex + 1}${spell ? `, ${spell.name}` : ''}`}
-                      >
-                        {setIndex === 0 && <i>{slotIndex + 1}</i>}
-                        <span className="spell-gem">
-                          <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
-                            {spell && <SpellMark spell={spell} />}
+            {spells.sets.map((row, setIndex) => {
+              const wand = wands[setIndex]
+              const wandName = wand?.name ?? (setIndex === 0 ? 'First wand' : 'Second wand')
+              return (
+                <div className="spell-set-row" key={setIndex}>
+                  <span className="spell-wand-name">
+                    <WandGlyph />
+                    {wandName}
+                  </span>
+                  <div className="spell-diamonds">
+                    {row.map((id, slotIndex) => {
+                      const spell = id ? CATALOG_BY_ID[id] : undefined
+                      const on = picked.set === setIndex && picked.slot === slotIndex
+                      return (
+                        <button
+                          key={`${setIndex}-${slotIndex}`}
+                          type="button"
+                          className={`spell-slot ${on ? 'on' : ''}`}
+                          onClick={() => {
+                            sfx.ui()
+                            setPicked({ set: setIndex, slot: slotIndex })
+                            setNotice('')
+                          }}
+                          aria-label={`${wandName} spell ${slotIndex + 1}${spell ? `, ${spell.name}` : ''}`}
+                        >
+                          <span className="spell-gem">
+                            <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
+                              {spell && <SpellMark spell={spell} />}
+                            </span>
                           </span>
-                        </span>
-                        <b>{spell?.name ?? ''}</b>
-                      </button>
-                    )
-                  })}
+                          <b>{spell?.name ?? ''}</b>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </section>
         <section className="spell-book">

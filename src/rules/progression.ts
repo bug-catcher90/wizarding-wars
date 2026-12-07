@@ -215,7 +215,7 @@ export function selectTalent(account: Account, id: string | null, branch: Talent
 }
 
 export function assignSpells(account: Account, spells: SpellLoadout): { ok: boolean; reason?: string; account: Account } {
-  if (!spells.sets || spells.sets.length !== 4) return { ok: false, reason: 'A loadout has four sets.', account }
+  if (!spells.sets || spells.sets.length !== 2) return { ok: false, reason: 'A loadout has two wands.', account }
   const sets: SpellSet[] = []
   for (const row of spells.sets) {
     if (!row || row.length !== 4) return { ok: false, reason: 'Each set has four slots.', account }

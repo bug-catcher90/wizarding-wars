@@ -6,6 +6,66 @@ import { teamLook } from '../data/teams'
 import type { GameEngine, HudSnap } from '../game/engine'
 import { sfx } from '../game/audio'
 import { useGame } from '../state/store'
+import { WandGlyph } from './HudChrome'
+import { SpellMark } from './SpellMark'
+
+function CoinIcon() {
+  return (
+    <svg className="hud-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M12 7v10M9.5 9.2c.6-.8 1.4-1.1 2.5-1.1 1.4 0 2.3.7 2.3 1.7 0 2.4-4.8 1.2-4.8 3.5 0 1 .9 1.7 2.5 1.7 1.1 0 2-.4 2.6-1.1" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function PersonIcon() {
+  return (
+    <svg className="hud-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M6.5 19c1-3 2.8-4.5 5.5-4.5S16.5 16 17.5 19" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function SkullIcon() {
+  return (
+    <svg className="hud-ico" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3.2c-3.8 0-6.6 2.8-6.6 6.6 0 2.3 1.1 4 2.2 5 .4.4.6.8.6 1.3V19h7.6v-2.9c0-.5.2-.9.6-1.3 1.1-1 2.2-2.7 2.2-5 0-3.8-2.8-6.6-6.6-6.6z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="9.3" cy="10" r="1.25" fill="currentColor" />
+      <circle cx="14.7" cy="10" r="1.25" fill="currentColor" />
+      <path d="M10 16.2h4M11 19v1.8M13 19v1.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function GadgetIcon({ kind }: { kind: 'trap' | 'spore' | 'veil' }) {
+  return (
+    <svg className="gadget-ico" viewBox="0 0 32 32" aria-hidden="true">
+      {kind === 'trap' && (
+        <>
+          <circle cx="16" cy="18" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M16 6v6M10 10l4 5M22 10l-4 5M16 25v3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      )}
+      {kind === 'spore' && (
+        <>
+          <circle cx="16" cy="18" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <circle cx="10" cy="12" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <circle cx="22" cy="11" r="1.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <circle cx="20" cy="8" r="1.1" fill="currentColor" />
+        </>
+      )}
+      {kind === 'veil' && <path d="M8 8c6 2 10 2 16 0-1 14-4 18-8 18S9 22 8 8z" fill="none" stroke="currentColor" strokeWidth="1.6" />}
+    </svg>
+  )
+}
+
+function wandTint(name: string | undefined) {
+  const n = name?.toLowerCase() ?? ''
+  if (n.includes('ember') || n.includes('cinder') || n.includes('pyre')) return '#ffb15a'
+  if (n.includes('thorn') || n.includes('hex') || n.includes('veil')) return '#c7b6ff'
+  return '#f0d48a'
+}
 
 function Minimap({ engine }: { engine: GameEngine }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -64,16 +124,12 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
   const heals = hud.supplies.heal + (hud.inventory.find((i) => i.defId === 'vital-draught')?.qty ?? 0)
   const shields = hud.inventory.find((i) => i.defId === 'ward-tonic')?.qty ?? 0
   const traps = hud.supplies.snare + hud.supplies.blast
-  const gadget = traps > 0
-    ? { name: 'Trap', count: String(traps), key: 'G' }
-    : hud.supplies.spore > 0
-      ? { name: 'Spore', count: String(hud.supplies.spore), key: 'U' }
-      : { name: 'Veil', count: hud.veilOn ? 'On' : hud.veilCd > 0 ? `${hud.veilCd.toFixed(0)}s` : '—', key: 'V' }
-  const activeWand = equippedWand ? GEAR_BY_ID[equippedWand]?.name : null
-  const spareWand = owned.map((id) => GEAR_BY_ID[id]).find((item) => item?.slot === 'wand' && item.id !== equippedWand)
-  const selected = hud.spells[hud.spellIndex]
-  const selectedRole = selected?.id ? CATALOG_BY_ID[selected.id]?.role : undefined
-  const selectedAmmo = selectedRole ? hud.ammo[selectedRole] : null
+  const gadget = traps > 0 ? { kind: 'trap' as const, key: 'G' } : hud.supplies.spore > 0 ? { kind: 'spore' as const, key: 'U' } : { kind: 'veil' as const, key: 'V' }
+  const ownedWands = owned.map((id) => GEAR_BY_ID[id]).filter((item) => item?.slot === 'wand')
+  const primary = (equippedWand && GEAR_BY_ID[equippedWand]) || ownedWands[0]
+  const secondary = ownedWands.find((item) => item.id !== primary?.id)
+  const activeWand = hud.spellSet === 0 ? primary : secondary
+  const spareWand = hud.spellSet === 0 ? secondary : primary
 
   useEffect(() => {
     if (!hud.ended || endedRef.current) return
@@ -107,64 +163,70 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
       </div>
       <div className="battle-score">
         <div>
+          <PersonIcon />
           <b>{hud.alive}</b>
-          <span>Alive</span>
         </div>
         <div>
+          <SkullIcon />
           <b>{hud.kills}</b>
-          <span>Kills</span>
         </div>
       </div>
       {hud.prompt && <div className="prompt">{hud.prompt}</div>}
       {hud.interact && <div className="interact">{hud.interact}</div>}
       <div className="crosshair" />
       <div className="battle-plate">
-        <div className="battle-gold">{gold.toLocaleString()}</div>
+        <div className="battle-gold"><CoinIcon />{gold.toLocaleString()}</div>
         <div className="battle-name">{hud.playerName}</div>
-        <div className="battle-shield" aria-hidden>
-          {[0, 1, 2, 3].map((i) => (
-            <i key={i} className={shieldPct > i / 4 ? 'on' : ''} />
-          ))}
-        </div>
-        <div className="battle-health"><i style={{ width: `${hpPct}%` }} /></div>
-        <div className="battle-pots">
-          <div>
-            <i className="vial heal" />
-            <b>{heals}</b>
-            <kbd>R</kbd>
+        <div className="battle-bar-row">
+          <div className="battle-shield" aria-hidden>
+            {[0, 1, 2, 3].map((i) => (
+              <i key={i} className={shieldPct > i / 4 ? 'on' : ''} />
+            ))}
           </div>
-          <div>
+          <div className="battle-pot">
             <i className="vial ward" />
             <b>{shields}</b>
             <kbd>X</kbd>
           </div>
         </div>
+        <div className="battle-bar-row">
+          <div className="battle-health"><i style={{ width: `${hpPct}%` }} /></div>
+          <div className="battle-pot">
+            <i className="vial heal" />
+            <b>{heals}</b>
+            <kbd>R</kbd>
+          </div>
+        </div>
       </div>
       <div className="battle-arms">
         <div className="battle-gadget">
-          <span>{gadget.name}</span>
-          <b>{gadget.count}</b>
           <kbd>{gadget.key}</kbd>
+          <GadgetIcon kind={gadget.kind} />
         </div>
         <div className="battle-weapon">
-          <div className="battle-ammo">{selectedAmmo ?? '—'}</div>
-          <div className="battle-wand">{activeWand ?? 'No wand'}</div>
-          {spareWand && <div className="battle-wand spare">{spareWand.name}</div>}
-          {hud.spellSetCount > 1 && <div className="spell-set">Set {hud.spellSet + 1}</div>}
+          <div className="battle-wand" style={{ color: wandTint(activeWand?.name) }}>
+            <WandGlyph />
+            <span>{activeWand?.name ?? 'No wand'}</span>
+          </div>
+          {spareWand && (
+            <div className="battle-wand spare">
+              <WandGlyph />
+              <span>{spareWand.name}</span>
+            </div>
+          )}
         </div>
         <div className="spellbar">
           {hud.spells.map((s, i) => {
-            const role = s.id ? CATALOG_BY_ID[s.id]?.role : undefined
-            const ammo = role ? hud.ammo[role] : null
+            const spell = s.id ? CATALOG_BY_ID[s.id] : undefined
+            const ammo = spell ? hud.ammo[spell.role] : null
             return (
-              <div
-                key={`${hud.spellSet}-${i}-${s.id || 'empty'}`}
-                className={`slot${i === hud.spellIndex ? ' active' : ''}${s.id ? '' : ' empty'}`}
-                style={{ boxShadow: s.id ? `inset 0 0 12px ${s.color}` : undefined }}
-              >
-                <b>{i + 1}</b>
+              <div key={`${hud.spellSet}-${i}-${s.id || 'empty'}`} className={`battle-slot${i === hud.spellIndex ? ' active' : ''}${s.id ? '' : ' empty'}`}>
+                <span className="spell-gem">
+                  <span className={`spell-diamond ${spell ? `role-${spell.role}` : ''}`}>
+                    {spell && <SpellMark spell={spell} />}
+                  </span>
+                </span>
                 {ammo !== null && <em>{ammo}</em>}
-                {s.name ? s.name.split(' ')[0] : '—'}
                 {s.cd > 0 && <div className="cd">{s.cd.toFixed(1)}</div>}
               </div>
             )
