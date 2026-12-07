@@ -759,11 +759,7 @@ export function jumpClipAt(now: number, actor: Actor): BodyClip {
 export function locoClip(actor: Actor, now: number): BodyClip {
   if (actor.action === 'climb') return 'idle'
   if (actor.action === 'jump') return jumpClipAt(now, actor)
-  if (actor.action === 'dodge') {
-    const dur = Math.max(0.05, actor.actionUntil - actor.actionStart)
-    const p = (now - actor.actionStart) / dur
-    return p > 0.62 ? 'roll_recover' : 'roll'
-  }
+  if (actor.action === 'dodge') return actor.rollDir === 'forward' ? 'roll' : 'crouch_idle'
   if (actor.ducking && actor.speed > 0.6) return 'crouch_walk'
   if (actor.ducking || actor.action === 'duck') return 'crouch_idle'
   if (actor.action === 'run' || actor.speed > 9.5) return 'run'
@@ -785,30 +781,15 @@ export function driveBodyClip(actions: Record<string, AnimationAction>, actor: A
     action.time = Math.max(0, Math.min(dur - 0.001, u * dur))
     return
   }
-  if (actor.action === 'climb') {
-    const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
-    const u = Math.max(0, Math.min(1, (now - actor.actionStart) / span))
-    const name = u < 0.48 ? 'jump_takeoff' : 'jump_land'
-    const action = actions[name]
-    if (!action) return
-    const local = name === 'jump_takeoff' ? u / 0.48 : (u - 0.48) / 0.52
-    const dur = action.getClip().duration
-    action.paused = true
-    action.time = Math.max(0, Math.min(dur - 0.001, local * dur))
-    return
-  }
-  if (actor.action === 'dodge') {
+  if (actor.action === 'dodge' && actor.rollDir === 'forward') {
     const action = actions.roll
     if (!action) return
     const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
     const u = Math.max(0, Math.min(1, (now - actor.actionStart) / span))
     const dur = action.getClip().duration
-    // The clip's somersault sits in the middle. Backwards plays that tumble in reverse.
-    const start = 0.34
-    const end = 0.68
-    const frac = actor.rollDir === 'back' ? end - (end - start) * u : start + (end - start) * u
+    // Through the somersault and back onto the feet, so the exit is a stand.
     action.paused = true
-    action.time = dur * frac
+    action.time = dur * (0.28 + 0.64 * u)
   }
 }
 

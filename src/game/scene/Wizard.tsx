@@ -23,7 +23,7 @@ import {
   type CharacterKit,
   type PlayerState,
 } from './characterPlayer'
-import { measureStandingHeight } from './mixamoRig'
+import { measureStandingHeight, poseClimb } from './mixamoRig'
 import { BALANCE } from '../../data/balance'
 import { jumpSpeed } from '../locomotion'
 import { useGame } from '../../state/store'
@@ -90,26 +90,44 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     g.visible = actor.alive || actor.action === 'dead'
     mixer.update(dt)
     const climbing = actor.action === 'climb'
+    const rolling = actor.action === 'dodge'
     const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
     const climbU = Math.max(0, Math.min(1, (engine.time - actor.actionStart) / span))
-    const want = climbing ? (climbU < 0.48 ? 'jump_takeoff' : 'jump_land') : locoClip(actor, engine.time)
-    const spell = climbing ? null : spellClipFor(actor)
+    const want = locoClip(actor, engine.time)
+    const spell = climbing || rolling ? null : spellClipFor(actor)
     syncCharacter(actions, current.current, want, spell, 0.12, climbing)
     const stance = actor.ducking ? 'crouch' : actor.speed > 0.6 ? 'walk' : 'stand'
     const spellDur = Math.max(0.05, actor.actionUntil - actor.actionStart)
     const t = spell ? Math.min(1, (engine.time - actor.actionStart) / spellDur) : 0
     applyStudioPose(rig.cloned, want, spell, t, stance)
+    if (climbing) poseClimb(rig.cloned, actor.climbKind, climbU)
     driveBodyClip(actions, actor, engine.time, jumpSpeed(), BALANCE.jump.apex)
 
     const flopX = b?.rotation.x ?? 0
     const flopY = b?.position.y ?? 0
     g.position.set(actor.x, actor.airY, actor.z)
-    g.rotation.y = actor.yaw
+    g.rotation.y = rolling ? engine.cameraYaw : actor.yaw
     if (b) {
-      const dead = !actor.alive || actor.action === 'dead' || actor.action === 'hitHeavy'
-      const flop = dead ? -Math.PI / 2 : 0
-      b.rotation.x = flopX + (flop - flopX) * Math.min(1, dt * 5)
-      b.position.y = flopY + ((dead ? 0.12 : 0) - flopY) * Math.min(1, dt * 5)
+      b.rotation.z = 0
+      if (rolling && actor.rollDir === 'forward') {
+        const invert = Math.sin(climbU * Math.PI)
+        b.rotation.x = 0
+        b.position.y = -0.58 * invert
+      } else if (rolling && actor.rollDir === 'back') {
+        const angle = -climbU * Math.PI * 2
+        b.rotation.x = angle
+        b.position.y = 0.85 * Math.max(0, -Math.cos(angle))
+      } else if (rolling && (actor.rollDir === 'left' || actor.rollDir === 'right')) {
+        const angle = (actor.rollDir === 'left' ? 1 : -1) * climbU * Math.PI * 2
+        b.rotation.x = 0
+        b.rotation.z = angle
+        b.position.y = 0.85 * Math.max(0, -Math.cos(angle))
+      } else {
+        const dead = !actor.alive || actor.action === 'dead' || actor.action === 'hitHeavy'
+        const flop = dead ? -Math.PI / 2 : 0
+        b.rotation.x = flopX + (flop - flopX) * Math.min(1, dt * 5)
+        b.position.y = flopY + ((dead ? 0.12 : 0) - flopY) * Math.min(1, dt * 5)
+      }
     }
   }, 0)
 

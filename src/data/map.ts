@@ -3,6 +3,9 @@ export type Collider = { x: number; z: number; w: number; d: number; h?: number;
 /** A ledge just above head height, beside the duel spawn, for the mantle. */
 export const CLIMB_BLOCK: Collider = { x: 23.5, z: 6.4, w: 2.6, d: 2.6, h: 2.2, climb: true }
 
+/** Waist height, just north of the tall ledge, for the hand-plant vault. */
+export const VAULT_BLOCK: Collider = { x: 23.5, z: 10.6, w: 1.8, d: 1.4, h: 1, climb: true }
+
 export const MAP = {
   half: 46,
   name: 'Aetherhold Conservatory',
@@ -32,6 +35,7 @@ export const COLLIDERS: Collider[] = [
   { x: -18, z: 18, w: 6, d: 6, h: 4 },
   { x: 18, z: -18, w: 6, d: 6, h: 4 },
   CLIMB_BLOCK,
+  VAULT_BLOCK,
 ]
 
 export const STATIONS = [

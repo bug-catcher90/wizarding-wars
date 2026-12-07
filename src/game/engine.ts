@@ -96,6 +96,7 @@ export type Actor = {
   castStyle: number
   castAnim: 'spell1' | 'spell2' | 'spell3' | 'levioso' | 'descendo'
   rollDir: 'forward' | 'back' | 'left' | 'right'
+  climbKind: 'high' | 'vault'
   pendingCast: { spell: SpellDef; releaseAt: number; fired: boolean } | null
   ducking: boolean
   airY: number
@@ -384,6 +385,7 @@ function makeActor(opts: {
     speed: 0,
     action: 'idle',
     rollDir: 'forward',
+    climbKind: 'high',
     actionUntil: 0,
     actionStart: 0,
     castStyle: 0,
@@ -459,6 +461,8 @@ export class GameEngine {
   private jumpHeld = false
   private jumpLatched = false
   private crouching = false
+  /** Crouch wins over a sprint key that was already held. A new sprint press clears it. */
+  private sprintSuppressed = false
   crouchBlend = 0
   private sprintExit = 0
   private rollT = 0
@@ -482,7 +486,7 @@ export class GameEngine {
   private flick = 0
   private defenseFlick = 0
   private lateCasts: { at: number; run: () => void }[] = []
-  private mantle: { fromX: number; fromZ: number; fromY: number; toX: number; toZ: number; toY: number; t: number; dur: number } | null = null
+  private mantle: { fromX: number; fromZ: number; fromY: number; toX: number; toZ: number; toY: number; t: number; dur: number; kind: 'high' | 'vault' } | null = null
   /** True after standing on the climb block, until the player lands back on the courtyard. */
   private onLedge = false
   private padAim = false
@@ -652,6 +656,7 @@ export class GameEngine {
       if (key === this.bindings.basicCast) this.releasePlayerCast()
       if (key === this.bindings.jump) this.jumpHeld = false
       if (key === this.bindings.protego) this.lowerWard()
+      if (key === this.bindings.sprint) this.sprintSuppressed = false
       return
     }
     if (repeat) return
@@ -681,7 +686,15 @@ export class GameEngine {
       this.raiseWard()
       this.playDefense()
     }
-    if (key === b.crouch) this.crouching = !this.crouching
+    if (key === b.sprint) {
+      this.crouching = false
+      this.crouchBlend = 0
+      this.sprintSuppressed = false
+    }
+    if (key === b.crouch) {
+      this.crouching = !this.crouching
+      if (this.crouching) this.sprintSuppressed = true
+    }
     if (key === 'F3') this.debugOpen = !this.debugOpen
     if (key === 'Escape') this.station = null
   }
@@ -1059,6 +1072,8 @@ export class GameEngine {
 
   private jump(a: Actor) {
     if (a.isPlayer) {
+      this.crouching = false
+      this.crouchBlend = 0
       this.jumpBuffer = BALANCE.jump.buffer
       return
     }
@@ -1778,7 +1793,21 @@ export class GameEngine {
       }
       if (released(b.jump)) this.jumpHeld = false
       if (pressed(b.dodge)) this.dodge(this.player)
-      if (pressed(b.crouch)) this.crouching = !this.crouching
+      if (pressed(b.sprint)) {
+        this.sprintHeld = !this.sprintHeld
+        if (this.sprintHeld) {
+          this.crouching = false
+          this.crouchBlend = 0
+          this.sprintSuppressed = false
+        }
+      }
+      if (pressed(b.crouch)) {
+        this.crouching = !this.crouching
+        if (this.crouching) {
+          this.sprintHeld = false
+          this.sprintSuppressed = true
+        }
+      }
       this.rmbPad = down[b.protego]
     } else {
       this.rmbPad = false
@@ -1791,7 +1820,6 @@ export class GameEngine {
     if (released(b.basicCast)) this.releasePlayerCast()
     if (pressed(b.reload)) this.requestReload()
     if (pressed(b.wandSwitch)) this.switchWand()
-    if (pressed(b.sprint)) this.sprintHeld = !this.sprintHeld
     if (pressed(b.lockOn)) this.lockOn = !this.lockOn
     if (pressed(b.interact)) this.tryInteract()
     if (pressed(b.spellNext)) this.selectSpell((this.player.spellIndex + 1) % 4)
@@ -2205,10 +2233,7 @@ export class GameEngine {
       this.clock = clearCombat(this.clock)
       return
     }
-    if (this.rollRecover > 0) {
-      this.rollRecover = Math.max(0, this.rollRecover - dt)
-      this.crouchBlend = Math.max(this.crouchBlend, this.rollRecover / Math.max(0.05, BALANCE.roll.recovery))
-    }
+    if (this.rollRecover > 0) this.rollRecover = Math.max(0, this.rollRecover - dt)
     if (this.sprintExit > 0) this.sprintExit = Math.max(0, this.sprintExit - dt)
     if (this.mantle) {
       this.advanceMantle(dt)
@@ -2276,10 +2301,11 @@ export class GameEngine {
       p.action = 'dodge'
       return
     }
-    const sprinting = (this.sprintHeld || this.held('sprint')) && this.sprintExit <= 0 && !this.crouching && !this.aiming && this.clock.charge == null
-    const stance: Stance = this.crouching ? 'crouch' : this.aiming ? 'aim' : sprinting ? 'sprint' : 'walk'
     const forward = Math.max(-1, Math.min(1, (this.held('forward') ? 1 : 0) + (this.held('back') ? -1 : 0) - this.moveStickY))
     const strafe = Math.max(-1, Math.min(1, (this.held('right') ? 1 : 0) + (this.held('left') ? -1 : 0) + this.moveStickX))
+    const sprintRequest = !this.sprintSuppressed && (this.sprintHeld || this.held('sprint')) && this.sprintExit <= 0 && !this.aiming && this.clock.charge == null
+    const sprinting = sprintRequest && !this.crouching
+    const stance: Stance = this.crouching ? 'crouch' : this.aiming ? 'aim' : sprinting ? 'sprint' : 'walk'
     const wish = targetVelocity(forward, strafe, stance, this.clock.charge != null)
     const scaled = Math.min(1, pace)
     const yaw = this.cameraYaw
@@ -2303,13 +2329,13 @@ export class GameEngine {
     this.measures.speed = p.speed
     if (Math.hypot(this.wishX, this.wishZ) > 0.2) this.turnToward(p, this.wishX, this.wishZ, dt, feetRate())
     else this.turnToward(p, fx, fz, dt, feetRate())
-    if (p.airY > floorAt(p.x, p.z, p.airY) + 0.2) this.tryMantle()
+    if (p.airY > floorAt(p.x, p.z, p.airY) + 0.2 || p.speed > 1.1) this.tryMantle()
     const gesturing = (p.action === 'cast' || p.action === 'combo') && this.time < p.actionUntil
     const climbing = p.action === 'climb' && this.time < p.actionUntil
     if (climbing) p.action = 'climb'
     else if (gesturing || this.clock.windup || this.clock.charge) p.action = 'cast'
-    else if (this.crouchBlend > 0.5) p.action = 'duck'
     else if (p.airY > floorAt(p.x, p.z, p.airY) + 0.12) p.action = 'jump'
+    else if (this.crouching && this.crouchBlend > 0.45) p.action = 'duck'
     else if (p.blocking) p.action = 'block'
     else if (p.speed > BALANCE.move.walk + 0.4) p.action = 'run'
     else if (p.speed > 0.4) p.action = 'walk'
@@ -2341,10 +2367,7 @@ export class GameEngine {
     const aside = this.rollX * rx + this.rollZ * rz
     if (Math.abs(aside) > Math.abs(ahead) && Math.abs(aside) > 0.35) p.rollDir = aside > 0 ? 'right' : 'left'
     else p.rollDir = ahead < -0.35 ? 'back' : 'forward'
-    if (p.rollDir === 'back') p.yaw = this.cameraYaw
-    else if (p.rollDir === 'left') p.yaw = this.cameraYaw + Math.PI / 2
-    else if (p.rollDir === 'right') p.yaw = this.cameraYaw - Math.PI / 2
-    else p.yaw = Math.atan2(this.rollX, this.rollZ)
+    p.yaw = this.cameraYaw
     p.vy = 0
     this.lateCasts = []
     this.rollT = BALANCE.roll.duration
@@ -2357,24 +2380,33 @@ export class GameEngine {
 
   private tryMantle() {
     const p = this.player
-    if (this.mantle || this.rollT > 0 || this.onLedge || p.vy < 0.15) return
+    if (this.mantle || this.rollT > 0 || this.onLedge) return
     for (const c of COLLIDERS) {
       if (!c.climb || c.h == null) continue
+      const vault = c.h <= 1.25
+      if (!vault && p.vy < 0.15) continue
+      if (vault && p.vy < -0.5) continue
       const hx = c.w / 2
       const hz = c.d / 2
       const cx = clamp(p.x, c.x - hx, c.x + hx)
       const cz = clamp(p.z, c.z - hz, c.z + hz)
-      if (Math.hypot(p.x - cx, p.z - cz) > 0.9) continue
-      if (p.airY + 1.5 < c.h - 0.02) continue
-      if (p.airY > c.h - 0.3) continue
-      const toX = clamp(p.x, c.x - hx + 0.55, c.x + hx - 0.55)
-      const toZ = clamp(p.z, c.z - hz + 0.55, c.z + hz - 0.55)
-      this.mantle = { fromX: p.x, fromZ: p.z, fromY: p.airY, toX, toZ, toY: c.h, t: 0, dur: 0.62 }
+      if (Math.hypot(p.x - cx, p.z - cz) > (vault ? 0.85 : 0.9)) continue
+      if (vault) {
+        if (p.airY > c.h - 0.2) continue
+        const into = (c.x - p.x) * this.velX + (c.z - p.z) * this.velZ
+        if (p.vy < 0.15 && into < 0.3 && p.speed < 1) continue
+      } else if (p.airY + 1.55 < c.h - 0.02 || p.airY > c.h - 0.3) continue
+      const toX = clamp(p.x, c.x - hx + 0.45, c.x + hx - 0.45)
+      const toZ = clamp(p.z, c.z - hz + 0.45, c.z + hz - 0.45)
+      const dur = vault ? 0.58 : 0.9
+      const kind = vault ? 'vault' : 'high'
+      this.mantle = { fromX: p.x, fromZ: p.z, fromY: p.airY, toX, toZ, toY: c.h, t: 0, dur, kind }
+      p.climbKind = kind
       p.yaw = Math.atan2(c.x - p.x, c.z - p.z)
       p.vy = 0
       this.velX = 0
       this.velZ = 0
-      this.beginAction(p, 'climb', 0.62)
+      this.beginAction(p, 'climb', dur)
       return
     }
   }
@@ -2385,7 +2417,8 @@ export class GameEngine {
     if (!m) return
     m.t = Math.min(m.dur, m.t + dt)
     const u = m.t / m.dur
-    const s = u < 0.28 ? (u / 0.28) * 0.12 : 0.12 + ((u - 0.28) / 0.72) ** 0.9 * 0.88
+    const reach = m.kind === 'high' ? 0.4 : 0.26
+    const s = u < reach ? (u / reach) * 0.06 : 0.06 + ((u - reach) / (1 - reach)) ** 0.9 * 0.94
     p.x = m.fromX + (m.toX - m.fromX) * s
     p.z = m.fromZ + (m.toZ - m.fromZ) * s
     p.airY = m.fromY + (m.toY - m.fromY) * s
@@ -2441,7 +2474,7 @@ export class GameEngine {
   private requestPlayerCast() {
     const spec = this.selectedSpec()
     if (!spec || !this.player.alive) return
-    if ((this.sprintHeld || this.held('sprint')) && this.sprintExit <= 0 && !this.crouching && !this.aiming) {
+    if (!this.sprintSuppressed && (this.sprintHeld || this.held('sprint')) && this.sprintExit <= 0 && !this.crouching && !this.aiming) {
       this.sprintExit = BALANCE.move.sprintBlend
       this.queuedCast = spec
       return

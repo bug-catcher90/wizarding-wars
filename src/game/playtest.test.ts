@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CLIMB_BLOCK } from '../data/map.ts'
+import { CLIMB_BLOCK, VAULT_BLOCK } from '../data/map.ts'
 import { DEFAULT_SPELLS } from '../data/spellKit.ts'
 import { STARTER_IDS } from '../data/gearCatalog.ts'
 import { freshAccount } from '../rules/progression.ts'
@@ -125,13 +125,14 @@ test('rolls travel backward and sideways and stay on the ground', () => {
   back.step(1 / 60)
   const z0 = back.player.z
   back.inputKey('ControlLeft', true)
+  assert.equal(back.player.rollDir, 'back')
+  assert.ok(Math.abs(back.player.yaw - Math.PI) < 0.2, String(back.player.yaw))
   let hopped = 0
   for (let i = 0; i < 40; i++) {
     back.step(1 / 60)
     hopped = Math.max(hopped, back.player.airY)
   }
   assert.ok(back.player.z > z0 + 1.5, String(back.player.z - z0))
-  assert.equal(back.player.rollDir, 'back')
   assert.ok(hopped < 0.08, String(hopped))
 
   const side = sandbox()
@@ -168,6 +169,39 @@ test('a jump at the ledge grabs it and pulls the player on top', () => {
   engine.inputKey('KeyA', true)
   for (let i = 0; i < 50; i++) engine.step(1 / 60)
   assert.ok(engine.player.airY < top - 1, String(engine.player.airY))
+})
+
+test('running or jumping leaves a crouch, and a waist block can be vaulted', () => {
+  const engine = sandbox()
+  engine.inputKey('KeyC', true)
+  for (let i = 0; i < 20; i++) engine.step(1 / 60)
+  assert.equal(engine.player.action, 'duck')
+  engine.inputKey('Space', true)
+  for (let i = 0; i < 8; i++) engine.step(1 / 60)
+  assert.equal(engine.player.action, 'jump')
+  assert.ok(engine.player.airY > 0.2, String(engine.player.airY))
+
+  const run = sandbox()
+  run.inputKey('KeyC', true)
+  for (let i = 0; i < 12; i++) run.step(1 / 60)
+  run.inputKey('ShiftLeft', true)
+  run.inputKey('KeyW', true)
+  for (let i = 0; i < 20; i++) run.step(1 / 60)
+  assert.ok(run.player.action === 'run' || run.player.action === 'walk', run.player.action)
+  assert.ok(run.crouchBlend < 0.2, String(run.crouchBlend))
+
+  const vault = sandbox()
+  vault.player.x = VAULT_BLOCK.x
+  vault.player.z = VAULT_BLOCK.z + VAULT_BLOCK.d / 2 + 0.85
+  vault.player.yaw = Math.PI
+  vault.cameraYaw = Math.PI
+  vault.inputKey('KeyW', true)
+  let top = 0
+  for (let i = 0; i < 90; i++) {
+    vault.step(1 / 60)
+    top = Math.max(top, vault.player.airY)
+  }
+  assert.ok(top > 0.8, String(top))
 })
 
 test('the ward plays an attack gesture', () => {

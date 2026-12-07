@@ -1145,6 +1145,99 @@ export function poseJump(root: Object3D, time: number) {
   return 0.72 * Math.max(0, up)
 }
 
+type ClimbKind = 'high' | 'vault'
+type Euler3 = [number, number, number]
+
+function blendEuler(root: Object3D, name: string, from: Euler3, to: Euler3, s: number) {
+  const k = Math.max(0, Math.min(1, s))
+  setEuler(root, name, from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k)
+}
+
+const ARM_HANG_R: Euler3 = [0.06, -0.05, 0.84]
+const ARM_HANG_L: Euler3 = [0.06, 0.05, -0.84]
+const FORE_HANG_R: Euler3 = [0.14, 0.06, -0.04]
+const FORE_HANG_L: Euler3 = [0.14, -0.06, 0.04]
+
+/**
+ * Tall ledge: both hands go above the head and onto the lip, then the elbows
+ * pull and one knee comes up. Values were checked against this skeleton so
+ * the hands finish above the head and in front of the chest.
+ */
+function poseHighClimb(root: Object3D, u: number) {
+  const reach = Math.min(1, u / 0.4)
+  const pull = u < 0.4 ? 0 : Math.min(1, (u - 0.4) / 0.34)
+  const done = u < 0.74 ? 0 : (u - 0.74) / 0.26
+  const reachR: Euler3 = [1, 0, -2.6]
+  const reachL: Euler3 = [1, 0, 2.6]
+  const pullForeR: Euler3 = [0.15, 0, -1.05]
+  const pullForeL: Euler3 = [0.15, 0, 1.05]
+  blendEuler(root, 'RightShoulder', [0.02, 0, -0.02], [-0.45, 0, 0], reach * (1 - done))
+  blendEuler(root, 'LeftShoulder', [0.02, 0, 0.02], [-0.45, 0, 0], reach * (1 - done))
+  blendEuler(root, 'RightArm', ARM_HANG_R, reachR, reach)
+  blendEuler(root, 'LeftArm', ARM_HANG_L, reachL, reach)
+  blendEuler(root, 'RightForeArm', [0, 0, -0.15], pullForeR, pull)
+  blendEuler(root, 'LeftForeArm', [0, 0, 0.15], pullForeL, pull)
+  if (done > 0) {
+    blendEuler(root, 'RightArm', reachR, ARM_HANG_R, done)
+    blendEuler(root, 'LeftArm', reachL, ARM_HANG_L, done)
+    blendEuler(root, 'RightForeArm', pullForeR, FORE_HANG_R, done)
+    blendEuler(root, 'LeftForeArm', pullForeL, FORE_HANG_L, done)
+  }
+  blendEuler(root, 'Spine', [0, 0, 0], [-0.2, 0, 0], reach * (1 - pull))
+  blendEuler(root, 'Spine', [-0.2, 0, 0], [0.28, 0, 0], pull * (1 - done))
+  blendEuler(root, 'LeftUpLeg', [-0.15, 0.02, 0.02], [-1.35, 0.08, 0.06], pull * (1 - done * 0.5))
+  blendEuler(root, 'LeftLeg', [0.25, 0, 0], [1.55, 0, 0], pull * (1 - done * 0.5))
+  blendEuler(root, 'RightUpLeg', [-0.15, -0.02, -0.02], [-0.5, -0.04, -0.03], pull)
+  blendEuler(root, 'RightLeg', [0.25, 0, 0], [0.85, 0, 0], pull)
+  if (done > 0) {
+    blendEuler(root, 'Spine', [0.28, 0, 0], [0.02, 0, 0], done)
+    blendEuler(root, 'LeftUpLeg', [-1.35, 0.08, 0.06], [-0.04, 0.02, 0.02], done)
+    blendEuler(root, 'LeftLeg', [1.55, 0, 0], [0.06, 0, 0], done)
+    blendEuler(root, 'RightUpLeg', [-0.5, -0.04, -0.03], [-0.04, -0.02, -0.02], done)
+    blendEuler(root, 'RightLeg', [0.85, 0, 0], [0.06, 0, 0], done)
+  }
+}
+
+/** Waist-high obstacle: hands on the top, then the legs push the body up. */
+function poseVault(root: Object3D, u: number) {
+  const plant = Math.min(1, u / 0.3)
+  const push = u < 0.3 ? 0 : Math.min(1, (u - 0.3) / 0.4)
+  const done = u < 0.7 ? 0 : (u - 0.7) / 0.3
+  const armR: Euler3 = [-1.4, 0, 1.5]
+  const armL: Euler3 = [-1.4, 0, -1.5]
+  blendEuler(root, 'Spine', [0, 0, 0], [0.8, 0, 0], plant * (1 - done))
+  blendEuler(root, 'RightShoulder', [0.02, 0, -0.02], [0.2, 0, 0], plant * (1 - done))
+  blendEuler(root, 'LeftShoulder', [0.02, 0, 0.02], [0.2, 0, 0], plant * (1 - done))
+  blendEuler(root, 'RightArm', ARM_HANG_R, armR, plant)
+  blendEuler(root, 'LeftArm', ARM_HANG_L, armL, plant)
+  blendEuler(root, 'RightForeArm', FORE_HANG_R, [0, 0, -0.7], plant * (1 - done))
+  blendEuler(root, 'LeftForeArm', FORE_HANG_L, [0, 0, 0.7], plant * (1 - done))
+  const crouch = plant * (1 - push)
+  blendEuler(root, 'LeftUpLeg', [-0.08, 0.02, 0.02], [-1.2, 0.04, 0.04], crouch + push * 0.25)
+  blendEuler(root, 'RightUpLeg', [-0.08, -0.02, -0.02], [-1.2, -0.04, -0.04], crouch + push * 0.25)
+  blendEuler(root, 'LeftLeg', [0.1, 0, 0], [1.5, 0, 0], crouch)
+  blendEuler(root, 'RightLeg', [0.1, 0, 0], [1.5, 0, 0], crouch)
+  if (push > 0) {
+    blendEuler(root, 'LeftLeg', [1.5, 0, 0], [0.35, 0, 0], push)
+    blendEuler(root, 'RightLeg', [1.5, 0, 0], [0.35, 0, 0], push)
+  }
+  if (done > 0) {
+    blendEuler(root, 'RightArm', armR, ARM_HANG_R, done)
+    blendEuler(root, 'LeftArm', armL, ARM_HANG_L, done)
+    blendEuler(root, 'Spine', [0.8, 0, 0], [0.02, 0, 0], done)
+    blendEuler(root, 'LeftUpLeg', [-1.2, 0.04, 0.04], [-0.04, 0.02, 0.02], done)
+    blendEuler(root, 'RightUpLeg', [-1.2, -0.04, -0.04], [-0.04, -0.02, -0.02], done)
+    blendEuler(root, 'LeftLeg', [0.35, 0, 0], [0.06, 0, 0], done)
+    blendEuler(root, 'RightLeg', [0.35, 0, 0], [0.06, 0, 0], done)
+  }
+}
+
+export function poseClimb(root: Object3D, kind: ClimbKind, t: number) {
+  const u = Math.max(0, Math.min(1, t))
+  if (kind === 'vault') poseVault(root, u)
+  else poseHighClimb(root, u)
+}
+
 /** Looping tucked barrel roll. Returns extra holder Y. */
 export function poseRoll(root: Object3D, time: number) {
   const t = (time % 1.12) / 1.12

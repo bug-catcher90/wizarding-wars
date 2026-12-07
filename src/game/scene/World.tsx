@@ -3,7 +3,7 @@ import { ToneMappingMode } from 'postprocessing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { Color, Group, Mesh, Vector3 } from 'three'
-import { CLIMB_BLOCK, COLLIDERS } from '../../data/map'
+import { CLIMB_BLOCK, COLLIDERS, VAULT_BLOCK } from '../../data/map'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
 import type { GameEngine } from '../engine'
@@ -282,6 +282,23 @@ function ClimbBlock() {
   )
 }
 
+function VaultBlock() {
+  const { x, z, w, d, h } = VAULT_BLOCK
+  const height = h ?? 1
+  return (
+    <group position={[x, height / 2, z]}>
+      <mesh castShadow receiveShadow>
+        <boxGeometry args={[w, height, d]} />
+        <meshStandardMaterial color="#3e4650" roughness={0.78} metalness={0.06} />
+      </mesh>
+      <mesh position={[0, height / 2 - 0.05, 0]}>
+        <boxGeometry args={[w + 0.06, 0.1, d + 0.06]} />
+        <meshStandardMaterial color="#7eb8c9" emissive="#245868" emissiveIntensity={0.28} roughness={0.4} metalness={0.35} />
+      </mesh>
+    </group>
+  )
+}
+
 function DuelRing() {
   return (
     <group position={[18, 0.04, 0]}>
@@ -310,6 +327,7 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
       <SpellVfx engine={engine} />
       {engine.mode === 'duel' && <DuelRing />}
       {engine.mode === 'duel' && <ClimbBlock />}
+      {engine.mode === 'duel' && <VaultBlock />}
       <LootView engine={engine} />
       <BarriersView engine={engine} />
       <StrikeMarks engine={engine} />
