@@ -88,13 +88,16 @@ test('a PlayStation pad uses the Hogwarts Legacy face buttons', () => {
   held[2] = { pressed: true }
   engine.debugPad = { axes: [0, 0, 0, 0], buttons: held }
   engine.step(0.016)
+  for (let i = 0; i < 8; i++) engine.step(1 / 60)
   assert.ok(engine.player.vy > 4)
+  while (engine.player.airY > 0.05 && engine.time < 3) engine.step(1 / 60)
 
   const dodge = buttons()
   dodge[0] = { pressed: true }
   const before = engine.player.z
   engine.debugPad = { axes: [0, 0, 0, 0], buttons: dodge }
   engine.step(0.016)
+  for (let i = 0; i < 8; i++) engine.step(1 / 60)
   assert.notEqual(engine.player.z, before)
 
   engine.debugPad = { axes: [0, 0, 0, 0], buttons: buttons() }

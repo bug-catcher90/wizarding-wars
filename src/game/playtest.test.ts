@@ -177,7 +177,7 @@ test('running or jumping leaves a crouch, and a waist block can be vaulted', () 
   for (let i = 0; i < 20; i++) engine.step(1 / 60)
   assert.equal(engine.player.action, 'duck')
   engine.inputKey('Space', true)
-  for (let i = 0; i < 8; i++) engine.step(1 / 60)
+  for (let i = 0; i < 16; i++) engine.step(1 / 60)
   assert.equal(engine.player.action, 'jump')
   assert.ok(engine.player.airY > 0.2, String(engine.player.airY))
 
@@ -217,7 +217,7 @@ test('a roll covers about three meters and does not grant invulnerability', () =
   const engine = sandbox()
   const z0 = engine.player.z
   engine.inputKey('ControlLeft', true)
-  const steps = Math.round(0.55 / (1 / 60))
+  const steps = Math.round(0.7 / (1 / 60))
   for (let i = 0; i < steps; i++) engine.step(1 / 60)
   const travelled = Math.abs(engine.player.z - z0)
   assert.ok(travelled > 2.4 && travelled < 3.2, String(travelled))

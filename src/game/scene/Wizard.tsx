@@ -23,7 +23,7 @@ import {
   type CharacterKit,
   type PlayerState,
 } from './characterPlayer'
-import { measureStandingHeight, poseClimb } from './mixamoRig'
+import { measureStandingHeight } from './mixamoRig'
 import { BALANCE } from '../../data/balance'
 import { jumpSpeed } from '../locomotion'
 import { useGame } from '../../state/store'
@@ -95,33 +95,37 @@ export function WizardRig({ actor, engine }: { actor: Actor; engine: GameEngine 
     const climbU = Math.max(0, Math.min(1, (engine.time - actor.actionStart) / span))
     const want = locoClip(actor, engine.time)
     const spell = climbing || rolling ? null : spellClipFor(actor)
-    syncCharacter(actions, current.current, want, spell, 0.12, climbing)
-    const stance = actor.ducking ? 'crouch' : actor.speed > 0.6 ? 'walk' : 'stand'
-    const spellDur = Math.max(0.05, actor.actionUntil - actor.actionStart)
-    const t = spell ? Math.min(1, (engine.time - actor.actionStart) / spellDur) : 0
-    applyStudioPose(rig.cloned, want, spell, t, stance)
-    if (climbing) poseClimb(rig.cloned, actor.climbKind, climbU)
+    syncCharacter(actions, current.current, want, spell, 0.1, climbing)
+    if (!climbing && !rolling) {
+      const stance = actor.ducking ? 'crouch' : actor.speed > 0.6 ? 'walk' : 'stand'
+      const spellDur = Math.max(0.05, actor.actionUntil - actor.actionStart)
+      const t = spell ? Math.min(1, (engine.time - actor.actionStart) / spellDur) : 0
+      applyStudioPose(rig.cloned, want, spell, t, stance)
+    }
+    if (climbing) {
+      const action = actions[want]
+      if (action) {
+        const high = actor.climbKind === 'high'
+        const takeoff = high ? climbU < 0.55 : climbU < 0.4
+        const local = takeoff ? climbU / (high ? 0.55 : 0.4) : (climbU - (high ? 0.55 : 0.4)) / (high ? 0.45 : 0.6)
+        const start = takeoff ? (high ? 0.08 : 0.3) : 0
+        const end = takeoff ? (high ? 0.95 : 0.7) : 0.82
+        const dur = action.getClip().duration
+        action.paused = true
+        action.time = Math.max(0, Math.min(dur - 0.001, dur * (start + (end - start) * Math.max(0, Math.min(1, local)))))
+      }
+    }
     driveBodyClip(actions, actor, engine.time, jumpSpeed(), BALANCE.jump.apex)
 
     const flopX = b?.rotation.x ?? 0
     const flopY = b?.position.y ?? 0
     g.position.set(actor.x, actor.airY, actor.z)
-    g.rotation.y = rolling ? engine.cameraYaw : actor.yaw
+    g.rotation.y = actor.yaw
     if (b) {
       b.rotation.z = 0
-      if (rolling && actor.rollDir === 'forward') {
-        const invert = Math.sin(climbU * Math.PI)
+      if (rolling) {
         b.rotation.x = 0
-        b.position.y = -0.58 * invert
-      } else if (rolling && actor.rollDir === 'back') {
-        const angle = -climbU * Math.PI * 2
-        b.rotation.x = angle
-        b.position.y = 0.85 * Math.max(0, -Math.cos(angle))
-      } else if (rolling && (actor.rollDir === 'left' || actor.rollDir === 'right')) {
-        const angle = (actor.rollDir === 'left' ? 1 : -1) * climbU * Math.PI * 2
-        b.rotation.x = 0
-        b.rotation.z = angle
-        b.position.y = 0.85 * Math.max(0, -Math.cos(angle))
+        b.position.y = -0.34 * Math.sin(climbU * Math.PI)
       } else {
         const dead = !actor.alive || actor.action === 'dead' || actor.action === 'hitHeavy'
         const flop = dead ? -Math.PI / 2 : 0

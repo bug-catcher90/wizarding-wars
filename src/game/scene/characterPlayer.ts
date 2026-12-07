@@ -756,10 +756,15 @@ export function jumpClipAt(now: number, actor: Actor): BodyClip {
   return 'jump_land'
 }
 
+function climbU(actor: Actor, now: number) {
+  const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
+  return Math.max(0, Math.min(1, (now - actor.actionStart) / span))
+}
+
 export function locoClip(actor: Actor, now: number): BodyClip {
-  if (actor.action === 'climb') return 'idle'
   if (actor.action === 'jump') return jumpClipAt(now, actor)
-  if (actor.action === 'dodge') return actor.rollDir === 'forward' ? 'roll' : 'crouch_idle'
+  if (actor.action === 'dodge') return 'roll'
+  if (actor.action === 'climb') return actor.climbKind === 'high' ? (climbU(actor, now) < 0.55 ? 'jump_takeoff' : 'jump_land') : climbU(actor, now) < 0.4 ? 'jump_takeoff' : 'jump_land'
   if (actor.ducking && actor.speed > 0.6) return 'crouch_walk'
   if (actor.ducking || actor.action === 'duck') return 'crouch_idle'
   if (actor.action === 'run' || actor.speed > 9.5) return 'run'
@@ -772,24 +777,32 @@ export function driveBodyClip(actions: Record<string, AnimationAction>, actor: A
   if (actor.action === 'jump') {
     const action = actions.jump
     if (!action) return
+    const dur = action.getClip().duration
+    const crouchEnd = 0.22
+    action.paused = true
+    if (actor.jumpWind > 0) {
+      const u = 1 - Math.min(1, actor.jumpWind / 0.1)
+      action.time = dur * crouchEnd * u
+      return
+    }
     const rising = actor.vy > 0.05
     const climbed = 1 - Math.min(1, Math.max(0, actor.vy) / Math.max(0.01, launch))
     const dropped = 1 - Math.min(1, actor.airY / Math.max(0.2, apex))
-    const u = rising ? 0.36 * climbed : 0.36 + 0.64 * dropped
-    const dur = action.getClip().duration
-    action.paused = true
-    action.time = Math.max(0, Math.min(dur - 0.001, u * dur))
+    const u = rising ? climbed : dropped
+    action.time = Math.max(0, Math.min(dur - 0.001, dur * (crouchEnd + (1 - crouchEnd) * u)))
     return
   }
-  if (actor.action === 'dodge' && actor.rollDir === 'forward') {
+  if (actor.action === 'dodge') {
     const action = actions.roll
     if (!action) return
     const span = Math.max(0.05, actor.actionUntil - actor.actionStart)
     const u = Math.max(0, Math.min(1, (now - actor.actionStart) / span))
     const dur = action.getClip().duration
-    // Through the somersault and back onto the feet, so the exit is a stand.
+    const start = 0.4
+    const end = 0.72
+    const frac = actor.rollDir === 'back' ? end - (end - start) * u : start + (end - start) * u
     action.paused = true
-    action.time = dur * (0.28 + 0.64 * u)
+    action.time = dur * frac
   }
 }
 

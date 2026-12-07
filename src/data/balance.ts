@@ -81,7 +81,7 @@ export const BALANCE = {
     crouchHeight: 1.05,
   },
   jump: { apex: 0.85, gravity: 32, coyote: 0.1, buffer: 0.12, takeoffBlend: 0.1, landRecovery: 0.12 },
-  roll: { distance: 3, duration: 0.55, recovery: 0.16, cooldown: 2 },
+  roll: { distance: 3, duration: 0.32, recovery: 0.08, cooldown: 2 },
   look: { pitch: 85, yawPerPx: 0.0024, bob: 0.015, aimSmooth: 0 },
   turn: { feet: 0.25 },
   cast: { buffer: 0.1 },

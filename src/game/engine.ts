@@ -96,6 +96,8 @@ export type Actor = {
   castStyle: number
   castAnim: 'spell1' | 'spell2' | 'spell3' | 'levioso' | 'descendo'
   rollDir: 'forward' | 'back' | 'left' | 'right'
+  /** Seconds of jump crouch still to play before the body leaves the ground. */
+  jumpWind: number
   climbKind: 'high' | 'vault'
   pendingCast: { spell: SpellDef; releaseAt: number; fired: boolean } | null
   ducking: boolean
@@ -385,6 +387,7 @@ function makeActor(opts: {
     speed: 0,
     action: 'idle',
     rollDir: 'forward',
+    jumpWind: 0,
     climbKind: 'high',
     actionUntil: 0,
     actionStart: 0,
@@ -466,6 +469,8 @@ export class GameEngine {
   crouchBlend = 0
   private sprintExit = 0
   private rollT = 0
+  /** Waits a moment so Ctrl and a direction key pressed together pick a side. */
+  private rollArm = -1
   private rollRecover = 0
   private rollReady = 0
   private rollX = 0
@@ -1086,7 +1091,7 @@ export class GameEngine {
 
   private dodge(a: Actor) {
     if (a.isPlayer) {
-      this.startRoll()
+      this.queueRoll()
       return
     }
     if (this.time < a.dodgeUntil || a.stamina < 18 || !a.alive) return
@@ -2239,12 +2244,32 @@ export class GameEngine {
       this.advanceMantle(dt)
       return
     }
+    if (this.rollArm >= 0) {
+      this.rollArm -= dt
+      this.refreshWish()
+      if (Math.hypot(this.wishX, this.wishZ) > 0.2 || this.rollArm <= 0) {
+        this.rollArm = -1
+        this.startRoll()
+      }
+    }
     const lifted = p.kit && this.time < p.kit.liftUntil
     const ground = floorAt(p.x, p.z, p.airY)
     if (lifted && p.kit) {
       const goal = p.kit.liftBase + BALANCE.spells.skybind.lift
       p.airY += Math.sign(goal - p.airY) * Math.min(Math.abs(goal - p.airY), 6 * dt)
       p.vy = 0
+    } else if (p.jumpWind > 0) {
+      p.jumpWind = Math.max(0, p.jumpWind - dt)
+      p.airY = ground
+      p.vy = 0
+      p.action = 'jump'
+      if (p.jumpWind === 0) {
+        p.vy = jumpSpeed()
+        if (!this.jumpHeld) p.vy = Math.min(p.vy, 4.2)
+        this.airborne = true
+        this.airStart = this.time
+        this.measures.apex = Math.max(0, ground)
+      }
     } else {
       const fall = p.vy < 0 ? 1.35 : 1
       p.vy -= BALANCE.jump.gravity * fall * dt
@@ -2271,15 +2296,14 @@ export class GameEngine {
     if (!this.jumpHeld) this.jumpLatched = false
     if (this.jumpBuffer > 0) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
     const grounded = p.airY <= floorAt(p.x, p.z, p.airY) + 0.02
-    if (this.jumpBuffer > 0 && !this.jumpLatched && (grounded || this.coyote > 0) && this.rollT <= 0 && !this.mantle) {
-      p.vy = jumpSpeed()
-      p.airY = Math.max(p.airY, floorAt(p.x, p.z, p.airY) + 0.02)
+    if (this.jumpBuffer > 0 && !this.jumpLatched && (grounded || this.coyote > 0) && this.rollT <= 0 && !this.mantle && p.jumpWind <= 0) {
+      p.jumpWind = BALANCE.jump.takeoffBlend
+      p.airY = floorAt(p.x, p.z, p.airY)
+      p.vy = 0
       this.jumpLatched = true
       this.jumpBuffer = 0
       this.coyote = 0
-      this.airborne = true
-      this.airStart = this.time
-      this.measures.apex = 0
+      this.beginAction(p, 'jump', BALANCE.jump.takeoffBlend + (2 * jumpSpeed()) / BALANCE.jump.gravity)
     }
     const crouchTarget = this.crouching ? 1 : 0
     if (crouchTarget === 0 && !this.headroom(p.x, p.z)) this.crouching = true
@@ -2296,6 +2320,9 @@ export class GameEngine {
       p.speed = speed
       p.vy = 0
       p.airY = floorAt(p.x, p.z, p.airY)
+      if (p.rollDir === 'left') p.yaw = this.cameraYaw + Math.PI / 2
+      else if (p.rollDir === 'right') p.yaw = this.cameraYaw - Math.PI / 2
+      else p.yaw = this.cameraYaw
       this.measures.speed = speed
       this.measures.roll = this.rollTravel
       p.action = 'dodge'
@@ -2333,6 +2360,7 @@ export class GameEngine {
     const gesturing = (p.action === 'cast' || p.action === 'combo') && this.time < p.actionUntil
     const climbing = p.action === 'climb' && this.time < p.actionUntil
     if (climbing) p.action = 'climb'
+    else if (p.jumpWind > 0) p.action = 'jump'
     else if (gesturing || this.clock.windup || this.clock.charge) p.action = 'cast'
     else if (p.airY > floorAt(p.x, p.z, p.airY) + 0.12) p.action = 'jump'
     else if (this.crouching && this.crouchBlend > 0.45) p.action = 'duck'
@@ -2347,10 +2375,19 @@ export class GameEngine {
     return true
   }
 
+  private queueRoll() {
+    const p = this.player
+    if (!p.alive || p.airY > floorAt(p.x, p.z, p.airY) + 0.08 || this.time < this.rollReady || this.rollT > 0 || this.rollArm >= 0) return
+    this.refreshWish()
+    if (Math.hypot(this.wishX, this.wishZ) > 0.2) this.startRoll()
+    else this.rollArm = 0.09
+  }
+
   private startRoll() {
     const p = this.player
     this.refreshWish()
     if (!p.alive || p.airY > floorAt(p.x, p.z, p.airY) + 0.08 || this.time < this.rollReady || this.rollT > 0) return
+    p.jumpWind = 0
     const len = Math.hypot(this.wishX, this.wishZ)
     if (len > 0.2) {
       this.rollX = this.wishX / len
