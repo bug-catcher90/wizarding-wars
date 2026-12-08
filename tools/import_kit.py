@@ -720,6 +720,95 @@ def make_pane(glass):
     return finish_mesh("pane", bm, glass, band=False)
 
 
+def make_arch_pane(glass):
+    """Glass that follows the wide-round window, from the sill up into the crown."""
+    half = 0.52
+    spring = 0.62
+    crown = 1.18
+    samples = 14
+    # Bottom edge left to right, then the arch from the right jamb over to the left.
+    outline = [(-half, 0.0), (half, 0.0)]
+    for i in range(samples + 1):
+        ang = math.pi * i / samples
+        outline.append((math.cos(ang) * half, spring + math.sin(ang) * (crown - spring)))
+    bm = bmesh.new()
+    verts = [bm.verts.new((x, 0.0, z)) for x, z in outline]
+    bm.faces.new(verts)
+    geom = bmesh.ops.extrude_face_region(bm, geom=list(bm.faces))
+    extruded = [v for v in geom["geom"] if isinstance(v, bmesh.types.BMVert)]
+    bmesh.ops.translate(bm, verts=extruded, vec=(0, 0.02, 0))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    return finish_mesh("pane_arch", bm, glass, band=False)
+
+
+def make_corner(name, mat):
+    """L-shaped return. Legs run toward +X and +Y from the outer corner before centering."""
+    thick = 0.406
+    leg = 0.62
+    height = 3.123
+    bm = bmesh.new()
+    add_box(bm, (leg / 2, thick / 2, height / 2), (leg, thick, height))
+    add_box(bm, (thick / 2, thick + (leg - thick) / 2, height / 2), (thick, leg - thick, height))
+    return finish_mesh(name, bm, mat, tile=0.45)
+
+
+def make_step(wood):
+    """One tread. Rise matches a 3.125 m storey split into ten steps; run is 0.70 m."""
+    bm = bmesh.new()
+    add_box(bm, (0, 0, 0.08), (1.4, 0.7, 0.16))
+    return finish_mesh("step", bm, wood, tile=0.9)
+
+
+def make_mountain(rock):
+    """Low ridge for the horizon. About 88 m long and 26 m tall."""
+    bm = bmesh.new()
+    cols, rows = 18, 5
+    length, depth, peak = 88.0, 22.0, 26.0
+    grid = []
+    for j in range(rows):
+        row = []
+        v = j / (rows - 1)
+        for i in range(cols):
+            u = i / (cols - 1)
+            ridge = math.sin(u * math.pi) ** 1.15
+            notch = 0.72 + 0.28 * math.sin(u * math.pi * 4.0 + 0.4)
+            edge = math.sin(v * math.pi)
+            height = peak * ridge * notch * (0.25 + 0.75 * edge)
+            x = (u - 0.5) * length
+            y = (v - 0.5) * depth
+            row.append(bm.verts.new((x, y, height)))
+        grid.append(row)
+    for j in range(rows - 1):
+        for i in range(cols - 1):
+            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    return finish_mesh("mountain", bm, rock, smooth=True, tile=0.08)
+
+
+def make_cliff_face(rock):
+    """A sloping quarry face. The tall edge is the front, so it reads as a cliff rather than a crate."""
+    bm = bmesh.new()
+    cols, rows = 9, 5
+    width, depth, height = 9.0, 4.2, 6.2
+    grid = []
+    for j in range(rows):
+        row = []
+        v = j / (rows - 1)
+        for i in range(cols):
+            u = i / (cols - 1)
+            face = (1.0 - v) ** 1.35
+            jag = 0.78 + 0.22 * math.sin(u * math.pi * 3.0 + j * 0.7)
+            x = (u - 0.5) * width + math.sin(v * 4.0 + i) * 0.15
+            y = (v - 0.2) * depth
+            row.append(bm.verts.new((x, y, height * face * jag)))
+        grid.append(row)
+    for j in range(rows - 1):
+        for i in range(cols - 1):
+            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    return finish_mesh("cliff_face", bm, rock, smooth=True, tile=0.18)
+
+
 def mark_seat(parts, hx, hy):
     """Local Z of the wall plate after centering. glTF Y-up stores that as Three.js Y."""
     tile = next((obj for obj in parts if "__tile" in obj.name), parts[0])
@@ -841,6 +930,24 @@ def main():
             cloned.append(ob)
         clip_fit(cloned, 1.188)
         records.append((asset + "_fit", cloned, None, "village"))
+    for length, suffix in ((0.594, "c059"), (1.0, "c100"), (1.5, "c150"), (1.594, "c159")):
+        for asset in ("wall_plaster", "wall_stone", "wall_timber", "foundation"):
+            parts = [
+                obj
+                for obj in bpy.data.objects
+                if obj.type == "MESH" and (obj.name == asset or obj.name.startswith(asset + "__")) and "_fit" not in obj.name and "_c" not in obj.name
+            ]
+            cloned = []
+            for src in parts:
+                suffix_name = src.name[len(asset) :]
+                me = src.data.copy()
+                ob = bpy.data.objects.new(f"{asset}_{suffix}{suffix_name}", me)
+                for mat in src.data.materials:
+                    ob.data.materials.append(mat)
+                bpy.context.scene.collection.objects.link(ob)
+                cloned.append(ob)
+            clip_fit(cloned, length)
+            records.append((f"{asset}_{suffix}", cloned, None, "village"))
     pane_glass = new_mat("glass_pane", (0.78, 0.9, 0.86), 0.08, 0.04, alpha=0.45)
     records.append(("table", [make_table(wood)], None, "original"))
     records.extend(make_bed(wood, cloth))
@@ -858,6 +965,26 @@ def main():
     records.append(("bench", [make_bench(wood)], None, "original"))
     records.append(("sack", [make_sack(cloth)], None, "original"))
     records.append(("pane", [make_pane(pane_glass)], None, "original"))
+    records.append(("pane_arch", [make_arch_pane(pane_glass)], None, "original"))
+    records.append(("arch_tower", [make_arch("arch_tower", 3.0, 2.2, brick or plaster)], None, "original"))
+    records.append(("step", [make_step(wood)], None, "original"))
+    records.append(("corner_plaster", [make_corner("corner_plaster", plaster)], None, "original"))
+    records.append(("corner_stone", [make_corner("corner_stone", brick or plaster)], None, "original"))
+    records.append(("corner_timber", [make_corner("corner_timber", wood)], None, "original"))
+    records.append(("mountain", [make_mountain(rock or plaster)], None, "original"))
+    records.append(("cliff_face", [make_cliff_face(rock or plaster)], None, "original"))
+    shutter_src = [obj for obj in bpy.data.objects if obj.type == "MESH" and obj.name.startswith("shutter")]
+    if shutter_src:
+        cloned = []
+        for src in shutter_src:
+            me = src.data.copy()
+            ob = bpy.data.objects.new("shutter_fit" + src.name[len("shutter") :], me)
+            for mat in src.data.materials:
+                ob.data.materials.append(mat)
+            bpy.context.scene.collection.objects.link(ob)
+            cloned.append(ob)
+        clip_fit(cloned, 1.92, source_width=2.303)
+        records.append(("shutter_fit", cloned, None, "village"))
 
     # Originals stored their dims as None; measure after centering.
     measured = []

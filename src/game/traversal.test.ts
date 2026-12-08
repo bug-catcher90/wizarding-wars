@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BALANCE } from '../data/balance.ts'
 import { BUILDINGS, ENTRANCES, groundY, type Entrance } from '../data/bellhollow.ts'
+import { BELLHOLLOW_SOLIDS, INSTANCES } from '../data/valley.ts'
 import { headClearance, moveBody, standOn } from '../data/map.ts'
 
 const BODY = BALANCE.body
@@ -16,10 +17,10 @@ function approach(door: Entrance, dir: 1 | -1, offset: number) {
   }
 }
 
-function walk(from: { x: number; z: number }, to: { x: number; z: number }, step: number, body: number) {
+function walk(from: { x: number; z: number }, to: { x: number; z: number }, step: number, body: number, startFeet?: number) {
   let x = from.x
   let z = from.z
-  let feet = standOn(x, z, groundY(x, z))
+  let feet = startFeet ?? standOn(x, z, groundY(x, z))
   for (let i = 0; i < 80; i++) {
     const dx = to.x - x
     const dz = to.z - z
@@ -51,6 +52,7 @@ test('every entrance can be walked, sprinted, and crouched both ways', () => {
   assert.ok(ENTRANCES.length >= 16)
   const failed: string[] = []
   for (const door of ENTRANCES) {
+    if ((door.floor ?? 0) > 0) continue
     const label = `${door.building} ${door.side}`
     const cases = [
       ['in walk', cross(door, 'in', 0.14, BODY.stand)],
@@ -72,7 +74,7 @@ test('combat interiors register two connected entrances', () => {
   const combat = BUILDINGS.filter((b) => b.combat)
   assert.ok(combat.length >= 10)
   for (const building of combat) {
-    const doors = ENTRANCES.filter((e) => e.building === building.id)
+    const doors = ENTRANCES.filter((e) => e.building === building.id && (e.floor ?? 0) === 0)
     assert.ok(doors.length >= 2, `${building.id} has ${doors.length} entrance`)
     const a = approach(doors[0], -1, 0)
     const b = approach(doors[1], -1, 0)
@@ -122,6 +124,7 @@ test('standing headroom holds under lofts, lintels, stairs, and open ground', ()
   assert.ok(sky > 6, `open street headroom ${sky.toFixed(2)}`)
 
   for (const door of ENTRANCES) {
+    if ((door.floor ?? 0) > 0) continue
     const room = headClearance(door.x, door.z, BODY.radius, groundY(door.x, door.z))
     assert.ok(room >= BODY.stand - 0.05, `${door.building} ${door.side} lintel clearance ${room.toFixed(2)}`)
   }
@@ -151,4 +154,76 @@ test('standing headroom holds under lofts, lintels, stairs, and open ground', ()
     assert.ok(room >= BODY.stand - 0.05, `inn stair headroom ${room.toFixed(2)} at z ${z.toFixed(2)}`)
   }
   assert.ok(peak > inn.y + 2.2, `inn stair rise ${(peak - inn.y).toFixed(2)}`)
+})
+
+test('the shop stair opening does not keep a loft tile', () => {
+  const shop = BUILDINGS.find((b) => b.id === 'shop')!
+  const loft = shop.y + shop.storey
+  const x = -16.3
+  const z = 10.1
+  const visual = INSTANCES.filter(
+    (item) => item.asset === 'floor' && Math.abs(item.x - x) <= item.sx / 2 && Math.abs(item.z - z) <= item.sz / 2 && Math.abs(item.y + item.sy / 2 - loft) < 0.08,
+  )
+  assert.equal(visual.length, 0, 'the reproduced point still has a loft tile')
+  const stood = standOn(x, z, loft)
+  assert.ok(stood < loft - 1, `standOn returned ${stood.toFixed(3)} on a missing tile`)
+  assert.ok(Math.abs(stood - shop.y) < 0.25, `standOn returned ${stood.toFixed(3)}, ground storey is ${shop.y.toFixed(3)}`)
+  const onLoft = standOn(-12, 12, loft)
+  assert.ok(Math.abs(onLoft - loft) < 0.04, `loft walk surface ${onLoft.toFixed(3)}`)
+})
+
+test('upper floors and their collision use the same clipped rectangles', () => {
+  const problems: string[] = []
+  const tileTop = (item: (typeof INSTANCES)[number]) => item.y + item.sy / 2
+  for (const item of INSTANCES) {
+    if (item.asset !== 'floor' || item.sx < 0.14 || item.sz < 0.14) continue
+    const top = tileTop(item)
+    const host = BUILDINGS.find((b) => item.x > b.x0 - 0.05 && item.x < b.x1 + 0.05 && item.z > b.z0 - 0.05 && item.z < b.z1 + 0.05)
+    if (!host || top < host.y + 1) continue
+    if (Math.abs(top - (host.y + host.floors * host.storey)) < 0.08) continue
+    const samples = [
+      [item.x, item.z],
+      [item.x - item.sx / 2 + 0.06, item.z - item.sz / 2 + 0.06],
+      [item.x + item.sx / 2 - 0.06, item.z - item.sz / 2 + 0.06],
+      [item.x - item.sx / 2 + 0.06, item.z + item.sz / 2 - 0.06],
+      [item.x + item.sx / 2 - 0.06, item.z + item.sz / 2 - 0.06],
+    ]
+    for (const [x, z] of samples) {
+      const stood = standOn(x, z, top)
+      if (Math.abs(stood - top) > 0.04) problems.push(`tile ${x.toFixed(2)},${z.toFixed(2)} top ${top.toFixed(3)} stand ${stood.toFixed(3)}`)
+    }
+  }
+  for (const solid of BELLHOLLOW_SOLIDS) {
+    if (!solid.climb || solid.inset !== 0.02 || solid.stair) continue
+    const indoors = BUILDINGS.some((b) => solid.x > b.x0 + 0.02 && solid.x < b.x1 - 0.02 && solid.z > b.z0 + 0.02 && solid.z < b.z1 - 0.02)
+    if (!indoors) continue
+    const covered = INSTANCES.some(
+      (item) => item.asset === 'floor' && Math.abs(item.x - solid.x) <= item.sx / 2 && Math.abs(item.z - solid.z) <= item.sz / 2 && Math.abs(tileTop(item) - solid.h) < 0.04,
+    )
+    if (!covered) problems.push(`solid ${solid.x.toFixed(2)},${solid.z.toFixed(2)} h ${solid.h.toFixed(3)} has no tile`)
+  }
+  assert.deepEqual(problems.slice(0, 8), [])
+})
+
+test('the shop loft door opens onto the balcony', () => {
+  const door = ENTRANCES.find((e) => e.building === 'shop' && e.side === 'e' && e.floor === 1)
+  assert.ok(door?.open, 'shop balcony door is missing')
+  const shop = BUILDINGS.find((b) => b.id === 'shop')!
+  const loft = shop.y + shop.storey
+  const inside = approach(door!, -1, 0)
+  const outside = approach(door!, 1, 0)
+  const out = walk(inside, outside, 0.14, BODY.stand, loft)
+  assert.ok(out.ok, `balcony exit blocked at ${out.x.toFixed(2)},${out.z.toFixed(2)} feet ${out.feet.toFixed(2)}`)
+  assert.ok(Math.abs(out.feet - loft) < 0.2, `left the loft at ${out.feet.toFixed(2)}`)
+  const back = walk(outside, inside, 0.14, BODY.stand, loft)
+  assert.ok(back.ok, `balcony entry blocked at ${back.x.toFixed(2)},${back.z.toFixed(2)}`)
+  assert.ok(Math.abs(back.feet - loft) < 0.2, `fell to ${back.feet.toFixed(2)}`)
+})
+
+test('church doors stay centered and the watchtower passage keeps its width', () => {
+  for (const door of ENTRANCES.filter((e) => e.building === 'church' && (e.floor ?? 0) === 0)) {
+    assert.ok(Math.abs(door.at + 26) < 0.05, `${door.side} door at ${door.at}`)
+  }
+  const tower = ENTRANCES.find((e) => e.building === 'watchtower' && (e.floor ?? 0) === 0)
+  assert.ok(tower && Math.abs((tower.gap ?? 0) - 2.2) < 0.05, `watchtower gap ${tower?.gap}`)
 })

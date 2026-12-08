@@ -13,6 +13,8 @@ export type Collider = {
   stair?: boolean
   /** Foliage, glass, water, and cloth. They do not stop the body or a spell. */
   pass?: boolean
+  /** How far inside the top face the feet must be before standOn accepts it. */
+  inset?: number
 }
 
 let solids: Collider[] = []
@@ -81,7 +83,7 @@ export function standOn(x: number, z: number, feet: number) {
   let ground = terrainAt(x, z)
   for (const c of solids) {
     if (c.pass || c.h == null || (!c.climb && !c.stair)) continue
-    const inset = c.stair ? 0 : 0.18
+    const inset = c.inset ?? (c.stair ? 0 : 0.18)
     if (Math.abs(x - c.x) > c.w / 2 - inset || Math.abs(z - c.z) > c.d / 2 - inset) continue
     if (feet + 0.35 >= c.h && feet <= c.h + 0.55) ground = Math.max(ground, c.h)
   }
