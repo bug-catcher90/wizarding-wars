@@ -432,8 +432,8 @@ function flight(x: number, z: number, axis: 'x' | 'z', sign: 1 | -1, steps: numb
   }
 }
 
-function glassPane(x: number, y: number, z: number, sx: number, sy: number, sz: number) {
-  box('glass', x, y, z, sx, sy, sz)
+function glassPane(x: number, y: number, z: number, sx: number, sy: number, sz: number, visual = true) {
+  if (visual) box('glass', x, y, z, sx, sy, sz)
   solid(x, z, Math.max(sx, 0.2), Math.max(sz, 0.2), y - sy / 2, y + sy / 2, { pass: true })
 }
 
@@ -453,37 +453,17 @@ function frameAround(x: number, y: number, z: number, along: 'x' | 'z', width: n
     wall(x, z, proud, width, y1 - t, y1 + 0.02, 'timber', false)
     wall(x, z, proud, width, y0 - 0.02, y0 + t, 'timber', false)
   }
-  const win = KIT.window?.size ?? [1.4, 1.7, 0.46]
-  place('window', x, y, z, win[0], win[1], win[2], { ry: along === 'z' ? Math.PI / 2 : 0 }, 'none')
 }
 
-function moduleRun(asset: string, axis: 'x' | 'z', fixed: number, c0: number, c1: number, y: number) {
-  const size = KIT[asset]?.size
-  if (!size) return
-  const length = c1 - c0
-  const n = Math.max(1, Math.round(length / size[0]))
-  const step = length / n
-  if (step / size[0] < 0.72) return
-  const ry = axis === 'z' ? Math.PI / 2 : 0
-  for (let i = 0; i < n; i++) {
-    const at = c0 + step * (i + 0.5)
-    const px = axis === 'z' ? fixed : at
-    const pz = axis === 'z' ? at : fixed
-    place(asset, px, y, pz, step, size[1], size[2], { ry }, 'none')
-  }
+const FACADE: Record<string, { wall: string; window: string; door: string }> = {
+  plaster: { wall: 'wall_plaster', window: 'win_plaster', door: 'door_plaster' },
+  stone: { wall: 'wall_stone', window: 'win_stone', door: 'door_stone' },
+  timber: { wall: 'wall_timber', window: 'win_timber', door: 'door_timber' },
 }
 
-function dressCourse(axis: 'x' | 'z', fixed: number, c0: number, c1: number, y0: number, y1: number, kind: string, edge: 'full' | 'base' | 'head') {
-  const foundation = kind === 'timber' ? 'foundation_timber' : kind === 'stone' ? 'foundation_stone' : 'foundation_plaster'
-  const trim = kind === 'timber' ? 'trim_timber' : kind === 'stone' ? 'trim_stone' : 'trim_plaster'
-  if (edge === 'full' || edge === 'base') {
-    const h = KIT[foundation]?.size[1] ?? 0.42
-    moduleRun(foundation, axis, fixed, c0, c1, y0 + h / 2)
-  }
-  if (edge === 'full' || edge === 'head') {
-    const h = KIT[trim]?.size[1] ?? 0.16
-    if (y1 - y0 > h + 0.4) moduleRun(trim, axis, fixed, c0, c1, y1 - h / 2)
-  }
+function facadeYaw(axis: 'x' | 'z', outward: 1 | -1) {
+  if (axis === 'x') return outward < 0 ? 0 : Math.PI
+  return outward < 0 ? Math.PI / 2 : -Math.PI / 2
 }
 
 function rectDist(x: number, z: number, b: Building) {
@@ -534,54 +514,74 @@ function addFacade(
   windows: number[],
   openDoors: number[],
   gap = 1.9,
+  outward: 1 | -1 = 1,
 ) {
   const thick = 0.52
   const spans = segments(a, b, doors, gap)
   const course = (c0: number, c1: number, y0: number, y1: number, kind = k) => {
     const mid = (c0 + c1) / 2
     const span = c1 - c0
-    if (axis === 'z') wall(fixed, mid, thick, span, y0, y1, kind)
-    else wall(mid, fixed, span, thick, y0, y1, kind)
+    if (axis === 'z') wall(fixed, mid, thick, span, y0, y1, kind, false)
+    else wall(mid, fixed, span, thick, y0, y1, kind, false)
   }
   for (const [c0, c1] of spans) {
-    if (windows.length === 0) {
-      course(c0, c1, base, top)
-      dressCourse(axis, fixed, c0, c1, base, top, k, 'full')
-    } else {
+    if (windows.length === 0) course(c0, c1, base, top)
+    else {
       course(c0, c1, base, base + 1.05)
-      dressCourse(axis, fixed, c0, c1, base, base + 1.05, k, 'base')
       course(c0, c1, base + 2.4, top)
-      dressCourse(axis, fixed, c0, c1, base + 2.4, top, k, 'head')
       for (const [d0, d1] of segments(c0, c1, windows, 1.15)) course(d0, d1, base + 1.05, base + 2.4)
       for (const wx of windows) {
         if (wx <= c0 + 0.2 || wx >= c1 - 0.2) continue
         const y = base + 1.7
         if (axis === 'z') {
-          glassPane(fixed, y, wx, thick + 0.08, 1.2, 0.95)
+          glassPane(fixed, y, wx, thick + 0.08, 1.2, 0.95, false)
           frameAround(fixed, y, wx, 'z', 1.15, 1.4)
         } else {
-          glassPane(wx, y, fixed, 0.95, 1.2, thick + 0.08)
+          glassPane(wx, y, fixed, 0.95, 1.2, thick + 0.08, false)
           frameAround(wx, y, fixed, 'x', 1.15, 1.4)
         }
       }
     }
   }
+  const set = FACADE[k] ?? FACADE.plaster
+  const module = KIT[set.wall]?.size
+  const yaw = facadeYaw(axis, outward)
+  if (module) {
+    const lay = (c0: number, c1: number) => {
+      const span = c1 - c0
+      if (span < 1.15) return
+      const n = Math.max(1, Math.round(span / module[0]))
+      const start = c0 + (span - n * module[0]) / 2
+      for (let i = 0; i < n; i++) {
+        const center = start + module[0] * (i + 0.5)
+        if (doors.some((door) => Math.abs(door - center) < gap * 0.5 + 0.2)) continue
+        const windowed = windows.some((wx) => Math.abs(wx - center) < module[0] * 0.48)
+        const asset = windowed ? set.window : set.wall
+        const size = KIT[asset]?.size ?? module
+        const px = axis === 'z' ? fixed : center
+        const pz = axis === 'z' ? center : fixed
+        place(asset, px, base + size[1] / 2, pz, size[0], size[1], size[2], { ry: yaw }, 'none')
+      }
+    }
+    for (const [c0, c1] of spans) lay(c0, c1)
+    for (const door of doors) {
+      if (openDoors.includes(door)) continue
+      const size = KIT[set.door]?.size
+      if (!size) continue
+      const px = axis === 'z' ? fixed : door
+      const pz = axis === 'z' ? door : fixed
+      place(set.door, px, base + size[1] / 2, pz, size[0], size[1], size[2], { ry: yaw }, 'none')
+    }
+  }
   for (const door of doors) {
     const px = axis === 'z' ? fixed : door
     const pz = axis === 'z' ? door : fixed
-    const ry = axis === 'z' ? Math.PI / 2 : 0
-    const lintel = k === 'timber' ? 'lintel_timber' : k === 'stone' ? 'lintel_stone' : 'lintel_plaster'
-    const lintelSize = KIT[lintel]?.size ?? [2, 0.28, 0.52]
     if (!openDoors.includes(door)) {
-      if (axis === 'z') wall(fixed, door, thick, gap, base + 2.5, top, k)
-      else wall(door, fixed, gap, thick, base + 2.5, top, k)
-      place(lintel, px, base + 2.5 + lintelSize[1] / 2, pz, lintelSize[0], lintelSize[1], lintelSize[2], { ry }, 'none')
-      const slab = KIT.door?.size ?? [1.45, 2.3, 0.5]
-      place('door', px, base + slab[1] / 2, pz, slab[0], slab[1], slab[2], { ry }, 'none')
+      if (axis === 'z') wall(fixed, door, thick, gap, base + 2.5, top, k, false)
+      else wall(door, fixed, gap, thick, base + 2.5, top, k, false)
     }
     const rise = gap / 2
-    place('arch', px, base + 2.35 - rise / 2, pz, gap, rise, 0.42, { ry }, 'none')
-    PROPS.push({ k: 'arch', x: px, y: base + 2.35 - rise / 2, z: pz, sx: gap, sy: rise, sz: 0.42, ry, draw: false })
+    PROPS.push({ k: 'arch', x: px, y: base + 2.35 - rise / 2, z: pz, sx: gap, sy: rise, sz: 0.42, draw: false })
   }
 }
 
@@ -611,48 +611,92 @@ function house(id: string, x0: number, z0: number, x1: number, z1: number, h: nu
       nz,
     })
   }
-  addFacade('x', z0, x0, x1, y, y + h, wallK, bySide.n, windows.n ?? [], openDoors.n, gap)
-  addFacade('x', z1, x0, x1, y, y + h, wallK, bySide.s, windows.s ?? [], openDoors.s, gap)
-  addFacade('z', x1, z0, z1, y, y + h, wallK, bySide.e, windows.e ?? [], openDoors.e, gap)
-  addFacade('z', x0, z0, z1, y, y + h, wallK, bySide.w, windows.w ?? [], openDoors.w, gap)
+  addFacade('x', z0, x0, x1, y, y + h, wallK, bySide.n, windows.n ?? [], openDoors.n, gap, -1)
+  addFacade('x', z1, x0, x1, y, y + h, wallK, bySide.s, windows.s ?? [], openDoors.s, gap, 1)
+  addFacade('z', x1, z0, z1, y, y + h, wallK, bySide.e, windows.e ?? [], openDoors.e, gap, 1)
+  addFacade('z', x0, z0, z1, y, y + h, wallK, bySide.w, windows.w ?? [], openDoors.w, gap, -1)
   if (!open) {
-    const rise = Math.min(1.7, (x1 - x0) * 0.22)
-    const slope = Math.atan2(rise, (x1 - x0) / 2)
-    const len = Math.hypot(rise, (x1 - x0) / 2)
     const midX = (x0 + x1) / 2
     const midZ = (z0 + z1) / 2
-    const depth = z1 - z0 + 0.8
-    box(roofK, midX - (x1 - x0) / 4, y + h + rise / 2, midZ, len, 0.16, depth, { rz: slope })
-    box(roofK, midX + (x1 - x0) / 4, y + h + rise / 2, midZ, len, 0.16, depth, { rz: -slope })
-    box(roofK, midX, y + h + rise + 0.08, midZ, 0.28, 0.2, depth)
-    place('gable', midX, y + h + rise * 0.45, z0 - 0.15, x1 - x0, rise * 1.15, 0.4, { ry: Math.PI }, 'none')
-    place('gable', midX, y + h + rise * 0.45, z1 + 0.15, x1 - x0, rise * 1.15, 0.4, {}, 'none')
     solid(midX, midZ, x1 - x0 + 0.4, z1 - z0 + 0.4, y + h - 0.05, y + h + 0.15)
-    box('wood', midX, y + 0.04, midZ, x1 - x0 - 1.3, 0.08, z1 - z0 - 1.3)
+    layFloor(x0 + 0.8, z0 + 0.8, x1 - 0.8, z1 - 0.8, y)
+    placeRoof(b)
   }
   return b
 }
 
+const ROOFS = ['roof_66', 'roof_68', 'roof_88', 'roof_810', 'roof_812', 'roof_814']
+
+function placeRoof(b: Building) {
+  const w = b.x1 - b.x0 + 0.4
+  const d = b.z1 - b.z0 + 0.4
+  const eaves = b.y + (KIT.wall_plaster?.size[1] ?? 3.12)
+  let best: { id: string; ry: number; scale: number; score: number } | null = null
+  for (const id of ROOFS) {
+    const size = KIT[id]?.size
+    if (!size) continue
+    for (const ry of [0, Math.PI / 2]) {
+      const rw = ry === 0 ? size[0] : size[2]
+      const rd = ry === 0 ? size[2] : size[0]
+      const scale = Math.max(w / rw, d / rd)
+      if (scale > 1.7 || scale < 0.72) continue
+      const overflow = Math.abs(rw * scale - w) + Math.abs(rd * scale - d)
+      const score = overflow + Math.abs(scale - 1) * 1.5
+      if (!best || score < best.score) best = { id, ry, scale, score }
+    }
+  }
+  if (!best) return
+  const size = KIT[best.id].size
+  const y = eaves + (size[1] * best.scale) / 2 - 0.22
+  place(
+    best.id,
+    (b.x0 + b.x1) / 2,
+    y,
+    (b.z0 + b.z1) / 2,
+    size[0] * best.scale,
+    size[1] * best.scale,
+    size[2] * best.scale,
+    { ry: best.ry },
+    'none',
+  )
+}
+
+function layFloor(x0: number, z0: number, x1: number, z1: number, y: number) {
+  const size = KIT.floor?.size
+  if (!size || x1 - x0 < 1 || z1 - z0 < 1) return
+  for (let x = x0 + size[0] / 2; x < x1; x += size[0]) {
+    for (let z = z0 + size[2] / 2; z < z1; z += size[2]) {
+      place('floor', x, y + size[1] / 2 + 0.02, z, size[0], size[1], size[2], {}, 'none')
+    }
+  }
+}
+
 function chimney(b: Building, x: number, z: number) {
-  box('stone', x, b.y + b.h + 1.3, z, 0.7, 2.2, 0.7)
-  box('clay', x, b.y + b.h + 2.45, z, 0.9, 0.16, 0.9)
+  const size = KIT.chimney?.size ?? [0.95, 3.1, 1]
+  const eaves = b.y + (KIT.wall_plaster?.size[1] ?? 3.12)
+  place('chimney', x, eaves + size[1] * 0.42, z, size[0], size[1], size[2], {}, 'none')
+  PROPS.push({ k: 'stone', x, y: eaves + size[1] * 0.42, z, sx: size[0], sy: size[1], sz: size[2], draw: false })
 }
 
 function lamp(x: number, z: number, y: number) {
-  place('post', x, y + 1.5, z, 0.16, 3, 0.16, {}, 'none')
-  place('lantern', x, y + 3.05, z, 0.32, 0.6, 0.32, {}, 'none')
-  PROPS.push({ k: 'glow', x, y: y + 3.05, z, sx: 0.32, sy: 0.6, sz: 0.32, draw: false })
-  LIGHTS.push([x, y + 2.7, z])
+  const post = KIT.post?.size ?? [0.22, 3, 0.22]
+  const lantern = KIT.lantern?.size ?? [0.28, 0.55, 0.28]
+  place('post', x, y + post[1] / 2, z, post[0], post[1], post[2], {}, 'none')
+  place('lantern', x, y + post[1] + lantern[1] / 2, z, lantern[0], lantern[1], lantern[2], {}, 'none')
+  PROPS.push({ k: 'glow', x, y: y + post[1], z, sx: lantern[0], sy: lantern[1], sz: lantern[2], draw: false })
+  LIGHTS.push([x, y + post[1] - 0.2, z])
 }
 
 function table(x: number, y: number, z: number, sx = 1.6, sz = 0.9) {
-  place('table', x, y + 0.39, z, sx, 0.78, sz, {}, 'none')
-  PROPS.push({ k: 'wood', x, y: y + 0.39, z, sx, sy: 0.78, sz, draw: false })
+  const height = KIT.table?.size[1] ?? 0.78
+  place('table', x, y + height / 2, z, sx, height, sz, {}, 'none')
+  PROPS.push({ k: 'wood', x, y: y + height / 2, z, sx, sy: height, sz, draw: false })
 }
 
 function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles = 4) {
-  place('shelf', x, y + 0.95, z, Math.max(sx, 0.4), 1.9, Math.max(sz, 0.35), {}, 'none')
-  PROPS.push({ k: 'timber', x, y: y + 0.95, z, sx, sy: 1.9, sz, draw: false })
+  const height = KIT.shelf?.size[1] ?? 1.9
+  place('shelf', x, y + height / 2, z, Math.max(sx, 0.4), height, Math.max(sz, 0.35), {}, 'none')
+  PROPS.push({ k: 'timber', x, y: y + height / 2, z, sx, sy: height, sz, draw: false })
   for (let i = 0; i < bottles; i++) {
     const t = bottles === 1 ? 0.5 : i / (bottles - 1)
     const along = Math.max(sx, sz)
@@ -664,8 +708,9 @@ function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles 
 }
 
 function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
-  place('bed', x, y + 0.35, z, sx, 0.7, sz, {}, 'none')
-  PROPS.push({ k: 'wood', x, y: y + 0.35, z, sx, sy: 0.7, sz, draw: false })
+  const height = KIT.bed?.size[1] ?? 0.7
+  place('bed', x, y + height / 2, z, sx, height, sz, {}, 'none')
+  PROPS.push({ k: 'wood', x, y: y + height / 2, z, sx, sy: height, sz, draw: false })
 }
 
 function furnish(b: Building) {
@@ -742,11 +787,30 @@ function furnish(b: Building) {
 
 function rock(x: number, z: number, w: number, d: number, h: number) {
   const y = groundY(x, z)
-  const asset = Math.max(w, d) >= 6 ? 'cliff' : h > 2.4 ? 'rock_a' : 'rock_b'
-  const yaw = Math.max(w, d) >= 6 ? 0 : (Math.abs(Math.round(x * 3 + z)) % 5) * 0.18
-  place(asset, x, y + h / 2, z, w, h, d, { ry: yaw }, 'prop')
   PROPS.push({ k: 'stone', x, y: y + h / 2, z, sx: w, sy: h, sz: d, draw: false })
   solid(x, z, w, d, y, y + h)
+  const asset = Math.max(w, d) >= 6 || h > 2.2 ? 'rock_a' : 'rock_b'
+  const size = KIT[asset]?.size ?? [3.2, 2.2, 3]
+  if (Math.max(w, d) < 6) {
+    const u = Math.min(w / size[0], h / size[1], d / size[2], 1.35)
+    const yaw = (Math.abs(Math.round(x * 3 + z)) % 5) * 0.18
+    place(asset, x, y + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, { ry: yaw }, 'none')
+    return
+  }
+  const nx = Math.max(1, Math.round(w / size[0]))
+  const nz = Math.max(1, Math.round(d / size[2]))
+  const ny = Math.max(1, Math.round(h / size[1]))
+  const u = Math.min((w / nx) / size[0], (h / ny) / size[1], (d / nz) / size[2], 1.25)
+  for (let ix = 0; ix < nx; ix++) {
+    for (let iz = 0; iz < nz; iz++) {
+      for (let iy = 0; iy < ny; iy++) {
+        const px = x - w / 2 + (w / nx) * (ix + 0.5)
+        const pz = z - d / 2 + (d / nz) * (iz + 0.5)
+        const py = y + size[1] * u * iy + (size[1] * u) / 2
+        place(asset, px, py, pz, size[0] * u, size[1] * u, size[2] * u, {}, 'none')
+      }
+    }
+  }
 }
 
 let treeCount = 0
@@ -755,16 +819,16 @@ function tree(x: number, z: number, s = 1) {
   const y = groundY(x, z)
   const kind = ['tree_a', 'tree_b', 'tree_c'][treeCount % 3]
   treeCount++
-  const authored = kind === 'tree_c' ? 7.2 : kind === 'tree_b' ? 5.4 : 6.4
-  const wide = kind === 'tree_c' ? 4 : kind === 'tree_b' ? 2.8 : 3.4
-  const h = authored * s
-  const w = wide * s
+  const size = (KIT[`${kind}_trunk`] ?? KIT[kind])?.size ?? [4.2, 7.2, 4.4]
+  const h = size[1] * s
   const yaw = rnd(treeCount) * Math.PI * 2
-  place(kind, x, y + h / 2, z, w, h, w, { ry: yaw }, 'prop')
-  place(`${kind}_trunk`, x, y + h / 2, z, w, h, w, { ry: yaw }, 'prop')
+  const scale: [number, number, number] = [size[0] * s, h, size[2] * s]
+  // The canopy and trunk share one centered mesh pair. Some exports keep both parts on the trunk id.
+  if (KIT[kind]) place(kind, x, y + h / 2, z, scale[0], scale[1], scale[2], { ry: yaw }, 'none')
+  place(`${kind}_trunk`, x, y + h / 2, z, scale[0], scale[1], scale[2], { ry: yaw }, 'none')
   solid(x, z, 0.45 * s, 0.45 * s, y, y + 2.4 * s)
   PROPS.push({ k: 'timber', x, y: y + 1.2 * s, z, sx: 0.4 * s, sy: 2.4 * s, sz: 0.4 * s, draw: false })
-  PROPS.push({ k: 'leaf', x, y: y + h * 0.62, z, sx: w * 0.8, sy: h * 0.4, sz: w * 0.8, draw: false })
+  PROPS.push({ k: 'leaf', x, y: y + h * 0.62, z, sx: scale[0] * 0.8, sy: h * 0.4, sz: scale[2] * 0.8, draw: false })
 }
 
 function loot(id: string, x: number, z: number, pool: LootSpot['pool'], district: string, bracket?: number): LootSpot {
@@ -827,8 +891,13 @@ function buildVillage() {
     { side: 's', at: -26 },
     { side: 'n', at: -26 },
   ], { s: [-30, -22], e: [0, 6] })
-  box('stone', -26, terraced(-26, 2) + 7.4, 2, 2.4, 8, 2.4)
-  box('slate', -26, terraced(-26, 2) + 11.6, 2, 3.2, 1.4, 3.2)
+  const shaft = KIT.tower?.size
+  const spire = KIT.roof_tower?.size
+  if (shaft && spire) {
+    const cy = terraced(-26, 2)
+    place('tower', -29.2, cy + shaft[1] / 2, -3.2, shaft[0], shaft[1], shaft[2], {}, 'none')
+    place('roof_tower', -29.2, cy + shaft[1] + spire[1] / 2 - 0.25, -3.2, spire[0], spire[1], spire[2], {}, 'none')
+  }
   const northHouse = house('north-house', 10, -16, 20, -4, 4.3, 'plaster', 'clay', [
     { side: 's', at: 15 },
     { side: 'e', at: -10 },
@@ -963,12 +1032,8 @@ function buildVillage() {
   box('stone', 7, ty + 6.4, -109.2, 1.4, 2.2, 1.4)
   LIGHTS.push([7, ty + 5.4, -105])
 
-  box('timber', 61, 1.6, 84, 0.35, 3.2, 0.35)
-  box('timber', 63.2, 1.6, 84, 0.35, 3.2, 0.35)
-  for (let i = 0; i < 6; i++) {
-    box('timber', 62.1, 1.1 + (i % 2) * 0.45, 84, 2.3, 0.12, 0.18, { rx: i * 0.55 })
-  }
-  box('metal', 62.1, 1.7, 84, 0.28, 0.28, 0.8)
+  const wheel = KIT.wheel?.size ?? [0.4, 2.6, 2.6]
+  place('wheel', 62.1, 1.35, 84, wheel[0], wheel[1], wheel[2], {}, 'none')
 
   for (const [hx, hz] of [
     [62, 22],
@@ -999,8 +1064,10 @@ function buildVillage() {
   lamp(0, 28, groundY(0, 28))
   const stall = (x: number, z: number, w = 2.4) => {
     const y = groundY(x, z)
-    place('stall', x, y + 1.15, z, w, 2.3, 1.6, { ry: x > 0 ? Math.PI : 0 }, 'none')
-    PROPS.push({ k: 'wood', x, y: y + 1.15, z, sx: w, sy: 2.3, sz: 1.6, draw: false })
+    const size = KIT.stall?.size ?? [w, 2.3, 1.6]
+    const u = w / size[0]
+    place('stall', x, y + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, { ry: x > 0 ? Math.PI : 0 }, 'none')
+    PROPS.push({ k: 'wood', x, y: y + (size[1] * u) / 2, z, sx: size[0] * u, sy: size[1] * u, sz: size[2] * u, draw: false })
   }
   stall(-4.8, 30)
   stall(6.6, 22)
@@ -1014,8 +1081,8 @@ function buildVillage() {
   ]
   for (const [asset, cx, cz, ry] of clutter) {
     const cy = groundY(cx, cz)
-    const tall = asset === 'barrel' ? 0.9 : 0.75
-    place(asset, cx, cy + tall / 2, cz, asset === 'barrel' ? 0.7 : 0.9, tall, asset === 'barrel' ? 0.7 : 0.9, { ry }, 'none')
+    const size = KIT[asset]?.size ?? (asset === 'barrel' ? [0.7, 0.9, 0.7] : [0.9, 0.75, 0.9])
+    place(asset, cx, cy + size[1] / 2, cz, size[0], size[1], size[2], { ry }, 'none')
   }
   const fy = groundY(-8, 21)
   box('stone', -8, fy + 0.35, 21, 2.2, 0.7, 2.2)
@@ -1073,7 +1140,10 @@ function buildDressing() {
   MANTLE_LEDGE.h = mantleY + 2.2
 
   const cartY = groundY(0, 54)
-  place('cart', 0, cartY + 0.62, 54, 2.2, 1.25, 1.3, {}, 'none')
+  const cart = KIT.cart?.size ?? [2, 1.5, 4]
+  const cartScale = 1.15 / cart[1]
+  // The wagon's length is its local depth. Turn it across the street so it stays clear of the north wall.
+  place('cart', 0, cartY + (cart[1] * cartScale) / 2, 54, cart[0] * cartScale, cart[1] * cartScale, cart[2] * cartScale, { ry: Math.PI / 2 }, 'none')
   PROPS.push({ k: 'wood', x: 0, y: cartY + 0.62, z: 54, sx: 2.2, sy: 1.25, sz: 1.3, draw: false })
   solid(0, 54, 2.2, 1.3, cartY, cartY + 1.1, { climb: true })
   VAULT_CART.h = cartY + 1.1

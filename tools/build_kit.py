@@ -1,4 +1,10 @@
-"""Author the Bellhollow environment kit and export one uncompressed GLB.
+"""Superseded by tools/import_kit.py.
+
+The live kit is the CC0 village and nature import plus original pieces.
+Running this file would replace that kit with the older procedural meshes.
+Set BELLHOLLOW_LEGACY_KIT=1 to build the procedural kit anyway.
+
+Author the Bellhollow environment kit and export one uncompressed GLB.
 
 Blender is Z-up. glTF export (Y-up) turns a Blender size (X, Y, Z) into a
 Three.js size (X, Z, Y): width, height, depth. Pieces are fitted to the
@@ -523,6 +529,8 @@ def canopy():
 
 
 def main():
+    if os.environ.get("BELLHOLLOW_LEGACY_KIT") != "1":
+        raise SystemExit("The live kit is tools/import_kit.py. Set BELLHOLLOW_LEGACY_KIT=1 to build the old procedural kit.")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.unit_settings.system = "METRIC"

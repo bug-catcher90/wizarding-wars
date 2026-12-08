@@ -8,7 +8,7 @@ North is negative Z. The playable ground runs from −120 to +120 on both X and 
 
 ## What is on screen
 
-The live world is built in Three.js from that manifest (`src/game/scene/ValleyMesh.tsx`). Gameplay colliders stay the simplified boxes in `BELLHOLLOW_SOLIDS`. Visuals are instances of `public/models/kit.glb`, authored by `tools/build_kit.py` (Blender 5.2.5, no Draco). Wall infill, foundation, trim, lintel, window, door, and roof are separate modules placed at their authored size. A module with several materials is a list of submeshes in `src/data/kitManifest.ts`, and the loader instances every part. Glass, water, and a few thin structural pieces still use the box renderer. The older `public/models/bellhollow.glb` is not loaded.
+The live world is built in Three.js from that manifest (`src/game/scene/ValleyMesh.tsx`). Gameplay colliders stay the simplified boxes in `BELLHOLLOW_SOLIDS`. Visuals are instances of `public/models/kit.glb`, built by `tools/import_kit.py` (Blender 5.2.5, no Draco). Building modules are the CC0 Quaternius Medieval Village MegaKit (plaster, timber framing, uneven stone, round tile roofs), placed at their authored size. Trees and rocks are the CC0 Stylized Nature MegaKit. Furniture, the mill wheel, the church shaft, and the cliff chunks are original and use those same textures. A module with several materials is a list of submeshes in `src/data/kitManifest.ts`. Parts marked `source` keep the material that was exported with the mesh. Glass and water still use the box renderer. The older `public/models/bellhollow.glb` is not loaded.
 
 The player capsule is `BALANCE.body`: radius 0.30 m, standing height 1.80 m, crouch height 1.20 m. Movement, headroom, and the traversal tests all read that record. `#collision` draws the nearby solids and names the volume or terrain step that rejected the last move. Enclosed combat interiors register two entrances on `ENTRANCES`.
 
@@ -47,7 +47,7 @@ Eye-height views use `#inspect-<name>`. Overhead is `#overview`. They were captu
 | Overview | The whole 240 m square | the same kit across every district |
 | Menu, sandbox | The valley behind the menus, not the old cloister | kit.glb |
 
-Every mesh in those views comes from `public/models/kit.glb` except glass and water, which stay simple boxes. Rebuild the kit with `blender --background --python tools/build_kit.py`.
+Every mesh in those views comes from `public/models/kit.glb` except glass and water, which stay simple boxes. Rebuild the kit with `blender --background --python tools/import_kit.py`. The source zips are not in the repo; the script expects them under `/tmp/assets`.
 
 `npx tsx --test src/game/bellhollow.test.ts src/game/playtest.test.ts src/game/sandbox-controls.test.ts src/game/locomotion.test.ts` passed (22 tests): 16 clear spawns, two exits each, no sightline between the four starts, loot and loadout approaches clear, glass does not stop a bolt, the cloister gallery can be stood on, and the cart can be vaulted from the street.
 
@@ -55,6 +55,6 @@ A 16-actor simulation for 120 steps cost 41.5 ms on this machine, about 0.35 ms 
 
 ## Limits
 
-The kit is original low-poly geometry, plainer than the painted concept. Closed houses that are not in the furnish list are empty shells. There is no distant mountain mesh outside the 240 m square. The old Blender village file is still on disk and is not loaded.
+Closed houses that are not in the furnish list are empty shells. There is no distant mountain mesh outside the 240 m square. The free village set has no interior furniture and no cliff-sized rock, so those pieces are original. The free nature trees are more stylized than the plaster walls. The old procedural kit script is still on disk and is not the live export.
 
 There is no separate network session. Every fighter in a match shares one simulation.

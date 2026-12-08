@@ -59,42 +59,6 @@ function findMesh(root: Object3D, name: string) {
   return found
 }
 
-const SHADOW = new Set([
-  'wall_plaster',
-  'wall_stone',
-  'wall_timber',
-  'foundation_plaster',
-  'foundation_stone',
-  'foundation_timber',
-  'trim_plaster',
-  'trim_stone',
-  'trim_timber',
-  'lintel_plaster',
-  'lintel_stone',
-  'lintel_timber',
-  'roof_clay',
-  'roof_slate',
-  'ridge',
-  'gable',
-  'chimney',
-  'arch',
-  'column',
-  'door',
-  'stair',
-  'balcony',
-  'cart',
-  'stall',
-  'rock_a',
-  'rock_b',
-  'cliff',
-  'tree_a',
-  'tree_b',
-  'tree_c',
-  'tree_a_trunk',
-  'tree_b_trunk',
-  'tree_c_trunk',
-])
-
 function Terrain({ maps }: { maps: Record<string, Texture> }) {
   const chunks = useMemo(() => {
     const out: BufferGeometry[] = []
@@ -361,9 +325,16 @@ export function ValleyMesh() {
       for (const part of parts) {
         const source = findMesh(gltf.scene, part.node)
         if (!source) continue
-        const material = materials[part.material] ?? materials.wood
-        const glassy = part.material === 'glass' || part.material === 'glow' || part.material === 'bottle'
-        kits.push({ key: `${key}:${part.node}`, geometry: source.geometry, material, items, shadow: SHADOW.has(asset) && !glassy })
+        const embedded = source.material
+        const embeddedMat = (Array.isArray(embedded) ? embedded[0] : embedded) as MeshStandardMaterial | undefined
+        const material = part.material === 'source' && embeddedMat?.isMeshStandardMaterial ? embeddedMat : (materials[part.material] ?? materials.wood)
+        if (part.material === 'source' && material) {
+          material.side = DoubleSide
+          if (material.alphaTest > 0) material.transparent = false
+        }
+        const glassy = part.material === 'glass' || part.material === 'glow' || part.material === 'bottle' || material.transparent
+        const leafy = material.alphaTest > 0.01
+        kits.push({ key: `${key}:${part.node}`, geometry: source.geometry, material, items, shadow: !glassy && !leafy })
       }
     }
     return { materials, meshes, kits }
