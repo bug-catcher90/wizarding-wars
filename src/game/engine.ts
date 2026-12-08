@@ -4,6 +4,9 @@ import {
   CRYSTAL_POOL,
   PLANT_POOL,
   bindWorld,
+  blockLabel,
+  headClearance,
+  lastBlocker,
   moveBody,
   shotBlocked,
   standOn,
@@ -273,11 +276,15 @@ function clamp(v: number, a: number, b: number) {
   return Math.max(a, Math.min(b, v))
 }
 
-function collide(x: number, z: number, r: number, feet = 0, ox?: number, oz?: number) {
+function stanceBody(blend: number) {
+  return BALANCE.body.stand + (BALANCE.body.crouch - BALANCE.body.stand) * blend
+}
+
+function collide(x: number, z: number, r: number, feet = 0, ox?: number, oz?: number, body: number = BALANCE.body.stand) {
   const originX = ox ?? x
   const originZ = oz ?? z
   const foot = feet > 0.05 ? feet : terrainAt(originX, originZ)
-  return moveBody(x, z, r, foot, 1.8, originX, originZ)
+  return moveBody(x, z, r, foot, body, originX, originZ)
 }
 
 /** Top of a climbable block under the feet, or the courtyard. */
@@ -394,6 +401,10 @@ export class GameEngine {
   overview = false
   /** Named eye-height camera from BELLHOLLOW_VIEWS. Empty during play. */
   view = ''
+  /** Draw nearby colliders and name the volume that rejected the last step. */
+  collisionDebug = false
+  blockNote = 'clear'
+  private blockHold = 0
   /** Full tactical map. Gameplay clicks wait while it is open. */
   mapOpen = false
   ping: { x: number; z: number; until: number } | null = null
@@ -1174,7 +1185,7 @@ export class GameEngine {
     a.invulnUntil = this.time + 0.32
     this.beginAction(a, 'dodge', 0.42)
     const sp = this.mode === 'duel' ? 4.2 : 7
-    const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, 0.6, a.airY, a.x, a.z)
+    const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, BALANCE.body.radius, a.airY, a.x, a.z)
     a.x = n.x
     a.z = n.z
   }
@@ -1367,7 +1378,7 @@ export class GameEngine {
         this.hurt(t, spell.damage, a, spell.element, spell.control)
         if (spell.kind === 'aoe' && spell.id === 'cyclone-lash') {
           const ang = Math.atan2(t.x - x, t.z - z)
-          const n = collide(t.x + Math.sin(ang) * 4, t.z + Math.cos(ang) * 4, 0.6, t.airY, t.x, t.z)
+          const n = collide(t.x + Math.sin(ang) * 4, t.z + Math.cos(ang) * 4, BALANCE.body.radius, t.airY, t.x, t.z)
           t.x = n.x
           t.z = n.z
         }
@@ -1493,7 +1504,7 @@ export class GameEngine {
       this.aoe(a, spell, a.x, a.z)
     } else if (spell.kind === 'dash') {
       const { fx, fz } = this.facing(a)
-      const n = collide(a.x + fx * spell.range, a.z + fz * spell.range, 0.6, a.airY, a.x, a.z)
+      const n = collide(a.x + fx * spell.range, a.z + fz * spell.range, BALANCE.body.radius, a.airY, a.x, a.z)
       this.aoe(a, spell, (a.x + n.x) / 2, (a.z + n.z) / 2)
       a.x = n.x
       a.z = n.z
@@ -1525,7 +1536,7 @@ export class GameEngine {
       for (let i = 0; i < steps; i++) {
         const nx = t.x + fx * step
         const nz = t.z + fz * step
-        const moved = collide(nx, nz, 0.55, t.airY, t.x, t.z)
+        const moved = collide(nx, nz, BALANCE.body.radius, t.airY, t.x, t.z)
         if (Math.hypot(moved.x - nx, moved.z - nz) > 0.05) hitWall = true
         t.x = moved.x
         t.z = moved.z
@@ -1825,7 +1836,7 @@ export class GameEngine {
       wishZ /= len
       if (turn && !a.blocking) a.yaw = Math.atan2(wishX, wishZ)
       else if (!turn && a.isPlayer && !a.blocking) this.turnToward(a, wishX, wishZ, dt, 32)
-      const n = collide(a.x + wishX * spd * dt, a.z + wishZ * spd * dt, 0.62, a.airY, a.x, a.z)
+      const n = collide(a.x + wishX * spd * dt, a.z + wishZ * spd * dt, BALANCE.body.radius, a.airY, a.x, a.z, a.ducking ? BALANCE.body.crouch : BALANCE.body.stand)
       a.x = n.x
       a.z = n.z
       a.speed = spd
@@ -2445,7 +2456,7 @@ export class GameEngine {
     this.crouchBlend = crouchTarget > this.crouchBlend ? Math.min(1, this.crouchBlend + blend) : Math.max(0, this.crouchBlend - blend)
     if (this.rollT > 0) {
       const speed = BALANCE.roll.distance / BALANCE.roll.duration
-      const next = collide(p.x + this.rollX * speed * dt, p.z + this.rollZ * speed * dt, 0.55, p.airY, p.x, p.z)
+      const next = collide(p.x + this.rollX * speed * dt, p.z + this.rollZ * speed * dt, BALANCE.body.radius, p.airY, p.x, p.z, BALANCE.body.crouch)
       this.rollTravel += Math.hypot(next.x - p.x, next.z - p.z)
       p.x = next.x
       p.z = next.z
@@ -2492,7 +2503,12 @@ export class GameEngine {
       this.velX *= hard ? 0.35 : 0.7
       this.velZ *= hard ? 0.35 : 0.7
     }
-    const moved = collide(p.x + this.velX * dt, p.z + this.velZ * dt, 0.55, p.airY, p.x, p.z)
+    const moved = collide(p.x + this.velX * dt, p.z + this.velZ * dt, BALANCE.body.radius, p.airY, p.x, p.z, stanceBody(this.crouchBlend))
+    const label = blockLabel(lastBlocker())
+    if (label !== 'clear') {
+      this.blockNote = label
+      this.blockHold = this.time + 2
+    } else if (this.time >= this.blockHold) this.blockNote = 'clear'
     if (Math.hypot(moved.x - (p.x + this.velX * dt), moved.z - (p.z + this.velZ * dt)) > 0.02) {
       this.velX *= 0.2
       this.velZ *= 0.2
@@ -2518,9 +2534,10 @@ export class GameEngine {
     else p.action = 'idle'
   }
 
-  /** Outdoor colliders are solid footprints, so standing back up is clear until a ceiling volume exists. */
-  private headroom(_x: number, _z: number) {
-    return true
+  /** Standing needs the full capsule under the next solid underside. */
+  private headroom(x: number, z: number) {
+    const feet = floorAt(x, z, this.player.airY)
+    return headClearance(x, z, BALANCE.body.radius, feet) >= BALANCE.body.stand - 0.05
   }
 
   private queueRoll() {
@@ -2850,12 +2867,12 @@ export class GameEngine {
     let z = a.z
     const steps = 8
     for (let i = 0; i < steps; i++) {
-      const n = collide(x + (fx * distWant) / steps, z + (fz * distWant) / steps, 0.55, a.airY, x, z)
+      const n = collide(x + (fx * distWant) / steps, z + (fz * distWant) / steps, BALANCE.body.radius, a.airY, x, z)
       if (Math.hypot(n.x - (x + (fx * distWant) / steps), n.z - (z + (fz * distWant) / steps)) > 0.08) break
       x = n.x
       z = n.z
     }
-    const landed = collide(x, z, 0.55, a.airY, x, z)
+    const landed = collide(x, z, BALANCE.body.radius, a.airY, x, z)
     a.x = landed.x
     a.z = landed.z
     this.float(a.x, a.z, 'rift', spell.color)
@@ -2881,7 +2898,7 @@ export class GameEngine {
     const aim = a.isPlayer ? this.cameraYaw : a.yaw
     const x = a.x + Math.sin(aim) * BALANCE.spells.prism.range
     const z = a.z + Math.cos(aim) * BALANCE.spells.prism.range
-    const spot = collide(x, z, 0.4)
+    const spot = collide(x, z, BALANCE.body.radius)
     if (Math.hypot(spot.x - x, spot.z - z) > 0.25) return false
     this.barriers.push({
       id: `wall-${this.pid++}`,

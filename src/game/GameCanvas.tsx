@@ -48,7 +48,8 @@ export function GameCanvas() {
   engine.invertY = settings.invertY
   engine.reducedMotion = settings.reducedMotion
   engine.overview = window.location.hash.includes('overview')
-  engine.view = window.location.hash.includes('inspect-') ? window.location.hash.split('inspect-')[1] : ''
+  engine.collisionDebug = window.location.hash.includes('collision')
+  engine.view = window.location.hash.includes('inspect-') ? window.location.hash.split('inspect-')[1].split('&')[0] : ''
 
   useEffect(() => {
     const id = window.setInterval(() => setHud(engine.hud()), 80)

@@ -25,7 +25,10 @@ function usePadConnected() {
   useEffect(() => {
     const look = () => setInfo(padInfo())
     look()
-    return subscribePad(look)
+    const off = subscribePad(look)
+    return () => {
+      off()
+    }
   }, [])
   return info
 }

@@ -314,6 +314,11 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
   return (
     <div className={`hud${hud.obscured ? ' obscured' : ''}${hud.veilOn ? ' veiled' : ''}`}>
       {mapOpen && <TacticalMap engine={engine} />}
+      {engine.collisionDebug && (
+        <div style={{ position: 'fixed', left: 16, bottom: 16, zIndex: 30, maxWidth: 460, color: '#fff8ee', background: 'rgba(20,12,8,0.72)', padding: '8px 12px', font: '13px ui-monospace, monospace' }}>
+          {engine.blockNote}
+        </div>
+      )}
       {!locked && (
         <button className="lock-hint" onClick={onLock}>
           Click to bind wand and gaze

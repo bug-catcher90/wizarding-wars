@@ -21,7 +21,6 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { WardrobeLoadout } from '../../data/wardrobe'
 import { combatLoadout } from '../../data/wardrobe'
-import { normalizeBoneName } from './mixamoRig'
 import type { ClothesKit } from './clothesKit'
 import { makeProfileCloth } from './gown'
 
@@ -1030,29 +1029,6 @@ function extractKindGeo(
   }
   compactIndexedGeometry(geo)
   return geo
-}
-
-function boneIndexMap(src: SkinnedMesh, dst: SkinnedMesh): number[] {
-  const dstBy = new Map(dst.skeleton.bones.map((b, i) => [normalizeBoneName(b.name), i]))
-  const head = dstBy.get('mixamorigHead') ?? 0
-  return src.skeleton.bones.map((b) => {
-    let cur: Object3D | null = b
-    while (cur) {
-      const hit = dstBy.get(normalizeBoneName(cur.name))
-      if (hit != null) return hit
-      cur = cur.parent
-    }
-    return head
-  })
-}
-
-function namedMixamo(root: Object3D, name: string) {
-  let found: Object3D | null = null
-  const want = new Set([`mixamorig${name}`, name, `mixamorig:${name}`])
-  root.traverse((o) => {
-    if (want.has(o.name) || want.has(normalizeBoneName(o.name))) found = o
-  })
-  return found
 }
 
 function kindCentroid(mesh: SkinnedMesh, kind: BoneKind, side: -1 | 0 | 1 = 0) {

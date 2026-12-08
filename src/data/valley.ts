@@ -5,6 +5,7 @@
  */
 import type { Collider, LootSpot } from './map'
 import { bindTerrain, bindWorld } from './map'
+import { KIT } from './kitManifest'
 
 export const VALLEY_SIZE = 240
 export const VALLEY_HALF = 120
@@ -52,7 +53,23 @@ export type Building = {
   wall: string
   roof: string
   open?: boolean
+  /** Enclosed interior that needs two ways out. */
+  combat?: boolean
 }
+
+export type Entrance = {
+  building: string
+  side: 'n' | 's' | 'e' | 'w'
+  at: number
+  x: number
+  z: number
+  gap: number
+  open: boolean
+  nx: number
+  nz: number
+}
+
+export const ENTRANCES: Entrance[] = []
 
 export type Bridge = { id: string; x: number; z: number; w: number; d: number; y: number }
 
@@ -307,7 +324,8 @@ function kitFor(k: string, x: number, y: number, z: number, sx: number, sy: numb
 function box(k: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rot?: { rx?: number; ry?: number; rz?: number }) {
   const asset = kitFor(k, x, y, z, sx, sy, sz)
   if (asset === 'roof_clay' || asset === 'roof_slate') {
-    tileFlat(asset, x, y, z, sx, sy, sz, 2, 2, rot?.rz ?? 0)
+    const native = KIT[asset]?.size[1] ?? 0.36
+    tileFlat(asset, x, y + (native - sy) / 2, z, sx, native, sz, 2, 2, rot?.rz ?? 0)
     PROPS.push({ k, x, y, z, sx, sy, sz, ...rot, draw: false })
     return
   }
@@ -367,7 +385,7 @@ function wall(x: number, z: number, w: number, d: number, base: number, top: num
   const length = alongX ? w : d
   const thick = Math.max(0.28, alongX ? d : w)
   const n = Math.max(1, Math.round(length / 2))
-  const rows = Math.max(1, Math.round(sy / 3))
+  const rows = Math.max(1, Math.round(sy / 1))
   const step = length / n
   const rowH = sy / rows
   const ry = alongX ? 0 : Math.PI / 2
@@ -410,7 +428,7 @@ function flight(x: number, z: number, axis: 'x' | 'z', sign: 1 | -1, steps: numb
     const w = axis === 'x' ? 0.7 : width
     const d = axis === 'z' ? 0.7 : width
     box('timber', px, top - 0.08, pz, w, 0.16, d)
-    solid(px, pz, w, d, base, top, { stair: true })
+    solid(px, pz, w, d, top - 0.2, top, { stair: true })
   }
 }
 
@@ -435,7 +453,37 @@ function frameAround(x: number, y: number, z: number, along: 'x' | 'z', width: n
     wall(x, z, proud, width, y1 - t, y1 + 0.02, 'timber', false)
     wall(x, z, proud, width, y0 - 0.02, y0 + t, 'timber', false)
   }
-  place('window', x, y, z, Math.min(1.5, width + 0.15), Math.min(1.7, height + 0.1), 0.42, { ry: along === 'z' ? Math.PI / 2 : 0 }, 'none')
+  const win = KIT.window?.size ?? [1.4, 1.7, 0.46]
+  place('window', x, y, z, win[0], win[1], win[2], { ry: along === 'z' ? Math.PI / 2 : 0 }, 'none')
+}
+
+function moduleRun(asset: string, axis: 'x' | 'z', fixed: number, c0: number, c1: number, y: number) {
+  const size = KIT[asset]?.size
+  if (!size) return
+  const length = c1 - c0
+  const n = Math.max(1, Math.round(length / size[0]))
+  const step = length / n
+  if (step / size[0] < 0.72) return
+  const ry = axis === 'z' ? Math.PI / 2 : 0
+  for (let i = 0; i < n; i++) {
+    const at = c0 + step * (i + 0.5)
+    const px = axis === 'z' ? fixed : at
+    const pz = axis === 'z' ? at : fixed
+    place(asset, px, y, pz, step, size[1], size[2], { ry }, 'none')
+  }
+}
+
+function dressCourse(axis: 'x' | 'z', fixed: number, c0: number, c1: number, y0: number, y1: number, kind: string, edge: 'full' | 'base' | 'head') {
+  const foundation = kind === 'timber' ? 'foundation_timber' : kind === 'stone' ? 'foundation_stone' : 'foundation_plaster'
+  const trim = kind === 'timber' ? 'trim_timber' : kind === 'stone' ? 'trim_stone' : 'trim_plaster'
+  if (edge === 'full' || edge === 'base') {
+    const h = KIT[foundation]?.size[1] ?? 0.42
+    moduleRun(foundation, axis, fixed, c0, c1, y0 + h / 2)
+  }
+  if (edge === 'full' || edge === 'head') {
+    const h = KIT[trim]?.size[1] ?? 0.16
+    if (y1 - y0 > h + 0.4) moduleRun(trim, axis, fixed, c0, c1, y1 - h / 2)
+  }
 }
 
 function rectDist(x: number, z: number, b: Building) {
@@ -496,10 +544,14 @@ function addFacade(
     else wall(mid, fixed, span, thick, y0, y1, kind)
   }
   for (const [c0, c1] of spans) {
-    if (windows.length === 0) course(c0, c1, base, top)
-    else {
+    if (windows.length === 0) {
+      course(c0, c1, base, top)
+      dressCourse(axis, fixed, c0, c1, base, top, k, 'full')
+    } else {
       course(c0, c1, base, base + 1.05)
+      dressCourse(axis, fixed, c0, c1, base, base + 1.05, k, 'base')
       course(c0, c1, base + 2.4, top)
+      dressCourse(axis, fixed, c0, c1, base + 2.4, top, k, 'head')
       for (const [d0, d1] of segments(c0, c1, windows, 1.15)) course(d0, d1, base + 1.05, base + 2.4)
       for (const wx of windows) {
         if (wx <= c0 + 0.2 || wx >= c1 - 0.2) continue
@@ -518,10 +570,14 @@ function addFacade(
     const px = axis === 'z' ? fixed : door
     const pz = axis === 'z' ? door : fixed
     const ry = axis === 'z' ? Math.PI / 2 : 0
+    const lintel = k === 'timber' ? 'lintel_timber' : k === 'stone' ? 'lintel_stone' : 'lintel_plaster'
+    const lintelSize = KIT[lintel]?.size ?? [2, 0.28, 0.52]
     if (!openDoors.includes(door)) {
       if (axis === 'z') wall(fixed, door, thick, gap, base + 2.5, top, k)
       else wall(door, fixed, gap, thick, base + 2.5, top, k)
-      place('door', px, base + 1.15, pz, Math.min(gap, 1.5), 2.25, 0.42, { ry }, 'none')
+      place(lintel, px, base + 2.5 + lintelSize[1] / 2, pz, lintelSize[0], lintelSize[1], lintelSize[2], { ry }, 'none')
+      const slab = KIT.door?.size ?? [1.45, 2.3, 0.5]
+      place('door', px, base + slab[1] / 2, pz, slab[0], slab[1], slab[2], { ry }, 'none')
     }
     const rise = gap / 2
     place('arch', px, base + 2.35 - rise / 2, pz, gap, rise, 0.42, { ry }, 'none')
@@ -535,11 +591,26 @@ function house(id: string, x0: number, z0: number, x1: number, z1: number, h: nu
   BUILDINGS.push(b)
   const bySide = { n: [] as number[], s: [] as number[], e: [] as number[], w: [] as number[] }
   const openDoors = { n: [] as number[], s: [] as number[], e: [] as number[], w: [] as number[] }
+  const outward = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const
+  const gap = Math.max(1.9, ...doors.map((door) => door.gap ?? 1.9))
   for (const door of doors) {
     bySide[door.side].push(door.at)
     if (door.open) openDoors[door.side].push(door.at)
+    const [nx, nz] = outward[door.side]
+    const x = door.side === 'e' ? x1 : door.side === 'w' ? x0 : door.at
+    const z = door.side === 'n' ? z0 : door.side === 's' ? z1 : door.at
+    ENTRANCES.push({
+      building: id,
+      side: door.side,
+      at: door.at,
+      x,
+      z,
+      gap,
+      open: !!door.open,
+      nx,
+      nz,
+    })
   }
-  const gap = Math.max(1.9, ...doors.map((door) => door.gap ?? 1.9))
   addFacade('x', z0, x0, x1, y, y + h, wallK, bySide.n, windows.n ?? [], openDoors.n, gap)
   addFacade('x', z1, x0, x1, y, y + h, wallK, bySide.s, windows.s ?? [], openDoors.s, gap)
   addFacade('z', x1, z0, z1, y, y + h, wallK, bySide.e, windows.e ?? [], openDoors.e, gap)
@@ -721,8 +792,14 @@ function buildBridges() {
 }
 
 function buildVillage() {
-  const lodge = house('lodge', -104, -90, -88, -76, 4.4, 'timber', 'slate', [{ side: 'e', at: -82 }], { s: [-98, -92], e: [-86] })
-  const workshop = house('workshop', 86, -98, 102, -82, 4.3, 'stone', 'slate', [{ side: 's', at: 94 }], { w: [-92, -86], s: [90] })
+  const lodge = house('lodge', -104, -90, -88, -76, 4.4, 'timber', 'slate', [
+    { side: 'e', at: -82 },
+    { side: 's', at: -96 },
+  ], { s: [-98, -92], e: [-86] })
+  const workshop = house('workshop', 86, -98, 102, -82, 4.3, 'stone', 'slate', [
+    { side: 's', at: 94 },
+    { side: 'e', at: -90 },
+  ], { w: [-92, -86], s: [90] })
   const shop = house(
     'shop',
     -18,
@@ -732,21 +809,57 @@ function buildVillage() {
     5.6,
     'plaster',
     'clay',
-    [{ side: 'e', at: 12, open: true }],
+    [
+      { side: 'e', at: 12, open: true },
+      { side: 'n', at: -12 },
+    ],
     { n: [-14, -10], e: [8, 16], s: [-14, -10] },
   )
-  const inn = house('inn', 8, 6, 22, 20, 5.6, 'plaster', 'clay', [{ side: 'w', at: 13 }], { w: [8, 17], s: [12, 18], n: [12, 18] })
-  const bakery = house('bakery', -18, 24, -6, 36, 4.4, 'plaster', 'clay', [{ side: 'e', at: 30 }], { e: [26, 34], s: [-14, -10] })
-  house('church', -32, -6, -20, 10, 5.2, 'stone', 'slate', [{ side: 's', at: -26 }], { s: [-30, -22], e: [0, 6] })
+  const inn = house('inn', 8, 6, 22, 20, 5.6, 'plaster', 'clay', [
+    { side: 'w', at: 13 },
+    { side: 'e', at: 13 },
+  ], { w: [8, 17], s: [12, 18], n: [12, 18] })
+  const bakery = house('bakery', -18, 24, -6, 36, 4.4, 'plaster', 'clay', [
+    { side: 'e', at: 30 },
+    { side: 'w', at: 30 },
+  ], { e: [26, 34], s: [-14, -10] })
+  const church = house('church', -32, -6, -20, 10, 5.2, 'stone', 'slate', [
+    { side: 's', at: -26 },
+    { side: 'n', at: -26 },
+  ], { s: [-30, -22], e: [0, 6] })
   box('stone', -26, terraced(-26, 2) + 7.4, 2, 2.4, 8, 2.4)
   box('slate', -26, terraced(-26, 2) + 11.6, 2, 3.2, 1.4, 3.2)
-  house('north-house', 10, -8, 20, 4, 4.3, 'plaster', 'clay', [{ side: 's', at: 15 }], { s: [12, 18] })
-  house('south-house', 8, 26, 18, 38, 4.3, 'plaster', 'slate', [{ side: 'w', at: 32 }], { w: [28, 36] })
-  const apo = house('apothecary', 82, 4, 96, 18, 5.6, 'plaster', 'slate', [{ side: 'w', at: 11 }], { w: [7, 15], s: [86, 92] })
-  const farm = house('farmhouse', -100, 58, -84, 74, 4.4, 'plaster', 'clay', [{ side: 'e', at: 66 }], { e: [62, 70], s: [-96, -88] })
-  const barn = house('barn', -82, 78, -66, 94, 5, 'timber', 'clay', [{ side: 's', at: -74, gap: 2.8 }], { e: [82, 90] })
-  const mill = house('mill', 80, 68, 96, 84, 5.6, 'timber', 'slate', [{ side: 'w', at: 76 }], { w: [72, 80], s: [84, 92] })
-  const store = house('storehouse', 100, 70, 114, 84, 4.2, 'timber', 'slate', [{ side: 'w', at: 77 }], { w: [73, 81] })
+  const northHouse = house('north-house', 10, -16, 20, -4, 4.3, 'plaster', 'clay', [
+    { side: 's', at: 15 },
+    { side: 'e', at: -10 },
+  ], { s: [12, 18] })
+  const southHouse = house('south-house', 8, 26, 18, 38, 4.3, 'plaster', 'slate', [
+    { side: 'w', at: 32 },
+    { side: 's', at: 13 },
+  ], { w: [28, 36] })
+  const apo = house('apothecary', 82, 4, 96, 18, 5.6, 'plaster', 'slate', [
+    { side: 'w', at: 11 },
+    { side: 'e', at: 11 },
+  ], { w: [7, 15], s: [86, 92] })
+  const farm = house('farmhouse', -100, 58, -84, 74, 4.4, 'plaster', 'clay', [
+    { side: 'e', at: 66 },
+    { side: 'w', at: 66 },
+  ], { e: [62, 70], s: [-96, -88] })
+  const barn = house('barn', -82, 78, -66, 94, 5, 'timber', 'clay', [
+    { side: 's', at: -74, gap: 2.8 },
+    { side: 'n', at: -74, gap: 2.8 },
+  ], { e: [82, 90] })
+  const mill = house('mill', 80, 68, 96, 84, 5.6, 'timber', 'slate', [
+    { side: 'w', at: 76 },
+    { side: 's', at: 88 },
+  ], { w: [72, 80], s: [84, 92] })
+  const store = house('storehouse', 100, 70, 114, 84, 4.2, 'timber', 'slate', [
+    { side: 'w', at: 77 },
+    { side: 's', at: 107 },
+  ], { w: [73, 81] })
+  for (const combat of [lodge, workshop, shop, inn, bakery, church, northHouse, southHouse, apo, farm, barn, mill, store]) {
+    combat.combat = true
+  }
   house('cloister', -62, -14, -34, 14, 5.2, 'stone', 'slate', [
     { side: 'n', at: -48, gap: 3.4, open: true },
     { side: 's', at: -48, gap: 3.4, open: true },
@@ -1214,6 +1327,8 @@ function finishViews() {
     greenhouse: view(108, 14, 0.2, -0.08),
     farm: view(-76, 60, -2.4, -0.05),
     mill: view(90, 74, -2.2, -0.05),
+    'north-door': view(15, -1.6, Math.PI, -0.04),
+    'north-threshold': view(15, -2.2, Math.PI / 2, -0.06),
   })
   PROBES.stone.y = cloister.y + 1.5
   PROBES.glass.y = green.y + 1.7

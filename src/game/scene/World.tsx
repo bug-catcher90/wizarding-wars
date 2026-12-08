@@ -2,9 +2,9 @@ import { EffectComposer, Bloom, Vignette, SMAA, ToneMapping } from '@react-three
 import { ToneMappingMode } from 'postprocessing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { Color, Group, Mesh, MeshBasicMaterial, PointLight, Vector3 } from 'three'
+import { Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PointLight, Vector3 } from 'three'
 import { BALANCE } from '../../data/balance'
-import { shotBlocked, standOn } from '../../data/map'
+import { lastBlocker, shotBlocked, standOn, worldSolids } from '../../data/map'
 import { BELLHOLLOW_VIEWS, groundY } from '../../data/bellhollow'
 import { BellhollowVillage } from './Bellhollow'
 import { LOOT_BY_ID } from '../../data/loot'
@@ -328,7 +328,7 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     }
     const view = engine.view ? BELLHOLLOW_VIEWS[engine.view] : undefined
     if (view) {
-      const eye = (view.y ?? 0) + 1.62
+      const eye = (view.y ?? 0) + BALANCE.body.eye
       const pitch = view.pitch ?? -0.05
       camera.position.set(view.x, eye, view.z)
       camera.lookAt(view.x + Math.sin(view.yaw) * 8, eye + Math.sin(pitch) * 8, view.z + Math.cos(view.yaw) * 8)
@@ -338,7 +338,7 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     const pitch = engine.cameraPitch
     const yaw = engine.cameraYaw
     const baseShoulder = engine.mode === 'duel' ? 0.82 : 0.48
-    const eyeBase = 1.62 + (1.05 - 1.62) * engine.crouchBlend + p.airY
+    const eyeBase = BALANCE.body.eye + (BALANCE.body.crouchEye - BALANCE.body.eye) * engine.crouchBlend + p.airY
     const gy = standOn(p.x, p.z, p.airY)
     const bob = !engine.reducedMotion && p.speed > 0.4 && p.airY < gy + 0.08 ? Math.sin(engine.time * 9) * 0.015 * Math.min(1, p.speed / 4.5) : 0
     const eye = eyeBase + bob
@@ -388,10 +388,68 @@ function Sky({ engine }: { engine: GameEngine }) {
   )
 }
 
+function CollisionDebug({ engine }: { engine: GameEngine }) {
+  const ref = useRef<InstancedMesh>(null)
+  const marker = useRef<Mesh>(null)
+  const solids = useMemo(() => worldSolids().filter((c) => !c.pass), [])
+  const dummy = useMemo(() => new Object3D(), [])
+  const color = useMemo(() => new Color(), [])
+  useFrame(() => {
+    const mesh = ref.current
+    const pin = marker.current
+    if (!mesh || !pin) return
+    mesh.visible = engine.collisionDebug
+    pin.visible = false
+    if (!engine.collisionDebug || !engine.player) return
+    const p = engine.player
+    const view = engine.view ? BELLHOLLOW_VIEWS[engine.view] : undefined
+    const px = view?.x ?? p.x
+    const pz = view?.z ?? p.z
+    const hit = lastBlocker()
+    let n = 0
+    for (const c of solids) {
+      if (n >= 700) break
+      if (Math.abs(c.x - px) > 18 || Math.abs(c.z - pz) > 18) continue
+      const top = c.h ?? p.airY + 3
+      const bottom = c.base ?? 0
+      const h = Math.max(0.08, top - bottom)
+      dummy.position.set(c.x, bottom + h / 2, c.z)
+      dummy.rotation.set(0, 0, 0)
+      dummy.scale.set(c.w, h, c.d)
+      dummy.updateMatrix()
+      mesh.setMatrixAt(n, dummy.matrix)
+      const hot = hit?.reason === 'solid' && Math.abs(hit.x - c.x) < 0.02 && Math.abs(hit.z - c.z) < 0.02 && Math.abs(hit.top - top) < 0.08
+      color.set(hot ? '#ff2a1a' : c.stair ? '#f0c14a' : c.climb ? '#6ec6ff' : '#ffb199')
+      mesh.setColorAt(n, color)
+      n++
+    }
+    mesh.count = n
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    if (hit?.reason === 'step') {
+      pin.visible = true
+      pin.position.set(hit.x, hit.toY + 0.08, hit.z)
+    }
+  })
+  return (
+    <group>
+      <instancedMesh ref={ref} args={[undefined, undefined, 700]} frustumCulled={false} visible={false}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshBasicMaterial transparent opacity={0.55} depthWrite={false} depthTest={false} vertexColors />
+      </instancedMesh>
+      <mesh ref={marker} visible={false}>
+        <boxGeometry args={[0.7, 0.12, 0.7]} />
+        <meshBasicMaterial color="#ff2a1a" transparent opacity={0.85} depthWrite={false} />
+      </mesh>
+    </group>
+  )
+}
+
 export function MatchWorld({ engine }: { engine: GameEngine }) {
   return (
     <>
       <Sky engine={engine} />
+      <CollisionDebug engine={engine} />
       <CameraRig engine={engine} />
       <Actors engine={engine} />
       <SpellVfx engine={engine} />

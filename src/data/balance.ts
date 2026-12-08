@@ -63,6 +63,17 @@ export const BALANCE = {
   },
   bolt: { damage: 10, interval: 0.4, speed: 100, range: 40 },
   ward: { absorb: 50, duration: 0.8, cooldown: 8, raise: 0.05, arc: 120, recover: 0.2 },
+  /**
+   * One capsule for movement, headroom, and traversal tests.
+   * Eye height sits below the top of the capsule.
+   */
+  body: {
+    radius: 0.3,
+    stand: 1.8,
+    crouch: 1.2,
+    eye: 1.62,
+    crouchEye: 1.05,
+  },
   /** Initial playtest locomotion. Distances are meters and times are seconds. */
   move: {
     walk: 4.5,
@@ -77,8 +88,8 @@ export const BALANCE = {
     sprintBlend: 0.15,
     crouchBlend: 0.18,
     chargeMove: 0.6,
-    standHeight: 1.7,
-    crouchHeight: 1.05,
+    standHeight: 1.8,
+    crouchHeight: 1.2,
   },
   jump: { apex: 0.85, gravity: 32, coyote: 0.1, buffer: 0.12, takeoffBlend: 0.1, landRecovery: 0.12 },
   /** Drop is the highest point this airborne trip, in meters. Under `safe` there is no damage. */

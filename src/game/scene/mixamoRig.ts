@@ -506,14 +506,6 @@ function setQuat(root: Object3D, name: string, x: number, y: number, z: number, 
   bone.rotation.setFromQuaternion(bone.quaternion)
 }
 
-function addEuler(root: Object3D, name: string, x: number, y: number, z: number) {
-  const bone = mixamoBone(root, name)
-  if (!bone) return
-  bone.rotation.x += x
-  bone.rotation.y += y
-  bone.rotation.z += z
-}
-
 /**
  * Neutral_Idle left chain on this Mixamo rebind. A-pose setEuler values
  * (LeftArm z=-0.82) replace the shoulder rest and send the arm overhead.

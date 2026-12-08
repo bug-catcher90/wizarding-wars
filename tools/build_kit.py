@@ -26,13 +26,22 @@ os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
 # Three.js size (width, height, depth) after the Y-up export.
 KIT = {
-    "wall_plaster": (2.0, 3.0, 0.5),
-    "wall_stone": (2.0, 3.0, 0.52),
-    "wall_timber": (2.0, 3.0, 0.46),
-    "window": (1.2, 1.55, 0.42),
-    "door": (1.35, 2.35, 0.48),
-    "roof_clay": (2.0, 0.28, 2.0),
-    "roof_slate": (2.0, 0.28, 2.0),
+    "wall_plaster": (2.0, 1.0, 0.46),
+    "wall_stone": (2.0, 1.0, 0.5),
+    "wall_timber": (2.0, 1.0, 0.42),
+    "foundation_plaster": (2.0, 0.42, 0.56),
+    "foundation_stone": (2.0, 0.42, 0.58),
+    "foundation_timber": (2.0, 0.38, 0.5),
+    "trim_plaster": (2.0, 0.16, 0.28),
+    "trim_stone": (2.0, 0.16, 0.3),
+    "trim_timber": (2.0, 0.14, 0.24),
+    "lintel_plaster": (2.0, 0.28, 0.52),
+    "lintel_stone": (2.0, 0.3, 0.54),
+    "lintel_timber": (2.0, 0.26, 0.48),
+    "window": (1.4, 1.7, 0.46),
+    "door": (1.45, 2.3, 0.5),
+    "roof_clay": (2.0, 0.36, 2.0),
+    "roof_slate": (2.0, 0.36, 2.0),
     "ridge": (0.28, 0.32, 2.0),
     "gable": (2.0, 1.2, 0.4),
     "chimney": (0.75, 2.2, 0.75),
@@ -132,6 +141,12 @@ def uv_project(bm):
                 loop[layer].uv = (co.x * 0.5, co.z * 0.5)
 
 
+def finish_parts(asset, pieces, size):
+    """Fit every material part into one shared box. Names are asset__material."""
+    named = [(f"{asset}__{material}", bm, smooth) for material, bm, smooth in pieces]
+    finish_shared(named, size)
+
+
 def finish(name, bm, size, smooth=False):
     uv_project(bm)
     for face in bm.faces:
@@ -162,53 +177,81 @@ def finish(name, bm, size, smooth=False):
 
 
 def wall(name, courses=False):
+    """Plain infill. Plinth, border, and cornice live on their own modules."""
     bm = bmesh.new()
-    cube(bm, 1.9, 0.34, 2.55, z=0.05)
-    cube(bm, 2.05, 0.5, 0.42, z=-1.25)
-    cube(bm, 2.05, 0.46, 0.22, z=1.35)
-    cube(bm, 0.16, 0.42, 2.7, x=-0.9)
-    cube(bm, 0.16, 0.42, 2.7, x=0.9)
+    cube(bm, 1.96, 0.4, 0.92)
     if courses:
-        for i in range(6):
-            cube(bm, 1.7, 0.08, 0.08, z=-0.9 + i * 0.38)
+        for i in range(3):
+            cube(bm, 1.88, 0.045, 0.03, z=-0.28 + i * 0.28)
+    return finish(name, bm, KIT[name])
+
+
+def foundation(name):
+    bm = bmesh.new()
+    cube(bm, 1.96, 0.5, 0.26, z=0.04)
+    cube(bm, 2.06, 0.58, 0.12, z=-0.12)
+    return finish(name, bm, KIT[name])
+
+
+def trim_band(name):
+    bm = bmesh.new()
+    cube(bm, 1.98, 0.22, 0.08, z=-0.02)
+    cube(bm, 2.04, 0.16, 0.05, z=0.05)
+    return finish(name, bm, KIT[name])
+
+
+def lintel_piece(name):
+    bm = bmesh.new()
+    cube(bm, 1.96, 0.46, 0.16, z=-0.02)
+    cube(bm, 2.06, 0.52, 0.07, z=0.08)
     return finish(name, bm, KIT[name])
 
 
 def window():
-    bm = bmesh.new()
-    cube(bm, 1.15, 0.12, 0.14, z=0.68)
-    cube(bm, 1.15, 0.12, 0.14, z=-0.68)
-    cube(bm, 0.12, 0.12, 1.4, x=-0.52)
-    cube(bm, 0.12, 0.12, 1.4, x=0.52)
-    cube(bm, 1.05, 0.28, 0.1, y=0.12, z=-0.72)
-    cube(bm, 0.42, 0.06, 1.15, x=-0.72, y=0.16)
-    cube(bm, 0.42, 0.06, 1.15, x=0.72, y=0.16)
-    cube(bm, 0.08, 0.08, 1.2, x=-0.5, y=0.2)
-    cube(bm, 0.08, 0.08, 1.2, x=0.5, y=0.2)
-    return finish("window", bm, KIT["window"])
+    frame = bmesh.new()
+    glass = bmesh.new()
+    cube(frame, 0.14, 0.34, 1.5, x=-0.58)
+    cube(frame, 0.14, 0.34, 1.5, x=0.58)
+    cube(frame, 1.32, 0.34, 0.14, z=0.72)
+    cube(frame, 1.42, 0.4, 0.12, z=-0.76)
+    cube(frame, 0.08, 0.12, 1.28, x=-0.46, y=-0.06)
+    cube(frame, 0.08, 0.12, 1.28, x=0.46, y=-0.06)
+    cube(frame, 1.0, 0.12, 0.08, z=0.58, y=-0.06)
+    for side in (-1, 1):
+        geom = bmesh.ops.create_cube(frame, size=1.0)
+        bmesh.ops.scale(frame, verts=geom["verts"], vec=(0.07, 0.36, 1.28))
+        bmesh.ops.rotate(frame, verts=geom["verts"], cent=(0, 0, 0), matrix=Matrix.Rotation(side * 0.55, 3, "Z"))
+        bmesh.ops.translate(frame, verts=geom["verts"], vec=(side * 0.64, 0.24, 0.02))
+    cube(glass, 0.86, 0.02, 1.16, y=-0.1)
+    return finish_parts("window", [("timber", frame, False), ("glass", glass, False)], KIT["window"])
 
 
 def door():
-    bm = bmesh.new()
-    cube(bm, 1.3, 0.16, 0.16, z=1.05)
-    cube(bm, 0.14, 0.16, 2.2, x=-0.58)
-    cube(bm, 0.14, 0.16, 2.2, x=0.58)
-    cube(bm, 1.35, 0.36, 0.12, z=-1.1)
-    # Door slab, ajar toward +Y.
-    geom = bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, verts=geom["verts"], vec=(0.5, 0.08, 2.0))
-    bmesh.ops.rotate(bm, verts=geom["verts"], cent=(0, 0, 0), matrix=Matrix.Rotation(0.7, 3, "Z"))
-    bmesh.ops.translate(bm, verts=geom["verts"], vec=(0.15, 0.28, -0.05))
-    return finish("door", bm, KIT["door"])
+    frame = bmesh.new()
+    slab = bmesh.new()
+    latch = bmesh.new()
+    cube(frame, 0.14, 0.22, 2.15, x=-0.58)
+    cube(frame, 0.14, 0.22, 2.15, x=0.58)
+    cube(frame, 1.32, 0.22, 0.16, z=1.05)
+    cube(frame, 1.4, 0.4, 0.12, z=-1.08)
+    geom = bmesh.ops.create_cube(slab, size=1.0)
+    bmesh.ops.scale(slab, verts=geom["verts"], vec=(0.48, 0.07, 1.95))
+    bmesh.ops.rotate(slab, verts=geom["verts"], cent=(0, 0, 0), matrix=Matrix.Rotation(0.65, 3, "Z"))
+    bmesh.ops.translate(slab, verts=geom["verts"], vec=(0.12, 0.26, -0.02))
+    cube(slab, 0.1, 0.04, 0.55, x=-0.28, y=0.02, z=0.35)
+    cube(latch, 0.06, 0.08, 0.16, x=0.18, y=0.34, z=0.05)
+    return finish_parts("door", [("timber", frame, False), ("wood", slab, False), ("metal", latch, False)], KIT["door"])
 
 
-def roof(name, bands):
-    bm = bmesh.new()
-    cube(bm, 2.0, 2.0, 0.16, z=0)
+def roof(name, bands, material):
+    tiles = bmesh.new()
+    eave = bmesh.new()
+    cube(tiles, 1.96, 1.96, 0.1, z=0.04)
     for i in range(bands):
-        cube(bm, 1.96, 0.12, 0.08, y=-0.9 + i * (1.8 / max(1, bands - 1)), z=0.1)
-    cube(bm, 2.15, 2.15, 0.06, z=-0.1)
-    return finish(name, bm, KIT[name])
+        cube(tiles, 1.98, 0.1, 0.06, y=-0.88 + i * (1.76 / max(1, bands - 1)), z=0.12)
+    cube(eave, 2.12, 0.16, 0.1, y=-1.02, z=0.0)
+    cube(eave, 2.16, 2.08, 0.04, z=-0.06)
+    return finish_parts(name, [(material, tiles, False), ("timber", eave, False)], KIT[name])
 
 
 def gable():
@@ -278,23 +321,26 @@ def railing():
 
 
 def cart():
-    bm = bmesh.new()
-    cube(bm, 1.5, 0.8, 0.12, z=0.15)
-    cube(bm, 1.5, 0.08, 0.35, y=-0.36, z=0.35)
-    cube(bm, 1.5, 0.08, 0.35, y=0.36, z=0.35)
-    cube(bm, 0.08, 0.8, 0.35, x=-0.7, z=0.35)
-    cube(bm, 1.3, 0.08, 0.08, z=-0.15)
-    torus(bm, 0.28, 0.06, 0, math.tau, su=14, sv=6, x=-0.55, z=-0.35)
-    torus(bm, 0.28, 0.06, 0, math.tau, su=14, sv=6, x=0.55, z=-0.35)
-    return finish("cart", bm, KIT["cart"])
+    wood = bmesh.new()
+    iron = bmesh.new()
+    cube(wood, 1.5, 0.8, 0.12, z=0.15)
+    cube(wood, 1.5, 0.08, 0.35, y=-0.36, z=0.35)
+    cube(wood, 1.5, 0.08, 0.35, y=0.36, z=0.35)
+    cube(wood, 0.08, 0.8, 0.35, x=-0.7, z=0.35)
+    cube(wood, 1.3, 0.08, 0.08, z=-0.15)
+    torus(iron, 0.28, 0.06, 0, math.tau, su=14, sv=6, x=-0.55, z=-0.35)
+    torus(iron, 0.28, 0.06, 0, math.tau, su=14, sv=6, x=0.55, z=-0.35)
+    return finish_parts("cart", [("wood", wood, False), ("metal", iron, True)], KIT["cart"])
 
 
 def barrel():
-    bm = bmesh.new()
-    cone(bm, 0.32, 0.28, 0.8, 12)
-    torus(bm, 0.3, 0.025, 0, math.tau, su=14, sv=6, z=0.22)
-    torus(bm, 0.3, 0.025, 0, math.tau, su=14, sv=6, z=-0.22)
-    return finish("barrel", bm, KIT["barrel"], smooth=True)
+    wood = bmesh.new()
+    iron = bmesh.new()
+    cone(wood, 0.32, 0.28, 0.8, 12)
+    torus(iron, 0.31, 0.028, 0, math.tau, su=16, sv=6, z=0.24)
+    torus(iron, 0.31, 0.028, 0, math.tau, su=16, sv=6, z=-0.24)
+    torus(iron, 0.3, 0.02, 0, math.tau, su=16, sv=6, z=0.0)
+    return finish_parts("barrel", [("wood", wood, True), ("metal", iron, True)], KIT["barrel"])
 
 
 def crate():
@@ -308,12 +354,15 @@ def crate():
 
 
 def lantern():
-    bm = bmesh.new()
-    cube(bm, 0.16, 0.16, 0.06, z=0.22)
-    cube(bm, 0.05, 0.05, 0.28)
-    cube(bm, 0.2, 0.2, 0.16, z=-0.05)
-    cube(bm, 0.08, 0.08, 0.08, z=-0.2)
-    return finish("lantern", bm, KIT["lantern"])
+    iron = bmesh.new()
+    glow = bmesh.new()
+    cube(iron, 0.18, 0.18, 0.05, z=0.22)
+    cube(iron, 0.04, 0.04, 0.32)
+    cube(iron, 0.22, 0.04, 0.18, z=-0.02)
+    cube(iron, 0.04, 0.22, 0.18, z=-0.02)
+    cube(iron, 0.08, 0.08, 0.06, z=-0.2)
+    cube(glow, 0.12, 0.12, 0.14, z=-0.02)
+    return finish_parts("lantern", [("metal", iron, False), ("glow", glow, False)], KIT["lantern"])
 
 
 def stall():
@@ -342,19 +391,24 @@ def bottle():
 
 
 def table():
-    bm = bmesh.new()
-    cube(bm, 1.55, 0.85, 0.08, z=0.28)
+    top = bmesh.new()
+    legs = bmesh.new()
+    cube(top, 1.55, 0.85, 0.08, z=0.28)
     for x, y in ((-0.65, -0.32), (0.65, -0.32), (-0.65, 0.32), (0.65, 0.32)):
-        cube(bm, 0.08, 0.08, 0.6, x=x, y=y, z=-0.05)
-    return finish("table", bm, KIT["table"])
+        cube(legs, 0.08, 0.08, 0.6, x=x, y=y, z=-0.05)
+    return finish_parts("table", [("wood", top, False), ("timber", legs, False)], KIT["table"])
 
 
 def bed():
-    bm = bmesh.new()
-    cube(bm, 1.2, 1.9, 0.16, z=-0.2)
-    cube(bm, 1.15, 1.7, 0.12, z=-0.05)
-    cube(bm, 1.15, 0.35, 0.22, y=-0.75, z=0.1)
-    return finish("bed", bm, KIT["bed"])
+    frame = bmesh.new()
+    cloth = bmesh.new()
+    cube(frame, 1.22, 1.95, 0.14, z=-0.22)
+    cube(frame, 1.18, 0.12, 0.28, y=-0.9, z=0.02)
+    cube(frame, 0.08, 1.9, 0.22, x=-0.58, z=-0.05)
+    cube(frame, 0.08, 1.9, 0.22, x=0.58, z=-0.05)
+    cube(cloth, 1.05, 1.6, 0.14, z=-0.04)
+    cube(cloth, 1.02, 0.28, 0.2, y=-0.72, z=0.12)
+    return finish_parts("bed", [("wood", frame, False), ("cloth", cloth, False)], KIT["bed"])
 
 
 def plank():
@@ -415,18 +469,22 @@ def tree(name, seed, canopy):
     displace(foliage, canopy * 0.35, seed + 4)
     foliage2 = ico(leaves, canopy * 0.72, 1, x=0.35, z=1.15)
     displace(foliage2, canopy * 0.25, seed + 8)
+    foliage3 = ico(leaves, canopy * 0.55, 1, x=-0.4, y=0.2, z=0.45)
+    displace(foliage3, canopy * 0.2, seed + 12)
     finish_shared([(f"{name}_trunk", trunk, True), (name, leaves, True)], KIT[name])
 
 
 def rock(name, sub, amp):
-    bm = bmesh.new()
-    verts = ico(bm, 1.0, sub)
+    stone = bmesh.new()
+    moss = bmesh.new()
+    verts = ico(stone, 1.0, sub)
     displace(verts, amp, 3.2)
-    # Flatten the bottom so it sits.
-    for v in bm.verts:
+    for v in stone.verts:
         if v.co.z < -0.35:
             v.co.z = -0.35 + (v.co.z + 0.35) * 0.25
-    return finish(name, bm, KIT[name], smooth=True)
+    cap = ico(moss, 0.42, 1, z=0.38)
+    displace(cap, 0.1, 2.4)
+    return finish_parts(name, [("stone", stone, True), ("leaf", moss, True)], KIT[name])
 
 
 def cliff():
@@ -473,10 +531,19 @@ def main():
         lambda: wall("wall_plaster", False),
         lambda: wall("wall_stone", True),
         lambda: wall("wall_timber", False),
+        lambda: foundation("foundation_plaster"),
+        lambda: foundation("foundation_stone"),
+        lambda: foundation("foundation_timber"),
+        lambda: trim_band("trim_plaster"),
+        lambda: trim_band("trim_stone"),
+        lambda: trim_band("trim_timber"),
+        lambda: lintel_piece("lintel_plaster"),
+        lambda: lintel_piece("lintel_stone"),
+        lambda: lintel_piece("lintel_timber"),
         window,
         door,
-        lambda: roof("roof_clay", 7),
-        lambda: roof("roof_slate", 9),
+        lambda: roof("roof_clay", 7, "clay"),
+        lambda: roof("roof_slate", 9, "slate"),
         lambda: finish("ridge", _ridge(), KIT["ridge"]),
         gable,
         chimney,
@@ -509,7 +576,14 @@ def main():
     for build in builders:
         build()
     measured = {}
+    parts = {}
     for ob in list(bpy.context.scene.objects):
+        if ob.type != "MESH":
+            continue
+        if "__" in ob.name:
+            asset, material = ob.name.split("__", 1)
+            parts.setdefault(asset, []).append((ob.name, material))
+            continue
         if ob.name.endswith("_trunk"):
             continue
         xs = [ob.matrix_world @ v.co for v in ob.data.vertices]
@@ -518,8 +592,9 @@ def main():
         dz = max(v.z for v in xs) - min(v.z for v in xs)
         measured[ob.name] = [round(dx, 3), round(dz, 3), round(dy, 3)]
     for name, size in KIT.items():
-        if name.startswith("tree_"):
+        if name.startswith("tree_") or name in parts:
             measured[name] = [size[0], size[1], size[2]]
+        if name.startswith("tree_"):
             measured[f"{name}_trunk"] = [size[0], size[1], size[2]]
     path = OUT
     bpy.ops.export_scene.gltf(
@@ -536,6 +611,7 @@ def main():
     lines = [
         "/** Generated by tools/build_kit.py. Sizes are meters in Three.js (width, height, depth). */",
         "export const KIT_FILE = '/models/kit.glb'",
+        "export type KitPart = { node: string; material: string }",
         "export type KitAsset = {",
         "  id: string",
         "  node: string",
@@ -543,6 +619,7 @@ def main():
         "  material: string",
         "  license: string",
         "  collision: 'wall' | 'prop' | 'none'",
+        "  parts?: KitPart[]",
         "}",
         "export const KIT: Record<string, KitAsset> = {",
     ]
@@ -550,6 +627,15 @@ def main():
         "wall_plaster": "plaster",
         "wall_stone": "stone",
         "wall_timber": "timber",
+        "foundation_plaster": "plaster",
+        "foundation_stone": "stone",
+        "foundation_timber": "timber",
+        "trim_plaster": "plaster",
+        "trim_stone": "stone",
+        "trim_timber": "timber",
+        "lintel_plaster": "plaster",
+        "lintel_stone": "stone",
+        "lintel_timber": "timber",
         "window": "timber",
         "door": "timber",
         "roof_clay": "clay",
@@ -590,6 +676,9 @@ def main():
         "wall_plaster": "wall",
         "wall_stone": "wall",
         "wall_timber": "wall",
+        "foundation_plaster": "wall",
+        "foundation_stone": "wall",
+        "foundation_timber": "wall",
         "rock_a": "prop",
         "rock_b": "prop",
         "cliff": "prop",
@@ -603,8 +692,12 @@ def main():
     for name, size in measured.items():
         mat = materials.get(name, "wood")
         col = colliders.get(name, "none")
+        part_src = ""
+        if name in parts:
+            body = ", ".join("{ node: '%s', material: '%s' }" % (node, material) for node, material in parts[name])
+            part_src = f", parts: [{body}]"
         lines.append(
-            f"  {name}: {{ id: '{name}', node: '{name}', size: [{size[0]}, {size[1]}, {size[2]}], material: '{mat}', license: 'original', collision: '{col}' }},"
+            f"  {name}: {{ id: '{name}', node: '{name}', size: [{size[0]}, {size[1]}, {size[2]}], material: '{mat}', license: 'original', collision: '{col}'{part_src} }},"
         )
     lines.append("}")
     lines.append("")

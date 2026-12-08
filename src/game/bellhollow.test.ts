@@ -17,10 +17,11 @@ import {
   pixelToMap,
   riverRoadFaults,
 } from '../data/bellhollow.ts'
+import { BALANCE } from '../data/balance.ts'
 import { bindWorld, moveBody, shotBlocked, standOn } from '../data/map.ts'
 import { GameEngine } from './engine.ts'
 
-function clear(x: number, z: number, r = 0.45) {
+function clear(x: number, z: number, r = BALANCE.body.radius) {
   const feet = standOn(x, z, 0)
   const moved = moveBody(x, z, r, feet)
   return Math.hypot(moved.x - x, moved.z - z) < 0.05
@@ -55,7 +56,7 @@ test('Bellhollow spawns, exits, loot, and the veil are playable', () => {
       const steps = Math.ceil(len / 0.35)
       for (let i = 0; i < steps; i++) {
         const feet = standOn(x, z, 0)
-        const next = moveBody(x + dx / steps, z + dz / steps, 0.35, feet, 1.8, x, z)
+        const next = moveBody(x + dx / steps, z + dz / steps, BALANCE.body.radius, feet, BALANCE.body.stand, x, z)
         x = next.x
         z = next.z
       }

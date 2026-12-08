@@ -8,7 +8,9 @@ North is negative Z. The playable ground runs from −120 to +120 on both X and 
 
 ## What is on screen
 
-The live world is built in Three.js from that manifest (`src/game/scene/ValleyMesh.tsx`). Gameplay colliders stay the simplified boxes in `BELLHOLLOW_SOLIDS`. Visuals are instances of `public/models/kit.glb`, authored by `tools/build_kit.py` (Blender 5.2.5, no Draco). Each instance has an asset id, a transform, a variation, and a collision tag. `src/data/kitManifest.ts` records the node, meter size, material, and license. Glass, water, and a few thin structural pieces still use the box renderer. The older `public/models/bellhollow.glb` is not loaded.
+The live world is built in Three.js from that manifest (`src/game/scene/ValleyMesh.tsx`). Gameplay colliders stay the simplified boxes in `BELLHOLLOW_SOLIDS`. Visuals are instances of `public/models/kit.glb`, authored by `tools/build_kit.py` (Blender 5.2.5, no Draco). Wall infill, foundation, trim, lintel, window, door, and roof are separate modules placed at their authored size. A module with several materials is a list of submeshes in `src/data/kitManifest.ts`, and the loader instances every part. Glass, water, and a few thin structural pieces still use the box renderer. The older `public/models/bellhollow.glb` is not loaded.
+
+The player capsule is `BALANCE.body`: radius 0.30 m, standing height 1.80 m, crouch height 1.20 m. Movement, headroom, and the traversal tests all read that record. `#collision` draws the nearby solids and names the volume or terrain step that rejected the last move. Enclosed combat interiors register two entrances on `ENTRANCES`.
 
 Color textures are sRGB. Stone, cobble, and slate normal maps, and the stone and cobble roughness maps, are non-color data. Architectural materials are not emissive. Lanterns are. Terrain blends grass, dirt, rock, and the road-network cobble in one shader, so paving follows the roads instead of a single street rectangle.
 

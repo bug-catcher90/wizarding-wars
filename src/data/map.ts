@@ -19,6 +19,36 @@ let solids: Collider[] = []
 let bound = 120
 let terrainFn: (x: number, z: number) => number = () => 0
 
+export type Blocker = {
+  reason: 'solid' | 'step'
+  x: number
+  z: number
+  w: number
+  d: number
+  base: number
+  top: number
+  stair?: boolean
+  climb?: boolean
+  fromY: number
+  toY: number
+}
+
+let lastBlock: Blocker | null = null
+
+/** The volume or terrain step that rejected the latest moveBody, if any. */
+export function lastBlocker() {
+  return lastBlock
+}
+
+export function blockLabel(hit: Blocker | null) {
+  if (!hit) return 'clear'
+  if (hit.reason === 'step') {
+    return `terrain step ${hit.fromY.toFixed(2)} → ${hit.toY.toFixed(2)} at ${hit.x.toFixed(2)}, ${hit.z.toFixed(2)}`
+  }
+  const kind = hit.stair ? 'stair' : hit.climb ? 'ledge' : 'solid'
+  return `${kind} ${hit.w.toFixed(2)}×${hit.d.toFixed(2)} m at ${hit.x.toFixed(2)}, ${hit.z.toFixed(2)} y ${hit.base.toFixed(2)}–${hit.top.toFixed(2)}`
+}
+
 /** The live match, sandbox, and duel all bind the Bellhollow solids. */
 export function bindWorld(next: Collider[], nextBound: number) {
   solids = next
@@ -51,7 +81,8 @@ export function standOn(x: number, z: number, feet: number) {
   let ground = terrainAt(x, z)
   for (const c of solids) {
     if (c.pass || c.h == null || (!c.climb && !c.stair)) continue
-    if (Math.abs(x - c.x) > c.w / 2 - 0.18 || Math.abs(z - c.z) > c.d / 2 - 0.18) continue
+    const inset = c.stair ? 0 : 0.18
+    if (Math.abs(x - c.x) > c.w / 2 - inset || Math.abs(z - c.z) > c.d / 2 - inset) continue
     if (feet + 0.35 >= c.h && feet <= c.h + 0.55) ground = Math.max(ground, c.h)
   }
   return ground
@@ -66,6 +97,8 @@ export function standOn(x: number, z: number, feet: number) {
 export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8, ox = x, oz = z) {
   let nx = clamp(x, -bound, bound)
   let nz = clamp(z, -bound, bound)
+  lastBlock = null
+  let worst = 0
   for (const c of solids) {
     if (c.pass) continue
     const top = c.h ?? 40
@@ -81,6 +114,23 @@ export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8, 
     if (Math.abs(dx) < hx && Math.abs(dz) < hz) {
       const px = hx - Math.abs(dx)
       const pz = hz - Math.abs(dz)
+      const pen = Math.min(px, pz)
+      if (pen > worst) {
+        worst = pen
+        lastBlock = {
+          reason: 'solid',
+          x: c.x,
+          z: c.z,
+          w: c.w,
+          d: c.d,
+          base: bottom,
+          top,
+          stair: c.stair,
+          climb: c.climb,
+          fromY: feet,
+          toY: feet,
+        }
+      }
       if (px < pz) nx += dx > 0 ? px : -px
       else nz += dz > 0 ? pz : -pz
     }
@@ -88,7 +138,8 @@ export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8, 
   nx = clamp(nx, -bound, bound)
   nz = clamp(nz, -bound, bound)
   const horiz = Math.hypot(nx - ox, nz - oz)
-  if (horiz > 0.001 && horiz < 1.25 && terrainAt(nx, nz) > feet + 0.36) {
+  const rise = terrainAt(nx, nz)
+  if (horiz > 0.001 && horiz < 1.25 && rise > feet + 0.36) {
     const xOk = terrainAt(nx, oz) <= feet + 0.36
     const zOk = terrainAt(ox, nz) <= feet + 0.36
     if (xOk && !zOk) nz = oz
@@ -99,8 +150,37 @@ export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8, 
     }
     nx = clamp(nx, -bound, bound)
     nz = clamp(nz, -bound, bound)
+    if (Math.hypot(nx - ox, nz - oz) < 0.02) {
+      lastBlock = {
+        reason: 'step',
+        x: x,
+        z,
+        w: 0,
+        d: 0,
+        base: feet,
+        top: rise,
+        fromY: feet,
+        toY: rise,
+      }
+    }
   }
   return { x: nx, z: nz }
+}
+
+/** Meters of open air above the feet before the next solid underside. */
+export function headClearance(x: number, z: number, r: number, feet: number) {
+  let room = 12
+  for (const c of solids) {
+    if (c.pass) continue
+    const bottom = c.base ?? 0
+    const top = c.h ?? 40
+    if (top <= feet + 0.2) continue
+    if (bottom <= feet + 0.2) continue
+    if (c.stair && bottom <= feet + 0.55) continue
+    if (Math.abs(x - c.x) >= c.w / 2 + r || Math.abs(z - c.z) >= c.d / 2 + r) continue
+    room = Math.min(room, bottom - feet)
+  }
+  return room
 }
 
 /** Stone, timber, and frames stop a bolt. Glass, leaves, cloth, and water do not. */

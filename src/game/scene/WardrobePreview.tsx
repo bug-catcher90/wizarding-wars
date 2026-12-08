@@ -218,6 +218,7 @@ export function WardrobeFigure({
     const act = actions[locomotion]
     if (act && debug.__WW_T__ != null) {
       for (const [name, a] of Object.entries(actions)) {
+        if (!a) continue
         if (name === locomotion) {
           a.enabled = true
           a.paused = true

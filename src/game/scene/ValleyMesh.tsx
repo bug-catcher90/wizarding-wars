@@ -63,6 +63,15 @@ const SHADOW = new Set([
   'wall_plaster',
   'wall_stone',
   'wall_timber',
+  'foundation_plaster',
+  'foundation_stone',
+  'foundation_timber',
+  'trim_plaster',
+  'trim_stone',
+  'trim_timber',
+  'lintel_plaster',
+  'lintel_stone',
+  'lintel_timber',
   'roof_clay',
   'roof_slate',
   'ridge',
@@ -347,11 +356,15 @@ export function ValleyMesh() {
     const kits: Array<{ key: string; geometry: BufferGeometry; material: MeshStandardMaterial; items: Instance[]; shadow: boolean }> = []
     for (const [key, items] of batches) {
       const asset = items[0].asset
-      const source = findMesh(gltf.scene, KIT[asset]?.node ?? asset)
-      if (!source) continue
       const record = KIT[asset]
-      const material = materials[record?.material ?? 'wood'] ?? materials.wood
-      kits.push({ key, geometry: source.geometry, material, items, shadow: SHADOW.has(asset) })
+      const parts = record?.parts?.length ? record.parts : [{ node: record?.node ?? asset, material: record?.material ?? 'wood' }]
+      for (const part of parts) {
+        const source = findMesh(gltf.scene, part.node)
+        if (!source) continue
+        const material = materials[part.material] ?? materials.wood
+        const glassy = part.material === 'glass' || part.material === 'glow' || part.material === 'bottle'
+        kits.push({ key: `${key}:${part.node}`, geometry: source.geometry, material, items, shadow: SHADOW.has(asset) && !glassy })
+      }
     }
     return { materials, meshes, kits }
   }, [gltf, maps])
