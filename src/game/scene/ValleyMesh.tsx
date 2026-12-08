@@ -1,27 +1,37 @@
-import { useTexture } from '@react-three/drei'
-import { useMemo } from 'react'
+import { useGLTF, useTexture } from '@react-three/drei'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   BoxGeometry,
   BufferGeometry,
-  Float32BufferAttribute,
-  MeshStandardMaterial,
   DoubleSide,
+  Euler,
+  Float32BufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  NoColorSpace,
+  Quaternion,
   RepeatWrapping,
   SRGBColorSpace,
+  Vector3,
+  type Object3D,
   type Texture,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { groundY, LIGHTS, PROPS, RIVER, sampleColor, type Prop } from '../../data/valley'
+import { KIT, KIT_FILE } from '../../data/kitManifest'
+import { groundY, INSTANCES, LIGHTS, PROPS, RIVER, terrainWeights, type Instance, type Prop } from '../../data/valley'
 
-function stamp(tex: Texture) {
+function stamp(tex: Texture, color = true) {
   tex.wrapS = tex.wrapT = RepeatWrapping
-  tex.colorSpace = SRGBColorSpace
+  tex.colorSpace = color ? SRGBColorSpace : NoColorSpace
   tex.anisotropy = 4
 }
 
 function chunkGeometry(items: Prop[]) {
   if (items.length === 0) return null
-  const parts = items.map((p) => {
+    const parts = items.flatMap((p) => {
+    if (![p.x, p.y, p.z, p.sx, p.sy, p.sz].every(Number.isFinite)) return []
     const g = new BoxGeometry(Math.max(0.02, p.sx), Math.max(0.02, p.sy), Math.max(0.02, p.sz))
     const uv = g.attributes.uv
     const uScale = Math.max(p.sx, p.sz) / 2.2
@@ -31,14 +41,52 @@ function chunkGeometry(items: Prop[]) {
     if (p.ry) g.rotateY(p.ry)
     if (p.rz) g.rotateZ(p.rz)
     g.translate(p.x, p.y, p.z)
-    return g
+    return [g]
   })
   const merged = mergeGeometries(parts)
   for (const g of parts) g.dispose()
   return merged
 }
 
-function Terrain() {
+function findMesh(root: Object3D, name: string) {
+  const node = root.getObjectByName(name)
+  if (!node) return null
+  if ((node as Mesh).isMesh) return node as Mesh
+  let found: Mesh | null = null
+  node.traverse((child) => {
+    if (!found && (child as Mesh).isMesh) found = child as Mesh
+  })
+  return found
+}
+
+const SHADOW = new Set([
+  'wall_plaster',
+  'wall_stone',
+  'wall_timber',
+  'roof_clay',
+  'roof_slate',
+  'ridge',
+  'gable',
+  'chimney',
+  'arch',
+  'column',
+  'door',
+  'stair',
+  'balcony',
+  'cart',
+  'stall',
+  'rock_a',
+  'rock_b',
+  'cliff',
+  'tree_a',
+  'tree_b',
+  'tree_c',
+  'tree_a_trunk',
+  'tree_b_trunk',
+  'tree_c_trunk',
+])
+
+function Terrain({ maps }: { maps: Record<string, Texture> }) {
   const chunks = useMemo(() => {
     const out: BufferGeometry[] = []
     const n = 108
@@ -52,17 +100,14 @@ function Terrain() {
         const cols = x1 - x0 + 1
         const rows = z1 - z0 + 1
         const positions: number[] = []
-        const colors: number[] = []
-        const uvs: number[] = []
+        const weights: number[] = []
         const indices: number[] = []
         for (let iz = 0; iz < rows; iz++) {
           for (let ix = 0; ix < cols; ix++) {
             const x = -120 + ((x0 + ix) / n) * 240
             const z = -120 + ((z0 + iz) / n) * 240
             positions.push(x, groundY(x, z), z)
-            const [r, g, b] = sampleColor(x, z)
-            colors.push(r / 255, g / 255, b / 255)
-            uvs.push(x / 9, z / 9)
+            weights.push(...terrainWeights(x, z))
           }
         }
         for (let iz = 0; iz < rows - 1; iz++) {
@@ -73,8 +118,7 @@ function Terrain() {
         }
         const geo = new BufferGeometry()
         geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
-        geo.setAttribute('color', new Float32BufferAttribute(colors, 3))
-        geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+        geo.setAttribute('splat', new Float32BufferAttribute(weights, 3))
         geo.setIndex(indices)
         geo.computeVertexNormals()
         out.push(geo)
@@ -82,12 +126,71 @@ function Terrain() {
     }
     return out
   }, [])
+  const material = useMemo(() => {
+    const mat = new MeshStandardMaterial({
+      color: '#ffffff',
+      map: maps.grass,
+      roughness: 0.96,
+      metalness: 0,
+      side: DoubleSide,
+    })
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGrass = { value: maps.grass }
+      shader.uniforms.uDirt = { value: maps.dirt }
+      shader.uniforms.uRock = { value: maps.stone }
+      shader.uniforms.uPave = { value: maps.cobble }
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSplat;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);')
+      shader.vertexShader = `attribute vec3 splat;\n${shader.vertexShader}`
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vSplat;
+          varying vec3 vWPos;
+          varying vec3 vWNrm;
+          uniform sampler2D uGrass;
+          uniform sampler2D uDirt;
+          uniform sampler2D uRock;
+          uniform sampler2D uPave;
+          vec3 tri(sampler2D tex, vec3 p, vec3 n) {
+            vec3 bn = abs(n);
+            bn /= bn.x + bn.y + bn.z + 0.0001;
+            vec3 cx = texture2D(tex, p.yz).rgb;
+            vec3 cy = texture2D(tex, p.xz).rgb;
+            vec3 cz = texture2D(tex, p.xy).rgb;
+            return cx * bn.x + cy * bn.y + cz * bn.z;
+          }`,
+        )
+        .replace(
+          '#include <map_fragment>',
+          `
+          vec3 wn = normalize(vWNrm);
+          float slope = smoothstep(0.18, 0.52, 1.0 - clamp(wn.y, 0.0, 1.0));
+          vec3 p = vWPos / 2.6;
+          vec3 grass = tri(uGrass, p, wn);
+          vec3 dirt = tri(uDirt, p * 0.85, wn);
+          vec3 rock = tri(uRock, p * 0.7, wn);
+          vec3 pave = tri(uPave, p * 0.8, wn);
+          float wP = vSplat.r;
+          float wG = vSplat.g;
+          float wD = vSplat.b;
+          float sum = max(0.001, wP + wG + wD);
+          vec3 albedo = (pave * wP + grass * wG + dirt * wD) / sum;
+          albedo = mix(albedo, rock, slope * (1.0 - wP));
+          diffuseColor.rgb *= albedo;
+          `,
+        )
+    }
+    mat.customProgramCacheKey = () => 'valley-splat'
+    return mat
+  }, [maps])
   return (
     <group>
       {chunks.map((geo, i) => (
-        <mesh key={i} geometry={geo} receiveShadow castShadow>
-          <meshStandardMaterial vertexColors roughness={0.96} metalness={0} side={DoubleSide} />
-        </mesh>
+        <mesh key={i} geometry={geo} material={material} receiveShadow />
       ))}
     </group>
   )
@@ -127,25 +230,36 @@ function Water() {
   )
 }
 
-function Street() {
-  const source = useTexture('/textures/cobble_diff.jpg')
-  const cobble = useMemo(() => {
-    const tex = source.clone()
-    stamp(tex)
-    tex.repeat.set(4, 16)
-    return tex
-  }, [source])
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 2.4, 26]} receiveShadow>
-      <planeGeometry args={[7.2, 40]} />
-      <meshStandardMaterial map={cobble} roughness={0.94} metalness={0} />
-    </mesh>
-  )
-}
-
 const SOLID = new Set(['stone', 'plaster', 'timber', 'clay', 'slate', 'wood', 'dirt', 'cobble'])
 
+function KitBatch({ geometry, material, items, shadow }: { geometry: BufferGeometry; material: MeshStandardMaterial; items: Instance[]; shadow: boolean }) {
+  const ref = useRef<InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const mesh = ref.current
+    if (!mesh) return
+    const matrix = new Matrix4()
+    const quat = new Quaternion()
+    const scale = new Vector3()
+    const pos = new Vector3()
+    const euler = new Euler()
+    items.forEach((item, index) => {
+      const size = KIT[item.asset]?.size ?? [1, 1, 1]
+      euler.set(item.rx ?? 0, item.ry ?? 0, item.rz ?? 0)
+      quat.setFromEuler(euler)
+      scale.set(item.sx / size[0], item.sy / size[1], item.sz / size[2])
+      pos.set(item.x, item.y, item.z)
+      matrix.compose(pos, quat, scale)
+      mesh.setMatrixAt(index, matrix)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+    mesh.computeBoundingSphere()
+  }, [geometry, items])
+  return <instancedMesh ref={ref} args={[geometry, material, items.length]} castShadow={shadow} receiveShadow />
+}
+
 export function ValleyMesh() {
+  const gltf = useGLTF(KIT_FILE)
   const maps = useTexture({
     plaster: '/textures/generated/plaster.jpg',
     clay: '/textures/generated/clay.jpg',
@@ -155,30 +269,41 @@ export function ValleyMesh() {
     stone: '/textures/stone_diff.jpg',
     slate: '/textures/slate_diff.jpg',
     cobble: '/textures/cobble_diff.jpg',
+    stoneNor: '/textures/stone_nor.jpg',
+    stoneRough: '/textures/stone_rough.jpg',
+    cobbleNor: '/textures/cobble_nor.jpg',
+    cobbleRough: '/textures/cobble_rough.jpg',
+    slateNor: '/textures/slate_nor.jpg',
   })
   const built = useMemo(() => {
-    for (const tex of Object.values(maps)) stamp(tex)
-    const mat = (color: string, map?: Texture, roughness = 0.88, metalness = 0.02, fill = 0.14) =>
-      new MeshStandardMaterial({ color, map, roughness, metalness, side: DoubleSide, emissive: color, emissiveIntensity: fill })
+    for (const [name, tex] of Object.entries(maps)) stamp(tex, !name.endsWith('Nor') && !name.endsWith('Rough'))
+    const mat = (color: string, map?: Texture, roughness = 0.88, metalness = 0.02, normal?: Texture, rough?: Texture) =>
+      new MeshStandardMaterial({
+        color,
+        map,
+        normalMap: normal,
+        roughnessMap: rough,
+        roughness,
+        metalness,
+        side: DoubleSide,
+      })
     const materials: Record<string, MeshStandardMaterial> = {
-      stone: mat('#e4dfd4', maps.stone, 0.9, 0.02, 0.12),
-      plaster: mat('#f7f3ea', maps.plaster, 0.94, 0.02, 0.22),
-      timber: mat('#c48955', maps.timber, 0.78, 0.02, 0.24),
+      stone: mat('#e4dfd4', maps.stone, 0.92, 0.02, maps.stoneNor, maps.stoneRough),
+      plaster: mat('#f4efe4', maps.plaster, 0.94),
+      timber: mat('#c48955', maps.timber, 0.78),
       clay: mat('#d4653c', maps.clay, 0.82),
-      slate: mat('#8b93a0', maps.slate, 0.72, 0.08),
-      wood: mat('#c4925c', maps.timber, 0.8, 0.02, 0.22),
+      slate: mat('#8b93a0', maps.slate, 0.74, 0.06, maps.slateNor),
+      wood: mat('#c4925c', maps.timber, 0.8),
       dirt: mat('#c4a06a', maps.dirt, 0.96),
-      cobble: mat('#d4cfc4', maps.cobble, 0.9),
-      leaf: mat('#4f8f3e', maps.grass, 0.82),
-      wheat: mat('#e2c15a', maps.grass, 0.86),
-      herb: mat('#73b85a', maps.grass, 0.8),
+      cobble: mat('#d4cfc4', maps.cobble, 0.92, 0.02, maps.cobbleNor, maps.cobbleRough),
+      leaf: mat('#3f7a32', maps.grass, 0.86),
+      wheat: mat('#d7b44a', maps.grass, 0.86),
+      herb: mat('#5ea84a', maps.grass, 0.84),
       cloth: mat('#9a3d4c', undefined, 0.84),
       metal: mat('#b7bcc2', undefined, 0.32, 0.45),
       glow: new MeshStandardMaterial({ color: '#ffc27a', emissive: '#ff9b3a', emissiveIntensity: 1.6, roughness: 0.35, side: DoubleSide }),
       bottle: new MeshStandardMaterial({
         color: '#7ddeaf',
-        emissive: '#1c5a3c',
-        emissiveIntensity: 0.25,
         transparent: true,
         opacity: 0.82,
         roughness: 0.18,
@@ -197,12 +322,8 @@ export function ValleyMesh() {
       plasterFoam: mat('#f4f7fb', maps.plaster, 0.7),
     }
     const groups = new Map<string, Prop[]>()
-    const arches: Prop[] = []
     for (const prop of PROPS) {
-      if (prop.k === 'arch') {
-        arches.push(prop)
-        continue
-      }
+      if (prop.draw === false) continue
       const kind = prop.k === 'plaster' && prop.z > 120 ? 'plasterFoam' : prop.k
       const cell = `${kind}:${Math.floor((prop.x + 120) / 60)}:${Math.floor((prop.z + 120) / 60)}`
       const list = groups.get(cell)
@@ -216,25 +337,40 @@ export function ValleyMesh() {
       if (!geo) continue
       meshes.push({ geo, kind, shadow: SOLID.has(kind) })
     }
-    return { materials, meshes, arches }
-  }, [maps])
+    const batches = new Map<string, Instance[]>()
+    for (const item of INSTANCES) {
+      const cell = `${item.asset}:${Math.floor((item.x + 120) / 60)}:${Math.floor((item.z + 120) / 60)}`
+      const list = batches.get(cell)
+      if (list) list.push(item)
+      else batches.set(cell, [item])
+    }
+    const kits: Array<{ key: string; geometry: BufferGeometry; material: MeshStandardMaterial; items: Instance[]; shadow: boolean }> = []
+    for (const [key, items] of batches) {
+      const asset = items[0].asset
+      const source = findMesh(gltf.scene, KIT[asset]?.node ?? asset)
+      if (!source) continue
+      const record = KIT[asset]
+      const material = materials[record?.material ?? 'wood'] ?? materials.wood
+      kits.push({ key, geometry: source.geometry, material, items, shadow: SHADOW.has(asset) })
+    }
+    return { materials, meshes, kits }
+  }, [gltf, maps])
 
   return (
     <group>
-      <Terrain />
-      <Street />
+      <Terrain maps={maps} />
       <Water />
       {built.meshes.map((mesh, i) => (
         <mesh key={i} geometry={mesh.geo} material={built.materials[mesh.kind] ?? built.materials.stone} castShadow={mesh.shadow} receiveShadow />
       ))}
-      {built.arches.map((arch, i) => (
-        <mesh key={`arch-${i}`} position={[arch.x, arch.y, arch.z]} rotation={[0, arch.ry ?? 0, 0]} material={built.materials.stone} castShadow>
-          <torusGeometry args={[arch.sx, arch.sy, 8, 18, Math.PI]} />
-        </mesh>
+      {built.kits.map((batch) => (
+        <KitBatch key={batch.key} geometry={batch.geometry} material={batch.material} items={batch.items} shadow={batch.shadow} />
       ))}
       {LIGHTS.map(([x, y, z], i) => (
-        <pointLight key={`lamp-${i}`} position={[x, y, z]} color="#ffc48a" intensity={9} distance={14} decay={2} />
+        <pointLight key={`lamp-${i}`} position={[x, y, z]} color="#ffc48a" intensity={12} distance={16} decay={2} />
       ))}
     </group>
   )
 }
+
+useGLTF.preload(KIT_FILE)

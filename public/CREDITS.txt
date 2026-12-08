@@ -10,10 +10,15 @@ Character GLB (optional / kit) — KayKit Adventurers by Kay Lousberg (CC0 1.0)
 Wizarding Wars original names, layout, and generated PBR characters
 are original to this project.
 
-Bellhollow Valley — original layout and geometry in src/data/valley.ts, drawn in Three.js.
+Bellhollow Valley — original layout in src/data/valley.ts.
+  Visual kit: public/models/kit.glb, authored in tools/build_kit.py (original geometry, this project).
+  Asset sizes, materials, and collision tags: src/data/kitManifest.ts.
   The older public/models/bellhollow.glb (tools/build_bellhollow.py) is not loaded.
-  public/minimap.png is generated from that manifest by tools/minimap.ts.
+  public/minimap.png is generated from the valley manifest by tools/minimap.ts.
   Generated textures (original, this project): public/textures/generated/
     plaster.jpg, clay.jpg, timber.jpg, dirt.jpg, grass.jpg, cloth.jpg, mark.jpg
-  Reused Poly Haven CC0 albedo maps: cobblestone_01, medieval_blocks_02, castle_wall_slates.
+  Reused Poly Haven CC0 maps:
+    cobblestone_01 albedo, normal, and roughness
+    medieval_blocks_02 albedo, normal, and roughness
+    castle_wall_slates albedo and normal
   No third-party meshes were added for the valley.

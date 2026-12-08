@@ -8,7 +8,11 @@ North is negative Z. The playable ground runs from −120 to +120 on both X and 
 
 ## What is on screen
 
-The live world is built in Three.js from that manifest (`src/game/scene/ValleyMesh.tsx`). It is not the older `public/models/bellhollow.glb`. Textures are the existing Poly Haven cobble, stone, and slate, plus the generated plaster, clay, timber, dirt, and grass. Sources are in `public/CREDITS.txt`.
+The live world is built in Three.js from that manifest (`src/game/scene/ValleyMesh.tsx`). Gameplay colliders stay the simplified boxes in `BELLHOLLOW_SOLIDS`. Visuals are instances of `public/models/kit.glb`, authored by `tools/build_kit.py` (Blender 5.2.5, no Draco). Each instance has an asset id, a transform, a variation, and a collision tag. `src/data/kitManifest.ts` records the node, meter size, material, and license. Glass, water, and a few thin structural pieces still use the box renderer. The older `public/models/bellhollow.glb` is not loaded.
+
+Color textures are sRGB. Stone, cobble, and slate normal maps, and the stone and cobble roughness maps, are non-color data. Architectural materials are not emissive. Lanterns are. Terrain blends grass, dirt, rock, and the road-network cobble in one shader, so paving follows the roads instead of a single street rectangle.
+
+Textures are the existing Poly Haven cobble, stone, and slate, plus the generated plaster, clay, timber, dirt, and grass. Sources are in `public/CREDITS.txt`.
 
 Districts: Whisperwood and the lodge (squad A), Crown Ridge quarry and the ruined watchtower (squad B), the market street with shop, inn, and bakery, the Old Cloister, the herb gardens and greenhouse, South Farm (squad D), and Millbank (squad C). The river has three bridges and a shallow ford, north to south: timber, stone, ford, mill. Playable water is about 0.45 m deep and slows movement to 65 percent. Glass, leaves, and water do not stop bolts. Stone and timber do.
 
@@ -22,24 +26,33 @@ The veil still pauses 40 s and shrinks for 8 s. The radii are 180, then 130, 88,
 
 Eye-height views use `#inspect-<name>`. Overhead is `#overview`. They were captured in headless Chrome with SwiftShader and are in `docs/bellhollow/`.
 
-| View | What it shows |
-| --- | --- |
-| Market | Cobbled street, plaster houses, clay roofs, stalls, a lamp |
-| Riverbank | Grass bank, the stream, a stone building, and the timber bridge |
-| Forest | Trees and a rock face on the Whisperwood edge |
-| Lodge | Timber room, table, window, shelf of bottles |
-| Inn | Plaster room and the arched door onto the street |
-| Mill | Timber room, table, and the stair |
-| Greenhouse | Planting beds, frame, and glass |
-| Bridge | The stone crossing and the water |
-| Overview | The whole 240 m square: forest, village, river, farm, mill |
+| View | What it shows | Kit assets in front of the camera |
+| --- | --- | --- |
+| Market | Cobbled street, plaster walls, windows, clay and slate roofs, stalls, barrels, a lantern | wall_plaster, roof_clay, roof_slate, window, stall, lantern, barrel, crate, arch, gable |
+| Apothecary | Plaster room, shelf, bottles, table, plank floor | wall_plaster, roof_slate, shelf, bottle, table, plank, window |
+| Riverbank | Cobble giving way to grass, the stream, houses, a rock, the timber bridge | wall_plaster, roof_clay, railing, rock_b, tree_c, gable |
+| Forest | Trunks and canopies, grass, a rock, cobble at the feet | tree_a, tree_b, tree_c and their trunks |
+| Lodge | Timber room, table, window, bottles | wall_timber, roof_slate, window, door, bottle, plank |
+| Inn | Plaster room and the door onto the street | wall_plaster, roof_clay, window, door, arch, table, bottle |
+| Mill | Timber room, table, and the stair | wall_timber, roof_slate, window, door, table, post |
+| Greenhouse | Planting beds, timber posts, and glass panes | crop, post, plus box glass |
+| Bridge | The stone crossing, rails, and the water | plank, railing, wall_plaster, roof_clay |
+| Quarry | Stone workshop, roofs, and the terrace | wall_stone, roof_slate, window, door, rock_b |
+| Ridge | Watchtower platform, rails, and the cliff | wall_stone, cliff, railing, arch |
+| Cloister | Stone court, columns, and the pool | wall_stone, column, arch, cliff |
+| Gallery | Upper walk and the stone rail | wall_stone, column, plank |
+| Farm | Farmhouse, clay roof, chimney | wall_plaster, roof_clay, chimney, table, bed |
+| Overview | The whole 240 m square | the same kit across every district |
+| Menu, sandbox | The valley behind the menus, not the old cloister | kit.glb |
+
+Every mesh in those views comes from `public/models/kit.glb` except glass and water, which stay simple boxes. Rebuild the kit with `blender --background --python tools/build_kit.py`.
 
 `npx tsx --test src/game/bellhollow.test.ts src/game/playtest.test.ts src/game/sandbox-controls.test.ts src/game/locomotion.test.ts` passed (22 tests): 16 clear spawns, two exits each, no sightline between the four starts, loot and loadout approaches clear, glass does not stop a bolt, the cloister gallery can be stood on, and the cart can be vaulted from the street.
 
-A 16-actor simulation for 120 steps cost 61.5 ms on this machine, about 0.51 ms per frame. That is the gameplay step, not the GPU. SwiftShader frame times are not reported as desktop performance. `renderer.info` read from the frame loop is not a draw-call count.
+A 16-actor simulation for 120 steps cost 41.5 ms on this machine, about 0.35 ms per frame. That is the gameplay step, not the GPU. SwiftShader frame times are not reported as desktop performance. `renderer.info` read from the frame loop is not a draw-call count. The kit is about 5,800 instances in about 200 instanced batches.
 
 ## Limits
 
-Buildings, trees, and furniture are modular boxes and arches with tiled textures. The valley is playable and dressed, and it is plainer than the painted concept: canopies are simple, closed houses are empty, and there is no distant mountain mesh outside the 240 m square. The old Blender village file is still on disk and is not loaded.
+The kit is original low-poly geometry, plainer than the painted concept. Closed houses that are not in the furnish list are empty shells. There is no distant mountain mesh outside the 240 m square. The old Blender village file is still on disk and is not loaded.
 
 There is no separate network session. Every fighter in a match shares one simulation.

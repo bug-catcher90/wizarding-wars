@@ -21,6 +21,24 @@ export type Prop = {
   rx?: number
   ry?: number
   rz?: number
+  /** False when a kit instance draws this footprint. The minimap still paints it. */
+  draw?: boolean
+}
+
+export type Instance = {
+  id: string
+  asset: string
+  x: number
+  y: number
+  z: number
+  sx: number
+  sy: number
+  sz: number
+  rx?: number
+  ry?: number
+  rz?: number
+  variation: number
+  collision: 'wall' | 'prop' | 'none'
 }
 
 export type Building = {
@@ -202,22 +220,164 @@ function blendDisc(x: number, z: number, cx: number, cz: number, r: number, targ
 
 export const BUILDINGS: Building[] = []
 export const PROPS: Prop[] = []
+export const INSTANCES: Instance[] = []
 export const BELLHOLLOW_SOLIDS: Collider[] = []
 export const LIGHTS: Array<[number, number, number]> = []
 export const BRIDGES: Bridge[] = []
-
-function box(k: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rot?: { rx?: number; ry?: number; rz?: number }) {
-  PROPS.push({ k, x, y, z, sx, sy, sz, ...rot })
-}
 
 function solid(x: number, z: number, w: number, d: number, base: number, h: number, extra?: Partial<Collider>) {
   BELLHOLLOW_SOLIDS.push({ x, z, w, d, base, h, ...extra })
 }
 
-function wall(x: number, z: number, w: number, d: number, base: number, top: number, k: string) {
+function place(
+  asset: string,
+  x: number,
+  y: number,
+  z: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  rot: { rx?: number; ry?: number; rz?: number } = {},
+  collision: Instance['collision'] = 'none',
+) {
+  const n = INSTANCES.length + 1
+  INSTANCES.push({
+    id: `${asset}-${n}`,
+    asset,
+    x,
+    y,
+    z,
+    sx,
+    sy,
+    sz,
+    ...rot,
+    variation: Math.abs(Math.round(x * 13 + z * 7 + y * 3)) % 3,
+    collision,
+  })
+}
+
+function tileFlat(asset: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, mw: number, md: number, rz = 0, collision: Instance['collision'] = 'none') {
+  const nx = Math.max(1, Math.round(sx / mw))
+  const nz = Math.max(1, Math.round(sz / md))
+  const tw = sx / nx
+  const td = sz / nz
+  const cos = Math.cos(rz)
+  const sin = Math.sin(rz)
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < nz; j++) {
+      const lx = -sx / 2 + tw * (i + 0.5)
+      const lz = -sz / 2 + td * (j + 0.5)
+      place(asset, x + lx * cos, y + lx * sin, z + lz, tw, sy, td, { rz }, collision)
+    }
+  }
+}
+
+function kitFor(k: string, x: number, y: number, z: number, sx: number, sy: number, sz: number) {
+  if (k === 'glass' || k === 'water' || k === 'dirt' || k === 'metal' || k === 'cobble' || k === 'plaster') return null
+  if (k === 'glow') return 'lantern'
+  if (k === 'bottle') return 'bottle'
+  if (k === 'wheat' || k === 'herb') return 'crop'
+  if (k === 'cloth') return sy < 0.12 ? null : 'awning'
+  if (k === 'leaf') return 'canopy'
+  if (k === 'clay' || k === 'slate') {
+    if (sy < 0.45 && sx < 0.7) return 'ridge'
+    if (sy < 0.55) return k === 'slate' ? 'roof_slate' : 'roof_clay'
+    return null
+  }
+  if (k === 'stone') {
+    if (Math.max(sx, sz) >= 6) return 'cliff'
+    if (sy > 1.5 && sy < 3.2 && sx < 1.05 && sz < 1.05) return 'chimney'
+    if (sy > 2.5 && sx < 1.1 && sz < 1.1) return 'column'
+    if (sy < 0.35 || sy > Math.max(sx, sz) * 1.6) return null
+    return Math.abs(Math.round(x + z)) % 2 === 0 ? 'rock_a' : 'rock_b'
+  }
+  if (k === 'timber') {
+    if (sy > 1.2 && sx < 0.55 && sz < 0.55) return 'post'
+    if (sy < 0.28) return 'plank'
+    return null
+  }
+  if (k === 'wood') {
+    if (sy < 0.24) return 'plank'
+    if (sy > 0.4 && sx > 0.45 && sz > 0.4 && sx < 2.8 && sz < 2.6 && y > 0) return 'crate'
+    return null
+  }
+  return null
+}
+
+function box(k: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rot?: { rx?: number; ry?: number; rz?: number }) {
+  const asset = kitFor(k, x, y, z, sx, sy, sz)
+  if (asset === 'roof_clay' || asset === 'roof_slate') {
+    tileFlat(asset, x, y, z, sx, sy, sz, 2, 2, rot?.rz ?? 0)
+    PROPS.push({ k, x, y, z, sx, sy, sz, ...rot, draw: false })
+    return
+  }
+  if (asset === 'ridge') {
+    tileFlat('ridge', x, y, z, Math.max(sx, 0.28), sy, sz, 2, 2, rot?.rz ?? 0)
+    PROPS.push({ k, x, y, z, sx, sy, sz, ...rot, draw: false })
+    return
+  }
+  if (asset === 'crop') {
+    tileFlat('crop', x, y, z, sx, sy, sz, 1.2, 0.8)
+    PROPS.push({ k, x, y, z, sx, sy, sz, ...rot, draw: false })
+    return
+  }
+  if (asset === 'plank') {
+    if (rot?.rx) place('plank', x, y, z, sx, sy, sz, rot, 'none')
+    else tileFlat('plank', x, y, z, sx, sy, sz, 1, 1, rot?.rz ?? 0)
+    PROPS.push({ k, x, y, z, sx, sy, sz, ...rot, draw: false })
+    return
+  }
+  if (asset) {
+    place(asset, x, y, z, sx, sy, sz, rot ?? {}, asset.startsWith('rock') || asset === 'cliff' ? 'prop' : 'none')
+    PROPS.push({ k, x, y, z, sx, sy, sz, ...rot, draw: false })
+    return
+  }
+  PROPS.push({ k, x, y, z, sx, sy, sz, ...rot, draw: true })
+}
+
+function wall(x: number, z: number, w: number, d: number, base: number, top: number, k: string, visual = true) {
   if (w < 0.25 || d < 0.25 || top - base < 0.2) return
-  box(k, x, (base + top) / 2, z, w, top - base, d)
+  const sy = top - base
+  const y = (base + top) / 2
+  PROPS.push({ k, x, y, z, sx: w, sy, sz: d, draw: false })
   solid(x, z, w, d, base, top)
+  if (!visual) return
+  if (Math.max(w, d) <= 0.7 && sy >= 1.4) {
+    place(k === 'stone' ? 'column' : 'post', x, y, z, Math.max(w, 0.2), sy, Math.max(d, 0.2), {}, 'wall')
+    return
+  }
+  if (sy <= 1.15 && Math.min(w, d) <= 0.4 && Math.max(w, d) >= 1.2) {
+    const alongX = w >= d
+    const length = alongX ? w : d
+    const n = Math.max(1, Math.round(length / 2))
+    const step = length / n
+    const ry = alongX ? 0 : Math.PI / 2
+    for (let i = 0; i < n; i++) {
+      const offset = -length / 2 + step * (i + 0.5)
+      place('railing', alongX ? x + offset : x, y, alongX ? z : z + offset, step, Math.max(sy, 0.8), 0.16, { ry }, 'none')
+    }
+    return
+  }
+  const asset = k === 'timber' ? 'wall_timber' : k === 'stone' ? 'wall_stone' : k === 'plaster' ? 'wall_plaster' : null
+  if (!asset) {
+    PROPS[PROPS.length - 1].draw = true
+    return
+  }
+  const alongX = w >= d
+  const length = alongX ? w : d
+  const thick = Math.max(0.28, alongX ? d : w)
+  const n = Math.max(1, Math.round(length / 2))
+  const rows = Math.max(1, Math.round(sy / 3))
+  const step = length / n
+  const rowH = sy / rows
+  const ry = alongX ? 0 : Math.PI / 2
+  for (let row = 0; row < rows; row++) {
+    for (let i = 0; i < n; i++) {
+      const offset = -length / 2 + step * (i + 0.5)
+      const py = base + rowH * (row + 0.5)
+      place(asset, alongX ? x + offset : x, py, alongX ? z : z + offset, step, rowH, thick, { ry }, 'wall')
+    }
+  }
 }
 
 function segments(a: number, b: number, cuts: number[], gap: number) {
@@ -265,16 +425,17 @@ function frameAround(x: number, y: number, z: number, along: 'x' | 'z', width: n
   const y0 = y - height / 2
   const y1 = y + height / 2
   if (along === 'x') {
-    wall(x - width / 2, z, t, proud, y0, y1, 'timber')
-    wall(x + width / 2, z, t, proud, y0, y1, 'timber')
-    wall(x, z, width, proud, y1 - t, y1 + 0.02, 'timber')
-    wall(x, z, width, proud, y0 - 0.02, y0 + t, 'timber')
+    wall(x - width / 2, z, t, proud, y0, y1, 'timber', false)
+    wall(x + width / 2, z, t, proud, y0, y1, 'timber', false)
+    wall(x, z, width, proud, y1 - t, y1 + 0.02, 'timber', false)
+    wall(x, z, width, proud, y0 - 0.02, y0 + t, 'timber', false)
   } else {
-    wall(x, z - width / 2, proud, t, y0, y1, 'timber')
-    wall(x, z + width / 2, proud, t, y0, y1, 'timber')
-    wall(x, z, proud, width, y1 - t, y1 + 0.02, 'timber')
-    wall(x, z, proud, width, y0 - 0.02, y0 + t, 'timber')
+    wall(x, z - width / 2, proud, t, y0, y1, 'timber', false)
+    wall(x, z + width / 2, proud, t, y0, y1, 'timber', false)
+    wall(x, z, proud, width, y1 - t, y1 + 0.02, 'timber', false)
+    wall(x, z, proud, width, y0 - 0.02, y0 + t, 'timber', false)
   }
+  place('window', x, y, z, Math.min(1.5, width + 0.15), Math.min(1.7, height + 0.1), 0.42, { ry: along === 'z' ? Math.PI / 2 : 0 }, 'none')
 }
 
 function rectDist(x: number, z: number, b: Building) {
@@ -328,18 +489,18 @@ function addFacade(
 ) {
   const thick = 0.52
   const spans = segments(a, b, doors, gap)
-  const place = (c0: number, c1: number, y0: number, y1: number, kind = k) => {
+  const course = (c0: number, c1: number, y0: number, y1: number, kind = k) => {
     const mid = (c0 + c1) / 2
     const span = c1 - c0
     if (axis === 'z') wall(fixed, mid, thick, span, y0, y1, kind)
     else wall(mid, fixed, span, thick, y0, y1, kind)
   }
   for (const [c0, c1] of spans) {
-    if (windows.length === 0) place(c0, c1, base, top)
+    if (windows.length === 0) course(c0, c1, base, top)
     else {
-      place(c0, c1, base, base + 1.05)
-      place(c0, c1, base + 2.4, top)
-      for (const [d0, d1] of segments(c0, c1, windows, 1.15)) place(d0, d1, base + 1.05, base + 2.4)
+      course(c0, c1, base, base + 1.05)
+      course(c0, c1, base + 2.4, top)
+      for (const [d0, d1] of segments(c0, c1, windows, 1.15)) course(d0, d1, base + 1.05, base + 2.4)
       for (const wx of windows) {
         if (wx <= c0 + 0.2 || wx >= c1 - 0.2) continue
         const y = base + 1.7
@@ -354,12 +515,17 @@ function addFacade(
     }
   }
   for (const door of doors) {
+    const px = axis === 'z' ? fixed : door
+    const pz = axis === 'z' ? door : fixed
+    const ry = axis === 'z' ? Math.PI / 2 : 0
     if (!openDoors.includes(door)) {
       if (axis === 'z') wall(fixed, door, thick, gap, base + 2.5, top, k)
       else wall(door, fixed, gap, thick, base + 2.5, top, k)
+      place('door', px, base + 1.15, pz, Math.min(gap, 1.5), 2.25, 0.42, { ry }, 'none')
     }
-    const crown = base + 2.35
-    box('arch', axis === 'z' ? fixed : door, crown - gap / 2, axis === 'z' ? door : fixed, gap / 2, 0.16, 0.2, { ry: axis === 'z' ? Math.PI / 2 : 0 })
+    const rise = gap / 2
+    place('arch', px, base + 2.35 - rise / 2, pz, gap, rise, 0.42, { ry }, 'none')
+    PROPS.push({ k: 'arch', x: px, y: base + 2.35 - rise / 2, z: pz, sx: gap, sy: rise, sz: 0.42, ry, draw: false })
   }
 }
 
@@ -388,6 +554,8 @@ function house(id: string, x0: number, z0: number, x1: number, z1: number, h: nu
     box(roofK, midX - (x1 - x0) / 4, y + h + rise / 2, midZ, len, 0.16, depth, { rz: slope })
     box(roofK, midX + (x1 - x0) / 4, y + h + rise / 2, midZ, len, 0.16, depth, { rz: -slope })
     box(roofK, midX, y + h + rise + 0.08, midZ, 0.28, 0.2, depth)
+    place('gable', midX, y + h + rise * 0.45, z0 - 0.15, x1 - x0, rise * 1.15, 0.4, { ry: Math.PI }, 'none')
+    place('gable', midX, y + h + rise * 0.45, z1 + 0.15, x1 - x0, rise * 1.15, 0.4, {}, 'none')
     solid(midX, midZ, x1 - x0 + 0.4, z1 - z0 + 0.4, y + h - 0.05, y + h + 0.15)
     box('wood', midX, y + 0.04, midZ, x1 - x0 - 1.3, 0.08, z1 - z0 - 1.3)
   }
@@ -400,34 +568,33 @@ function chimney(b: Building, x: number, z: number) {
 }
 
 function lamp(x: number, z: number, y: number) {
-  box('timber', x, y + 1.5, z, 0.12, 3, 0.12)
-  box('glow', x, y + 3.05, z, 0.28, 0.36, 0.28)
-  LIGHTS.push([x, y + 2.6, z])
+  place('post', x, y + 1.5, z, 0.16, 3, 0.16, {}, 'none')
+  place('lantern', x, y + 3.05, z, 0.32, 0.6, 0.32, {}, 'none')
+  PROPS.push({ k: 'glow', x, y: y + 3.05, z, sx: 0.32, sy: 0.6, sz: 0.32, draw: false })
+  LIGHTS.push([x, y + 2.7, z])
 }
 
 function table(x: number, y: number, z: number, sx = 1.6, sz = 0.9) {
-  box('wood', x, y + 0.42, z, sx, 0.08, sz)
-  box('timber', x - sx / 2 + 0.12, y + 0.2, z - sz / 2 + 0.1, 0.1, 0.4, 0.1)
-  box('timber', x + sx / 2 - 0.12, y + 0.2, z - sz / 2 + 0.1, 0.1, 0.4, 0.1)
-  box('timber', x - sx / 2 + 0.12, y + 0.2, z + sz / 2 - 0.1, 0.1, 0.4, 0.1)
-  box('timber', x + sx / 2 - 0.12, y + 0.2, z + sz / 2 - 0.1, 0.1, 0.4, 0.1)
+  place('table', x, y + 0.39, z, sx, 0.78, sz, {}, 'none')
+  PROPS.push({ k: 'wood', x, y: y + 0.39, z, sx, sy: 0.78, sz, draw: false })
 }
 
 function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles = 4) {
-  box('timber', x, y + 0.9, z, sx, 0.08, sz)
-  box('timber', x, y + 1.7, z, sx, 0.08, sz)
-  box('timber', x - sx / 2 + 0.06, y + 0.9, z, 0.08, 1.8, sz)
-  box('timber', x + sx / 2 - 0.06, y + 0.9, z, 0.08, 1.8, sz)
+  place('shelf', x, y + 0.95, z, Math.max(sx, 0.4), 1.9, Math.max(sz, 0.35), {}, 'none')
+  PROPS.push({ k: 'timber', x, y: y + 0.95, z, sx, sy: 1.9, sz, draw: false })
   for (let i = 0; i < bottles; i++) {
     const t = bottles === 1 ? 0.5 : i / (bottles - 1)
-    box('bottle', x - sx / 2 + 0.25 + t * (sx - 0.5), y + 1.95, z, 0.12, 0.28, 0.12)
+    const along = Math.max(sx, sz)
+    const px = sx >= sz ? x - sx / 2 + 0.25 + t * (sx - 0.5) : x
+    const pz = sz > sx ? z - sz / 2 + 0.25 + t * (sz - 0.5) : z
+    if (along < 0.4) continue
+    box('bottle', px, y + 1.95, pz, 0.16, 0.4, 0.16)
   }
 }
 
 function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
-  box('wood', x, y + 0.28, z, sx, 0.2, sz)
-  box('cloth', x, y + 0.46, z, sx - 0.08, 0.16, sz - 0.2)
-  box('cloth', x, y + 0.62, z - sz / 2 + 0.28, sx - 0.2, 0.18, 0.4)
+  place('bed', x, y + 0.35, z, sx, 0.7, sz, {}, 'none')
+  PROPS.push({ k: 'wood', x, y: y + 0.35, z, sx, sy: 0.7, sz, draw: false })
 }
 
 function furnish(b: Building) {
@@ -468,6 +635,8 @@ function furnish(b: Building) {
   } else if (b.id === 'apothecary') {
     shelf(84.4, y, 8, 0.4, 3, 6)
     shelf(94.2, y, 14, 0.4, 2.2, 4)
+    shelf(89, y, 6.2, 2.4, 0.4, 5)
+    table(89, y, 9.5, 1.5, 0.85)
     table(89, y, 14, 1.6, 0.85)
     box('cloth', 88, y + 0.02, 11, 3, 0.04, 3)
     table(88, y + 3, 8, 1.3, 0.7)
@@ -502,17 +671,29 @@ function furnish(b: Building) {
 
 function rock(x: number, z: number, w: number, d: number, h: number) {
   const y = groundY(x, z)
-  box('stone', x, y + h / 2, z, w, h, d)
+  const asset = Math.max(w, d) >= 6 ? 'cliff' : h > 2.4 ? 'rock_a' : 'rock_b'
+  const yaw = Math.max(w, d) >= 6 ? 0 : (Math.abs(Math.round(x * 3 + z)) % 5) * 0.18
+  place(asset, x, y + h / 2, z, w, h, d, { ry: yaw }, 'prop')
+  PROPS.push({ k: 'stone', x, y: y + h / 2, z, sx: w, sy: h, sz: d, draw: false })
   solid(x, z, w, d, y, y + h)
 }
 
+let treeCount = 0
+
 function tree(x: number, z: number, s = 1) {
   const y = groundY(x, z)
-  box('timber', x, y + 1.3 * s, z, 0.38 * s, 2.6 * s, 0.38 * s)
+  const kind = ['tree_a', 'tree_b', 'tree_c'][treeCount % 3]
+  treeCount++
+  const authored = kind === 'tree_c' ? 7.2 : kind === 'tree_b' ? 5.4 : 6.4
+  const wide = kind === 'tree_c' ? 4 : kind === 'tree_b' ? 2.8 : 3.4
+  const h = authored * s
+  const w = wide * s
+  const yaw = rnd(treeCount) * Math.PI * 2
+  place(kind, x, y + h / 2, z, w, h, w, { ry: yaw }, 'prop')
+  place(`${kind}_trunk`, x, y + h / 2, z, w, h, w, { ry: yaw }, 'prop')
   solid(x, z, 0.45 * s, 0.45 * s, y, y + 2.4 * s)
-  box('leaf', x, y + 3.3 * s, z, 2.4 * s, 2.2 * s, 2.4 * s)
-  box('leaf', x + 0.5 * s, y + 4.3 * s, z - 0.3 * s, 1.7 * s, 1.5 * s, 1.7 * s)
-  box('leaf', x - 0.4 * s, y + 2.6 * s, z + 0.4 * s, 1.5 * s, 1.3 * s, 1.5 * s)
+  PROPS.push({ k: 'timber', x, y: y + 1.2 * s, z, sx: 0.4 * s, sy: 2.4 * s, sz: 0.4 * s, draw: false })
+  PROPS.push({ k: 'leaf', x, y: y + h * 0.62, z, sx: w * 0.8, sy: h * 0.4, sz: w * 0.8, draw: false })
 }
 
 function loot(id: string, x: number, z: number, pool: LootSpot['pool'], district: string, bracket?: number): LootSpot {
@@ -529,7 +710,7 @@ function buildBridges() {
     const y = (terraced(spec.x - 14, spec.z) + terraced(spec.x + 14, spec.z)) / 2
     const bridge: Bridge = { ...spec, w: 22, d: 6.6, y }
     BRIDGES.push(bridge)
-    box('timber', spec.x, y - 0.06, spec.z, 20, 0.16, 4.4)
+    box(spec.id === 'stone' ? 'stone' : 'timber', spec.x, y - 0.06, spec.z, 20, 0.16, 4.4)
     wall(spec.x, spec.z - 2.45, 18, 0.35, y, y + 0.85, 'timber')
     wall(spec.x, spec.z + 2.45, 18, 0.35, y, y + 0.85, 'timber')
     lamp(spec.x - 8, spec.z + 2.2, y)
@@ -705,16 +886,24 @@ function buildVillage() {
   lamp(0, 28, groundY(0, 28))
   const stall = (x: number, z: number, w = 2.4) => {
     const y = groundY(x, z)
-    box('wood', x, y + 0.42, z, w * 0.7, 0.1, 0.7)
-    box('cloth', x, y + 2.15, z, w, 0.08, 1.5)
-    box('timber', x - w / 2 + 0.08, y + 1.05, z - 0.6, 0.1, 2.1, 0.1)
-    box('timber', x + w / 2 - 0.08, y + 1.05, z - 0.6, 0.1, 2.1, 0.1)
-    box('timber', x - w / 2 + 0.08, y + 1.05, z + 0.6, 0.1, 2.1, 0.1)
-    box('timber', x + w / 2 - 0.08, y + 1.05, z + 0.6, 0.1, 2.1, 0.1)
+    place('stall', x, y + 1.15, z, w, 2.3, 1.6, { ry: x > 0 ? Math.PI : 0 }, 'none')
+    PROPS.push({ k: 'wood', x, y: y + 1.15, z, sx: w, sy: 2.3, sz: 1.6, draw: false })
   }
   stall(-4.8, 30)
   stall(6.6, 22)
   stall(6.2, 44, 2.1)
+  const clutter: Array<[string, number, number, number]> = [
+    ['barrel', 7.4, 36, 0],
+    ['barrel', 7.8, 36.7, 0.6],
+    ['crate', -6.4, 38, 0.4],
+    ['crate', -6.8, 18, 1.2],
+    ['barrel', -5.6, 46, 0.2],
+  ]
+  for (const [asset, cx, cz, ry] of clutter) {
+    const cy = groundY(cx, cz)
+    const tall = asset === 'barrel' ? 0.9 : 0.75
+    place(asset, cx, cy + tall / 2, cz, asset === 'barrel' ? 0.7 : 0.9, tall, asset === 'barrel' ? 0.7 : 0.9, { ry }, 'none')
+  }
   const fy = groundY(-8, 21)
   box('stone', -8, fy + 0.35, 21, 2.2, 0.7, 2.2)
   box('water', -8, fy + 0.72, 21, 1.3, 0.12, 1.3)
@@ -771,8 +960,8 @@ function buildDressing() {
   MANTLE_LEDGE.h = mantleY + 2.2
 
   const cartY = groundY(0, 54)
-  box('wood', 0, cartY + 0.55, 54, 2.1, 0.7, 1.15)
-  box('timber', 0, cartY + 0.22, 54.35, 2.2, 0.16, 0.16)
+  place('cart', 0, cartY + 0.62, 54, 2.2, 1.25, 1.3, {}, 'none')
+  PROPS.push({ k: 'wood', x: 0, y: cartY + 0.62, z: 54, sx: 2.2, sy: 1.25, sz: 1.3, draw: false })
   solid(0, 54, 2.2, 1.3, cartY, cartY + 1.1, { climb: true })
   VAULT_CART.h = cartY + 1.1
 
@@ -952,6 +1141,18 @@ const KIND_RGB: Record<string, [number, number, number]> = {
   water: [58, 132, 176],
   glow: [232, 164, 78],
   dirt: [150, 116, 72],
+}
+
+/** Splat weights for the terrain shader: paving, grass, dirt. Rock comes from slope. */
+export function terrainWeights(x: number, z: number): [number, number, number] {
+  const path = 1 - smooth(2.3, 4.6, pathDist(x, z))
+  const river = 1 - smooth(5.1, 12.5, riverDist(x, z))
+  const y = groundY(x, z)
+  const farm = z > 72 && x < -28 ? 0.7 : 0
+  const dirt = clamp(river * 0.9 + farm * 0.5 + (y < 1.15 ? 0.4 : 0), 0, 1)
+  const pave = path * (1 - river * 0.85)
+  const grass = clamp((1 - pave) * (1 - dirt * 0.7), 0, 1)
+  return [pave, grass, dirt]
 }
 
 export function propColor(kind: string): [number, number, number] {

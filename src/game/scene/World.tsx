@@ -305,7 +305,7 @@ function CameraRig({ engine }: { engine: GameEngine }) {
       calls: info.calls,
       triangles: info.triangles,
     }
-    state.gl.toneMappingExposure = 0.98
+    state.gl.toneMappingExposure = 1.05
     const fog = state.scene.fog as { near: number; far: number } | null
     if (engine.overview) {
       camera.far = 1400
@@ -381,8 +381,8 @@ function Sky({ engine }: { engine: GameEngine }) {
     <>
       <color attach="background" args={['#b7cbe0']} />
       <fog attach="fog" args={['#c5d4e6', 140, 520]} />
-      <hemisphereLight args={['#e7f2fb', '#8a6e4e', 0.72]} />
-      <ambientLight intensity={0.28} color="#fff6ea" />
+      <hemisphereLight args={['#e7f2fb', '#8a6e4e', 0.92]} />
+      <ambientLight intensity={0.36} color="#fff6ea" />
       <BellhollowVillage engine={engine} />
     </>
   )
@@ -402,7 +402,7 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
       {engine.mode !== 'duel' && <TrapsView engine={engine} />}
       {engine.mode !== 'duel' && <ZoneRing engine={engine} />}
       <EffectComposer enableNormalPass={false} multisampling={0}>
-        <Bloom luminanceThreshold={0.72} intensity={engine.mode === 'duel' ? 0.55 : 0.42} mipmapBlur luminanceSmoothing={0.2} />
+        <Bloom luminanceThreshold={0.86} intensity={engine.mode === 'duel' ? 0.4 : 0.28} mipmapBlur luminanceSmoothing={0.2} />
         <Vignette eskil={false} offset={0.22} darkness={0.62} />
         <SMAA />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
