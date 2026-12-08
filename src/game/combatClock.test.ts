@@ -55,13 +55,22 @@ test('a basic bolt releases 0.05s after the press and the next release is 0.40s 
   assert.fail('second bolt did not release')
 })
 
-test('a flicker attack keeps the tenth-second gap and does not spray by itself', () => {
+test('flicker attacks spray while held, and basic bolt keeps the training timing', () => {
   const ember = specFor('ember', 'flicker')
   assert.ok(ember)
-  assert.equal(ember.auto, false)
-  assert.ok(Math.abs(ember.recovery - 0.1) < 1e-6)
+  assert.equal(ember.auto, true)
+  assert.equal(ember.charge, 0)
+  assert.ok(Math.abs(ember.interval - 0.1) < 1e-6)
+  const spire = specFor('arc', 'spire')
+  assert.equal(spire?.auto, false)
+  assert.equal(spire?.charge, 0)
+  const astral = specFor('rend', 'astral')
+  assert.equal(astral?.auto, false)
+  assert.ok((astral?.charge ?? 0) > 0.7)
   const bolt = specFor('basic-bolt', 'flicker')
-  assert.equal(bolt?.auto, true)
+  assert.equal(bolt?.auto, false)
+  assert.equal(bolt?.magazine, 0)
+  assert.ok(Math.abs((bolt?.interval ?? 0) - 0.4) < 1e-6)
 })
 
 test('flicker fires immediately and then every tenth of a second from one magazine', () => {
@@ -127,9 +136,11 @@ test('cancelling a reload leaves the magazine unchanged', () => {
   clock = cancelReload(clock)
   clock = advanceClock(clock, 2).clock
   assert.equal(clock.mag, 1)
-  clock = startReload(clock, 1.6, 4)
+  clock = startReload(clock, 1.6, 4, 2)
   for (let i = 0; i < 160; i++) clock = advanceClock(clock, 0.01).clock
-  assert.equal(clock.mag, 4)
+  assert.equal(clock.mag, 3)
+  const dry = startReload({ ...clock, mag: 3 }, 1.6, 4, 0)
+  assert.equal(dry.reloadAt, 0)
 })
 
 test('switching drops a buffered cast', () => {

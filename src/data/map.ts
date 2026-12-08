@@ -185,6 +185,48 @@ export function headClearance(x: number, z: number, r: number, feet: number) {
   return room
 }
 
+function slab(p0: number, p1: number, min: number, max: number, tmin: number, tmax: number) {
+  const d = p1 - p0
+  if (Math.abs(d) < 1e-8) {
+    if (p0 < min || p0 > max) return null
+    return { tmin, tmax }
+  }
+  let a = (min - p0) / d
+  let b = (max - p0) / d
+  if (a > b) {
+    const swap = a
+    a = b
+    b = swap
+  }
+  const nextMin = Math.max(tmin, a)
+  const nextMax = Math.min(tmax, b)
+  if (nextMin > nextMax) return null
+  return { tmin: nextMin, tmax: nextMax }
+}
+
+/**
+ * Earliest solid hit along a segment, as a 0–1 fraction.
+ * A bolt that jumps a thin wall in one step still hits the wall.
+ */
+export function sweepBlocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  let best: number | null = null
+  for (const c of solids) {
+    if (c.pass) continue
+    const top = c.h ?? 40
+    const bottom = c.base ?? 0
+    let span = slab(x0, x1, c.x - c.w / 2, c.x + c.w / 2, 0, 1)
+    if (!span) continue
+    span = slab(y0, y1, bottom, top, span.tmin, span.tmax)
+    if (!span) continue
+    span = slab(z0, z1, c.z - c.d / 2, c.z + c.d / 2, span.tmin, span.tmax)
+    if (!span) continue
+    if (span.tmin < 0 || span.tmin > 1) continue
+    if (best == null || span.tmin < best) best = span.tmin
+  }
+  if (best == null) return null
+  return { t: best, x: x0 + (x1 - x0) * best, y: y0 + (y1 - y0) * best, z: z0 + (z1 - z0) * best }
+}
+
 /** Stone, timber, and frames stop a bolt. Glass, leaves, cloth, and water do not. */
 export function shotBlocked(x: number, z: number, y: number) {
   for (const c of solids) {

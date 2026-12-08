@@ -115,6 +115,8 @@ export function LookingGlass() {
   const look = useGame((s) => s.appearance)
   const loadout = useGame((s) => s.wardrobe)
   const equipped = useGame((s) => s.equipped)
+  const carried = useGame((s) => s.spells.wands)
+  const setCarriedWand = useGame((s) => s.setCarriedWand)
   const owned = useGame((s) => s.owned)
   const level = useGame((s) => s.level)
   const picks = useGame((s) => s.talentPicks)
@@ -123,6 +125,7 @@ export function LookingGlass() {
   const equipGear = useGame((s) => s.equipGear)
   const [yaw, setYaw] = useState(0)
   const [openSlot, setOpenSlot] = useState<GearSlotId | null>(null)
+  const [wandHand, setWandHand] = useState<0 | 1>(0)
   const [hoverId, setHoverId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [stance, setStance] = useState<Stance>('stand')
@@ -287,28 +290,35 @@ export function LookingGlass() {
       </header>
 
       <div className={`lg-wand ${openSlot ? 'gone' : ''}`}>
-        <button
-          className={`lg-slot ${equipped.wand ? 'filled' : 'empty'}`}
-          onClick={() => {
-            sfx.ui()
-            setNotice('')
-            setHoverId(null)
-            setOpenSlot('wand')
-          }}
-        >
-          <div className="lg-slot-label">Wand</div>
-          <div className="lg-slot-face">
-            <WandGlyph />
-          </div>
-          <span className="lg-slot-name">{equipped.wand ? GEAR_BY_ID[equipped.wand]?.name : 'Empty'}</span>
-        </button>
+        {([0, 1] as const).map((hand) => {
+          const id = carried[hand]?.gearId
+          return (
+            <button
+              key={hand}
+              className={`lg-slot ${id ? 'filled' : 'empty'}`}
+              onClick={() => {
+                sfx.ui()
+                setNotice('')
+                setHoverId(null)
+                setWandHand(hand)
+                setOpenSlot('wand')
+              }}
+            >
+              <div className="lg-slot-label">{hand === 0 ? 'First wand' : 'Second wand'}</div>
+              <div className="lg-slot-face">
+                <WandGlyph />
+              </div>
+              <span className="lg-slot-name">{id ? GEAR_BY_ID[id]?.name : 'Empty'}</span>
+            </button>
+          )
+        })}
       </div>
       <div className={`lg-slots left ${openSlot ? 'gone' : ''}`}>{slotCards(LEFT_SLOTS)}</div>
       <div className={`lg-slots right ${openSlot ? 'gone' : ''}`}>{slotCards(RIGHT_SLOTS)}</div>
 
       {openSlot && (
         <aside className="lg-rail catalog">
-          <h3>{GEAR_LABEL[openSlot]}</h3>
+          <h3>{openSlot === 'wand' ? (wandHand === 0 ? 'First wand' : 'Second wand') : GEAR_LABEL[openSlot]}</h3>
           {notice && <p className="lg-note">{notice}</p>}
           <div className="lg-tiles gear-picks">
             <button
@@ -319,7 +329,7 @@ export function LookingGlass() {
               onMouseLeave={() => setHoverId((id) => (id === 'none' ? null : id))}
               onFocus={() => setHoverId('none')}
               onClick={() => {
-                const reason = equipGear(openSlot, null)
+                const reason = openSlot === 'wand' ? setCarriedWand(wandHand, null) : equipGear(openSlot, null)
                 setNotice(reason ?? '')
                 setHoverId('none')
                 if (reason) sfx.ui()
@@ -331,7 +341,7 @@ export function LookingGlass() {
             {gearForSlot(openSlot)
               .filter((item) => owned.includes(item.id))
               .map((item) => {
-                const on = equipped[openSlot] === item.id
+                const on = openSlot === 'wand' ? carried[wandHand]?.gearId === item.id : equipped[openSlot] === item.id
                 const locked = level < item.level
                 const icon = item.visual ? ASSET_BY_ID[item.visual]?.icon : null
                 return (
@@ -344,7 +354,7 @@ export function LookingGlass() {
                     onMouseLeave={() => setHoverId((id) => (id === item.id ? null : id))}
                     onFocus={() => setHoverId(item.id)}
                     onClick={() => {
-                      const reason = equipGear(openSlot, item.id)
+                      const reason = openSlot === 'wand' ? setCarriedWand(wandHand, item.id) : equipGear(openSlot, item.id)
                       setNotice(reason ?? '')
                       setHoverId(item.id)
                       if (reason) sfx.ui()
@@ -368,7 +378,7 @@ export function LookingGlass() {
       )}
 
       {hover && openSlot && (
-        <GearReadout item={hover} equipped={equipped[openSlot] === hover.id} locked={level < hover.level} notice={notice} />
+        <GearReadout item={hover} equipped={openSlot === 'wand' ? carried[wandHand]?.gearId === hover.id : equipped[openSlot] === hover.id} locked={level < hover.level} notice={notice} />
       )}
 
       <p className={`lg-summary ${openSlot ? 'gone' : ''}`}>

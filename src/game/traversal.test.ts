@@ -3,7 +3,8 @@ import test from 'node:test'
 import { BALANCE } from '../data/balance.ts'
 import { BUILDINGS, ENTRANCES, groundY, type Entrance } from '../data/bellhollow.ts'
 import { BELLHOLLOW_SOLIDS, INSTANCES } from '../data/valley.ts'
-import { headClearance, moveBody, standOn } from '../data/map.ts'
+import { BELLHOLLOW_VIEWS } from '../data/bellhollow.ts'
+import { headClearance, moveBody, shotBlocked, standOn, sweepBlocked } from '../data/map.ts'
 
 const BODY = BALANCE.body
 
@@ -218,6 +219,24 @@ test('the shop loft door opens onto the balcony', () => {
   const back = walk(outside, inside, 0.14, BODY.stand, loft)
   assert.ok(back.ok, `balcony entry blocked at ${back.x.toFixed(2)},${back.z.toFixed(2)}`)
   assert.ok(Math.abs(back.feet - loft) < 0.2, `fell to ${back.feet.toFixed(2)}`)
+})
+
+test('a fast bolt still hits a thin wall between samples', () => {
+  const wall = BELLHOLLOW_SOLIDS.find((solid) => solid.w < 0.7 && solid.d > 2 && (solid.h ?? 0) > 2 && !solid.pass)
+  assert.ok(wall)
+  const y = (wall!.base ?? 0) + 1.2
+  const start = wall!.x - wall!.w / 2 - 3
+  const end = wall!.x + wall!.w / 2 + 3
+  const hit = sweepBlocked(start, y, wall!.z, end, y, wall!.z)
+  assert.ok(hit, 'the segment missed the wall')
+  assert.ok(hit!.t > 0.05 && hit!.t < 0.95)
+  assert.ok(shotBlocked(hit!.x, hit!.z, hit!.y))
+})
+
+test('the cloister inspection camera is not inside a wall', () => {
+  const view = BELLHOLLOW_VIEWS.cloister
+  const eye = (view.y ?? groundY(view.x, view.z)) + BALANCE.body.eye
+  assert.equal(shotBlocked(view.x, view.z, eye), false)
 })
 
 test('church doors stay centered and the watchtower passage keeps its width', () => {

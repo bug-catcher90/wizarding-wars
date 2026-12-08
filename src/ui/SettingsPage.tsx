@@ -157,6 +157,17 @@ export function SettingsPage() {
               ))}
             </div>
           </Row>
+          <Row label="Field of view" hint="The shoulder camera stays at 45 unless you change this.">
+            <input
+              type="range"
+              min={40}
+              max={75}
+              step={1}
+              value={settings.fov}
+              onChange={(e) => setSettings({ fov: Number(e.target.value) })}
+            />
+            <b>{Math.round(settings.fov)}</b>
+          </Row>
           <Row label="Look sensitivity" hint="How far the camera turns for a given mouse move in a match.">
             <input
               type="range"

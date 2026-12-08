@@ -3,10 +3,13 @@ import { useRef } from 'react'
 import { type DirectionalLight } from 'three'
 import { BELLHOLLOW_VIEWS } from '../../data/bellhollow'
 import type { GameEngine } from '../engine'
+import { useCanvasQuality } from '../graphics'
 import { ValleyMesh } from './ValleyMesh'
 
 function Sun({ engine }: { engine: GameEngine }) {
   const light = useRef<DirectionalLight>(null)
+  const quality = useCanvasQuality()
+  const shadow = quality.shadowSize || 512
   useFrame(() => {
     const sun = light.current
     if (!sun) return
@@ -23,9 +26,9 @@ function Sun({ engine }: { engine: GameEngine }) {
       ref={light}
       intensity={2.55}
       color="#fff6e4"
-      castShadow
-      shadow-mapSize-width={2048}
-      shadow-mapSize-height={2048}
+      castShadow={quality.shadows}
+      shadow-mapSize-width={shadow}
+      shadow-mapSize-height={shadow}
       shadow-camera-near={2}
       shadow-camera-far={110}
       shadow-camera-left={-42}

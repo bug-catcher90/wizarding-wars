@@ -124,6 +124,7 @@ type Store = {
   setWardrobe: (loadout: WardrobeLoadout) => void
   resetWardrobe: (hat?: boolean) => void
   equipGear: (slot: GearSlotId, id: string | null) => string | null
+  setCarriedWand: (index: 0 | 1, id: string | null) => string | null
   setSpellLoadout: (spells: SpellLoadout) => string | null
   openMysteryBox: (openId: string) => { ok: boolean; reason?: string; receipt?: BoxReceipt }
   buyBox: (purchaseId: string) => Promise<{ ok: boolean; reason?: string }>
@@ -400,8 +401,35 @@ export const useGame = create<Store>()(
         set(fromAccount(account, get().wardrobe))
       },
       equipGear: (slot, id) => {
-        const next = equipOwned(accountOf(get()), id, slot)
+        const current = accountOf(get())
+        if (slot === 'wand') return get().setCarriedWand(0, id)
+        const next = equipOwned(current, id, slot)
         if (!next.ok) return next.reason ?? 'Cannot equip.'
+        set(fromAccount(next.account, get().wardrobe))
+        return null
+      },
+      setCarriedWand: (index, gearId) => {
+        const account = accountOf(get())
+        const wands: SpellLoadout['wands'] = [account.spells.wands[0], account.spells.wands[1]]
+        if (gearId == null) {
+          wands[index] = null
+          if (index === 0) {
+            wands[0] = wands[1]
+            wands[1] = null
+          }
+        } else {
+          const other = index === 0 ? 1 : 0
+          if (wands[other]?.gearId === gearId) return 'That wand is already carried.'
+          const prev = wands[index]
+          const slots = prev?.slots ?? wands[0]?.slots ?? ['ember', 'rime', 'skybind', 'rift-step']
+          wands[index] = {
+            instanceId: prev?.gearId === gearId ? prev.instanceId : `carry-${gearId}-${index}`,
+            gearId,
+            slots: [slots[0], slots[1], slots[2], slots[3]],
+          }
+        }
+        const next = assignSpells(account, { wands })
+        if (!next.ok) return next.reason ?? 'Cannot carry that wand.'
         set(fromAccount(next.account, get().wardrobe))
         return null
       },
@@ -465,7 +493,8 @@ export const useGame = create<Store>()(
         }
         const level = Math.min(MAX_LEVEL, Math.max(1, Math.round(p.level ?? 1)))
         const talentPicks = sanitizePicks(p.talentPicks, level)
-        const savedSpells = readSpellLoadout(p.spells)
+        const ownedWands = owned.filter((id) => GEAR_BY_ID[id]?.slot === 'wand')
+        const savedSpells = readSpellLoadout(p.spells, { equippedWand: equipped.wand, ownedWands })
         return {
           ...current,
           ...p,

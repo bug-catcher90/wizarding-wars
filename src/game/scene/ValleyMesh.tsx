@@ -1,4 +1,5 @@
 import { useGLTF, useTexture } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   BoxGeometry,
@@ -21,6 +22,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { KIT, KIT_FILE } from '../../data/kitManifest'
 import { groundY, INSTANCES, LIGHTS, PROPS, RIVER, terrainWeights, type Instance, type Prop } from '../../data/valley'
+import { useCanvasQuality } from '../graphics'
 
 function stamp(tex: Texture, color = true) {
   tex.wrapS = tex.wrapT = RepeatWrapping
@@ -172,6 +174,29 @@ function Terrain({ maps }: { maps: Record<string, Texture> }) {
 }
 
 function Water() {
+  const material = useMemo(() => {
+    const mat = new MeshStandardMaterial({ color: '#3e92c2', transparent: true, opacity: 0.72, roughness: 0.18, metalness: 0.08 })
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = { value: 0 }
+      mat.userData.shader = shader
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vFlow;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vFlow;\nuniform float uTime;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           float ripple = sin(vFlow.x * 0.45 + uTime * 1.3) * sin(vFlow.z * 0.28 - uTime * 0.8);
+           diffuseColor.rgb += vec3(0.06, 0.09, 0.07) * ripple;`,
+        )
+    }
+    return mat
+  }, [])
+  useFrame(({ clock }) => {
+    const shader = material.userData.shader as { uniforms: { uTime: { value: number } } } | undefined
+    if (shader) shader.uniforms.uTime.value = clock.elapsedTime
+  })
   const geo = useMemo(() => {
     const half = 5
     const positions: number[] = []
@@ -198,11 +223,14 @@ function Water() {
     g.computeVertexNormals()
     return g
   }, [])
-  return (
-    <mesh geometry={geo}>
-      <meshStandardMaterial color="#3e92c2" transparent opacity={0.72} roughness={0.18} metalness={0.08} />
-    </mesh>
-  )
+  return <mesh geometry={geo} material={material} />
+}
+
+function keepPlant(item: Instance, foliage: number) {
+  if (foliage >= 0.99) return true
+  if (!item.asset.startsWith('tree') && item.asset !== 'canopy') return true
+  const n = Math.sin(item.x * 12.9898 + item.z * 78.233) * 43758.5453
+  return n - Math.floor(n) < foliage
 }
 
 const SOLID = new Set(['stone', 'plaster', 'timber', 'clay', 'slate', 'wood', 'dirt', 'cobble'])
@@ -234,6 +262,7 @@ function KitBatch({ geometry, material, items, shadow }: { geometry: BufferGeome
 }
 
 export function ValleyMesh() {
+  const foliage = useCanvasQuality().foliage
   const gltf = useGLTF(KIT_FILE)
   const maps = useTexture({
     plaster: '/textures/generated/plaster.jpg',
@@ -349,9 +378,11 @@ export function ValleyMesh() {
       {built.meshes.map((mesh, i) => (
         <mesh key={i} geometry={mesh.geo} material={built.materials[mesh.kind] ?? built.materials.stone} castShadow={mesh.shadow} receiveShadow />
       ))}
-      {built.kits.map((batch) => (
-        <KitBatch key={batch.key} geometry={batch.geometry} material={batch.material} items={batch.items} shadow={batch.shadow} />
-      ))}
+      {built.kits.map((batch) => {
+        const items = batch.items.filter((item) => keepPlant(item, foliage))
+        if (items.length === 0) return null
+        return <KitBatch key={`${batch.key}:${items.length}`} geometry={batch.geometry} material={batch.material} items={items} shadow={batch.shadow} />
+      })}
       {LIGHTS.map(([x, y, z], i) => (
         <pointLight key={`lamp-${i}`} position={[x, y, z]} color="#ffc48a" intensity={12} distance={16} decay={2} />
       ))}

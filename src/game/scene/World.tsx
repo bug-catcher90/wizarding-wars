@@ -2,10 +2,11 @@ import { EffectComposer, Bloom, Vignette, SMAA, ToneMapping } from '@react-three
 import { ToneMappingMode } from 'postprocessing'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PointLight, Vector3 } from 'three'
+import { BackSide, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, PointLight, SphereGeometry, Vector3 } from 'three'
 import { BALANCE } from '../../data/balance'
 import { lastBlocker, shotBlocked, standOn, worldSolids } from '../../data/map'
 import { BELLHOLLOW_VIEWS, groundY } from '../../data/bellhollow'
+import { useGame } from '../../state/store'
 import { BellhollowVillage } from './Bellhollow'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
@@ -299,7 +300,12 @@ function CameraRig({ engine }: { engine: GameEngine }) {
   const { camera } = useThree()
   const booted = useRef(false)
   useFrame((state, dt) => {
-    engine.step(dt)
+    if (!document.hidden && !engine.simPaused && !engine.mapOpen) engine.step(dt)
+    const fov = useGame.getState().settings.fov
+    if (camera instanceof PerspectiveCamera && Math.abs(camera.fov - fov) > 0.1) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
     const info = state.gl.info.render
     ;(globalThis as { __WW_FRAME?: { calls: number; triangles: number } }).__WW_FRAME = {
       calls: info.calls,
@@ -318,12 +324,12 @@ function CameraRig({ engine }: { engine: GameEngine }) {
       camera.lookAt(0, 0, 0)
       return
     }
-    if (camera.far > 600) {
-      camera.far = 520
+    if (camera.far > 1100) {
+      camera.far = 980
       camera.updateProjectionMatrix()
       if (fog) {
-        fog.near = 140
-        fog.far = 520
+        fog.near = 240
+        fog.far = 860
       }
     }
     const view = engine.view ? BELLHOLLOW_VIEWS[engine.view] : undefined
@@ -376,11 +382,38 @@ function CameraRig({ engine }: { engine: GameEngine }) {
   return null
 }
 
+function SkyDome() {
+  const ref = useRef<Mesh>(null)
+  const { camera } = useThree()
+  const geometry = useMemo(() => {
+    const geo = new SphereGeometry(420, 20, 12)
+    const pos = geo.attributes.position
+    const colors = new Float32Array(pos.count * 3)
+    for (let i = 0; i < pos.count; i++) {
+      const h = Math.min(1, Math.max(0, (pos.getY(i) / 420 + 0.08) / 0.55))
+      colors[i * 3] = 0.93 + (0.40 - 0.93) * h
+      colors[i * 3 + 1] = 0.84 + (0.58 - 0.84) * h
+      colors[i * 3 + 2] = 0.72 + (0.82 - 0.72) * h
+    }
+    geo.setAttribute('color', new Float32BufferAttribute(colors, 3))
+    return geo
+  }, [])
+  useFrame(() => {
+    ref.current?.position.copy(camera.position)
+  })
+  return (
+    <mesh ref={ref} geometry={geometry} frustumCulled={false} renderOrder={-1}>
+      <meshBasicMaterial vertexColors side={BackSide} depthWrite={false} fog={false} />
+    </mesh>
+  )
+}
+
 function Sky({ engine }: { engine: GameEngine }) {
   return (
     <>
-      <color attach="background" args={['#b7cbe0']} />
-      <fog attach="fog" args={['#c5d4e6', 140, 520]} />
+      <color attach="background" args={['#c5d6e6']} />
+      <fog attach="fog" args={['#c5d4e6', 240, 860]} />
+      <SkyDome />
       <hemisphereLight args={['#e7f2fb', '#8a6e4e', 0.92]} />
       <ambientLight intensity={0.36} color="#fff6ea" />
       <BellhollowVillage engine={engine} />

@@ -290,7 +290,7 @@ export function WarLobby() {
     useGame.getState().cancelQueue()
   }
 
-  const status = arrived < 2 ? 'Searching for a match' : 'Waiting for others'
+  const status = 'Local bots are taking the empty desks'
 
   return (
     <Stage>
@@ -356,7 +356,17 @@ export function WarLobby() {
           <p>Bracket {bracket.name} · tier {bracket.gearTier} gear</p>
           <p>{groups(mode, arrived)}</p>
           {counting ? <strong className="counting">{left}</strong> : <strong>{status}</strong>}
-          {counting && <p className="war-wait">Starting</p>}
+          <p className="war-wait">{counting ? 'The local match is starting.' : 'This courtyard is on your machine. No one else is connected.'}</p>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.confirm()
+              useGame.setState({ queueArrived: 16 })
+              useGame.getState().startMatch()
+            }}
+          >
+            Start local match
+          </button>
           <button type="button" onClick={cancel}>
             Cancel
           </button>

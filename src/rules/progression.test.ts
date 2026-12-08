@@ -64,18 +64,31 @@ test('owned gear can be equipped and level-locked gear cannot', () => {
   assert.ok(notes.after.health >= BALANCE.base.health)
 })
 
-test('four spell slots accept any catalog spell and reject unknown ones', () => {
-  const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
-  const bad = assignSpells(account, { slots: ['ember', 'not-a-spell', null, null] })
+test('each carried wand has four free slots and a duplicate wand is rejected', () => {
+  const account = { ...freshAccount(STARTER_IDS, DEFAULT_SPELLS), owned: [...freshAccount(STARTER_IDS, DEFAULT_SPELLS).owned, 'thorn-wand'] }
+  const bad = assignSpells(account, { wands: [{ instanceId: 'a', gearId: 'ember-wand', slots: ['ember', 'not-a-spell', null, null] }, null] })
   assert.equal(bad.ok, false)
-  const good = assignSpells(account, { slots: ['arc', 'skybind', 'gale-leap', 'prism-wall'] })
+  const good = assignSpells(account, {
+    wands: [
+      { instanceId: 'a', gearId: 'ember-wand', slots: ['arc', 'skybind', 'gale-leap', 'prism-wall'] },
+      { instanceId: 'b', gearId: 'thorn-wand', slots: ['rime', 'rift-step', null, null] },
+    ],
+  })
   assert.equal(good.ok, true)
-  assert.equal(good.account.spells.slots[0], 'arc')
-  assert.equal(good.account.spells.slots[3], 'prism-wall')
-  assert.equal(good.account.spells.slots.length, 4)
+  assert.equal(good.account.spells.wands[0]?.slots[0], 'arc')
+  assert.equal(good.account.spells.wands[0]?.slots[3], 'prism-wall')
+  assert.equal(good.account.spells.wands[1]?.slots[0], 'rime')
+  assert.equal(good.account.equipped.wand, 'ember-wand')
+  const same = assignSpells(good.account, {
+    wands: [
+      good.account.spells.wands[0],
+      { instanceId: 'c', gearId: 'ember-wand', slots: [null, null, null, null] },
+    ],
+  })
+  assert.equal(same.ok, false)
 })
 
-test('an older two-set save keeps the first four slots', () => {
+test('an older shared save is copied onto both carried wands', () => {
   const read = readSpellLoadout({
     sets: [
       ['ember-lance', 'frost-shard', 'skybind', 'rift-step'],
@@ -83,9 +96,11 @@ test('an older two-set save keeps the first four slots', () => {
     ],
   })
   assert.equal(read.changed, true)
-  assert.equal(read.loadout.slots[0], 'ember')
-  assert.equal(read.loadout.slots[1], 'rime')
-  assert.equal(read.loadout.slots[2], 'skybind')
+  assert.equal(read.loadout.wands[0]?.slots[0], 'ember')
+  assert.equal(read.loadout.wands[0]?.slots[1], 'rime')
+  assert.equal(read.loadout.wands[1]?.slots[0], 'ember')
+  assert.equal(read.loadout.wands[1]?.slots[2], 'skybind')
+  assert.notEqual(read.loadout.wands[0]?.instanceId, read.loadout.wands[1]?.instanceId)
   assert.ok(read.notice.length > 0)
 })
 

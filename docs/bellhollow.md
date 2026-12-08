@@ -47,7 +47,7 @@ Eye-height views use `#inspect-<name>`. Overhead is `#overview`. The same market
 | Overview | The whole 240 m square | the same kit across every district |
 | Menu, sandbox | The valley behind the menus, not the old cloister | kit.glb |
 
-Every mesh in those views comes from `public/models/kit.glb` except glass and water, which stay simple boxes. Rebuild the kit with `blender --background --python tools/import_kit.py`. The source zips are not in the repo; the script expects them under `/tmp/assets`.
+Every mesh in those views comes from `public/models/kit.glb` except glass and water, which stay simple boxes. Rebuild the kit with `blender --background --python tools/import_kit.py`. The script reads `tools/cache/<pack>/glTF` first and `/tmp/assets/<pack>/glTF` second, and it exits before writing a kit if those sources are missing. See `tools/cache/SOURCES.md`.
 
 `npx tsx --test src/game/bellhollow.test.ts src/game/traversal.test.ts src/game/playtest.test.ts src/game/locomotion.test.ts src/game/sandbox-controls.test.ts` covers spawns, exits, the four-start sightlines, loot, the cloister gallery, both-way door traversal, the shop loft headroom, the inn stair, the shop stair-opening floor mismatch, agreement between every upper-floor tile and its climb solid, and the shop balcony door. The north-house off-center walk uses a 0.18 m offset because the round-door clear width is 1.24 m.
 
@@ -57,6 +57,6 @@ The live kit is 4,618 instances. A 16-actor match stepped 120 times in 89 ms on 
 
 ## Limits
 
-The free nature trees are still more stylized than the plaster walls. Fog starts at 140 m, so the ridges read as a pale horizon rather than a sharp range. The stored cloister camera still sits inside a column; `court` and `cloister-south` show that building. Furniture does not collide. Fit clips are a few millimeters shorter than the 3.125 m wall module. The kit’s own stair mesh is unused because its rise does not match a storey. The church shaft still stands outside the northwest corner so it does not cut the nave stair. The old procedural kit script is still on disk and is not the live export.
+The free nature trees are still more stylized than the plaster walls. Fog now runs from 240 m to 860 m, and the horizon camera looks down the market street at overlapping ridges outside the playable square. The cloister camera sits in the open court. Tables, shelves, and beds block movement unless they sit on an entrance. Fit clips are a few millimeters shorter than the 3.125 m wall module. The kit’s own stair mesh is unused because its rise does not match a storey; the built flights use the measured treads, risers, and short railing spans. The church shaft still stands on a stone plinth at the northwest corner so it does not cut the nave stair. The old procedural kit script is still on disk and is not the live export. See `docs/local-demo.md` for the match clock and what this machine could verify.
 
 There is no separate network session. Every fighter in a match shares one simulation.

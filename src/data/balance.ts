@@ -102,15 +102,26 @@ export const BALANCE = {
   cast: { buffer: 0.1 },
   wandSwitch: { time: 0.4, lower: 0.15 },
   loadoutDrop: { delay: 8 },
+  /**
+   * Local match clock, in seconds.
+   * 0–8s: opening loot with the training wand. The satchel can be collected at 8s.
+   * The veil holds for `zone.pause`, warns in the last 8s, then walks inward.
+   * Sandbox skips the wait so the satchel can be taken immediately.
+   */
+  match: { loot: 8, delivery: 8, veilWarn: 8 },
   /** Bellhollow veil. Distances are meters. The last phase recenters on a tested courtyard. */
   zone: { pause: 40, shrink: 8, start: 180, targets: [130, 88, 52, 30] },
-  /** Firing patterns. Damage, range, and spread are the playtest defaults for each wand. */
+  /**
+   * Firing patterns. Damage, range, and spread are the playtest defaults for each wand.
+   * `reserve` is the shared pool for that pattern. Magazines stay on the carried instance.
+   * The training wand has no magazine and no reserve.
+   */
   wands: {
-    default: { auto: false, windup: 0.05, recovery: 0.35, interval: 0.4, charge: 0, chargeHold: 0, magazine: 0, reload: 0, damage: 10, range: 40, spread: 0, speed: 100, move: 1 },
-    flicker: { auto: true, windup: 0, recovery: 0, interval: 0.1, charge: 0, chargeHold: 0, magazine: 35, reload: 1.6, damage: 7, range: 28, spread: 0.035, speed: 90, move: 1 },
-    spire: { auto: false, windup: 0.08, recovery: 0.32, interval: 0.4, charge: 0, chargeHold: 0, magazine: 8, reload: 1.5, damage: 18, range: 48, spread: 0, speed: 120, move: 1 },
-    briar: { auto: false, windup: 0.12, recovery: 0.73, interval: 0.85, charge: 0, chargeHold: 0, magazine: 4, reload: 1.8, damage: 26, range: 14, spread: 0.16, speed: 70, move: 1 },
-    astral: { auto: false, windup: 0, recovery: 1, interval: 0, charge: 0.8, chargeHold: 2, magazine: 3, reload: 2.2, damage: 44, range: 36, spread: 0, speed: 60, move: 0.6 },
+    default: { auto: false, windup: 0.05, recovery: 0.35, interval: 0.4, charge: 0, chargeHold: 0, magazine: 0, reload: 0, reserve: 0, damage: 10, range: 40, spread: 0, speed: 100, move: 1 },
+    flicker: { auto: true, windup: 0, recovery: 0, interval: 0.1, charge: 0, chargeHold: 0, magazine: 35, reload: 1.6, reserve: 70, damage: 7, range: 28, spread: 0.035, speed: 90, move: 1 },
+    spire: { auto: false, windup: 0.08, recovery: 0.32, interval: 0.4, charge: 0, chargeHold: 0, magazine: 8, reload: 1.5, reserve: 24, damage: 18, range: 48, spread: 0, speed: 120, move: 1 },
+    briar: { auto: false, windup: 0.12, recovery: 0.73, interval: 0.85, charge: 0, chargeHold: 0, magazine: 4, reload: 1.8, reserve: 12, damage: 26, range: 14, spread: 0.16, speed: 70, move: 1 },
+    astral: { auto: false, windup: 0, recovery: 1, interval: 0, charge: 0.8, chargeHold: 2, magazine: 3, reload: 2.2, reserve: 9, damage: 44, range: 36, spread: 0, speed: 60, move: 0.6 },
   },
   elements: {
     arc: { direct: 1, burn: 0, burnTime: 0, slow: 0, slowTime: 0, ward: 1 },

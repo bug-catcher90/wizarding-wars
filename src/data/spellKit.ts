@@ -66,12 +66,33 @@ function utility(
 
 export const CATALOG_BY_ID = Object.fromEntries(CATALOG_SPELLS.map((s) => [s.id, s])) as Record<string, CatalogSpell>
 
-/** Four unrestricted slots. One set for the loadout. */
+/** Four unrestricted slots on one carried wand. */
 export type SpellSet = [string | null, string | null, string | null, string | null]
-export type SpellLoadout = { slots: SpellSet }
+
+/** A wand the player has chosen to carry. Instance id keeps magazines apart when two wands share a pattern. */
+export type CarriedWand = {
+  instanceId: string
+  gearId: string
+  slots: SpellSet
+}
+
+/** Up to two carried wands. Each one keeps its own four slots. */
+export type SpellLoadout = {
+  wands: [CarriedWand | null, CarriedWand | null]
+}
+
+const OPENING: SpellSet = ['ember', 'rime', 'skybind', 'rift-step']
 
 export const DEFAULT_SPELLS: SpellLoadout = {
-  slots: ['ember', 'rime', 'skybind', 'rift-step'],
+  wands: [{ instanceId: 'starter-ember-wand', gearId: 'ember-wand', slots: [...OPENING] }, null],
+}
+
+export function emptySlots(): SpellSet {
+  return [null, null, null, null]
+}
+
+export function carriedWand(gearId: string, slots: SpellSet, instanceId?: string): CarriedWand {
+  return { instanceId: instanceId || `wand-${gearId}`, gearId, slots: [slots[0], slots[1], slots[2], slots[3]] }
 }
 
 const LEGACY_SPELL: Record<string, string> = {
@@ -81,6 +102,13 @@ const LEGACY_SPELL: Record<string, string> = {
 }
 
 export type LoadoutRead = { loadout: SpellLoadout; changed: boolean; notice: string }
+
+export type LoadoutContext = {
+  equippedWand?: string | null
+  ownedWands?: string[]
+}
+
+const MIGRATION = 'Saved spells were copied onto each carried wand. Each wand now keeps its own four slots.'
 
 function knownSpell(id: unknown, changed: { value: boolean }) {
   if (typeof id !== 'string' || id === '') return null
@@ -96,35 +124,57 @@ function asSet(value: unknown, changed: { value: boolean }): SpellSet {
 
 const NOTICE = 'Your saved spells were updated. Only the first four slots were kept, and older spell names were matched to the current list.'
 
-/** Keep a single four-slot set. A two-set or four-set save keeps Set A and reports the change. */
-export function readSpellLoadout(raw: unknown): LoadoutRead {
+function pairFromSlots(slots: SpellSet, notice: string, ctx: LoadoutContext): LoadoutRead {
+  const owned = (ctx.ownedWands ?? []).filter((id) => id)
+  const primary = ctx.equippedWand && (owned.length === 0 || owned.includes(ctx.equippedWand)) ? ctx.equippedWand : owned[0] ?? 'ember-wand'
+  const spare = owned.find((id) => id !== primary) ?? (ctx.equippedWand ? null : 'thorn-wand')
+  const wands: SpellLoadout['wands'] = [
+    carriedWand(primary, slots, `migrated-${primary}-a`),
+    spare ? carriedWand(spare, slots, `migrated-${spare}-b`) : null,
+  ]
+  return { loadout: { wands }, changed: true, notice: notice || MIGRATION }
+}
+
+function readCarried(raw: unknown, changed: { value: boolean }): CarriedWand | null {
+  if (!raw || typeof raw !== 'object') return null
+  const row = raw as { instanceId?: unknown; gearId?: unknown; slots?: unknown }
+  if (typeof row.gearId !== 'string' || !row.gearId) return null
+  const slots = asSet(row.slots, changed)
+  const instanceId = typeof row.instanceId === 'string' && row.instanceId ? row.instanceId : `wand-${row.gearId}`
+  return carriedWand(row.gearId, slots, instanceId)
+}
+
+/** Read a two-wand loadout. An older shared four-slot save is copied onto each carried wand. */
+export function readSpellLoadout(raw: unknown, ctx: LoadoutContext = {}): LoadoutRead {
   const changed = { value: false }
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { wands?: unknown }).wands)) {
+    const list = (raw as { wands: unknown[] }).wands
+    const first = readCarried(list[0], changed)
+    const second = readCarried(list[1], changed)
+    if (second && first && second.gearId === first.gearId) {
+      changed.value = true
+      return { loadout: { wands: [first, null] }, changed: true, notice: 'The spare wand matched the first, so only one was kept.' }
+    }
+    return { loadout: { wands: [first, second] }, changed: changed.value, notice: changed.value ? NOTICE : '' }
+  }
   if (raw && typeof raw === 'object' && Array.isArray((raw as { slots?: unknown }).slots)) {
-    return { loadout: { slots: asSet((raw as { slots: unknown }).slots, changed) }, changed: changed.value, notice: changed.value ? NOTICE : '' }
+    return pairFromSlots(asSet((raw as { slots: unknown }).slots, changed), changed.value ? `${NOTICE} ${MIGRATION}` : MIGRATION, ctx)
   }
   if (raw && typeof raw === 'object' && Array.isArray((raw as { sets?: unknown }).sets)) {
     const sets = (raw as { sets: unknown[] }).sets
-    if (sets.length > 1) changed.value = true
-    const second = Array.isArray(sets[1]) ? sets[1].some((id) => id) : false
-    if (second) changed.value = true
-    return { loadout: { slots: asSet(sets[0], changed) }, changed: changed.value, notice: changed.value ? NOTICE : '' }
+    return pairFromSlots(asSet(sets[0], changed), `${NOTICE} ${MIGRATION}`, ctx)
   }
   if (raw && typeof raw === 'object' && 'attacks' in raw) {
     const old = raw as { attacks?: unknown[]; control?: unknown; movement?: unknown }
-    return {
-      loadout: {
-        slots: [
-          knownSpell(old.attacks?.[0], changed) ?? 'ember',
-          knownSpell(old.attacks?.[1], changed) ?? 'rime',
-          knownSpell(old.control, changed) ?? 'skybind',
-          knownSpell(old.movement, changed) ?? 'rift-step',
-        ],
-      },
-      changed: true,
-      notice: NOTICE,
-    }
+    const slots: SpellSet = [
+      knownSpell(old.attacks?.[0], changed) ?? 'ember',
+      knownSpell(old.attacks?.[1], changed) ?? 'rime',
+      knownSpell(old.control, changed) ?? 'skybind',
+      knownSpell(old.movement, changed) ?? 'rift-step',
+    ]
+    return pairFromSlots(slots, `${NOTICE} ${MIGRATION}`, ctx)
   }
-  return { loadout: { slots: [...DEFAULT_SPELLS.slots] }, changed: false, notice: '' }
+  return { loadout: { wands: [carriedWand('ember-wand', OPENING, 'starter-ember-wand'), null] }, changed: false, notice: '' }
 }
 
 export function normalizeSpellLoadout(raw: unknown): SpellLoadout {

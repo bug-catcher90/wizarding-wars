@@ -15,6 +15,8 @@ export type PlayerKit = {
   effects: Partial<Record<EffectId, number>>
   talents: string[]
   ammo: Record<SpellRole, number>
+  /** Rounds shared by every carried wand of that pattern. Magazines are not stored here. */
+  reserves: Record<'flicker' | 'spire' | 'briar' | 'astral', number>
   supplies: Record<SupplyKey, number>
   burnUntil: number
   burnDps: number
@@ -69,10 +71,11 @@ export function makeKit(account: Account): PlayerKit {
     effects: bestEffects(items),
     talents: Object.values(account.talents).filter((id): id is string => !!id),
     ammo: {
-      attack: BALANCE.ammo.attack.start,
+      attack: 0,
       control: BALANCE.ammo.control.start,
       movement: BALANCE.ammo.movement.start,
     },
+    reserves: { flicker: 0, spire: 0, briar: 0, astral: 0 },
     supplies: { heal: 0, haste: 0, cleanse: 0, spore: 0, snare: 0, blast: 0 },
     burnUntil: 0,
     burnDps: 0,
@@ -126,6 +129,12 @@ export function spellDamage(base: number, kit: PlayerKit | null | undefined, def
 export function addAmmo(kit: PlayerKit, role: SpellRole, amount: number) {
   const cap = BALANCE.ammo[role].max
   kit.ammo[role] = Math.min(cap, kit.ammo[role] + amount)
+}
+
+const RESERVE_CAP = 120
+
+export function addReserve(kit: PlayerKit, pattern: keyof PlayerKit['reserves'], amount: number) {
+  kit.reserves[pattern] = Math.min(RESERVE_CAP, kit.reserves[pattern] + amount)
 }
 
 export function spendAmmo(kit: PlayerKit, role: SpellRole, cost: number) {

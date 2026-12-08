@@ -42,6 +42,7 @@ export function GameCanvas() {
   if (import.meta.env.DEV) (globalThis as { __WW_ENGINE__?: GameEngine }).__WW_ENGINE__ = engine
   const [hud, setHud] = useState(() => engine.hud())
   const [locked, setLocked] = useState(false)
+  const [booted, setBooted] = useState(false)
   engine.bindings = settings.keyboard
   engine.padBinds = settings.controller
   engine.usePad = settings.input === 'controller'
@@ -58,12 +59,7 @@ export function GameCanvas() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (engine.mapOpen) return
-      if (e.code === 'Escape' && engine.sandbox) {
-        document.exitPointerLock()
-        useGame.getState().setPhase('menu')
-        return
-      }
+      if (engine.mapOpen && e.code !== 'Escape' && e.code !== 'KeyM') return
       engine.inputKey(e.code, true, e.repeat)
       if (['Space', 'Tab', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ControlLeft', 'ControlRight', 'KeyC', 'KeyQ', 'KeyR', 'KeyH', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
     }
@@ -75,9 +71,8 @@ export function GameCanvas() {
       engine.mouseDy += e.movementY * sense * 1.35 * (settings.invertY ? -1 : 1)
     }
     const md = (e: MouseEvent) => {
-      if (engine.mapOpen) return
+      if (engine.mapOpen || engine.simPaused) return
       const code = e.button === 0 ? 'Mouse0' : e.button === 2 ? 'Mouse2' : `Mouse${e.button}`
-      if (code === engine.bindings.basicCast) sfx.cast()
       if (code === engine.bindings.protego) sfx.shield()
       engine.inputKey(code, true)
     }
@@ -91,7 +86,14 @@ export function GameCanvas() {
       engine.inputKey(e.deltaY < 0 ? 'WheelUp' : 'WheelDown', true)
       engine.inputKey(e.deltaY < 0 ? 'WheelUp' : 'WheelDown', false)
     }
-    const lock = () => setLocked(Boolean(document.pointerLockElement))
+    const lock = () => {
+      const held = Boolean(document.pointerLockElement)
+      setLocked(held)
+      if (!held) engine.keys.clear()
+    }
+    const hidden = () => {
+      if (document.hidden) engine.keys.clear()
+    }
     const ctx = (e: MouseEvent) => e.preventDefault()
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
@@ -100,6 +102,7 @@ export function GameCanvas() {
     window.addEventListener('mouseup', mu)
     window.addEventListener('wheel', wheel, { passive: false })
     document.addEventListener('pointerlockchange', lock)
+    document.addEventListener('visibilitychange', hidden)
     window.addEventListener('contextmenu', ctx)
     return () => {
       window.removeEventListener('keydown', down)
@@ -109,6 +112,7 @@ export function GameCanvas() {
       window.removeEventListener('mouseup', mu)
       window.removeEventListener('wheel', wheel)
       document.removeEventListener('pointerlockchange', lock)
+      document.removeEventListener('visibilitychange', hidden)
       window.removeEventListener('contextmenu', ctx)
     }
   }, [engine, settings.mouseSensitivity, settings.invertY, settings.keyboard, settings.controller])
@@ -121,17 +125,23 @@ export function GameCanvas() {
     <div className="app">
       <div className="bg-3d">
         <Canvas
-          camera={{ fov: 45, near: 0.08, far: 520, position: [-18, 1.7, 4] }}
+          camera={{ fov: settings.fov, near: 0.08, far: 980, position: [-18, 1.7, 4] }}
           dpr={quality.dpr}
           shadows={quality.shadows}
           gl={{ antialias: true, powerPreference: 'high-performance' }}
           onPointerDown={onLock}
+          onCreated={() => setBooted(true)}
         >
           <Suspense fallback={null}>
             <MatchWorld engine={engine} />
           </Suspense>
         </Canvas>
       </div>
+      {!booted && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 20, display: 'grid', placeItems: 'center', color: '#f4ead8', background: '#14110e' }}>
+          <p>Opening Bellhollow…</p>
+        </div>
+      )}
       <HUD engine={engine} hud={hud} locked={locked || settings.input === 'controller'} onLock={onLock} />
     </div>
   )

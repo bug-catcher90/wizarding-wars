@@ -314,12 +314,22 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
   return (
     <div className={`hud${hud.obscured ? ' obscured' : ''}${hud.veilOn ? ' veiled' : ''}`}>
       {mapOpen && <TacticalMap engine={engine} />}
+      {hud.paused && (
+        <div className="pause-veil" style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', background: 'rgba(12,9,7,0.62)' }}>
+          <div style={{ background: '#1c1612', color: '#f4ead8', padding: '28px 36px', border: '1px solid #e2d2b0', minWidth: 280 }}>
+            <h2 style={{ fontFamily: 'Cinzel, serif', marginTop: 0 }}>Paused</h2>
+            <p>Local match. The valley is frozen.</p>
+            <button className="btn" type="button" onClick={() => engine.togglePause()}>Resume</button>
+            <button className="btn ghost" type="button" onClick={() => endMatch({ won: false, title: 'Left the valley', detail: 'The match was left from the pause menu.', kills: hud.kills, placed: 4, teamId: hud.teamId, aliveCount: hud.alive, assists: hud.assists, revives: hud.revives, grantId: hud.grantId, participated: false })}>Main menu</button>
+          </div>
+        </div>
+      )}
       {engine.collisionDebug && (
         <div style={{ position: 'fixed', left: 16, bottom: 16, zIndex: 30, maxWidth: 460, color: '#fff8ee', background: 'rgba(20,12,8,0.72)', padding: '8px 12px', font: '13px ui-monospace, monospace' }}>
           {engine.blockNote}
         </div>
       )}
-      {!locked && (
+      {!locked && !new URLSearchParams(window.location.search).has('present') && (
         <button className="lock-hint" onClick={onLock}>
           Click to bind wand and gaze
         </button>

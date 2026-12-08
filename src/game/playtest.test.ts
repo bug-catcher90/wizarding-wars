@@ -43,7 +43,7 @@ test('jump apex and walk speed stay close at 30, 60, and 120 fps', () => {
 
 test('a match starts with the training wand and collects the saved loadout without rewriting it', () => {
   const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
-  const saved = account.spells.slots[0]
+  const saved = account.spells.wands[0]?.slots[0]
   const engine = sandbox(account)
   assert.equal(engine.player.spells[0], 'basic-bolt')
   assert.equal(engine.player.maxHp, 100)
@@ -56,7 +56,8 @@ test('a match starts with the training wand and collects the saved loadout witho
   engine.player.z = node!.z
   engine.inputKey('KeyF', true)
   assert.equal(engine.player.spells[0], saved)
-  assert.equal(account.spells.slots[0], saved)
+  assert.equal(account.spells.wands[0]?.slots[0], saved)
+  assert.equal(engine.player.hp, 100)
   assert.equal(node!.taken, true)
 })
 
@@ -87,6 +88,7 @@ test('casts play the matching gesture for the length of the shot', () => {
   engine.inputKey('KeyF', true)
   const before = engine.projectiles.length
   engine.inputKey('Digit1', true)
+  engine.inputKey('Digit1', false)
   let peak = before
   for (let i = 0; i < 40; i++) {
     engine.step(1 / 60)
@@ -152,32 +154,32 @@ test('rolls travel backward and sideways and stay on the ground', () => {
   assert.equal(right.player.rollDir, 'right')
 })
 
-test('a machine-gun wand fires once per click, as fast as its interval', () => {
+test('a flicker wand fires while the slot is held and stops when it is released', () => {
   const account = freshAccount(STARTER_IDS, DEFAULT_SPELLS)
   const engine = sandbox(account)
   while (engine.time < 8) engine.step(1 / 60)
   const node = engine.loot.find((loot) => loot.defId === 'loadout-drop')
   engine.player.x = node!.x
   engine.player.z = node!.z
+  engine.player.hp = 40
   engine.inputKey('KeyF', true)
   assert.equal(engine.player.spells[0], 'ember')
+  assert.equal(engine.player.hp, 40)
+  engine.inputKey('Digit1', true)
   const ids = new Set<string>()
-  const anims = new Set<string>()
-  for (let n = 0; n < 6; n++) {
-    engine.inputKey('Digit1', true)
-    anims.add(engine.player.castAnim)
-    if (n === 0) {
-      const dur = engine.player.actionUntil - engine.player.actionStart
-      assert.ok(Math.abs(dur - 0.1) < 0.02, String(dur))
-    }
-    engine.inputKey('Digit1', false)
-    for (let i = 0; i < 8; i++) {
-      engine.step(1 / 60)
-      for (const shot of engine.projectiles) ids.add(shot.id)
-    }
+  for (let i = 0; i < 40; i++) {
+    engine.step(1 / 60)
+    for (const shot of engine.projectiles) ids.add(shot.id)
   }
-  assert.ok(ids.size >= 5, String(ids.size))
-  assert.ok(anims.has('spell1') && anims.has('spell2') && anims.has('spell3'))
+  const held = ids.size
+  assert.ok(held >= 3, String(held))
+  engine.inputKey('Digit1', false)
+  const after = ids.size
+  for (let i = 0; i < 20; i++) {
+    engine.step(1 / 60)
+    for (const shot of engine.projectiles) ids.add(shot.id)
+  }
+  assert.ok(ids.size - after <= 1, String(ids.size - after))
 })
 
 test('a jump at the ledge grabs it and pulls the player on top', () => {

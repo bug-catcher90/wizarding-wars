@@ -21,8 +21,30 @@ from mathutils import Vector
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "public", "models", "kit.glb")
 MANIFEST = os.path.join(ROOT, "src", "data", "kitManifest.ts")
-VILLAGE = "/tmp/assets/village/glTF"
-NATURE = "/tmp/assets/nature/glTF"
+CACHE = os.path.join(ROOT, "tools", "cache")
+
+
+def source_dir(name):
+    """Prefer tools/cache/<name>/glTF, then the legacy /tmp/assets path."""
+    candidates = [
+        os.path.join(CACHE, name, "glTF"),
+        f"/tmp/assets/{name}/glTF",
+    ]
+    for path in candidates:
+        if os.path.isdir(path):
+            return path
+    raise SystemExit(
+        "Missing kit sources for "
+        + name
+        + ". Unpack the CC0 Quaternius pack into "
+        + os.path.join(CACHE, name)
+        + " so its glTF folder is present, then rerun this script. "
+        + "See tools/cache/SOURCES.md. Refusing to write a partial kit."
+    )
+
+
+VILLAGE = source_dir("village")
+NATURE = source_dir("nature")
 
 # asset id, source file, kind
 IMPORTS = [

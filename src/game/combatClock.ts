@@ -19,20 +19,21 @@ export function specFor(id: string, pattern: WandPatternId): CastSpec | null {
   const basic = id === 'basic-bolt'
   const attack = basic || CATALOG_BY_ID[id]?.role === 'attack'
   if (attack) {
-    // Slotted attacks fire once per click. A machine-gun wand keeps its short
-    // interval, so several clicks a second still empty the magazine.
-    const recovery = wand.auto ? Math.max(0.08, wand.interval) : wand.recovery > 0 ? wand.recovery : wand.interval
+    // Basic Bolt always uses the training wand. Flicker sprays while held.
+    // Spire and Briar release once per press. Astral charges, then releases once.
+    const pattern = basic ? wandStats('default') : wand
+    const recovery = pattern.auto ? pattern.interval : pattern.recovery > 0 ? pattern.recovery : pattern.interval
     return {
       id,
       attack: true,
-      windup: wand.windup,
+      windup: pattern.windup,
       recovery,
       cooldown: 0,
-      auto: basic && wand.auto,
-      interval: wand.interval,
-      charge: basic ? wand.charge : 0,
-      chargeHold: basic ? wand.chargeHold : 0,
-      magazine: wand.magazine,
+      auto: pattern.auto,
+      interval: pattern.interval,
+      charge: pattern.charge,
+      chargeHold: pattern.chargeHold,
+      magazine: pattern.magazine,
     }
   }
   const timing = UTILITY[id]
@@ -61,6 +62,8 @@ export type Clock = {
   auto: CastSpec | null
   nextAuto: number
   reloadAt: number
+  /** Rounds this reload will move from the reserve into the magazine. */
+  reloadFill: number
   mag: number
   magMax: number
   buffer: { spec: CastSpec; until: number } | null
@@ -79,6 +82,7 @@ export function freshClock(mag = Number.POSITIVE_INFINITY): Clock {
     auto: null,
     nextAuto: 0,
     reloadAt: 0,
+    reloadFill: 0,
     mag,
     magMax: mag,
     buffer: null,
@@ -138,7 +142,7 @@ export function releaseButton(c: Clock): { clock: Clock; release: CastSpec | nul
   return { clock, release: null }
 }
 
-export function advanceClock(c: Clock, dt: number): { clock: Clock; release: CastSpec | null } {
+export function advanceClock(c: Clock, dt: number): { clock: Clock; release: CastSpec | null; refilled: number } {
   const clock = copy(c)
   clock.t += dt
   for (const id of Object.keys(clock.cds)) clock.cds[id] = Math.max(0, clock.cds[id] - dt)
@@ -147,26 +151,30 @@ export function advanceClock(c: Clock, dt: number): { clock: Clock; release: Cas
     const spec = clock.windup.spec
     clock.windup = null
     const fired = commit(clock, spec)
-    return { clock: fired.clock, release: fired.release }
+    return { clock: fired.clock, release: fired.release, refilled: 0 }
   }
   if (clock.auto && clock.t + 1e-6 >= clock.nextAuto && canBegin({ ...clock, auto: null })) {
     const fired = commit(clock, clock.auto)
-    return { clock: { ...fired.clock, auto: clock.auto }, release: fired.release }
+    return { clock: { ...fired.clock, auto: clock.auto }, release: fired.release, refilled: 0 }
   }
   if (clock.charge && clock.t - clock.charge.started > clock.charge.spec.charge + clock.charge.spec.chargeHold) {
     clock.charge = null
   }
+  let refilled = 0
   if (clock.reloadAt > 0 && clock.t + 1e-6 >= clock.reloadAt) {
-    clock.mag = clock.magMax
+    refilled = Math.max(0, clock.reloadFill)
+    clock.mag = Math.min(clock.magMax, clock.mag + refilled)
+    clock.reloadFill = 0
     clock.reloadAt = 0
   }
   if (clock.buffer && clock.t <= clock.buffer.until && canBegin(clock)) {
     const spec = clock.buffer.spec
     clock.buffer = null
-    return beginCast(clock, spec)
+    const begun = beginCast(clock, spec)
+    return { ...begun, refilled: 0 }
   }
   if (clock.buffer && clock.t > clock.buffer.until) clock.buffer = null
-  return { clock, release }
+  return { clock, release, refilled }
 }
 
 function commit(c: Clock, spec: CastSpec): { clock: Clock; release: CastSpec | null } {
@@ -183,9 +191,12 @@ function commit(c: Clock, spec: CastSpec): { clock: Clock; release: CastSpec | n
   return { clock, release: spec }
 }
 
-export function startReload(c: Clock, seconds: number, magMax: number): Clock {
+export function startReload(c: Clock, seconds: number, magMax: number, reserve = Number.POSITIVE_INFINITY): Clock {
   if (magMax <= 0 || !Number.isFinite(magMax) || c.mag >= magMax || c.reloadAt > c.t) return c
-  return { ...copy(c), reloadAt: c.t + seconds, magMax, auto: null, charge: null, windup: null }
+  const room = magMax - c.mag
+  const fill = Math.min(room, Math.max(0, reserve))
+  if (fill <= 0) return c
+  return { ...copy(c), reloadAt: c.t + seconds, magMax, reloadFill: fill, auto: null, charge: null, windup: null }
 }
 
 export function cancelReload(c: Clock): Clock {
@@ -193,7 +204,7 @@ export function cancelReload(c: Clock): Clock {
 }
 
 export function beginSwitch(c: Clock, seconds: number): Clock {
-  return { ...copy(c), switchUntil: c.t + seconds, charge: null, windup: null, auto: null, reloadAt: 0, buffer: null }
+  return { ...copy(c), switchUntil: c.t + seconds, charge: null, windup: null, auto: null, reloadAt: 0, reloadFill: 0, buffer: null }
 }
 
 export function beginWard(c: Clock): Clock {

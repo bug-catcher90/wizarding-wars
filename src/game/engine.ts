@@ -10,11 +10,13 @@ import {
   moveBody,
   shotBlocked,
   standOn,
+  sweepBlocked,
   terrainAt,
   worldSolids,
 } from '../data/map'
 import {
   BELLHOLLOW_BOUND,
+  BELLHOLLOW_EXITS,
   BELLHOLLOW_FINALS,
   BELLHOLLOW_LOADOUTS,
   BELLHOLLOW_LOOT,
@@ -31,10 +33,11 @@ import { TEAM_BY_ID, teamLook } from '../data/teams'
 import { sidePlan, type MatchKind } from '../rules/queue'
 import { BALANCE } from '../data/balance'
 import { GEAR_BY_ID, gearOfTier, type GearSlotId } from '../data/gearCatalog'
-import { CATALOG_SPELLS } from '../data/spellKit'
+import { CATALOG_SPELLS, type CarriedWand } from '../data/spellKit'
 import type { Account } from '../rules/progression'
 import type { ElementKind, InventoryItem, SpellDef } from '../data/types'
-import { addAmmo, catalogOf, effectMag, giveSupply, makeKit, noteElement, refreshKitStats, spellDamage, spendAmmo, takeSupply, type PlayerKit, type SupplyKey } from './playerKit'
+import { sfx } from './audio'
+import { addAmmo, addReserve, catalogOf, effectMag, giveSupply, makeKit, noteElement, refreshKitStats, spellDamage, spendAmmo, takeSupply, type PlayerKit, type SupplyKey } from './playerKit'
 import { advanceClock, beginCast, beginSwitch, beginWard, cancelReload, clearCombat, freshClock, releaseButton, specFor, startReload, type CastSpec, type Clock } from './combatClock'
 import { feetRate, galeLaunch, integrateVelocity, jumpSpeed, targetVelocity, type Stance } from './locomotion'
 import { castGesture, castRelease, gestureDuration, type CastAnim } from './castGesture'
@@ -122,7 +125,7 @@ export type Actor = {
   ducking: boolean
   airY: number
   vy: number
-  ai: { kind: 'loot' | 'fight' | 'zone' | 'wander'; tx: number; tz: number; think: number }
+  ai: { kind: 'loot' | 'fight' | 'zone' | 'wander' | 'support'; tx: number; tz: number; think: number; stuck: number; sx: number; sz: number }
   kit: PlayerKit | null
 }
 
@@ -135,6 +138,7 @@ export type Projectile = {
   y: number
   z: number
   vx: number
+  vy: number
   vz: number
   life: number
   radius: number
@@ -222,6 +226,8 @@ export type HudSnap = {
   spellSet: number
   spellSetCount: number
   magazine: number
+  reserve: number
+  paused: boolean
   wandName: string
   spareName: string
   inventory: InventoryItem[]
@@ -270,6 +276,45 @@ function dist(ax: number, az: number, bx: number, bz: number) {
   const dx = ax - bx
   const dz = az - bz
   return Math.hypot(dx, dz)
+}
+
+/** Earliest 0–1 hit of a segment against a circle, or null. */
+function segmentCircle(x0: number, z0: number, x1: number, z1: number, cx: number, cz: number, radius: number) {
+  const dx = x1 - x0
+  const dz = z1 - z0
+  const fx = x0 - cx
+  const fz = z0 - cz
+  const a = dx * dx + dz * dz
+  const b = 2 * (fx * dx + fz * dz)
+  const c = fx * fx + fz * fz - radius * radius
+  if (a < 1e-8) return c <= 0 ? 0 : null
+  const disc = b * b - 4 * a * c
+  if (disc < 0) return null
+  const t = (-b - Math.sqrt(disc)) / (2 * a)
+  if (t < 0 || t > 1) return null
+  return t
+}
+
+function segmentBarrier(x0: number, z0: number, x1: number, z1: number, wall: { x: number; z: number; yaw: number }) {
+  const dx = x1 - x0
+  const dz = z1 - z0
+  const half = BALANCE.spells.prism.width / 2
+  let best: number | null = null
+  const steps = 8
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps
+    const x = x0 + dx * t
+    const z = z0 + dz * t
+    const rx = x - wall.x
+    const rz = z - wall.z
+    const along = rx * Math.cos(wall.yaw) + rz * Math.sin(wall.yaw)
+    const across = -rx * Math.sin(wall.yaw) + rz * Math.cos(wall.yaw)
+    if (Math.abs(along) < half && Math.abs(across) < 0.45) {
+      best = t
+      break
+    }
+  }
+  return best
 }
 
 function clamp(v: number, a: number, b: number) {
@@ -389,7 +434,7 @@ function makeActor(opts: {
     ducking: false,
     airY: 0,
     vy: 0,
-    ai: { kind: 'wander', tx: p.x, tz: p.z, think: rand(0.2, 0.8) },
+    ai: { kind: 'wander', tx: p.x, tz: p.z, think: rand(0.2, 0.8), stuck: 0, sx: p.x, sz: p.z },
     kit: null,
   }
 }
@@ -492,15 +537,19 @@ export class GameEngine {
   private clock: Clock = freshClock()
   private pattern: WandPatternId = 'default'
   private mags: Record<string, number> = {}
+  private carried: CarriedWand[] = []
   private wandIds: string[] = []
   private wandSlot = 0
+  private heldSpec: CastSpec | null = null
+  private castGen = 0
+  simPaused = false
   private savedAccount: Account | null = null
   private loadoutAt = 0
   private claimed = false
   private queuedCast: CastSpec | null = null
   private flick = 0
   private defenseFlick = 0
-  private lateCasts: { at: number; run: () => void }[] = []
+  private lateCasts: { at: number; run: () => void; spec: CastSpec }[] = []
   private mantle: { fromX: number; fromZ: number; fromY: number; toX: number; toZ: number; toY: number; t: number; dur: number; kind: 'high' | 'vault' } | null = null
   /** True after standing on a climb block, until the player lands back on the courtyard. */
   private onLedge = false
@@ -550,7 +599,7 @@ export class GameEngine {
     p.cds['basic-bolt'] = 0
     this.pattern = 'default'
     this.clock = freshClock()
-    this.loadoutAt = BALANCE.loadoutDrop.delay
+    this.loadoutAt = this.sandbox ? 0 : BALANCE.loadoutDrop.delay
     this.claimed = false
     const yaw = p.yaw
     const drop = this.loadoutSite(p.x, p.z)
@@ -600,7 +649,7 @@ export class GameEngine {
     cpu.z = 42
     cpu.yaw = -1.57
     cpu.airY = groundY(0, 42)
-    cpu.ai = { kind: 'fight', tx: 0, tz: 16, think: 0.12 }
+    cpu.ai = { kind: 'fight', tx: 0, tz: 16, think: 0.12, stuck: 0, sx: 0, sz: 42 }
     this.actors.push(cpu)
 
     this.player.maxHp = Math.round(this.player.maxHp * 2.4)
@@ -698,11 +747,14 @@ export class GameEngine {
     else this.keys.delete(key)
     if (!down) {
       if (key === this.bindings.basicCast) this.releasePlayerCast()
+      const slot = this.spellKey(key)
+      if (slot >= 0) this.releaseHeldSlot(slot)
       if (key === this.bindings.jump) this.jumpHeld = false
       if (key === this.bindings.protego) this.lowerWard()
       if (key === this.bindings.sprint) this.sprintSuppressed = false
       return
     }
+    if (this.simPaused && key !== 'Escape') return
     if (repeat) return
     const b = this.bindings
     if (key === b.interact) this.tryInteract()
@@ -740,7 +792,37 @@ export class GameEngine {
       if (this.crouching) this.sprintSuppressed = true
     }
     if (key === 'F3') this.debugOpen = !this.debugOpen
-    if (key === 'Escape') this.station = null
+    if (key === 'Escape') {
+      if (this.station) this.station = null
+      else this.togglePause()
+    }
+  }
+
+  private spellKey(key: string) {
+    const b = this.bindings
+    if (key === b.spell1) return 0
+    if (key === b.spell2) return 1
+    if (key === b.spell3) return 2
+    if (key === b.spell4) return 3
+    return -1
+  }
+
+  private releaseHeldSlot(slot: number) {
+    const id = this.player.spells[slot]
+    if (this.heldSpec && this.heldSpec.id === id) {
+      this.heldSpec = null
+      this.releasePlayerCast()
+    }
+  }
+
+  togglePause() {
+    this.simPaused = !this.simPaused
+    if (this.simPaused) {
+      this.heldSpec = null
+      this.keys.clear()
+      this.releasePlayerCast()
+      this.toast('Paused')
+    }
   }
 
   private tryInteract() {
@@ -866,8 +948,9 @@ export class GameEngine {
     if (!key) return false
     kit.participated = true
     if (key === 'attack' || key === 'control' || key === 'movement') {
-      addAmmo(kit, key, BALANCE.ammo[key].pack)
-      this.toast(`+${BALANCE.ammo[key].pack} ${key} charges`)
+      if (key === 'attack') this.grantAttackPack(actor)
+      else addAmmo(kit, key, BALANCE.ammo[key].pack)
+      this.toast(key === 'attack' ? `+${BALANCE.ammo.attack.pack} reserve` : `+${BALANCE.ammo[key].pack} ${key} charges`)
       return true
     }
     giveSupply(kit, key)
@@ -880,8 +963,12 @@ export class GameEngine {
     const item = GEAR_BY_ID[itemId]
     if (!kit || !item) return
     if (kit.level < item.level) {
-      this.toast(`${item.name} needs level ${item.level}`)
+      this.toast(`${item.name} needs level ${item.level}.`)
       this.dropLoot(actor.x, actor.z, itemId)
+      return
+    }
+    if (item.slot === 'wand' && actor.isPlayer) {
+      this.carryFound(item.id)
       return
     }
     const prev = kit.gear[item.slot]
@@ -893,6 +980,42 @@ export class GameEngine {
     if (actor.maxHp < before) actor.hp = Math.min(actor.hp, actor.maxHp)
     kit.participated = true
     this.toast(`Equipped ${item.name}`)
+  }
+
+  private grantAttackPack(actor: Actor) {
+    const kit = actor.kit
+    if (!kit) return
+    const pattern = actor.isPlayer ? this.pattern : 'flicker'
+    if (pattern === 'default') {
+      for (const id of ['flicker', 'spire', 'briar', 'astral'] as const) addReserve(kit, id, Math.ceil(BALANCE.ammo.attack.pack / 4))
+      return
+    }
+    addReserve(kit, pattern, BALANCE.ammo.attack.pack)
+  }
+
+  /** A found wand occupies an empty hand, or replaces the spare. It never rewrites the saved account. */
+  private carryFound(gearId: string) {
+    if (this.carried.some((wand) => wand.gearId === gearId)) {
+      this.toast('You are already carrying that wand.')
+      return
+    }
+    const slots = this.carried[0]?.slots ?? [null, null, null, null]
+    const next: CarriedWand = {
+      instanceId: `found-${gearId}-${this.pid++}`,
+      gearId,
+      slots: [slots[0] ?? null, slots[1] ?? null, slots[2] ?? null, slots[3] ?? null],
+    }
+    if (this.carried.length < 2) this.carried.push(next)
+    else {
+      const spare = this.wandSlot === 0 ? 1 : 0
+      const dropped = this.carried[spare]
+      if (dropped) this.dropLoot(this.player.x, this.player.z, dropped.gearId)
+      this.carried[spare] = next
+    }
+    this.wandIds = this.carried.map((wand) => wand.instanceId)
+    const stats = wandStats(patternForWand(gearId))
+    this.mags[next.instanceId] = stats.magazine > 0 ? stats.magazine : Number.POSITIVE_INFINITY
+    this.toast(`Carrying ${GEAR_BY_ID[gearId]?.name ?? 'a wand'}.`)
   }
 
   private dropLoot(x: number, z: number, defId: string) {
@@ -1095,7 +1218,10 @@ export class GameEngine {
     const id = this.player.spells[i]
     if (!id || id === 'basic-bolt') return
     this.selectSpell(i)
-    this.requestPlayerCast(specFor(id, this.pattern))
+    const spec = specFor(id, this.pattern)
+    if (!spec) return
+    this.heldSpec = spec.auto || spec.charge > 0 ? spec : null
+    this.requestPlayerCast(spec)
   }
 
   private useItem() {
@@ -1141,9 +1267,9 @@ export class GameEngine {
     const p = this.player
     if (!p.kit) return
     if (this.time < p.kit.wardReady) return
+    this.invalidateCasts(true)
     this.clock = beginWard(this.clock)
     this.clock = cancelReload(this.clock)
-    this.lateCasts = []
     p.actionUntil = this.time
     p.kit.wardAbsorb = BALANCE.ward.absorb
     p.wardUntil = this.time + BALANCE.ward.duration
@@ -1322,10 +1448,12 @@ export class GameEngine {
         target.alive = false
         target.kit.downedUntil = this.time + BALANCE.downed.bleed
         this.beginAction(target, 'dead', 1.2)
+        if (target.isPlayer) this.invalidateCasts(true)
         this.toast(`${target.name} is down`)
         return
       }
       target.alive = false
+      if (target.isPlayer) this.invalidateCasts(true)
       if (target.kit) target.kit.downedUntil = 0
       this.beginAction(target, 'dead', 2.4)
       src.kills += 1
@@ -1341,10 +1469,101 @@ export class GameEngine {
     if (heavy) target.rootUntil = Math.max(target.rootUntil, this.time + 0.7)
   }
 
-  private spawnBolt(a: Actor, spell: SpellDef, yaw = a.yaw, shot?: { power?: number; burn?: number; slow?: number; slowTime?: number; wardMult?: number; spread?: number }) {
+  private advanceProjectile(pr: Projectile, dt: number) {
+    const x1 = pr.x + pr.vx * dt
+    const y1 = pr.y + pr.vy * dt
+    const z1 = pr.z + pr.vz * dt
+    pr.life -= dt
+    const owner = this.actors.find((a) => a.id === pr.ownerId)
+    const spell = SPELL_BY_ID[pr.spellId] ?? SPELL_BY_ID['basic-bolt']
+    let best = 2
+    let kind: 'world' | 'wall' | 'trap' | 'actor' | null = null
+    let actor: Actor | null = null
+    let wall: (typeof this.barriers)[number] | null = null
+    let trap: Trap | null = null
+    const world = sweepBlocked(pr.x, pr.y, pr.z, x1, y1, z1)
+    if (world) {
+      best = world.t
+      kind = 'world'
+    }
+    for (const barrier of this.barriers) {
+      if (barrier.hp <= 0 || this.time > barrier.until) continue
+      const t = segmentBarrier(pr.x, pr.z, x1, z1, barrier)
+      if (t != null && t < best) {
+        best = t
+        kind = 'wall'
+        wall = barrier
+      }
+    }
+    for (const tr of this.traps) {
+      if (tr.life <= 0 || tr.teamId === pr.teamId) continue
+      const t = segmentCircle(pr.x, pr.z, x1, z1, tr.x, tr.z, 0.75)
+      if (t != null && t < best) {
+        best = t
+        kind = 'trap'
+        trap = tr
+      }
+    }
+    for (const t of this.actors) {
+      if (!t.alive || t.teamId === pr.teamId) continue
+      const hit = segmentCircle(pr.x, pr.z, x1, z1, t.x, t.z, 0.55 + pr.radius)
+      if (hit == null || hit >= best) continue
+      const y = pr.y + (y1 - pr.y) * hit
+      const head = t.airY + (t.ducking ? 1.15 : 1.55)
+      const feet = t.airY + 0.15
+      if (y > head + 0.25 || y < feet) continue
+      if (t.ducking && y > t.airY + 1.05) continue
+      best = hit
+      kind = 'actor'
+      actor = t
+    }
+    if (kind == null) {
+      pr.x = x1
+      pr.y = y1
+      pr.z = z1
+      if (pr.life <= 0) pr.life = 0
+      return
+    }
+    pr.x = pr.x + (x1 - pr.x) * best
+    pr.y = pr.y + (y1 - pr.y) * best
+    pr.z = pr.z + (z1 - pr.z) * best
+    pr.life = 0
+    if (kind === 'wall' && wall) {
+      wall.hp -= (pr.power ?? spell.damage ?? 10) * (pr.wardMult ?? 1)
+      return
+    }
+    if (kind === 'trap' && trap) {
+      trap.life = 0
+      this.float(trap.x, trap.z, 'broken', '#c9b896')
+      return
+    }
+    if (kind !== 'actor' || !actor) return
+    const headshot = pr.y > actor.airY + 1.35 && !actor.ducking
+    let dmg = pr.power ?? (pr.heavy && !catalogOf(spell.id) ? spell.damage * 1.15 : spell.damage)
+    if (headshot) dmg *= 1.15
+    if ((pr.wardMult ?? 1) > 1 && (actor.blocking || (actor.kit?.wardAbsorb ?? 0) > 0)) dmg *= pr.wardMult ?? 1
+    const height = headshot ? 'high' : pr.y < actor.airY + 0.7 ? 'low' : pr.height
+    const extra = {
+      height,
+      heavy: pr.heavy,
+      burn: pr.burn ?? (spell.id === 'ember' ? BALANCE.elements.ember.burn : 0),
+      slow: pr.slow ?? (spell.id === 'rime' ? BALANCE.elements.rime.slow : spell.id === 'frostbind' ? BALANCE.spells.frostbind.slow : 0),
+      slowTime: pr.slowTime ?? (spell.id === 'rime' ? BALANCE.elements.rime.slowTime : spell.id === 'frostbind' ? BALANCE.spells.frostbind.slowTime : 0),
+      lift: spell.id === 'skybind',
+    }
+    if (spell.id === 'echo-mark' && actor.kit) actor.kit.revealUntil = Math.max(actor.kit.revealUntil, this.time + BALANCE.spells.echo.reveal)
+    if (owner && spell.id === 'thunder-orb') this.thunder(owner, pr.x, pr.z)
+    else if (owner) this.hurt(actor, dmg, owner, pr.element, spell.control, extra)
+    if (spell.kind === 'control' && spell.id !== 'skybind' && spell.id !== 'downfall' && spell.id !== 'repulse') this.aoe(owner ?? actor, spell, actor.x, actor.z)
+    sfx.hit()
+  }
+
+  private spawnBolt(a: Actor, spell: SpellDef, yaw = a.yaw, shot?: { power?: number; burn?: number; slow?: number; slowTime?: number; wardMult?: number; spread?: number; pitch?: number }) {
     if (shot?.spread) yaw += (Math.random() - 0.5) * shot.spread
-    const fx = Math.sin(yaw)
-    const fz = Math.cos(yaw)
+    const pitch = shot?.pitch ?? (a.isPlayer ? this.cameraPitch : 0)
+    const fx = Math.sin(yaw) * Math.cos(pitch)
+    const fy = Math.sin(pitch)
+    const fz = Math.cos(yaw) * Math.cos(pitch)
     const height: Projectile['height'] = a.castStyle === 0 ? 'high' : a.castStyle === 2 ? 'low' : 'mid'
     const y = a.airY + (height === 'high' ? 1.72 : height === 'low' ? 1.12 : 1.48)
     this.projectiles.push({
@@ -1356,6 +1575,7 @@ export class GameEngine {
       y,
       z: a.z + fz * 1.15,
       vx: fx * spell.speed,
+      vy: fy * spell.speed,
       vz: fz * spell.speed,
       life: spell.range / Math.max(8, spell.speed),
       radius: spell.radius,
@@ -1693,16 +1913,49 @@ export class GameEngine {
           z.z = this.finalSite.z
         }
         this.toast(`The Veil tightens. Phase ${z.phase}.`)
+      } else if (!z.shrinking && z.pause < BALANCE.match.veilWarn && z.pause > BALANCE.match.veilWarn - dt - 0.02 && z.phase < 4) {
+        this.toast('The veil is about to move.')
       }
     }
     if (this.mode !== 'duel') this.keepLoadoutInside()
   }
 
+  private lineClear(a: Actor, o: Actor) {
+    return sweepBlocked(a.x, a.airY + 1.3, a.z, o.x, o.airY + 1.15, o.z) == null
+  }
+
+  private routePoint(x: number, z: number) {
+    let best = { x: this.zone.x, z: this.zone.z }
+    let score = 1e9
+    for (const list of Object.values(BELLHOLLOW_EXITS)) {
+      for (const spot of list) {
+        const d = dist(x, z, spot.x, spot.z)
+        if (d > 2 && d < score) {
+          score = d
+          best = spot
+        }
+      }
+    }
+    return best
+  }
+
   private loadoutSite(x: number, z: number) {
     if (this.mode === 'duel') return null
-    const inside = BELLHOLLOW_LOADOUTS.filter((s) => dist(s.x, s.z, this.zone.x, this.zone.z) < this.zone.radius - 8)
-    const pool = inside.length ? inside : [{ id: 'center', x: this.zone.x, z: this.zone.z }]
-    return pool.slice().sort((a, b) => dist(a.x, a.z, x, z) - dist(b.x, b.z, x, z))[0]
+    const open = (spot: { x: number; z: number }) => {
+      const y = groundY(spot.x, spot.z)
+      return !shotBlocked(spot.x, y + 1.1, spot.z)
+    }
+    const inside = BELLHOLLOW_LOADOUTS.filter((s) => open(s) && dist(s.x, s.z, this.zone.x, this.zone.z) < this.zone.radius - 8)
+    if (inside.length) return inside.slice().sort((a, b) => dist(a.x, a.z, x, z) - dist(b.x, b.z, x, z))[0]
+    for (let ring = 0; ring < 8; ring++) {
+      const radius = 4 + ring * 3
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2
+        const spot = { x: this.zone.x + Math.sin(ang) * radius, z: this.zone.z + Math.cos(ang) * radius }
+        if (open(spot)) return { id: 'clear', ...spot }
+      }
+    }
+    return { id: 'center', x: this.zone.x, z: this.zone.z }
   }
 
   private keepLoadoutInside() {
@@ -1747,11 +2000,29 @@ export class GameEngine {
         loot = l
       }
     }
+    let ally: Actor | null = null
+    let ad = 14
+    for (const o of this.actors) {
+      if (o.id === a.id || o.teamId !== a.teamId || !o.kit) continue
+      if (o.alive && o.hp > o.maxHp * 0.45) continue
+      const d = dist(a.x, a.z, o.x, o.z)
+      if (d < ad) {
+        ad = d
+        ally = o
+      }
+    }
     if (inStorm) {
       a.ai.kind = 'zone'
       a.ai.tx = this.zone.x
       a.ai.tz = this.zone.z
-    } else if (nearest && nd < 13) {
+    } else if (ally && ad < 12 && (!nearest || nd > 8)) {
+      a.ai.kind = 'support'
+      a.ai.tx = ally.x
+      a.ai.tz = ally.z
+      if (!ally.alive && ally.kit && ally.kit.downedUntil > this.time && ad < 2.2 && a.kit && !a.kit.channel) {
+        a.kit.channel = { kind: 'revive', until: this.time + BALANCE.revive.duration, x: a.x, z: a.z, targetId: ally.id }
+      }
+    } else if (nearest && nd < 13 && this.lineClear(a, nearest)) {
       a.ai.kind = 'fight'
       a.ai.tx = nearest.x
       a.ai.tz = nearest.z
@@ -1782,7 +2053,8 @@ export class GameEngine {
     }
 
     const reach = this.mode === 'duel' ? 18 : 12
-    if (nearest && nd < reach && Math.random() < (this.mode === 'duel' ? 0.82 : 0.55)) {
+    const clearShot = nearest ? this.lineClear(a, nearest) : false
+    if (nearest && nd < reach && clearShot && Math.random() < (this.mode === 'duel' ? 0.82 : 0.55)) {
       a.yaw = Math.atan2(nearest.x - a.x, nearest.z - a.z)
       if (this.mode === 'duel') {
         if (nd < 5 && Math.random() < 0.16) this.dodge(a)
@@ -1990,7 +2262,7 @@ export class GameEngine {
   }
 
   step(dt: number) {
-    if (this.ended) return
+    if (this.ended || this.simPaused) return
     const frame = clamp(dt, 0, 0.05)
     this.applyLook(frame)
     this.readPad()
@@ -2107,79 +2379,25 @@ export class GameEngine {
           }
           const dx = a.ai.tx - a.x
           const dz = a.ai.tz - a.z
+          const before = Math.hypot(a.x - a.ai.sx, a.z - a.ai.sz)
           this.moveActor(a, dx, dz, dt, a.ai.kind === 'zone' || a.ai.kind === 'fight')
+          const moved = Math.hypot(a.x - a.ai.sx, a.z - a.ai.sz)
+          if (moved < 0.05 && before < 0.12) {
+            a.ai.stuck += 1
+            if (a.ai.stuck >= 3) {
+              const door = this.routePoint(a.x, a.z)
+              a.ai.tx = door.x + (Math.random() - 0.5) * 2
+              a.ai.tz = door.z + (Math.random() - 0.5) * 2
+              a.ai.stuck = 0
+            }
+          } else a.ai.stuck = 0
+          a.ai.sx = a.x
+          a.ai.sz = a.z
         }
       }
     }
 
-    for (const pr of this.projectiles) {
-      pr.x += pr.vx * dt
-      pr.z += pr.vz * dt
-      pr.life -= dt
-      if (shotBlocked(pr.x, pr.z, pr.y)) {
-        pr.life = 0
-        continue
-      }
-      const owner = this.actors.find((a) => a.id === pr.ownerId)
-      const spell = SPELL_BY_ID[pr.spellId] ?? SPELL_BY_ID['basic-bolt']
-      for (const wall of this.barriers) {
-        if (wall.hp <= 0 || this.time > wall.until) continue
-        const dx = pr.x - wall.x
-        const dz = pr.z - wall.z
-        const along = dx * Math.cos(wall.yaw) + dz * Math.sin(wall.yaw)
-        const across = -dx * Math.sin(wall.yaw) + dz * Math.cos(wall.yaw)
-        if (Math.abs(along) < BALANCE.spells.prism.width / 2 && Math.abs(across) < 0.45) {
-          wall.hp -= (pr.power ?? spell.damage ?? 10) * (pr.wardMult ?? 1)
-          pr.life = 0
-          break
-        }
-      }
-      if (pr.life <= 0) continue
-      let brokeTrap = false
-      for (const tr of this.traps) {
-        if (tr.life <= 0 || tr.teamId === pr.teamId) continue
-        if (dist(tr.x, tr.z, pr.x, pr.z) < 0.75) {
-          tr.life = 0
-          pr.life = 0
-          brokeTrap = true
-          this.float(tr.x, tr.z, 'broken', '#c9b896')
-          break
-        }
-      }
-      if (brokeTrap) continue
-      for (const t of this.actors) {
-        if (!t.alive || t.teamId === pr.teamId) continue
-        if (dist(t.x, t.z, pr.x, pr.z) < 0.85 + pr.radius) {
-          if (t.ducking && pr.height === 'high') {
-            this.float(t.x, t.z, 'under', '#c9d6e8')
-            continue
-          }
-          if (t.airY > 0.55 && pr.height === 'low') {
-            this.float(t.x, t.z, 'over', '#c9d6e8')
-            continue
-          }
-          let dmg = pr.power ?? (pr.heavy && !catalogOf(spell.id) ? spell.damage * 1.15 : spell.damage)
-          if ((pr.wardMult ?? 1) > 1 && (t.blocking || (t.kit?.wardAbsorb ?? 0) > 0)) dmg *= pr.wardMult ?? 1
-          const extra = {
-            height: pr.height,
-            heavy: pr.heavy,
-            burn: pr.burn ?? (spell.id === 'ember' ? BALANCE.elements.ember.burn : 0),
-            slow: pr.slow ?? (spell.id === 'rime' ? BALANCE.elements.rime.slow : spell.id === 'frostbind' ? BALANCE.spells.frostbind.slow : 0),
-            slowTime: pr.slowTime ?? (spell.id === 'rime' ? BALANCE.elements.rime.slowTime : spell.id === 'frostbind' ? BALANCE.spells.frostbind.slowTime : 0),
-            lift: spell.id === 'skybind',
-          }
-          if (spell.id === 'echo-mark' && t.kit) t.kit.revealUntil = Math.max(t.kit.revealUntil, this.time + BALANCE.spells.echo.reveal)
-          if (owner && spell.id === 'thunder-orb') {
-            this.thunder(owner, pr.x, pr.z)
-          } else if (owner) {
-            this.hurt(t, dmg, owner, pr.element, spell.control, extra)
-          }
-          if (spell.kind === 'control' && spell.id !== 'skybind' && spell.id !== 'downfall' && spell.id !== 'repulse') this.aoe(owner ?? t, spell, t.x, t.z)
-          pr.life = 0
-          break
-        }
-      }
-    }
+    for (const pr of this.projectiles) this.advanceProjectile(pr, dt)
     for (const pjt of this.projectiles) {
       if (pjt.life <= 0) this.impacts.push({ id: `i-${this.pid++}`, x: pjt.x, y: pjt.y, z: pjt.z, color: pjt.color, life: 0.32 })
     }
@@ -2697,8 +2915,12 @@ export class GameEngine {
       else if (begun.clock.windup || begun.clock.charge) this.showCast(spec)
     }
     const posing = !!(this.clock.windup || this.clock.charge)
+    if (this.heldSpec && this.heldSpec.auto && this.clock.auto == null) this.requestPlayerCast(this.heldSpec)
     const step = advanceClock(this.clock, dt)
     this.clock = step.clock
+    if (step.refilled > 0 && this.pattern !== 'default' && p.kit) {
+      p.kit.reserves[this.pattern] = Math.max(0, p.kit.reserves[this.pattern] - step.refilled)
+    }
     if (step.release) this.commitRelease(step.release)
     else if (!posing && (this.clock.windup || this.clock.charge)) {
       const spec = this.clock.windup?.spec ?? this.clock.charge?.spec
@@ -2752,34 +2974,67 @@ export class GameEngine {
 
   private requestReload() {
     const stats = wandStats(this.pattern)
-    this.clock = startReload(this.clock, stats.reload, stats.magazine)
+    if (stats.magazine <= 0) return
+    const reserve = this.pattern === 'default' ? Number.POSITIVE_INFINITY : (this.player.kit?.reserves[this.pattern] ?? 0)
+    if (reserve <= 0) {
+      this.toast('No reserve ammunition.')
+      sfx.ui()
+      return
+    }
+    const before = this.clock.reloadAt
+    this.clock = startReload(this.clock, stats.reload, stats.magazine, reserve)
+    if (this.clock.reloadAt === before) this.toast('Magazine is full.')
   }
 
   private switchWand() {
-    if (this.wandIds.length < 2) return
-    const current = this.wandIds[this.wandSlot] || 'default'
-    this.mags[current] = this.clock.mag
-    this.wandSlot = (this.wandSlot + 1) % this.wandIds.length
-    const next = this.wandIds[this.wandSlot]
-    this.pattern = patternForWand(next)
+    if (this.carried.length < 2) return
+    this.invalidateCasts(true)
+    const current = this.carried[this.wandSlot]
+    if (current) this.mags[current.instanceId] = this.clock.mag
+    this.wandSlot = (this.wandSlot + 1) % this.carried.length
+    const next = this.carried[this.wandSlot]
+    this.pattern = patternForWand(next.gearId)
     const stats = wandStats(this.pattern)
     this.clock = beginSwitch(this.clock, BALANCE.wandSwitch.time)
-    const mag = this.mags[next]
+    const mag = this.mags[next.instanceId]
     this.clock.mag = mag ?? (stats.magazine > 0 ? stats.magazine : Number.POSITIVE_INFINITY)
     this.clock.magMax = stats.magazine > 0 ? stats.magazine : Number.POSITIVE_INFINITY
-    this.toast(GEAR_BY_ID[next]?.name ?? 'Wand')
+    this.player.spells = next.slots.map((id) => id ?? '')
+    this.player.spellSets[this.wandSlot] = this.player.spells
+    this.heldSpec = null
+    this.toast(GEAR_BY_ID[next.gearId]?.name ?? 'Wand')
   }
 
   private commitRelease(spec: CastSpec) {
     const p = this.player
+    if (!p.alive) return
     if (this.lastRelease >= 0) this.measures.interval = this.time - this.lastRelease
     this.lastRelease = this.time
     this.showCast(spec, 'shot')
     const span = Math.max(0.05, p.actionUntil - p.actionStart)
     const at = p.actionStart + span * castRelease(p.castAnim)
-    const run = () => this.applyRelease(spec)
+    const gen = this.castGen
+    const run = () => {
+      if (gen !== this.castGen || !p.alive) {
+        if (spec.magazine > 0) this.clock.mag += 1
+        return
+      }
+      this.applyRelease(spec)
+    }
     if (at <= this.time + 1e-4) run()
-    else this.lateCasts.push({ at, run })
+    else this.lateCasts.push({ at, run, spec })
+  }
+
+  private invalidateCasts(refund: boolean) {
+    if (refund) {
+      for (const cast of this.lateCasts) {
+        if (cast.spec.magazine > 0) this.clock.mag += 1
+      }
+    }
+    this.lateCasts = []
+    this.castGen += 1
+    this.heldSpec = null
+    this.clock = clearCombat(this.clock)
   }
 
   private flushCasts() {
@@ -2792,6 +3047,7 @@ export class GameEngine {
   private applyRelease(spec: CastSpec) {
     const p = this.player
     if (!p.alive) return
+    sfx.cast(spec.charge > 0 ? 420 : spec.auto ? 880 : 640)
     if (spec.attack || spec.id === 'basic-bolt') {
       this.fireWand(spec.id)
       return
@@ -2827,30 +3083,68 @@ export class GameEngine {
       return false
     }
     const node = this.loot.find((l) => l.defId === 'loadout-drop' && !l.taken)
-    const kit = makeKit(account)
     const kept = this.player.kit
-    if (kept) kit.supplies = { ...kept.supplies }
+    const hp = this.player.hp
+    const kit = makeKit(account)
+    if (kept) {
+      kit.supplies = { ...kept.supplies }
+      kit.ammo = { ...kept.ammo }
+      kit.reserves = { ...kept.reserves }
+      kit.burnUntil = kept.burnUntil
+      kit.burnDps = kept.burnDps
+      kit.burnFrom = kept.burnFrom
+      kit.liftUntil = kept.liftUntil
+      kit.liftImmuneUntil = kept.liftImmuneUntil
+      kit.slowUntil = kept.slowUntil
+      kit.slowPct = kept.slowPct
+      kit.invisibleUntil = kept.invisibleUntil
+      kit.hasteUntil = kept.hasteUntil
+      kit.cleanseUntil = kept.cleanseUntil
+      kit.revealUntil = kept.revealUntil
+      kit.shieldUntil = kept.shieldUntil
+      kit.shieldHp = kept.shieldHp
+      kit.channel = kept.channel
+    }
+    const found = this.carried.filter((wand) => wand.instanceId.startsWith('found-'))
+    const configured = account.spells.wands.filter((wand): wand is CarriedWand => !!wand)
+    const hands: CarriedWand[] = []
+    if (found.length) {
+      for (const wand of found) hands.push(wand)
+      for (const wand of configured) {
+        if (hands.length >= 2) break
+        if (hands.some((held) => held.gearId === wand.gearId)) continue
+        hands.push({ ...wand, slots: [...wand.slots] })
+      }
+      this.toast(found.length >= 2 ? 'Kept the wands you found.' : 'Kept a found wand and took the rest of the loadout.')
+    } else {
+      for (const wand of configured) hands.push({ ...wand, slots: [...wand.slots] })
+    }
+    this.carried = hands.slice(0, 2)
+    this.wandIds = this.carried.map((wand) => wand.instanceId)
+    this.wandSlot = 0
+    const active = this.carried[0]
+    this.pattern = patternForWand(active?.gearId)
+    const granted = new Set<string>()
+    for (const wand of this.carried) {
+      const pattern = patternForWand(wand.gearId)
+      const stats = wandStats(pattern)
+      const cap = stats.magazine > 0 ? stats.magazine : Number.POSITIVE_INFINITY
+      if (pattern !== 'default' && !granted.has(pattern)) {
+        kit.reserves[pattern] = Math.max(kit.reserves[pattern], stats.reserve)
+        granted.add(pattern)
+      }
+      const have = this.mags[wand.instanceId]
+      this.mags[wand.instanceId] = have != null && have < cap ? have : cap
+    }
     this.player.kit = kit
     this.player.maxHp = kit.maxHealth
-    this.player.hp = kit.maxHealth
-    const slots = account.spells.slots.map((id) => id ?? '')
-    while (slots.length < 4) slots.push('')
-    this.player.spells = slots.slice(0, 4)
-    this.player.spellSets = [this.player.spells]
+    this.player.hp = Math.min(hp, kit.maxHealth)
+    const slots = (active?.slots ?? [null, null, null, null]).map((id) => id ?? '')
+    this.player.spells = slots
+    this.player.spellSets = this.carried.map((wand) => wand.slots.map((id) => id ?? ''))
     this.player.spellIndex = 0
-    const owned = account.owned.filter((id) => GEAR_BY_ID[id]?.slot === 'wand')
-    const primary = account.equipped.wand && owned.includes(account.equipped.wand) ? account.equipped.wand : owned[0]
-    const spare = owned.find((id) => id !== primary)
-    this.wandIds = [primary, spare].filter((id): id is string => !!id)
-    this.wandSlot = 0
-    this.pattern = patternForWand(this.wandIds[0])
-    this.mags = {}
-    for (const id of this.wandIds) {
-      const mag = wandStats(patternForWand(id)).magazine
-      this.mags[id] = mag > 0 ? mag : Number.POSITIVE_INFINITY
-    }
     const stats = wandStats(this.pattern)
-    this.clock.mag = this.mags[this.wandIds[0]] ?? Number.POSITIVE_INFINITY
+    this.clock.mag = this.mags[active?.instanceId ?? ''] ?? Number.POSITIVE_INFINITY
     this.clock.magMax = stats.magazine > 0 ? stats.magazine : Number.POSITIVE_INFINITY
     this.claimed = true
     if (node) node.taken = true
@@ -2932,6 +3226,8 @@ export class GameEngine {
       spellSet: p.spellSet,
       spellSetCount: 1,
       magazine: Number.isFinite(this.clock.mag) ? Math.max(0, Math.floor(this.clock.mag)) : -1,
+      reserve: this.pattern === 'default' ? -1 : Math.floor(p.kit?.reserves[this.pattern] ?? 0),
+      paused: this.simPaused,
       wandName: GEAR_BY_ID[this.wandIds[this.wandSlot] ?? '']?.name ?? 'Training wand',
       spareName: GEAR_BY_ID[this.wandIds.find((id) => id !== this.wandIds[this.wandSlot]) ?? '']?.name ?? '',
       spells: p.spells.map((id) => {

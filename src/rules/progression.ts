@@ -214,17 +214,49 @@ export function selectTalent(account: Account, id: string | null, branch: Talent
   return { ok: true, account: { ...account, talents } }
 }
 
-export function assignSpells(account: Account, spells: SpellLoadout): { ok: boolean; reason?: string; account: Account } {
-  const row = spells.slots
-  if (!row || row.length !== 4) return { ok: false, reason: 'A wand has four spell slots.', account }
-  const clean: SpellSet = [null, null, null, null]
+function cleanSlots(row: SpellLoadout['wands'][number], account: Account): { ok: true; slots: SpellSet } | { ok: false; reason: string } {
+  const source = row?.slots ?? [null, null, null, null]
+  const slots: SpellSet = [null, null, null, null]
   for (let i = 0; i < 4; i++) {
-    const id = row[i]
+    const id = source[i]
     if (id == null || id === '') continue
-    if (!CATALOG_BY_ID[id]) return { ok: false, reason: 'Unknown spell.', account }
-    clean[i] = id
+    if (!CATALOG_BY_ID[id]) return { ok: false, reason: 'Unknown spell.' }
+    slots[i] = id
   }
-  return { ok: true, account: { ...account, spells: { slots: clean } } }
+  if (!row) return { ok: true, slots }
+  const item = GEAR_BY_ID[row.gearId]
+  if (!item || item.slot !== 'wand') return { ok: false, reason: 'That is not a wand.' }
+  const reason = canEquip(account, item)
+  if (reason) return { ok: false, reason }
+  return { ok: true, slots }
+}
+
+export function assignSpells(account: Account, spells: SpellLoadout): { ok: boolean; reason?: string; account: Account } {
+  const wands = spells.wands
+  if (!wands || wands.length !== 2) return { ok: false, reason: 'Carry up to two wands.', account }
+  const next: SpellLoadout['wands'] = [null, null]
+  const seen = new Set<string>()
+  for (let i = 0; i < 2; i++) {
+    const wand = wands[i]
+    if (!wand) continue
+    if (seen.has(wand.gearId)) return { ok: false, reason: 'That wand is already carried.', account }
+    const cleaned = cleanSlots(wand, account)
+    if (!cleaned.ok) return { ok: false, reason: cleaned.reason, account }
+    seen.add(wand.gearId)
+    next[i] = {
+      instanceId: wand.instanceId || `wand-${wand.gearId}-${i}`,
+      gearId: wand.gearId,
+      slots: cleaned.slots,
+    }
+  }
+  return {
+    ok: true,
+    account: {
+      ...account,
+      equipped: { ...account.equipped, wand: next[0]?.gearId ?? null },
+      spells: { wands: next },
+    },
+  }
 }
 
 export function clearTalents(account: Account): Account {

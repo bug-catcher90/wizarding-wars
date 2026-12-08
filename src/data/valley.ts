@@ -427,6 +427,21 @@ function flight(x: number, z: number, axis: 'x' | 'z', sign: 1 | -1, steps: numb
       box('timber', px, top - 0.08, pz, w, 0.16, d)
     }
     solid(px, pz, w, d, top - 0.2, top, { stair: true })
+    box('timber', px, top - rise / 2, pz, axis === 'x' ? 0.05 : width * 0.92, rise * 0.92, axis === 'z' ? 0.05 : width * 0.92)
+  }
+  const rail = KIT.railing?.size
+  if (rail) {
+    const yaw = axis === 'z' ? Math.PI / 2 : 0
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < steps; i += 2) {
+        const n = Math.min(2, steps - i)
+        const along = sign * (i + n / 2) * run
+        const py = base + (i + 1) * rise + rail[1] / 2
+        const px = axis === 'x' ? x + along : x + side * (width / 2 + 0.06)
+        const pz = axis === 'z' ? z + along : z + side * (width / 2 + 0.06)
+        place('railing', px, py, pz, n * run, rail[1], rail[2], { ry: yaw }, 'none')
+      }
+    }
   }
 }
 
@@ -714,7 +729,25 @@ function assembleSide(
       const shutterId = KIT.shutter_fit ? 'shutter_fit' : 'shutter'
       const shutter = KIT[shutterId]?.size
       if (shutter) {
-        place(shutterId, x + normal.x * 0.32, bottom + 1.8, z + normal.z * 0.32, shutter[0], shutter[1], shutter[2], { ry: yaw }, 'none')
+        const leafW = Math.min(0.62, opening.span * 0.3)
+        const leafH = WIN_HEAD - WIN_SILL + 0.12
+        const leafY = bottom + WIN_SILL + leafH / 2
+        const hang = opening.span / 2 - leafW / 2
+        for (const sign of [-1, 1]) {
+          const alongX = axis === 'z' ? 0 : sign * hang
+          const alongZ = axis === 'z' ? sign * hang : 0
+          place(
+            shutterId,
+            x + normal.x * 0.14 + alongX,
+            leafY,
+            z + normal.z * 0.14 + alongZ,
+            leafW,
+            leafH,
+            Math.min(0.14, shutter[2]),
+            { ry: yaw + sign * 0.22 },
+            'none',
+          )
+        }
       }
     }
     for (const piece of wallRuns(a, b, blocked)) {
@@ -918,16 +951,27 @@ function lamp(x: number, z: number, y: number) {
   LIGHTS.push([x, y + post[1] - 0.2, z])
 }
 
+function nearDoor(x: number, z: number) {
+  return ENTRANCES.some((door) => Math.hypot(door.x - x, door.z - z) < 2.4)
+}
+
+function cover(x: number, z: number, w: number, d: number, y: number, top: number) {
+  if (nearDoor(x, z)) return
+  solid(x, z, w, d, y, top)
+}
+
 function table(x: number, y: number, z: number, sx = 1.6, sz = 0.9) {
   const height = KIT.table?.size[1] ?? 0.78
   place('table', x, y + height / 2, z, sx, height, sz, {}, 'none')
   PROPS.push({ k: 'wood', x, y: y + height / 2, z, sx, sy: height, sz, draw: false })
+  cover(x, z, Math.max(0.4, sx * 0.72), Math.max(0.35, sz * 0.72), y, y + height * 0.85)
 }
 
 function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles = 4) {
   const height = KIT.shelf?.size[1] ?? 1.9
   place('shelf', x, y + height / 2, z, Math.max(sx, 0.4), height, Math.max(sz, 0.35), {}, 'none')
   PROPS.push({ k: 'timber', x, y: y + height / 2, z, sx, sy: height, sz, draw: false })
+  cover(x, z, Math.max(0.35, sx * 0.7), Math.max(0.28, sz * 0.7), y, y + height * 0.9)
   for (let i = 0; i < bottles; i++) {
     const t = bottles === 1 ? 0.5 : i / (bottles - 1)
     const along = Math.max(sx, sz)
@@ -954,6 +998,7 @@ function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
   const height = KIT.bed?.size[1] ?? 0.7
   place('bed', x, y + height / 2, z, sx, height, sz, {}, 'none')
   PROPS.push({ k: 'wood', x, y: y + height / 2, z, sx, sy: height, sz, draw: false })
+  cover(x, z, sx * 0.75, sz * 0.75, y, y + height)
 }
 
 function furnish(b: Building) {
@@ -1034,12 +1079,12 @@ function furnish(b: Building) {
     sack(106, y, 72, 0.3)
   } else if (b.id === 'church') {
     for (const row of [-2, 1, 4]) bench(-26, y, row, 0)
-    table(-26, y, 7.2, 1.8, 0.7)
-    box('cloth', -26, y + 0.82, 7.2, 1.5, 0.05, 0.55)
+    table(-29.2, y, 8.2, 1.4, 0.7)
+    box('cloth', -29.2, y + 0.82, 8.2, 1.1, 0.05, 0.5)
     LIGHTS.push([-26, y + 3.4, 2])
   } else if (b.id === 'north-house') {
-    table(15, y, -10, 1.4, 0.8)
-    bed(16, y, -8)
+    table(17.4, y, -13.6, 1.2, 0.7)
+    bed(12.4, y, -6.4)
     chimney(b, 12, -14)
   } else if (b.id === 'south-house') {
     table(13, y, 32, 1.4, 0.8)
@@ -1054,19 +1099,31 @@ function rock(x: number, z: number, w: number, d: number, h: number) {
   solid(x, z, w, d, y, y + h)
   const face = KIT.cliff_face?.size
   if (face && (h >= 4 || Math.max(w, d) >= 8)) {
-    const nx = Math.max(1, Math.round(w / (face[0] * 0.92)))
-    const nz = Math.max(1, Math.round(d / (face[2] * 0.92)))
-    const ny = Math.max(1, Math.round(h / (face[1] * 0.9)))
-    const u = Math.min(w / nx / face[0], h / ny / face[1], d / nz / face[2], 1.12)
-    for (let ix = 0; ix < nx; ix++) {
-      for (let iz = 0; iz < nz; iz++) {
-        for (let iy = 0; iy < ny; iy++) {
-          const px = x - w / 2 + (w / nx) * (ix + 0.5)
-          const pz = z - d / 2 + (d / nz) * (iz + 0.5)
-          const py = y + face[1] * u * iy + (face[1] * u) / 2
-          const yaw = ((ix + iz * 3 + iy) % 4) * (Math.PI / 2)
-          place('cliff_face', px, py, pz, face[0] * u, face[1] * u, face[2] * u, { ry: yaw }, 'none')
-        }
+    const alongX = w >= d
+    const length = alongX ? w : d
+    const yaw = alongX ? 0 : Math.PI / 2
+    const nx = Math.max(1, Math.round(length / (face[0] * 0.78)))
+    const ny = Math.max(1, Math.round(h / (face[1] * 0.82)))
+    const u = Math.min(length / nx / face[0], h / ny / face[1], 1.02)
+    for (let i = 0; i < nx; i++) {
+      for (let iy = 0; iy < ny; iy++) {
+        const t = -length / 2 + (length / nx) * (i + 0.5)
+        const px = alongX ? x + t : x
+        const pz = alongX ? z : z + t
+        const py = y - 0.55 + face[1] * u * iy + (face[1] * u) / 2
+        const jitter = ((i * 5 + iy * 3) % 5 - 2) * 0.05
+        const stretch = 0.94 + (i % 3) * 0.05
+        place('cliff_face', px, py, pz, face[0] * u * stretch, face[1] * u, face[2] * u * 0.85, { ry: yaw + jitter }, 'none')
+      }
+    }
+    const toe = KIT.rock_a?.size
+    if (toe) {
+      const end = length / 2 - 0.4
+      for (const sign of [-1, 1]) {
+        const px = alongX ? x + sign * end : x + d * 0.15
+        const pz = alongX ? z + w * 0.02 : z + sign * end
+        const tu = Math.min(1.1, h / toe[1])
+        place('rock_a', px, y + (toe[1] * tu) / 3, pz, toe[0] * tu * 0.7, toe[1] * tu * 0.55, toe[2] * tu * 0.7, { ry: yaw + sign }, 'none')
       }
     }
     return
@@ -1183,6 +1240,7 @@ function buildVillage() {
     const tx = -33.3
     const tz = -4.6
     const cy = terraced(tx, tz)
+    box('stone', tx + 0.35, cy + 0.28, tz + 0.2, 3.4, 0.7, 3.4)
     place('tower', tx, cy + shaft[1] / 2, tz, shaft[0], shaft[1], shaft[2], {}, 'none')
     place('roof_tower', tx, cy + shaft[1] + spire[1] / 2 - 0.25, tz, spire[0], spire[1], spire[2], {}, 'none')
     solid(tx, tz, 2.1, 2.1, cy, cy + shaft[1])
@@ -1413,12 +1471,16 @@ function buildDressing() {
     [-22, -80, 28, 10, 6],
     [-78, -6, 12, 26, 6],
     [72, 4, 14, 18, 6],
-    [0, 59, 40, 8, 5.5],
+    [-22, 64, 12, 7, 4.2],
+    [24, 66, 11, 6, 3.6],
     [-18, -28, 16, 6, 6],
     [-12, -94, 10, 4, 9],
     [22, -94, 12, 4, 9],
   ]
   for (const [x, z, w, d, h] of blocks) rock(x, z, w, d, h)
+  const bermY = groundY(0, 59)
+  box('stone', 0, bermY + 0.85, 59, 34, 1.7, 2.4)
+  solid(0, 59, 34, 2.4, bermY, bermY + 2.45)
   rock(18, -24, 3.2, 2.4, 2.2)
   rock(24, -6, 2.6, 2.2, 1.8)
   rock(16, 2, 2.2, 1.8, 1.6)
@@ -1466,18 +1528,24 @@ function buildDressing() {
   }
   const ridge = KIT.mountain?.size
   if (ridge) {
-    const ring: Array<[number, number, number]> = [
-      [0, -152, 0.2],
-      [-8, 156, Math.PI + 0.15],
-      [-158, 4, Math.PI / 2],
-      [160, 12, -Math.PI / 2],
-      [-118, -148, 0.55],
-      [124, -146, -0.45],
-      [-148, 118, 2.15],
-      [146, 128, -2.35],
+    // Long axis stays tangential. Centers sit past the playable bound so a ridge cannot swallow the valley.
+    const ranges: Array<[number, number, number, number, number]> = [
+      [-78, -228, 0.04, 1.2, 3.8],
+      [18, -214, -0.06, 1.35, 4.4],
+      [118, -222, 0.1, 1.05, 3.2],
+      [-24, -300, 0.02, 1.55, 3.5],
+      [96, -308, -0.08, 1.25, 2.9],
+      [236, -16, Math.PI / 2, 1.15, 3.4],
+      [248, 78, Math.PI / 2 + 0.08, 1.05, 2.7],
+      [-240, 12, Math.PI / 2, 1.2, 3.6],
+      [-252, -74, Math.PI / 2 - 0.1, 1.0, 2.8],
+      [-46, 236, Math.PI, 1.15, 3.1],
+      [86, 248, Math.PI + 0.08, 1.1, 2.6],
     ]
-    for (const [x, z, ry] of ring) {
-      place('mountain', x, ridge[1] * 0.42, z, ridge[0], ridge[1], ridge[2], { ry }, 'none')
+    for (const [x, z, ry, wide, tall] of ranges) {
+      const sy = ridge[1] * tall
+      const foot = groundY(clamp(x, -110, 110), clamp(z, -110, 110))
+      place('mountain', x, foot + sy * 0.12, z, ridge[0] * wide, sy, ridge[2] * (0.85 + wide * 0.35), { ry }, 'none')
     }
   }
 
@@ -1738,7 +1806,7 @@ function finishViews() {
     market: view(0, 42, Math.PI, -0.03),
     inn: view(15, 13, -Math.PI / 2, -0.04),
     gallery: view(-59.4, 1, 0.4, -0.14, cloister.y + STOREY),
-    cloister: view(-48, 8, Math.PI, -0.05),
+    cloister: view(-50.5, 0.5, 0.15, -0.04),
     court: view(-48, 3.2, Math.PI, -0.05),
     'cloister-south': view(-48, 22, Math.PI, -0.14),
     riverbank: view(40, -36, 0.55, -0.08),
@@ -1747,7 +1815,7 @@ function finishViews() {
     greenhouse: view(108, 14, 0.2, -0.08),
     farm: view(-76, 60, -2.4, -0.05),
     mill: view(90, 74, -2.2, -0.05),
-    church: view(-24, 26, Math.PI, -0.1),
+    church: view(-16, 24, Math.PI + 0.55, -0.02),
     barn: view(-74, 102, Math.PI, -0.08),
     shop: view(-12, 12, 0.6, -0.04),
     'shop-loft': view(-12, 13, 0.4, -0.02, terraced(-12, 13) + 3.125),
@@ -1760,8 +1828,8 @@ function finishViews() {
     'shop-balcony': view(-3.4, 12, -Math.PI / 2, -0.04, terraced(-12, 12) + 3.125),
     'shop-well': view(-14.2, 11.2, -2.4, -0.35, terraced(-12, 12) + 3.125),
     passage: view(7, -106, 0, 0.02),
-    stair: view(16.2, 11.5, Math.PI / 2, -0.16, terraced(16, 12)),
-    horizon: view(0, 96, Math.PI, 0.12),
+    stair: view(16.5, 8.2, 0.7, 0.28, terraced(16.5, 8.2)),
+    horizon: view(0, 42, Math.PI, -0.03),
   })
   PROBES.stone.y = cloister.y + 1.5
   PROBES.glass.y = green.y + 1.7
