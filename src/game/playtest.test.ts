@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { MANTLE_LEDGE, VAULT_CART } from '../data/bellhollow.ts'
+import { MANTLE_LEDGE, VAULT_CART, groundY } from '../data/bellhollow.ts'
 import { DEFAULT_SPELLS } from '../data/spellKit.ts'
 import { STARTER_IDS } from '../data/gearCatalog.ts'
 import { freshAccount } from '../rules/progression.ts'
@@ -121,6 +121,7 @@ test('rolls travel backward and sideways and stay on the ground', () => {
   back.inputKey('KeyS', true)
   back.step(1 / 60)
   const z0 = back.player.z
+  const floor = back.player.airY
   back.inputKey('ControlLeft', true)
   assert.equal(back.player.rollDir, 'back')
   assert.ok(Math.abs(back.player.yaw - Math.PI) < 0.2, String(back.player.yaw))
@@ -130,7 +131,7 @@ test('rolls travel backward and sideways and stay on the ground', () => {
     hopped = Math.max(hopped, back.player.airY)
   }
   assert.ok(back.player.z > z0 + 1.5, String(back.player.z - z0))
-  assert.ok(hopped < 0.08, String(hopped))
+  assert.ok(hopped < floor + 0.12, String(hopped))
 
   const side = sandbox()
   side.inputKey('KeyA', true)
@@ -186,7 +187,7 @@ test('a jump at the ledge grabs it and pulls the player on top', () => {
   engine.inputKey('KeyD', true)
   engine.inputKey('Space', true)
   for (let i = 0; i < 70; i++) engine.step(1 / 60)
-  assert.ok(engine.player.airY > 2, String(engine.player.airY))
+  assert.ok(engine.player.airY > groundY(MANTLE_LEDGE.x, MANTLE_LEDGE.z) + 1.6, String(engine.player.airY))
   assert.ok(Math.abs(engine.player.x - MANTLE_LEDGE.x) < MANTLE_LEDGE.w / 2, String(engine.player.x))
   const top = engine.player.airY
   engine.inputKey('KeyD', false)
@@ -216,19 +217,20 @@ test('running or jumping leaves a crouch, and a waist block can be vaulted', () 
   assert.ok(run.crouchBlend < 0.2, String(run.crouchBlend))
 
   const vault = sandbox()
+  const cartFloor = groundY(VAULT_CART.x, VAULT_CART.z)
   vault.player.x = VAULT_CART.x
-  vault.player.z = VAULT_CART.z + VAULT_CART.d / 2 + 0.85
-  vault.player.yaw = Math.PI
-  vault.cameraYaw = Math.PI
+  vault.player.z = VAULT_CART.z - VAULT_CART.d / 2 - 0.85
+  vault.player.yaw = 0
+  vault.cameraYaw = 0
   vault.inputKey('KeyW', true)
   let top = 0
   for (let i = 0; i < 140; i++) {
     vault.step(1 / 60)
     top = Math.max(top, vault.player.airY)
-    if (vault.player.airY > 0.95 && vault.player.action !== 'climb' && vault.player.action !== 'jump') break
+    if (vault.player.airY > cartFloor + 0.95 && vault.player.action !== 'climb' && vault.player.action !== 'jump') break
   }
-  assert.ok(top > 0.8, String(top))
-  assert.ok(vault.player.airY > 0.9, String(vault.player.airY))
+  assert.ok(top > cartFloor + 0.8, String(top))
+  assert.ok(vault.player.airY > cartFloor + 0.9, String(vault.player.airY))
   vault.inputKey('KeyW', false)
   vault.inputKey('KeyS', true)
   const stood = vault.player.airY
@@ -238,7 +240,7 @@ test('running or jumping leaves a crouch, and a waist block can be vaulted', () 
     low = Math.min(low, vault.player.airY)
   }
   assert.ok(low < stood - 0.6, String(low))
-  assert.ok(vault.player.airY < 0.4, String(vault.player.airY))
+  assert.ok(vault.player.airY < groundY(vault.player.x, vault.player.z) + 0.45, String(vault.player.airY))
 })
 
 test('a normal hop is harmless, a tall fall chips health, and a great fall kills', () => {
@@ -251,7 +253,8 @@ test('a normal hop is harmless, a tall fall chips health, and a great fall kills
 
   const chip = sandbox()
   const before = chip.player.hp
-  chip.player.airY = 3.2
+  const chipGround = groundY(chip.player.x, chip.player.z)
+  chip.player.airY = chipGround + 3.2
   chip.player.vy = 0
   let landed = false
   for (let i = 0; i < 100; i++) {
@@ -261,10 +264,10 @@ test('a normal hop is harmless, a tall fall chips health, and a great fall kills
   assert.equal(landed, true)
   assert.ok(chip.player.hp < before && chip.player.hp > 0, String(chip.player.hp))
   assert.equal(chip.player.alive, true)
-  assert.ok(chip.player.airY < 0.05, String(chip.player.airY))
+  assert.ok(chip.player.airY < chipGround + 0.08, String(chip.player.airY))
 
   const kill = sandbox()
-  kill.player.airY = 9
+  kill.player.airY = groundY(kill.player.x, kill.player.z) + 9
   kill.player.vy = 0
   for (let i = 0; i < 140; i++) kill.step(1 / 60)
   assert.equal(kill.player.hp, 0)

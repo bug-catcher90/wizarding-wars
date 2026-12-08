@@ -16,12 +16,22 @@ export type Collider = {
 }
 
 let solids: Collider[] = []
-let bound = 83
+let bound = 120
+let terrainFn: (x: number, z: number) => number = () => 0
 
 /** The live match, sandbox, and duel all bind the Bellhollow solids. */
 export function bindWorld(next: Collider[], nextBound: number) {
   solids = next
   bound = nextBound
+}
+
+/** Height of the walkable ground. Buildings and ledges sit on top of this. */
+export function bindTerrain(fn: (x: number, z: number) => number) {
+  terrainFn = fn
+}
+
+export function terrainAt(x: number, z: number) {
+  return terrainFn(x, z)
 }
 
 export function worldSolids() {
@@ -36,9 +46,9 @@ function clamp(v: number, a: number, b: number) {
   return Math.max(a, Math.min(b, v))
 }
 
-/** Highest tread or ledge the feet can stand on. Roofs are not included. */
+/** Highest tread or ledge the feet can stand on, or the terrain under them. */
 export function standOn(x: number, z: number, feet: number) {
-  let ground = 0
+  let ground = terrainAt(x, z)
   for (const c of solids) {
     if (c.pass || c.h == null || (!c.climb && !c.stair)) continue
     if (Math.abs(x - c.x) > c.w / 2 - 0.18 || Math.abs(z - c.z) > c.d / 2 - 0.18) continue
@@ -47,8 +57,13 @@ export function standOn(x: number, z: number, feet: number) {
   return ground
 }
 
-/** Slide a capsule out of solid volumes. The playable square clamps flight and blinks. */
-export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8) {
+/**
+ * Slide a capsule out of solid volumes. The playable square clamps flight and blinks.
+ * A short step that would climb more than the step height is refused. `ox`/`oz` are the
+ * position the body is coming from; they default to the destination so a clearance test
+ * does not reject the point it is sampling.
+ */
+export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8, ox = x, oz = z) {
   let nx = clamp(x, -bound, bound)
   let nz = clamp(z, -bound, bound)
   for (const c of solids) {
@@ -72,6 +87,19 @@ export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8) 
   }
   nx = clamp(nx, -bound, bound)
   nz = clamp(nz, -bound, bound)
+  const horiz = Math.hypot(nx - ox, nz - oz)
+  if (horiz > 0.001 && horiz < 1.25 && terrainAt(nx, nz) > feet + 0.36) {
+    const xOk = terrainAt(nx, oz) <= feet + 0.36
+    const zOk = terrainAt(ox, nz) <= feet + 0.36
+    if (xOk && !zOk) nz = oz
+    else if (zOk && !xOk) nx = ox
+    else {
+      nx = ox
+      nz = oz
+    }
+    nx = clamp(nx, -bound, bound)
+    nz = clamp(nz, -bound, bound)
+  }
   return { x: nx, z: nz }
 }
 

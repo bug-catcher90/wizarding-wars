@@ -1,6 +1,6 @@
 # Wizarding Wars
 
-Browser demo of a third-person battle-royale in **Bellhollow**, a hillside village. Four squads, a shrinking Aegis Veil, loot, brewing, and original-IP spellcraft. Sandbox and the menus use the same village.
+Browser demo of a third-person battle-royale in **Bellhollow Valley**, a 240 m village, forest, and ridge. Four squads, a shrinking Aegis Veil, loot, brewing, and original-IP spellcraft. War, sandbox, duel, and the menus use the same valley.
 
 ## Play
 
@@ -26,6 +26,7 @@ Flow: title → contest → ring → archetype → Wardstone sorting → match.
 | R | Drink a draught |
 | G | Place an enchantment |
 | H | Toggle help |
+| M | Tactical map (scroll to zoom, drag to pan, click to ping) |
 
 Empty desks fill with bots so a single player can finish a match.
 

@@ -4,8 +4,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { Color, Group, Mesh, MeshBasicMaterial, PointLight, Vector3 } from 'three'
 import { BALANCE } from '../../data/balance'
-import { shotBlocked } from '../../data/map'
-import { BELLHOLLOW_VIEWS } from '../../data/bellhollow'
+import { shotBlocked, standOn } from '../../data/map'
+import { BELLHOLLOW_VIEWS, groundY } from '../../data/bellhollow'
 import { BellhollowVillage } from './Bellhollow'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
@@ -67,7 +67,7 @@ function LootView({ engine }: { engine: GameEngine }) {
       if (!g) return
       g.visible = !l.taken
       g.rotation.y = s.clock.elapsedTime * 0.8
-      g.position.y = 0.15 + Math.sin(s.clock.elapsedTime * 2 + i) * 0.08
+      g.position.y = groundY(l.x, l.z) + 0.55 + Math.sin(s.clock.elapsedTime * 2 + i) * 0.08
     })
   })
   return (
@@ -80,7 +80,7 @@ function LootView({ engine }: { engine: GameEngine }) {
             ref={(el) => {
               if (el) refs.current[i] = el
             }}
-            position={[l.x, 0.2, l.z]}
+            position={[l.x, groundY(l.x, l.z) + 0.55, l.z]}
           >
             <mesh>
               {l.kind === 'chest' ? <boxGeometry args={[0.55, 0.38, 0.4]} /> : <dodecahedronGeometry args={[0.22, 0]} />}
@@ -132,7 +132,7 @@ function Glimmer({ engine }: { engine: GameEngine }) {
       if (!mark) return
       const near = on && !loot.taken && Math.hypot(loot.x - px, loot.z - pz) <= range
       mark.visible = near
-      if (near) mark.position.set(loot.x, 0.04, loot.z)
+      if (near) mark.position.set(loot.x, groundY(loot.x, loot.z) + 0.2, loot.z)
     })
   })
   return (
@@ -184,7 +184,7 @@ function BarriersView({ engine }: { engine: GameEngine }) {
         continue
       }
       mesh.visible = true
-      mesh.position.set(wall.x, 1.25, wall.z)
+      mesh.position.set(wall.x, groundY(wall.x, wall.z) + 1.25, wall.z)
       mesh.rotation.y = wall.yaw
     }
   })
@@ -219,7 +219,7 @@ function StrikeMarks({ engine }: { engine: GameEngine }) {
         continue
       }
       mesh.visible = true
-      mesh.position.set(mark.x, 0.05, mark.z)
+      mesh.position.set(mark.x, groundY(mark.x, mark.z) + 0.08, mark.z)
     }
   })
   return (
@@ -253,7 +253,7 @@ function TrapsView({ engine }: { engine: GameEngine }) {
         continue
       }
       m.visible = true
-      m.position.set(t.x, 0.06, t.z)
+      m.position.set(t.x, groundY(t.x, t.z) + 0.08, t.z)
     }
   })
   return (
@@ -281,7 +281,7 @@ function ZoneRing({ engine }: { engine: GameEngine }) {
   useFrame(() => {
     if (!mesh.current) return
     mesh.current.scale.set(engine.zone.radius, 1, engine.zone.radius)
-    mesh.current.position.set(engine.zone.x, 0.2, engine.zone.z)
+    mesh.current.position.set(engine.zone.x, 3.1, engine.zone.z)
   })
   return (
     <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.14, 0]}>
@@ -305,25 +305,25 @@ function CameraRig({ engine }: { engine: GameEngine }) {
       calls: info.calls,
       triangles: info.triangles,
     }
-    state.gl.toneMappingExposure = 1.05
+    state.gl.toneMappingExposure = 0.98
     const fog = state.scene.fog as { near: number; far: number } | null
     if (engine.overview) {
-      camera.far = 800
+      camera.far = 1400
       camera.updateProjectionMatrix()
       if (fog) {
         fog.near = 900
-        fog.far = 1400
+        fog.far = 2200
       }
-      camera.position.set(0, 260, 6)
+      camera.position.set(0, 430, 18)
       camera.lookAt(0, 0, 0)
       return
     }
-    if (camera.far > 200) {
-      camera.far = 160
+    if (camera.far > 600) {
+      camera.far = 520
       camera.updateProjectionMatrix()
       if (fog) {
-        fog.near = 90
-        fog.far = 380
+        fog.near = 140
+        fog.far = 520
       }
     }
     const view = engine.view ? BELLHOLLOW_VIEWS[engine.view] : undefined
@@ -339,7 +339,8 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     const yaw = engine.cameraYaw
     const baseShoulder = engine.mode === 'duel' ? 0.82 : 0.48
     const eyeBase = 1.62 + (1.05 - 1.62) * engine.crouchBlend + p.airY
-    const bob = !engine.reducedMotion && p.speed > 0.4 && p.airY < 0.08 ? Math.sin(engine.time * 9) * 0.015 * Math.min(1, p.speed / 4.5) : 0
+    const gy = standOn(p.x, p.z, p.airY)
+    const bob = !engine.reducedMotion && p.speed > 0.4 && p.airY < gy + 0.08 ? Math.sin(engine.time * 9) * 0.015 * Math.min(1, p.speed / 4.5) : 0
     const eye = eyeBase + bob
     const aimY = eye - 0.12
     const vx = Math.sin(yaw) * Math.cos(pitch)
@@ -379,9 +380,9 @@ function Sky({ engine }: { engine: GameEngine }) {
   return (
     <>
       <color attach="background" args={['#b7cbe0']} />
-      <fog attach="fog" args={['#c5d4e6', 90, 380]} />
-      <hemisphereLight args={['#d7e7f6', '#8d7358', 0.42]} />
-      <ambientLight intensity={0.16} color="#fff1df" />
+      <fog attach="fog" args={['#c5d4e6', 140, 520]} />
+      <hemisphereLight args={['#e7f2fb', '#8a6e4e', 0.72]} />
+      <ambientLight intensity={0.28} color="#fff6ea" />
       <BellhollowVillage engine={engine} />
     </>
   )
@@ -401,7 +402,7 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
       {engine.mode !== 'duel' && <TrapsView engine={engine} />}
       {engine.mode !== 'duel' && <ZoneRing engine={engine} />}
       <EffectComposer enableNormalPass={false} multisampling={0}>
-        <Bloom luminanceThreshold={0.38} intensity={engine.mode === 'duel' ? 1.15 : 0.85} mipmapBlur luminanceSmoothing={0.18} />
+        <Bloom luminanceThreshold={0.72} intensity={engine.mode === 'duel' ? 0.55 : 0.42} mipmapBlur luminanceSmoothing={0.2} />
         <Vignette eskil={false} offset={0.22} darkness={0.62} />
         <SMAA />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

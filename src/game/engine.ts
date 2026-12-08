@@ -7,6 +7,7 @@ import {
   moveBody,
   shotBlocked,
   standOn,
+  terrainAt,
   worldSolids,
 } from '../data/map'
 import {
@@ -17,6 +18,8 @@ import {
   BELLHOLLOW_SOLIDS,
   BELLHOLLOW_SPAWNS,
   BELLHOLLOW_STATIONS,
+  groundY,
+  inWater,
 } from '../data/bellhollow'
 import { LOOT_BY_ID, RECIPES, SCROLL_TO_SPELL } from '../data/loot'
 import { SPELL_BY_ID } from '../data/spells'
@@ -270,8 +273,11 @@ function clamp(v: number, a: number, b: number) {
   return Math.max(a, Math.min(b, v))
 }
 
-function collide(x: number, z: number, r: number, feet = 0): { x: number; z: number } {
-  return moveBody(x, z, r, feet)
+function collide(x: number, z: number, r: number, feet = 0, ox?: number, oz?: number) {
+  const originX = ox ?? x
+  const originZ = oz ?? z
+  const foot = feet > 0.05 ? feet : terrainAt(originX, originZ)
+  return moveBody(x, z, r, foot, 1.8, originX, originZ)
 }
 
 /** Top of a climbable block under the feet, or the courtyard. */
@@ -388,6 +394,14 @@ export class GameEngine {
   overview = false
   /** Named eye-height camera from BELLHOLLOW_VIEWS. Empty during play. */
   view = ''
+  /** Full tactical map. Gameplay clicks wait while it is open. */
+  mapOpen = false
+  ping: { x: number; z: number; until: number } | null = null
+  private takeoffY = 0
+
+  placePing(x: number, z: number) {
+    this.ping = { x, z, until: this.time + 12 }
+  }
   private places = BELLHOLLOW_STATIONS
   private finalSite: { id: string; x: number; z: number } | null = null
   /** Practice fight. The rival stands and can be hit, but never strikes. */
@@ -556,10 +570,11 @@ export class GameEngine {
       archetypeId: playerArch,
       slot: 0,
     })
-    // Open cobbles between the cloister and the canal, with room to walk, sprint, and roll.
-    this.player.x = -10
-    this.player.z = 40
+    // Market street, facing north, with room to walk, sprint, and roll.
+    this.player.x = 0
+    this.player.z = 16
     this.player.yaw = Math.PI
+    this.player.airY = groundY(0, 16)
     this.actors.push(this.player)
 
     const cpu = makeActor({
@@ -570,10 +585,11 @@ export class GameEngine {
       archetypeId: cpuArch,
       slot: 0,
     })
-    cpu.x = 4
-    cpu.z = 40
+    cpu.x = 0
+    cpu.z = 42
     cpu.yaw = -1.57
-    cpu.ai = { kind: 'fight', tx: -10, tz: 40, think: 0.12 }
+    cpu.airY = groundY(0, 42)
+    cpu.ai = { kind: 'fight', tx: 0, tz: 16, think: 0.12 }
     this.actors.push(cpu)
 
     this.player.maxHp = Math.round(this.player.maxHp * 2.4)
@@ -621,6 +637,7 @@ export class GameEngine {
         z: pos.z,
       })
       actor.yaw = spot.yaw
+      actor.airY = groundY(pos.x, pos.z)
       if (mine) this.player = actor
       this.actors.push(actor)
     }
@@ -1157,7 +1174,7 @@ export class GameEngine {
     a.invulnUntil = this.time + 0.32
     this.beginAction(a, 'dodge', 0.42)
     const sp = this.mode === 'duel' ? 4.2 : 7
-    const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, 0.6)
+    const n = collide(a.x + Math.sin(a.yaw) * sp, a.z + Math.cos(a.yaw) * sp, 0.6, a.airY, a.x, a.z)
     a.x = n.x
     a.z = n.z
   }
@@ -1350,7 +1367,7 @@ export class GameEngine {
         this.hurt(t, spell.damage, a, spell.element, spell.control)
         if (spell.kind === 'aoe' && spell.id === 'cyclone-lash') {
           const ang = Math.atan2(t.x - x, t.z - z)
-          const n = collide(t.x + Math.sin(ang) * 4, t.z + Math.cos(ang) * 4, 0.6)
+          const n = collide(t.x + Math.sin(ang) * 4, t.z + Math.cos(ang) * 4, 0.6, t.airY, t.x, t.z)
           t.x = n.x
           t.z = n.z
         }
@@ -1476,7 +1493,7 @@ export class GameEngine {
       this.aoe(a, spell, a.x, a.z)
     } else if (spell.kind === 'dash') {
       const { fx, fz } = this.facing(a)
-      const n = collide(a.x + fx * spell.range, a.z + fz * spell.range, 0.6)
+      const n = collide(a.x + fx * spell.range, a.z + fz * spell.range, 0.6, a.airY, a.x, a.z)
       this.aoe(a, spell, (a.x + n.x) / 2, (a.z + n.z) / 2)
       a.x = n.x
       a.z = n.z
@@ -1508,7 +1525,7 @@ export class GameEngine {
       for (let i = 0; i < steps; i++) {
         const nx = t.x + fx * step
         const nz = t.z + fz * step
-        const moved = collide(nx, nz, 0.55)
+        const moved = collide(nx, nz, 0.55, t.airY, t.x, t.z)
         if (Math.hypot(moved.x - nx, moved.z - nz) > 0.05) hitWall = true
         t.x = moved.x
         t.z = moved.z
@@ -1648,7 +1665,6 @@ export class GameEngine {
   private updateZone(dt: number) {
     const z = this.zone
     if (z.shrinking) {
-      const speed = 2.8
       z.radius = Math.max(z.target, z.radius - BALANCE.zone.shrink * dt)
       if (z.radius <= z.target + 0.05) {
         z.shrinking = false
@@ -1801,6 +1817,7 @@ export class GameEngine {
     if (a.blocking) spd *= 0.55
     if (a.ducking) spd *= 0.52
     if (a.isPlayer && this.aiming) spd *= 0.62
+    if (inWater(a.x, a.z)) spd *= 0.65
     spd *= Math.min(1, Math.max(0, pace))
     const len = Math.hypot(wishX, wishZ)
     if (len > 0.05) {
@@ -1808,7 +1825,7 @@ export class GameEngine {
       wishZ /= len
       if (turn && !a.blocking) a.yaw = Math.atan2(wishX, wishZ)
       else if (!turn && a.isPlayer && !a.blocking) this.turnToward(a, wishX, wishZ, dt, 32)
-      const n = collide(a.x + wishX * spd * dt, a.z + wishZ * spd * dt, 0.62)
+      const n = collide(a.x + wishX * spd * dt, a.z + wishZ * spd * dt, 0.62, a.airY, a.x, a.z)
       a.x = n.x
       a.z = n.z
       a.speed = spd
@@ -2025,8 +2042,9 @@ export class GameEngine {
       } else if (!a.isPlayer) {
         a.vy -= 18 * dt
         a.airY += a.vy * dt
-        if (a.airY <= 0) {
-          a.airY = 0
+        const ground = floorAt(a.x, a.z, a.airY)
+        if (a.airY <= ground) {
+          a.airY = ground
           a.vy = 0
         }
       }
@@ -2055,9 +2073,9 @@ export class GameEngine {
           if (!a.alive && this.time >= a.actionUntil) {
             a.alive = true
             a.hp = a.maxHp
-            a.x = 4
-            a.z = 40
-            a.airY = 0
+            a.x = 0
+            a.z = 42
+            a.airY = groundY(0, 42)
             a.vy = 0
             a.action = 'idle'
             a.actionUntil = 0
@@ -2373,7 +2391,8 @@ export class GameEngine {
         this.airStart = this.time
         this.fallPeak = p.airY
         if (this.onLedge) this.leftLedge = true
-        this.measures.apex = Math.max(0, ground)
+        this.takeoffY = ground
+        this.measures.apex = 0
       }
     } else {
       const fall = p.vy < 0 ? 1.35 : 1
@@ -2388,8 +2407,8 @@ export class GameEngine {
         p.vy = 0
         this.airborne = false
         this.coyote = BALANCE.jump.coyote
-        this.onLedge = ground > 0.4
-        if (ground < 0.35) this.leftLedge = false
+        this.onLedge = ground > terrainAt(p.x, p.z) + 0.45
+        if (ground <= terrainAt(p.x, p.z) + 0.35) this.leftLedge = false
         if (fell) this.resolveFall(p, drop)
       } else {
         this.coyote = Math.max(0, this.coyote - dt)
@@ -2398,12 +2417,13 @@ export class GameEngine {
           this.airborne = true
           this.airStart = this.time
           this.fallPeak = p.airY
-          this.measures.apex = Math.max(0, ground)
+          this.takeoffY = ground
+          this.measures.apex = 0
           if (this.onLedge) this.leftLedge = true
           if (p.vy > 0) this.beginAction(p, 'jump', (2 * jumpSpeed()) / BALANCE.jump.gravity)
         }
         this.fallPeak = Math.max(this.fallPeak, p.airY)
-        this.measures.apex = Math.max(this.measures.apex, p.airY)
+        this.measures.apex = Math.max(this.measures.apex, p.airY - this.takeoffY)
       }
     }
     if (!p.alive) return
@@ -2425,7 +2445,7 @@ export class GameEngine {
     this.crouchBlend = crouchTarget > this.crouchBlend ? Math.min(1, this.crouchBlend + blend) : Math.max(0, this.crouchBlend - blend)
     if (this.rollT > 0) {
       const speed = BALANCE.roll.distance / BALANCE.roll.duration
-      const next = collide(p.x + this.rollX * speed * dt, p.z + this.rollZ * speed * dt, 0.55, p.airY)
+      const next = collide(p.x + this.rollX * speed * dt, p.z + this.rollZ * speed * dt, 0.55, p.airY, p.x, p.z)
       this.rollTravel += Math.hypot(next.x - p.x, next.z - p.z)
       p.x = next.x
       p.z = next.z
@@ -2442,6 +2462,13 @@ export class GameEngine {
       p.action = 'dodge'
       return
     }
+    if (this.mapOpen) {
+      this.velX = 0
+      this.velZ = 0
+      p.speed = 0
+      this.measures.speed = 0
+      return
+    }
     const forward = Math.max(-1, Math.min(1, (this.held('forward') ? 1 : 0) + (this.held('back') ? -1 : 0) - this.moveStickY))
     const strafe = Math.max(-1, Math.min(1, (this.held('right') ? 1 : 0) + (this.held('left') ? -1 : 0) + this.moveStickX))
     const sprintRequest = !this.sprintSuppressed && (this.sprintHeld || this.held('sprint')) && this.sprintExit <= 0 && !this.aiming && this.clock.charge == null
@@ -2454,8 +2481,9 @@ export class GameEngine {
     const fz = Math.cos(yaw)
     const rx = -Math.cos(yaw)
     const rz = Math.sin(yaw)
-    const tx = (fx * wish.x + rx * wish.z) * scaled
-    const tz = (fz * wish.x + rz * wish.z) * scaled
+    const wet = inWater(p.x, p.z) ? 0.65 : 1
+    const tx = (fx * wish.x + rx * wish.z) * scaled * wet
+    const tz = (fz * wish.x + rz * wish.z) * scaled * wet
     const next = integrateVelocity(this.velX, this.velZ, tx, tz, dt, grounded)
     this.velX = next.vx
     this.velZ = next.vz
@@ -2464,7 +2492,7 @@ export class GameEngine {
       this.velX *= hard ? 0.35 : 0.7
       this.velZ *= hard ? 0.35 : 0.7
     }
-    const moved = collide(p.x + this.velX * dt, p.z + this.velZ * dt, 0.55, p.airY)
+    const moved = collide(p.x + this.velX * dt, p.z + this.velZ * dt, 0.55, p.airY, p.x, p.z)
     if (Math.hypot(moved.x - (p.x + this.velX * dt), moved.z - (p.z + this.velZ * dt)) > 0.02) {
       this.velX *= 0.2
       this.velZ *= 0.2
@@ -2540,7 +2568,8 @@ export class GameEngine {
     if (this.mantle || this.rollT > 0 || this.onLedge || this.leftLedge || p.vy < -0.05) return
     for (const c of worldSolids()) {
       if (!c.climb || c.h == null) continue
-      const vault = c.h <= 1.25
+      const rise = c.h - terrainAt(c.x, c.z)
+      const vault = rise <= 1.25 && rise > 0.4
       if (!vault && p.vy < 0.15) continue
       const hx = c.w / 2
       const hz = c.d / 2
@@ -2821,12 +2850,12 @@ export class GameEngine {
     let z = a.z
     const steps = 8
     for (let i = 0; i < steps; i++) {
-      const n = collide(x + (fx * distWant) / steps, z + (fz * distWant) / steps, 0.55)
+      const n = collide(x + (fx * distWant) / steps, z + (fz * distWant) / steps, 0.55, a.airY, x, z)
       if (Math.hypot(n.x - (x + (fx * distWant) / steps), n.z - (z + (fz * distWant) / steps)) > 0.08) break
       x = n.x
       z = n.z
     }
-    const landed = collide(x, z, 0.55)
+    const landed = collide(x, z, 0.55, a.airY, x, z)
     a.x = landed.x
     a.z = landed.z
     this.float(a.x, a.z, 'rift', spell.color)

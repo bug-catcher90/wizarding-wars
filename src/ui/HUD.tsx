@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { keyLabel, padHint } from '../data/controls'
 import { LOOT_BY_ID, RECIPES } from '../data/loot'
 import { CATALOG_BY_ID } from '../data/spellKit'
+import { BELLHOLLOW_LOADOUTS, BELLHOLLOW_STATIONS, DISTRICTS } from '../data/bellhollow'
 import { teamLook } from '../data/teams'
 import type { GameEngine, HudSnap } from '../game/engine'
 import { sfx } from '../game/audio'
@@ -74,36 +75,48 @@ function Minimap({ engine }: { engine: GameEngine }) {
     if (!c) return
     const ctx = c.getContext('2d')
     if (!ctx) return
+    const img = new Image()
+    img.src = '/minimap.png'
     let raf = 0
-    const half = 100
+    const half = 70
     const draw = () => {
       const w = c.width
       const h = c.height
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, w, h)
-      ctx.fillStyle = 'rgba(12,8,16,0.9)'
+      ctx.fillStyle = 'rgba(18, 22, 16, 0.92)'
       ctx.fillRect(0, 0, w, h)
-      const sx = (x: number) => ((x + half) / (half * 2)) * w
-      const sz = (z: number) => ((z + half) / (half * 2)) * h
-      ctx.strokeStyle = 'rgba(212,177,90,0.7)'
+      const focus = engine.player
+      if (img.complete && img.naturalWidth) {
+        const sw = (half * 2 / 240) * img.width
+        const u = (focus.x + 120) / 240
+        const v = (focus.z + 120) / 240
+        ctx.drawImage(img, u * img.width - sw / 2, v * img.height - sw / 2, sw, sw, 0, 0, w, h)
+      }
+      const sx = (x: number) => ((x - focus.x + half) / (half * 2)) * w
+      const sz = (z: number) => ((z - focus.z + half) / (half * 2)) * h
+      ctx.strokeStyle = 'rgba(212,177,90,0.85)'
+      ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.arc(sx(0), sz(0), (engine.zone.radius / (half * 2)) * w, 0, Math.PI * 2)
+      ctx.arc(sx(engine.zone.x), sz(engine.zone.z), (engine.zone.radius / (half * 2)) * w, 0, Math.PI * 2)
       ctx.stroke()
+      if (engine.ping && engine.time < engine.ping.until) {
+        ctx.fillStyle = '#f0d78c'
+        ctx.fillRect(sx(engine.ping.x) - 3, sz(engine.ping.z) - 3, 6, 6)
+      }
       for (const a of engine.actors) {
-        if (!a.alive) continue
+        if (!a.alive || (a.teamId !== focus.teamId && !a.isPlayer)) continue
         const px = sx(a.x)
         const py = sz(a.z)
         ctx.fillStyle = a.isPlayer ? '#f8e7b0' : teamLook(a.teamId).colors.primary
         ctx.beginPath()
-        ctx.arc(px, py, a.isPlayer ? 3.4 : 2.2, 0, Math.PI * 2)
+        ctx.arc(px, py, a.isPlayer ? 3.4 : 2.4, 0, Math.PI * 2)
         ctx.fill()
-        if (a.isPlayer) {
-          ctx.strokeStyle = '#f8e7b0'
-          ctx.lineWidth = 2
-          ctx.beginPath()
-          ctx.moveTo(px, py)
-          ctx.lineTo(px + Math.sin(a.yaw) * 11, py + Math.cos(a.yaw) * 11)
-          ctx.stroke()
-        }
+        ctx.strokeStyle = ctx.fillStyle
+        ctx.beginPath()
+        ctx.moveTo(px, py)
+        ctx.lineTo(px + Math.sin(a.yaw) * 11, py + Math.cos(a.yaw) * 11)
+        ctx.stroke()
       }
       raf = requestAnimationFrame(draw)
     }
@@ -113,7 +126,139 @@ function Minimap({ engine }: { engine: GameEngine }) {
   return <canvas ref={ref} width={176} height={176} className="minimap-cv" />
 }
 
+function TacticalMap({ engine }: { engine: GameEngine }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const view = useRef({ scale: 1, x: 0, y: 0, drag: false, lx: 0, ly: 0, moved: false })
+  useEffect(() => {
+    const c = ref.current
+    if (!c) return
+    const ctx = c.getContext('2d')
+    if (!ctx) return
+    const img = new Image()
+    img.src = '/minimap.png'
+    let raf = 0
+    const paint = () => {
+      const w = c.width
+      const h = c.height
+      const v = view.current
+      const fit = Math.min(w, h) - 48
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.fillStyle = '#14110e'
+      ctx.fillRect(0, 0, w, h)
+      const ox = (w - fit) / 2 + v.x
+      const oy = (h - fit) / 2 + v.y
+      ctx.setTransform(v.scale, 0, 0, v.scale, ox, oy)
+      if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, fit, fit)
+      else {
+        ctx.fillStyle = '#2a3328'
+        ctx.fillRect(0, 0, fit, fit)
+      }
+      const px = (x: number) => ((x + 120) / 240) * fit
+      const py = (z: number) => ((z + 120) / 240) * fit
+      ctx.lineWidth = 2 / v.scale
+      ctx.strokeStyle = 'rgba(212,177,90,0.9)'
+      ctx.beginPath()
+      ctx.arc(px(engine.zone.x), py(engine.zone.z), (engine.zone.radius / 240) * fit, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.fillStyle = 'rgba(232, 214, 170, 0.92)'
+      ctx.font = `${13 / v.scale}px Palatino, serif`
+      for (const place of DISTRICTS) ctx.fillText(place.name, px(place.x), py(place.z))
+      for (const site of BELLHOLLOW_LOADOUTS) {
+        ctx.fillStyle = '#e2b84a'
+        ctx.beginPath()
+        ctx.moveTo(px(site.x), py(site.z) - 7 / v.scale)
+        ctx.lineTo(px(site.x) + 5 / v.scale, py(site.z))
+        ctx.lineTo(px(site.x), py(site.z) + 7 / v.scale)
+        ctx.lineTo(px(site.x) - 5 / v.scale, py(site.z))
+        ctx.fill()
+      }
+      for (const station of BELLHOLLOW_STATIONS) {
+        ctx.fillStyle = '#9ecbff'
+        ctx.fillRect(px(station.x) - 3 / v.scale, py(station.z) - 3 / v.scale, 6 / v.scale, 6 / v.scale)
+      }
+      if (engine.ping && engine.time < engine.ping.until) {
+        ctx.strokeStyle = '#f4e2a8'
+        ctx.lineWidth = 2 / v.scale
+        ctx.beginPath()
+        ctx.arc(px(engine.ping.x), py(engine.ping.z), 8 / v.scale, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      const me = engine.player
+      for (const a of engine.actors) {
+        if (!a.alive || a.teamId !== me.teamId) continue
+        ctx.fillStyle = a.isPlayer ? '#f8e7b0' : teamLook(a.teamId).colors.primary
+        ctx.beginPath()
+        ctx.arc(px(a.x), py(a.z), (a.isPlayer ? 5 : 3.5) / v.scale, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = ctx.fillStyle
+        ctx.beginPath()
+        ctx.moveTo(px(a.x), py(a.z))
+        ctx.lineTo(px(a.x) + Math.sin(a.yaw) * 14 / v.scale, py(a.z) + Math.cos(a.yaw) * 14 / v.scale)
+        ctx.stroke()
+      }
+      raf = requestAnimationFrame(paint)
+    }
+    raf = requestAnimationFrame(paint)
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const v = view.current
+      v.scale = Math.max(1, Math.min(4, v.scale * (e.deltaY < 0 ? 1.12 : 0.9)))
+    }
+    const down = (e: PointerEvent) => {
+      view.current.drag = true
+      view.current.moved = false
+      view.current.lx = e.clientX
+      view.current.ly = e.clientY
+    }
+    const move = (e: PointerEvent) => {
+      const v = view.current
+      if (!v.drag) return
+      const dx = e.clientX - v.lx
+      const dy = e.clientY - v.ly
+      if (Math.hypot(dx, dy) > 3) v.moved = true
+      v.x += dx
+      v.y += dy
+      v.lx = e.clientX
+      v.ly = e.clientY
+    }
+    const up = (e: PointerEvent) => {
+      const v = view.current
+      const wasDrag = v.moved
+      v.drag = false
+      if (wasDrag) return
+      const rect = c.getBoundingClientRect()
+      const fit = Math.min(c.width, c.height) - 48
+      const ox = (c.width - fit) / 2 + v.x
+      const oy = (c.height - fit) / 2 + v.y
+      const mx = ((e.clientX - rect.left) * (c.width / rect.width) - ox) / v.scale
+      const my = ((e.clientY - rect.top) * (c.height / rect.height) - oy) / v.scale
+      const x = (mx / fit) * 240 - 120
+      const z = (my / fit) * 240 - 120
+      if (Math.abs(x) <= 120 && Math.abs(z) <= 120) engine.placePing(x, z)
+    }
+    c.addEventListener('wheel', wheel, { passive: false })
+    c.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      cancelAnimationFrame(raf)
+      c.removeEventListener('wheel', wheel)
+      c.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [engine])
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'rgba(10,8,6,0.72)', display: 'grid', placeItems: 'center' }}>
+      <canvas ref={ref} width={1100} height={760} style={{ width: 'min(1100px, 92vw)', height: 'auto', border: '1px solid #e2d2b0', background: '#14110e' }} />
+      <p style={{ position: 'absolute', bottom: 28, color: '#f3ead6', font: '15px Palatino, serif', letterSpacing: '0.04em' }}>M closes the map. Scroll to zoom, drag to pan, click to ping.</p>
+    </div>
+  )
+}
+
 export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: HudSnap; locked: boolean; onLock: () => void }) {
+  const [mapOpen, setMapOpen] = useState(false)
   const endMatch = useGame((s) => s.endMatch)
   const endedRef = useRef(false)
   const gold = useGame((s) => s.gold)
@@ -133,6 +278,19 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
     : [keys.spell1, keys.spell2, keys.spell3, keys.spell4].map(keyLabel)
   const castKey = controller ? padHint(pad.basicCast) : keyLabel(keys.basicCast)
   const gadget = { kind: engine.gadget }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyM') return
+      setMapOpen((open) => {
+        const next = !open
+        engine.mapOpen = next
+        if (next) document.exitPointerLock()
+        return next
+      })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [engine])
   useEffect(() => {
     if (!hud.ended || endedRef.current) return
     endedRef.current = true
@@ -155,6 +313,7 @@ export function HUD({ engine, hud, locked, onLock }: { engine: GameEngine; hud: 
 
   return (
     <div className={`hud${hud.obscured ? ' obscured' : ''}${hud.veilOn ? ' veiled' : ''}`}>
+      {mapOpen && <TacticalMap engine={engine} />}
       {!locked && (
         <button className="lock-hint" onClick={onLock}>
           Click to bind wand and gaze

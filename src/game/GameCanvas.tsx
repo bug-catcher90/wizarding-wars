@@ -57,6 +57,7 @@ export function GameCanvas() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if (engine.mapOpen) return
       if (e.code === 'Escape' && engine.sandbox) {
         document.exitPointerLock()
         useGame.getState().setPhase('menu')
@@ -73,6 +74,7 @@ export function GameCanvas() {
       engine.mouseDy += e.movementY * sense * 1.35 * (settings.invertY ? -1 : 1)
     }
     const md = (e: MouseEvent) => {
+      if (engine.mapOpen) return
       const code = e.button === 0 ? 'Mouse0' : e.button === 2 ? 'Mouse2' : `Mouse${e.button}`
       if (code === engine.bindings.basicCast) sfx.cast()
       if (code === engine.bindings.protego) sfx.shield()
@@ -83,6 +85,7 @@ export function GameCanvas() {
       engine.inputKey(code, false)
     }
     const wheel = (e: WheelEvent) => {
+      if (engine.mapOpen) return
       e.preventDefault()
       engine.inputKey(e.deltaY < 0 ? 'WheelUp' : 'WheelDown', true)
       engine.inputKey(e.deltaY < 0 ? 'WheelUp' : 'WheelDown', false)
@@ -117,7 +120,7 @@ export function GameCanvas() {
     <div className="app">
       <div className="bg-3d">
         <Canvas
-          camera={{ fov: 45, near: 0.08, far: 160, position: [-18, 1.7, 4] }}
+          camera={{ fov: 45, near: 0.08, far: 520, position: [-18, 1.7, 4] }}
           dpr={quality.dpr}
           shadows={quality.shadows}
           gl={{ antialias: true, powerPreference: 'high-performance' }}
