@@ -35,9 +35,14 @@ Bellhollow Valley — original layout in src/data/valley.ts.
 
   Original pieces in the same kit, made for this project:
     table, bed, shelf, barrel, lantern, bottle, stall, plank, column, church tower,
-    cliff cluster, mill wheel.
+    cliff cluster, mill wheel, hanging sign, bench, sack, window pane,
+    closed hip roofs (roof_10x12, roof_12x12, roof_12x16, roof_14x14, roof_16x14, roof_16x16),
+    and the 4 m timber and stone arches.
+    Hips use the village round-tile texture at the texel density measured on roof_66.
+    The sign, bench, and sack use the wood-trim texture. The pane is untextured glass.
     Furniture uses the village wood-trim texture, kept on the plank region of that atlas.
     The tower and column use the village brick texture. The cliff uses the nature rock texture.
+    wall_*_fit and foundation_fit are the Quaternius wall and plinth clipped to 1.188 m, not scaled.
 
   Reused Poly Haven CC0 maps on the terrain:
     cobblestone_01 albedo, normal, and roughness

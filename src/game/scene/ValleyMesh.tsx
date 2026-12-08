@@ -144,6 +144,8 @@ function Terrain({ maps }: { maps: Record<string, Texture> }) {
           float slope = smoothstep(0.18, 0.52, 1.0 - clamp(wn.y, 0.0, 1.0));
           vec3 p = vWPos / 2.6;
           vec3 grass = tri(uGrass, p, wn);
+          float grassLuma = dot(grass, vec3(0.25, 0.62, 0.13));
+          grass = mix(vec3(grassLuma * 0.78, grassLuma * 0.84, grassLuma * 0.62), grass, 0.32);
           vec3 dirt = tri(uDirt, p * 0.85, wn);
           vec3 rock = tri(uRock, p * 0.7, wn);
           vec3 pave = tri(uPave, p * 0.8, wn);

@@ -107,7 +107,7 @@ test('the north-house approach facing the inn is a clear walk', () => {
   const into = approach(door, -1, 0)
   const crossed = walk(from, into, 0.2, BODY.stand)
   assert.ok(crossed.ok, `approach blocked at ${crossed.x.toFixed(2)},${crossed.z.toFixed(2)}`)
-  const side = walk({ x: door.x + 0.35, z: from.z }, { x: door.x + 0.35, z: into.z }, 0.24, BODY.stand)
+  const side = walk({ x: door.x + 0.18, z: from.z }, { x: door.x + 0.18, z: into.z }, 0.24, BODY.stand)
   assert.ok(side.ok, `off-center approach blocked at ${side.x.toFixed(2)},${side.z.toFixed(2)}`)
 })
 

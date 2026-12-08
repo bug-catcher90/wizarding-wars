@@ -55,6 +55,8 @@ export type Building = {
   open?: boolean
   /** Enclosed interior that needs two ways out. */
   combat?: boolean
+  floors: number
+  storey: number
 }
 
 export type Entrance = {
@@ -398,19 +400,6 @@ function wall(x: number, z: number, w: number, d: number, base: number, top: num
   }
 }
 
-function segments(a: number, b: number, cuts: number[], gap: number) {
-  const spans: Array<[number, number]> = []
-  let cursor = a
-  for (const c of [...cuts].sort((p, q) => p - q)) {
-    const g0 = clamp(c - gap / 2, a, b)
-    const g1 = clamp(c + gap / 2, a, b)
-    if (g0 - cursor > 0.35) spans.push([cursor, g0])
-    cursor = Math.max(cursor, g1)
-  }
-  if (b - cursor > 0.35) spans.push([cursor, b])
-  return spans
-}
-
 function deck(x0: number, z0: number, x1: number, z1: number, top: number, k = 'wood') {
   const w = x1 - x0
   const d = z1 - z0
@@ -435,24 +424,6 @@ function flight(x: number, z: number, axis: 'x' | 'z', sign: 1 | -1, steps: numb
 function glassPane(x: number, y: number, z: number, sx: number, sy: number, sz: number, visual = true) {
   if (visual) box('glass', x, y, z, sx, sy, sz)
   solid(x, z, Math.max(sx, 0.2), Math.max(sz, 0.2), y - sy / 2, y + sy / 2, { pass: true })
-}
-
-function frameAround(x: number, y: number, z: number, along: 'x' | 'z', width: number, height: number) {
-  const t = 0.1
-  const proud = 0.2
-  const y0 = y - height / 2
-  const y1 = y + height / 2
-  if (along === 'x') {
-    wall(x - width / 2, z, t, proud, y0, y1, 'timber', false)
-    wall(x + width / 2, z, t, proud, y0, y1, 'timber', false)
-    wall(x, z, width, proud, y1 - t, y1 + 0.02, 'timber', false)
-    wall(x, z, width, proud, y0 - 0.02, y0 + t, 'timber', false)
-  } else {
-    wall(x, z - width / 2, proud, t, y0, y1, 'timber', false)
-    wall(x, z + width / 2, proud, t, y0, y1, 'timber', false)
-    wall(x, z, proud, width, y1 - t, y1 + 0.02, 'timber', false)
-    wall(x, z, proud, width, y0 - 0.02, y0 + t, 'timber', false)
-  }
 }
 
 const FACADE: Record<string, { wall: string; window: string; door: string }> = {
@@ -502,180 +473,344 @@ export function inWater(x: number, z: number) {
   return !onBridge(x, z) && riverDist(x, z) < RIVER_HALF + 0.05
 }
 
-function addFacade(
-  axis: 'x' | 'z',
-  fixed: number,
-  a: number,
-  b: number,
-  base: number,
-  top: number,
-  k: string,
-  doors: number[],
-  windows: number[],
-  openDoors: number[],
-  gap = 1.9,
-  outward: 1 | -1 = 1,
-) {
-  const thick = 0.52
-  const spans = segments(a, b, doors, gap)
-  const course = (c0: number, c1: number, y0: number, y1: number, kind = k) => {
-    const mid = (c0 + c1) / 2
-    const span = c1 - c0
-    if (axis === 'z') wall(fixed, mid, thick, span, y0, y1, kind, false)
-    else wall(mid, fixed, span, thick, y0, y1, kind, false)
+const BAY = 2
+const STOREY = 3.125
+const THICK = 0.406
+const COLLIDE = 0.56
+/** Remainder when a butting wall is shortened by a wall thickness at each end. */
+const TRIM = 1.188
+/** Inscribed rectangle of the round door arch, measured on the imported mesh. */
+const DOOR_CLEAR = 1.24
+const DOOR_SPRING = 2.2
+/** Wide-round window opening, measured on the imported mesh. */
+const WIN_CLEAR = 1.16
+const WIN_SILL = 1.25
+const WIN_HEAD = 2.35
+
+type Bay = { at: number; len: number; fit: boolean }
+type StairSpec = { x: number; z: number; axis: 'x' | 'z'; sign: 1 | -1; steps: number; width: number }
+type Hole = { cx: number; cz: number; hw: number; hd: number }
+type Slot = {
+  center: number
+  span: number
+  kind: 'door' | 'passage' | 'window'
+  clear: number
+  spring: number
+  open: boolean
+  asset: string
+}
+
+function throughBays(a: number, b: number): Bay[] {
+  const n = Math.round((b - a) / BAY)
+  const bays: Bay[] = []
+  for (let i = 0; i < n; i++) bays.push({ at: a + BAY * (i + 0.5), len: BAY, fit: false })
+  return bays
+}
+
+function buttingBays(a: number, b: number, fitAt: 'start' | 'end'): Bay[] {
+  const full = Math.round((b - a - TRIM) / BAY)
+  const bays: Bay[] = []
+  if (fitAt === 'start') {
+    bays.push({ at: a + TRIM / 2, len: TRIM, fit: true })
+    for (let i = 0; i < full; i++) bays.push({ at: a + TRIM + BAY * (i + 0.5), len: BAY, fit: false })
+  } else {
+    for (let i = 0; i < full; i++) bays.push({ at: a + BAY * (i + 0.5), len: BAY, fit: false })
+    bays.push({ at: b - TRIM / 2, len: TRIM, fit: true })
   }
-  for (const [c0, c1] of spans) {
-    if (windows.length === 0) course(c0, c1, base, top)
-    else {
-      course(c0, c1, base, base + 1.05)
-      course(c0, c1, base + 2.4, top)
-      for (const [d0, d1] of segments(c0, c1, windows, 1.15)) course(d0, d1, base + 1.05, base + 2.4)
-      for (const wx of windows) {
-        if (wx <= c0 + 0.2 || wx >= c1 - 0.2) continue
-        const y = base + 1.7
-        if (axis === 'z') {
-          glassPane(fixed, y, wx, thick + 0.08, 1.2, 0.95, false)
-          frameAround(fixed, y, wx, 'z', 1.15, 1.4)
-        } else {
-          glassPane(wx, y, fixed, 0.95, 1.2, thick + 0.08, false)
-          frameAround(wx, y, fixed, 'x', 1.15, 1.4)
-        }
-      }
-    }
+  return bays
+}
+
+function takeBays(bays: Bay[], at: number, count: number, used: Set<number>) {
+  let best: { group: Bay[]; score: number } | null = null
+  for (let i = 0; i + count <= bays.length; i++) {
+    const group = bays.slice(i, i + count)
+    if (group.some((bay) => bay.fit || used.has(bays.indexOf(bay)))) continue
+    const stepOk = group.every((bay, k) => k === 0 || Math.abs(bay.at - group[k - 1].at - BAY) < 0.08)
+    if (!stepOk) continue
+    const center = (group[0].at + group[group.length - 1].at) / 2
+    const score = Math.abs(center - at)
+    if (!best || score < best.score) best = { group, score }
   }
-  const set = FACADE[k] ?? FACADE.plaster
-  const module = KIT[set.wall]?.size
-  const yaw = facadeYaw(axis, outward)
-  if (module) {
-    const lay = (c0: number, c1: number) => {
-      const span = c1 - c0
-      if (span < 1.15) return
-      const n = Math.max(1, Math.round(span / module[0]))
-      const start = c0 + (span - n * module[0]) / 2
-      for (let i = 0; i < n; i++) {
-        const center = start + module[0] * (i + 0.5)
-        if (doors.some((door) => Math.abs(door - center) < gap * 0.5 + 0.2)) continue
-        const windowed = windows.some((wx) => Math.abs(wx - center) < module[0] * 0.48)
-        const asset = windowed ? set.window : set.wall
-        const size = KIT[asset]?.size ?? module
-        const px = axis === 'z' ? fixed : center
-        const pz = axis === 'z' ? center : fixed
-        place(asset, px, base + size[1] / 2, pz, size[0], size[1], size[2], { ry: yaw }, 'none')
-      }
-    }
-    for (const [c0, c1] of spans) lay(c0, c1)
-    for (const door of doors) {
-      if (openDoors.includes(door)) continue
-      const size = KIT[set.door]?.size
-      if (!size) continue
-      const px = axis === 'z' ? fixed : door
-      const pz = axis === 'z' ? door : fixed
-      place(set.door, px, base + size[1] / 2, pz, size[0], size[1], size[2], { ry: yaw }, 'none')
-    }
-  }
-  for (const door of doors) {
-    const px = axis === 'z' ? fixed : door
-    const pz = axis === 'z' ? door : fixed
-    if (!openDoors.includes(door)) {
-      if (axis === 'z') wall(fixed, door, thick, gap, base + 2.5, top, k, false)
-      else wall(door, fixed, gap, thick, base + 2.5, top, k, false)
-    }
-    const rise = gap / 2
-    PROPS.push({ k: 'arch', x: px, y: base + 2.35 - rise / 2, z: pz, sx: gap, sy: rise, sz: 0.42, draw: false })
+  return best?.group ?? null
+}
+
+function putModule(asset: string, along: number, fixed: number, axis: 'x' | 'z', bottom: number, yaw: number) {
+  const size = KIT[asset]?.size
+  if (!size) return
+  const x = axis === 'z' ? fixed : along
+  const z = axis === 'z' ? along : fixed
+  place(asset, x, bottom + size[1] / 2, z, size[0], size[1], size[2], { ry: yaw }, 'none')
+}
+
+function bayBox(along: number, fixed: number, axis: 'x' | 'z', len: number, bottom: number, top: number, extra?: Partial<Collider>) {
+  if (len < 0.08 || top - bottom < 0.08) return
+  const x = axis === 'z' ? fixed : along
+  const z = axis === 'z' ? along : fixed
+  solid(x, z, axis === 'z' ? COLLIDE : len, axis === 'z' ? len : COLLIDE, bottom, top, extra)
+}
+
+function openingCollision(center: number, fixed: number, axis: 'x' | 'z', span: number, clear: number, spring: number, bottom: number, top: number, pass = false) {
+  const jamb = Math.max(0.12, (span - clear) / 2)
+  bayBox(center - span / 2 + jamb / 2, fixed, axis, jamb, bottom, top)
+  bayBox(center + span / 2 - jamb / 2, fixed, axis, jamb, bottom, top)
+  bayBox(center, fixed, axis, clear, bottom + spring, top)
+  if (pass) {
+    const x = axis === 'z' ? fixed : center
+    const z = axis === 'z' ? center : fixed
+    solid(x, z, axis === 'z' ? THICK : clear, axis === 'z' ? clear : THICK, bottom + WIN_SILL, bottom + WIN_HEAD, { pass: true })
   }
 }
 
-function house(id: string, x0: number, z0: number, x1: number, z1: number, h: number, wallK: string, roofK: string, doors: Door[], windows: Partial<Record<Door['side'], number[]>> = {}, open = false) {
-  const y = terraced((x0 + x1) / 2, (z0 + z1) / 2)
-  const b: Building = { id, x0, z0, x1, z1, y, h, wall: wallK, roof: roofK, open }
-  BUILDINGS.push(b)
-  const bySide = { n: [] as number[], s: [] as number[], e: [] as number[], w: [] as number[] }
-  const openDoors = { n: [] as number[], s: [] as number[], e: [] as number[], w: [] as number[] }
-  const outward = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const
-  const gap = Math.max(1.9, ...doors.map((door) => door.gap ?? 1.9))
-  for (const door of doors) {
-    bySide[door.side].push(door.at)
-    if (door.open) openDoors[door.side].push(door.at)
-    const [nx, nz] = outward[door.side]
-    const x = door.side === 'e' ? x1 : door.side === 'w' ? x0 : door.at
-    const z = door.side === 'n' ? z0 : door.side === 's' ? z1 : door.at
-    ENTRANCES.push({
-      building: id,
-      side: door.side,
-      at: door.at,
-      x,
-      z,
-      gap,
-      open: !!door.open,
-      nx,
-      nz,
+function assembleSide(
+  axis: 'x' | 'z',
+  fixed: number,
+  outer0: number,
+  outer1: number,
+  base: number,
+  floors: number,
+  k: string,
+  through: boolean,
+  doors: Door[],
+  windows: number[],
+  outward: 1 | -1,
+) {
+  const a = through ? outer0 : outer0 + THICK
+  const b = through ? outer1 : outer1 - THICK
+  const aims = doors.map((door) => door.at).concat(windows)
+  const nearest = (p: number) => (aims.length ? Math.min(...aims.map((at) => Math.abs(at - p))) : 99)
+  const fitAt: 'start' | 'end' = nearest(a + TRIM / 2) >= nearest(b - TRIM / 2) ? 'start' : 'end'
+  const bays = through ? throughBays(outer0, outer1) : buttingBays(a, b, fitAt)
+  const used = new Set<number>()
+  const slots: Slot[] = []
+  const claim = (at: number, count: number, slot: Omit<Slot, 'center' | 'span'>) => {
+    const group = takeBays(bays, at, count, used)
+    if (!group) return
+    for (const bay of group) used.add(bays.indexOf(bay))
+    slots.push({
+      ...slot,
+      center: (group[0].at + group[group.length - 1].at) / 2,
+      span: group.reduce((sum, bay) => sum + bay.len, 0),
     })
   }
-  addFacade('x', z0, x0, x1, y, y + h, wallK, bySide.n, windows.n ?? [], openDoors.n, gap, -1)
-  addFacade('x', z1, x0, x1, y, y + h, wallK, bySide.s, windows.s ?? [], openDoors.s, gap, 1)
-  addFacade('z', x1, z0, z1, y, y + h, wallK, bySide.e, windows.e ?? [], openDoors.e, gap, 1)
-  addFacade('z', x0, z0, z1, y, y + h, wallK, bySide.w, windows.w ?? [], openDoors.w, gap, -1)
+  for (const door of doors) {
+    const wide = (door.gap ?? 0) >= 2.6
+    if (wide) {
+      const stone = k === 'stone' || (door.gap ?? 0) >= 3.2
+      claim(door.at, 2, {
+        kind: 'passage',
+        clear: stone ? 3.4 : 2.8,
+        spring: 2.15,
+        open: true,
+        asset: stone ? 'arch_stone' : 'arch_timber',
+      })
+    } else {
+      const set = FACADE[k] ?? FACADE.plaster
+      claim(door.at, 1, { kind: 'door', clear: DOOR_CLEAR, spring: DOOR_SPRING, open: !!door.open, asset: set.door })
+    }
+  }
+  for (const wx of windows) {
+    const set = FACADE[k] ?? FACADE.plaster
+    claim(wx, 1, { kind: 'window', clear: WIN_CLEAR, spring: WIN_HEAD, open: false, asset: set.window })
+  }
+  const set = FACADE[k] ?? FACADE.plaster
+  const yaw = facadeYaw(axis, outward)
+  const normal = axis === 'x' ? { x: 0, z: outward } : { x: outward, z: 0 }
+  const covers = (slot: Slot, bay: Bay) => Math.abs(bay.at - slot.center) <= slot.span / 2 - 0.04
+  for (let floor = 0; floor < floors; floor++) {
+    const bottom = base + floor * STOREY
+    const top = bottom + STOREY
+    const placed = new Set<number>()
+    for (const bay of bays) {
+      const slot = slots.find((item) => covers(item, bay))
+      const groundHole = floor === 0 && slot && (slot.kind === 'door' || slot.kind === 'passage')
+      if (groundHole && slot) {
+        if (placed.has(slot.center)) continue
+        placed.add(slot.center)
+        putModule(slot.asset, slot.center, fixed, axis, bottom, yaw)
+        openingCollision(slot.center, fixed, axis, slot.span, slot.clear, slot.spring, bottom, top, false)
+        if (slot.kind === 'door' && !slot.open && KIT.door_leaf) {
+          const leaf = KIT.door_leaf.size
+          const x = axis === 'z' ? fixed : slot.center
+          const z = axis === 'z' ? slot.center : fixed
+          place('door_leaf', x + normal.x * 0.06, bottom + leaf[1] / 2, z + normal.z * 0.06, leaf[0], leaf[1], leaf[2], { ry: yaw + 0.7 }, 'none')
+        }
+        continue
+      }
+      const windowed = !!slot && (slot.kind === 'window' || (floor > 0 && windows.length > 0 && (slot.kind === 'door' || slot.kind === 'passage')))
+      const asset = bay.fit ? `${set.wall}_fit` : windowed ? set.window : set.wall
+      putModule(asset, bay.at, fixed, axis, bottom, yaw)
+      if (floor === 0) {
+        const skirt = bay.fit ? 'foundation_fit' : 'foundation'
+        const skirtSize = KIT[skirt]?.size
+        if (skirtSize) putModule(skirt, bay.at, fixed, axis, bottom - skirtSize[1] + 0.05, yaw)
+      }
+      if (windowed && !bay.fit) {
+        openingCollision(bay.at, fixed, axis, bay.len, WIN_CLEAR, WIN_HEAD, bottom, top, true)
+        bayBox(bay.at, fixed, axis, bay.len, bottom, bottom + WIN_SILL)
+        const x = axis === 'z' ? fixed : bay.at
+        const z = axis === 'z' ? bay.at : fixed
+        const pane = KIT.pane?.size
+        if (pane) place('pane', x, bottom + 1.82, z, 1.02, 0.68, pane[2], { ry: yaw }, 'none')
+        const shutter = KIT.shutter?.size
+        if (shutter && floor === 0) {
+          place(
+            'shutter',
+            x + normal.x * 0.34,
+            bottom + 1.72,
+            z + normal.z * 0.34,
+            shutter[0],
+            shutter[1],
+            shutter[2],
+            { ry: yaw },
+            'none',
+          )
+        }
+      } else {
+        bayBox(bay.at, fixed, axis, bay.len, bottom, top)
+      }
+    }
+  }
+  return slots.filter((slot) => slot.kind === 'door' || slot.kind === 'passage')
+}
+
+function stairHole(spec: StairSpec): Hole {
+  const a0 = spec.sign * -0.4
+  const a1 = spec.sign * ((spec.steps - 0.5) * 0.7 + 0.4)
+  const mid = (a0 + a1) / 2
+  const length = Math.abs(a1 - a0)
+  if (spec.axis === 'z') return { cx: spec.x, cz: spec.z + mid, hw: spec.width / 2 + 0.4, hd: length / 2 + 0.2 }
+  return { cx: spec.x + mid, cz: spec.z, hw: length / 2 + 0.2, hd: spec.width / 2 + 0.4 }
+}
+
+function inHole(x: number, z: number, holes: Hole[]) {
+  return holes.some((hole) => Math.abs(x - hole.cx) < hole.hw && Math.abs(z - hole.cz) < hole.hd)
+}
+
+function layFloor(x0: number, z0: number, x1: number, z1: number, top: number, holes: Hole[]) {
+  const size = KIT.floor?.size
+  if (!size) return
+  for (let x = x0 + size[0] / 2; x < x1 - 0.01; x += size[0]) {
+    for (let z = z0 + size[2] / 2; z < z1 - 0.01; z += size[2]) {
+      if (inHole(x, z, holes)) continue
+      place('floor', x, top - size[1] / 2, z, size[0], size[1], size[2], {}, 'none')
+    }
+  }
+}
+
+function subtractHole(rect: { x0: number; z0: number; x1: number; z1: number }, hole: Hole) {
+  const hx0 = hole.cx - hole.hw
+  const hx1 = hole.cx + hole.hw
+  const hz0 = hole.cz - hole.hd
+  const hz1 = hole.cz + hole.hd
+  if (hx1 <= rect.x0 || hx0 >= rect.x1 || hz1 <= rect.z0 || hz0 >= rect.z1) return [rect]
+  const out: Array<{ x0: number; z0: number; x1: number; z1: number }> = []
+  if (hz0 > rect.z0) out.push({ ...rect, z1: Math.min(rect.z1, hz0) })
+  if (hz1 < rect.z1) out.push({ ...rect, z0: Math.max(rect.z0, hz1) })
+  const z0 = Math.max(rect.z0, hz0)
+  const z1 = Math.min(rect.z1, hz1)
+  if (z1 - z0 > 0.2) {
+    if (hx0 > rect.x0) out.push({ x0: rect.x0, x1: Math.min(rect.x1, hx0), z0, z1 })
+    if (hx1 < rect.x1) out.push({ x0: Math.max(rect.x0, hx1), x1: rect.x1, z0, z1 })
+  }
+  return out
+}
+
+function floorSolids(x0: number, z0: number, x1: number, z1: number, top: number, holes: Hole[]) {
+  let rects = [{ x0, z0, x1, z1 }]
+  for (const hole of holes) {
+    rects = rects.flatMap((rect) => subtractHole(rect, hole))
+  }
+  for (const rect of rects) {
+    const w = rect.x1 - rect.x0
+    const d = rect.z1 - rect.z0
+    if (w < 0.35 || d < 0.35) continue
+    solid((rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, w, d, top - 0.2, top, { climb: true })
+  }
+}
+
+function placeRoof(b: Building) {
+  const w = Math.round(b.x1 - b.x0)
+  const d = Math.round(b.z1 - b.z0)
+  const id = `roof_${w}x${d}`
+  const asset = KIT[id]
+  if (!asset) return
+  const wallTop = b.y + b.floors * b.storey
+  const seat = asset.seat ?? -asset.size[1] / 2
+  place(id, (b.x0 + b.x1) / 2, wallTop - seat, (b.z0 + b.z1) / 2, asset.size[0], asset.size[1], asset.size[2], {}, 'none')
+  layFloor(b.x0, b.z0, b.x1, b.z1, wallTop, [])
+  solid((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, w - THICK * 2, d - THICK * 2, wallTop - 0.18, wallTop + 0.04)
+}
+
+function house(
+  id: string,
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  _h: number,
+  wallK: string,
+  roofK: string,
+  doors: Door[],
+  windows: Partial<Record<Door['side'], number[]>> = {},
+  open = false,
+  floors = 1,
+  stairs: StairSpec[] = [],
+  openUpper: Array<Door['side']> = [],
+) {
+  const y = terraced((x0 + x1) / 2, (z0 + z1) / 2)
+  const b: Building = { id, x0, z0, x1, z1, y, h: floors * STOREY, wall: wallK, roof: roofK, open, floors, storey: STOREY }
+  BUILDINGS.push(b)
+  const outward = { n: -1, s: 1, e: 1, w: -1 } as const
+  const normal = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const
+  const sides = [
+    { side: 'n' as const, axis: 'x' as const, fixed: z0 + THICK / 2, a: x0, b: x1, through: true },
+    { side: 's' as const, axis: 'x' as const, fixed: z1 - THICK / 2, a: x0, b: x1, through: true },
+    { side: 'e' as const, axis: 'z' as const, fixed: x1 - THICK / 2, a: z0, b: z1, through: false },
+    { side: 'w' as const, axis: 'z' as const, fixed: x0 + THICK / 2, a: z0, b: z1, through: false },
+  ]
+  for (const side of sides) {
+    const sideDoors = doors.filter((door) => door.side === side.side)
+    const sideFloors = openUpper.includes(side.side) ? 1 : floors
+    const slots = assembleSide(side.axis, side.fixed, side.a, side.b, y, sideFloors, wallK, side.through, sideDoors, windows[side.side] ?? [], outward[side.side])
+    for (const door of sideDoors) {
+      const slot = slots.reduce<Slot | null>((best, item) => {
+        if (!best || Math.abs(item.center - door.at) < Math.abs(best.center - door.at)) return item
+        return best
+      }, null)
+      const at = slot?.center ?? door.at
+      const [nx, nz] = normal[side.side]
+      ENTRANCES.push({
+        building: id,
+        side: side.side,
+        at,
+        x: side.side === 'e' ? x1 : side.side === 'w' ? x0 : at,
+        z: side.side === 'n' ? z0 : side.side === 's' ? z1 : at,
+        gap: slot?.clear ?? DOOR_CLEAR,
+        open: !!door.open || slot?.kind === 'passage',
+        nx,
+        nz,
+      })
+    }
+  }
   if (!open) {
-    const midX = (x0 + x1) / 2
-    const midZ = (z0 + z1) / 2
-    solid(midX, midZ, x1 - x0 + 0.4, z1 - z0 + 0.4, y + h - 0.05, y + h + 0.15)
-    layFloor(x0 + 0.8, z0 + 0.8, x1 - 0.8, z1 - 0.8, y)
+    const holes = stairs.map(stairHole)
+    layFloor(x0, z0, x1, z1, y + 0.02, [])
+    for (let level = 1; level < floors; level++) {
+      const top = y + level * STOREY
+      layFloor(x0, z0, x1, z1, top, holes)
+      floorSolids(x0 + THICK, z0 + THICK, x1 - THICK, z1 - THICK, top, holes)
+    }
+    for (const stair of stairs) flight(stair.x, stair.z, stair.axis, stair.sign, stair.steps, y, stair.width)
     placeRoof(b)
   }
   return b
 }
-
-const ROOFS = ['roof_66', 'roof_68', 'roof_88', 'roof_810', 'roof_812', 'roof_814']
-
-function placeRoof(b: Building) {
-  const w = b.x1 - b.x0 + 0.4
-  const d = b.z1 - b.z0 + 0.4
-  const eaves = b.y + (KIT.wall_plaster?.size[1] ?? 3.12)
-  let best: { id: string; ry: number; scale: number; score: number } | null = null
-  for (const id of ROOFS) {
-    const size = KIT[id]?.size
-    if (!size) continue
-    for (const ry of [0, Math.PI / 2]) {
-      const rw = ry === 0 ? size[0] : size[2]
-      const rd = ry === 0 ? size[2] : size[0]
-      const scale = Math.max(w / rw, d / rd)
-      if (scale > 1.7 || scale < 0.72) continue
-      const overflow = Math.abs(rw * scale - w) + Math.abs(rd * scale - d)
-      const score = overflow + Math.abs(scale - 1) * 1.5
-      if (!best || score < best.score) best = { id, ry, scale, score }
-    }
-  }
-  if (!best) return
-  const size = KIT[best.id].size
-  const y = eaves + (size[1] * best.scale) / 2 - 0.22
-  place(
-    best.id,
-    (b.x0 + b.x1) / 2,
-    y,
-    (b.z0 + b.z1) / 2,
-    size[0] * best.scale,
-    size[1] * best.scale,
-    size[2] * best.scale,
-    { ry: best.ry },
-    'none',
-  )
-}
-
-function layFloor(x0: number, z0: number, x1: number, z1: number, y: number) {
-  const size = KIT.floor?.size
-  if (!size || x1 - x0 < 1 || z1 - z0 < 1) return
-  for (let x = x0 + size[0] / 2; x < x1; x += size[0]) {
-    for (let z = z0 + size[2] / 2; z < z1; z += size[2]) {
-      place('floor', x, y + size[1] / 2 + 0.02, z, size[0], size[1], size[2], {}, 'none')
-    }
-  }
-}
-
 function chimney(b: Building, x: number, z: number) {
   const size = KIT.chimney?.size ?? [0.95, 3.1, 1]
-  const eaves = b.y + (KIT.wall_plaster?.size[1] ?? 3.12)
-  place('chimney', x, eaves + size[1] * 0.42, z, size[0], size[1], size[2], {}, 'none')
-  PROPS.push({ k: 'stone', x, y: eaves + size[1] * 0.42, z, sx: size[0], sy: size[1], sz: size[2], draw: false })
+  const wallTop = b.y + b.floors * b.storey
+  const seat = wallTop + size[1] * 0.22
+  place('chimney', x, seat, z, size[0], size[1], size[2], {}, 'none')
+  PROPS.push({ k: 'stone', x, y: seat, z, sx: size[0], sy: size[1], sz: size[2], draw: false })
 }
 
 function lamp(x: number, z: number, y: number) {
@@ -703,8 +838,20 @@ function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles 
     const px = sx >= sz ? x - sx / 2 + 0.25 + t * (sx - 0.5) : x
     const pz = sz > sx ? z - sz / 2 + 0.25 + t * (sz - 0.5) : z
     if (along < 0.4) continue
-    box('bottle', px, y + 1.95, pz, 0.16, 0.4, 0.16)
+    box('bottle', px, y + 1.62, pz, 0.16, 0.4, 0.16)
   }
+}
+
+function bench(x: number, y: number, z: number, yaw = 0) {
+  const size = KIT.bench?.size ?? [1.5, 0.72, 0.42]
+  place('bench', x, y + size[1] / 2, z, size[0], size[1], size[2], { ry: yaw }, 'none')
+  PROPS.push({ k: 'wood', x, y: y + size[1] / 2, z, sx: size[0], sy: size[1], sz: size[2], ry: yaw, draw: false })
+}
+
+function sack(x: number, y: number, z: number, yaw = 0) {
+  const size = KIT.sack?.size ?? [0.6, 0.4, 0.56]
+  place('sack', x, y + size[1] / 2, z, size[0], size[1], size[2], { ry: yaw }, 'none')
+  PROPS.push({ k: 'cloth', x, y: y + size[1] / 2, z, sx: size[0], sy: size[1], sz: size[2], ry: yaw, draw: false })
 }
 
 function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
@@ -733,6 +880,8 @@ function furnish(b: Building) {
     shelf(-16.6, y, 14, 0.35, 2.2, 4)
     box('cloth', -12, y + 0.02, 12, 2.4, 0.04, 3)
     box('wood', -9, y + 0.35, 15.2, 0.8, 0.7, 0.8)
+    sack(-15.2, y, 8, 0.4)
+    sack(-11, y, 15.4, 1.1)
   } else if (b.id === 'inn') {
     table(14, y, 10, 2.2, 1)
     table(12, y, 16, 1.4, 0.8)
@@ -740,8 +889,9 @@ function furnish(b: Building) {
     shelf(20.4, y, 14, 0.35, 2.4, 5)
     box('cloth', 15, y + 0.02, 13, 4, 0.04, 4)
     chimney(b, 18, 8)
-    bed(16, y + 3, 16, 1.4, 2)
-    LIGHTS.push([16, y + 4.4, 15])
+    bed(16, y + b.storey, 16, 1.4, 2)
+    bench(18.2, y, 11, Math.PI / 2)
+    LIGHTS.push([16, y + b.storey + 1.6, 15])
   } else if (b.id === 'bakery') {
     box('stone', -15, y + 0.7, 33, 1.5, 1.4, 1.3)
     box('glow', -15, y + 0.85, 32.3, 0.6, 0.3, 0.12)
@@ -755,9 +905,9 @@ function furnish(b: Building) {
     table(89, y, 9.5, 1.5, 0.85)
     table(89, y, 14, 1.6, 0.85)
     box('cloth', 88, y + 0.02, 11, 3, 0.04, 3)
-    table(88, y + 3, 8, 1.3, 0.7)
-    shelf(93.4, y + 3, 7, 0.35, 1.6, 3)
-    LIGHTS.push([89, y + 4.5, 8])
+    table(88, y + b.storey, 8, 1.3, 0.7)
+    shelf(93.4, y + b.storey, 7, 0.35, 1.6, 3)
+    LIGHTS.push([89, y + b.storey + 1.6, 8])
   } else if (b.id === 'farmhouse') {
     table(-90, y, 64, 1.6, 0.9)
     bed(-96, y, 68)
@@ -775,13 +925,26 @@ function furnish(b: Building) {
     box('wood', 84, y + 0.45, 80, 1.4, 0.9, 0.8)
     table(86, y, 72, 1.5, 0.8)
     shelf(94.4, y, 72, 0.35, 2, 3)
-    box('wood', 92, y + 3.15, 78, 1.2, 0.3, 0.8)
-    LIGHTS.push([90, y + 4.4, 76])
+    box('wood', 92, y + b.storey + 0.2, 78, 1.2, 0.3, 0.8)
+    sack(88, y + b.storey, 80)
+    LIGHTS.push([90, y + b.storey + 1.5, 76])
   } else if (b.id === 'storehouse') {
     box('wood', 104, y + 0.4, 74, 1.1, 0.8, 1.1)
     box('wood', 108, y + 0.55, 78, 1.2, 1.1, 1)
     box('wood', 102, y + 0.35, 80, 0.9, 0.7, 0.9)
     shelf(110.4, y, 76, 0.35, 2.4, 2)
+    sack(106, y, 72, 0.3)
+  } else if (b.id === 'church') {
+    for (const row of [-2, 1, 4]) bench(-26, y, row, 0)
+    LIGHTS.push([-26, y + 3.4, 2])
+  } else if (b.id === 'north-house') {
+    table(15, y, -10, 1.4, 0.8)
+    bed(16, y, -8)
+    chimney(b, 12, -14)
+  } else if (b.id === 'south-house') {
+    table(13, y, 32, 1.4, 0.8)
+    bed(14, y, 34)
+    bench(12, y, 28, Math.PI / 2)
   }
 }
 
@@ -878,11 +1041,14 @@ function buildVillage() {
       { side: 'n', at: -12 },
     ],
     { n: [-14, -10], e: [8, 16], s: [-14, -10] },
+    false,
+    2,
+    [{ x: -15.4, z: 7.4, axis: 'z', sign: 1, steps: 10, width: 1.5 }],
   )
   const inn = house('inn', 8, 6, 22, 20, 5.6, 'plaster', 'clay', [
     { side: 'w', at: 13 },
     { side: 'e', at: 13 },
-  ], { w: [8, 17], s: [12, 18], n: [12, 18] })
+  ], { w: [8, 17], s: [12, 18], n: [12, 18] }, false, 2, [{ x: 19.2, z: 7.6, axis: 'z', sign: 1, steps: 10, width: 1.5 }])
   const bakery = house('bakery', -18, 24, -6, 36, 4.4, 'plaster', 'clay', [
     { side: 'e', at: 30 },
     { side: 'w', at: 30 },
@@ -890,13 +1056,16 @@ function buildVillage() {
   const church = house('church', -32, -6, -20, 10, 5.2, 'stone', 'slate', [
     { side: 's', at: -26 },
     { side: 'n', at: -26 },
-  ], { s: [-30, -22], e: [0, 6] })
+  ], { s: [-29, -21], e: [2, 6] }, false, 2, [{ x: -30.2, z: -3.2, axis: 'z', sign: 1, steps: 10, width: 1.4 }])
   const shaft = KIT.tower?.size
   const spire = KIT.roof_tower?.size
   if (shaft && spire) {
-    const cy = terraced(-26, 2)
-    place('tower', -29.2, cy + shaft[1] / 2, -3.2, shaft[0], shaft[1], shaft[2], {}, 'none')
-    place('roof_tower', -29.2, cy + shaft[1] + spire[1] / 2 - 0.25, -3.2, spire[0], spire[1], spire[2], {}, 'none')
+    const tx = -33.3
+    const tz = -4.6
+    const cy = terraced(tx, tz)
+    place('tower', tx, cy + shaft[1] / 2, tz, shaft[0], shaft[1], shaft[2], {}, 'none')
+    place('roof_tower', tx, cy + shaft[1] + spire[1] / 2 - 0.25, tz, spire[0], spire[1], spire[2], {}, 'none')
+    solid(tx, tz, 2.1, 2.1, cy, cy + shaft[1])
   }
   const northHouse = house('north-house', 10, -16, 20, -4, 4.3, 'plaster', 'clay', [
     { side: 's', at: 15 },
@@ -909,7 +1078,7 @@ function buildVillage() {
   const apo = house('apothecary', 82, 4, 96, 18, 5.6, 'plaster', 'slate', [
     { side: 'w', at: 11 },
     { side: 'e', at: 11 },
-  ], { w: [7, 15], s: [86, 92] })
+  ], { w: [7, 15], s: [86, 92] }, false, 2, [{ x: 93.2, z: 16.2, axis: 'z', sign: -1, steps: 10, width: 1.4 }])
   const farm = house('farmhouse', -100, 58, -84, 74, 4.4, 'plaster', 'clay', [
     { side: 'e', at: 66 },
     { side: 'w', at: 66 },
@@ -917,11 +1086,11 @@ function buildVillage() {
   const barn = house('barn', -82, 78, -66, 94, 5, 'timber', 'clay', [
     { side: 's', at: -74, gap: 2.8 },
     { side: 'n', at: -74, gap: 2.8 },
-  ], { e: [82, 90] })
+  ], { e: [82, 90] }, false, 2, [{ x: -68.2, z: 80.2, axis: 'z', sign: 1, steps: 10, width: 1.4 }])
   const mill = house('mill', 80, 68, 96, 84, 5.6, 'timber', 'slate', [
     { side: 'w', at: 76 },
     { side: 's', at: 88 },
-  ], { w: [72, 80], s: [84, 92] })
+  ], { w: [72, 80], s: [84, 92] }, false, 2, [{ x: 85, z: 70.2, axis: 'z', sign: 1, steps: 10, width: 1.6 }])
   const store = house('storehouse', 100, 70, 114, 84, 4.2, 'timber', 'slate', [
     { side: 'w', at: 77 },
     { side: 's', at: 107 },
@@ -934,7 +1103,7 @@ function buildVillage() {
     { side: 's', at: -48, gap: 3.4, open: true },
     { side: 'e', at: 0, gap: 3.4, open: true },
     { side: 'w', at: 0, gap: 3.4, open: true },
-  ], {}, true)
+  ], {}, true, 2)
   BUILDINGS[BUILDINGS.length - 1].open = true
 
   furnish(lodge)
@@ -947,26 +1116,18 @@ function buildVillage() {
   furnish(barn)
   furnish(mill)
   furnish(store)
+  furnish(church)
+  furnish(northHouse)
+  furnish(southHouse)
 
   const shopY = shop.y
-  deck(-16, 8, -7.4, 16, shopY + 3)
-  deck(-7.6, 11.05, -5.5, 12.95, shopY + 3)
-  deck(-5.7, 9.6, -2.1, 14.4, shopY + 3)
-  flight(-15.4, 7.4, 'z', 1, 10, shopY, 1.5)
-  wall(-2.1, 12, 0.15, 4.4, shopY + 3, shopY + 3.85, 'timber')
-  wall(-3.9, 9.6, 3.2, 0.15, shopY + 3, shopY + 3.85, 'timber')
-  wall(-3.9, 14.4, 3.2, 0.15, shopY + 3, shopY + 3.85, 'timber')
-  bed(-12, shopY + 3, 13, 1.2, 1.8)
-  LIGHTS.push([-12, shopY + 4.5, 12])
-
-  deck(10, 12, 17, 18.6, inn.y + 3)
-  flight(19.2, 7.6, 'z', 1, 10, inn.y, 1.5)
-
-  deck(84, 5.2, 94.5, 11, apo.y + 3)
-  flight(93.2, 16.2, 'z', -1, 10, apo.y, 1.4)
-
-  deck(83.6, 74, 94.6, 82, mill.y + 3)
-  flight(85, 70.2, 'z', 1, 10, mill.y, 1.6)
+  deck(-5.85, 11.05, -4.2, 12.95, shopY + shop.storey)
+  deck(-5.7, 9.6, -2.1, 14.4, shopY + shop.storey)
+  wall(-2.1, 12, 0.15, 4.4, shopY + shop.storey, shopY + shop.storey + 0.85, 'timber')
+  wall(-3.9, 9.6, 3.2, 0.15, shopY + shop.storey, shopY + shop.storey + 0.85, 'timber')
+  wall(-3.9, 14.4, 3.2, 0.15, shopY + shop.storey, shopY + shop.storey + 0.85, 'timber')
+  bed(-12, shopY + shop.storey, 13, 1.2, 1.8)
+  LIGHTS.push([-12, shopY + shop.storey + 1.6, 12])
 
   const cy = BUILDINGS.find((b) => b.id === 'cloister')!.y
   deck(-61.9, -8, -58, 8, cy + 3, 'stone')
@@ -1018,10 +1179,10 @@ function buildVillage() {
     box('herb', 106, gy + 0.35, hz, 3.2, 0.5, 0.7)
     box('herb', 111, gy + 0.4, hz, 2.4, 0.55, 0.6)
   }
-  BUILDINGS.push({ id: 'greenhouse', x0: 100, z0: 6, x1: 116, z1: 22, y: gy, h: 3.3, wall: 'glass', roof: 'glass', open: true })
+  BUILDINGS.push({ id: 'greenhouse', x0: 100, z0: 6, x1: 116, z1: 22, y: gy, h: 3.3, wall: 'glass', roof: 'glass', open: true, floors: 1, storey: 3.3 })
   LIGHTS.push([108, gy + 2.2, 14])
 
-  const tower = house('watchtower', 2, -110, 12, -100, 5.5, 'stone', 'stone', [{ side: 's', at: 7, gap: 2.2, open: true }], {}, true)
+  const tower = house('watchtower', 2, -110, 12, -100, 5.5, 'stone', 'stone', [{ side: 's', at: 7, gap: 2.2, open: true }], {}, true, 2, [], ['s'])
   const ty = tower.y
   deck(3.1, -108.8, 10.9, -101.1, ty + 4.2, 'stone')
   flight(7, -91.6, 'z', -1, 14, ty, 2)
@@ -1084,6 +1245,40 @@ function buildVillage() {
     const size = KIT[asset]?.size ?? (asset === 'barrel' ? [0.7, 0.9, 0.7] : [0.9, 0.75, 0.9])
     place(asset, cx, cy + size[1] / 2, cz, size[0], size[1], size[2], { ry }, 'none')
   }
+  sack(-5.2, groundY(-5.2, 30), 30.6, 0.4)
+  sack(7.1, groundY(7.1, 22.8), 22.8, 1.2)
+  bench(-4.6, groundY(-4.6, 21), 21, Math.PI / 2)
+  bench(4.4, groundY(4.4, 18), 18, Math.PI / 2)
+  bench(-4.2, groundY(-4.2, 40), 40, Math.PI / 2)
+  const streetSide: Record<string, Door['side']> = { shop: 'e', bakery: 'e', inn: 'w', apothecary: 'w' }
+  for (const [id, side] of Object.entries(streetSide)) {
+    const entrance = ENTRANCES.find((item) => item.building === id && item.side === side)
+    const sign = KIT.sign?.size
+    const host = BUILDINGS.find((item) => item.id === id)
+    if (!entrance || !sign || !host) continue
+    const yaw = entrance.nx !== 0 ? Math.PI / 2 : 0
+    place('sign', entrance.x + entrance.nx * 0.55, host.y + 2.62, entrance.z + entrance.nz * 0.55, sign[0], sign[1], sign[2], { ry: yaw }, 'none')
+  }
+  const shrub = (x: number, z: number, s = 0.65) => {
+    const size = KIT.canopy?.size
+    if (!size) return
+    if (pathDist(x, z) < 2.8) return
+    if (BUILDINGS.some((item) => x > item.x0 - 0.3 && x < item.x1 + 0.3 && z > item.z0 - 0.3 && z < item.z1 + 0.3)) return
+    const y = groundY(x, z)
+    place('canopy', x, y + size[1] * s * 0.42, z, size[0] * s, size[1] * s * 0.85, size[2] * s, { ry: rnd(x + z) * 6 }, 'none')
+  }
+  for (const [x, z] of [
+    [-4.2, 8],
+    [5.2, 40],
+    [24, 8],
+    [60, 20],
+    [64, 28],
+    [80, 22],
+    [-82, 56],
+    [-102, 76],
+    [78, 66],
+    [-20, 20],
+  ] as Array<[number, number]>) shrub(x, z, 0.55 + rnd(x * 3 + z) * 0.35)
   const fy = groundY(-8, 21)
   box('stone', -8, fy + 0.35, 21, 2.2, 0.7, 2.2)
   box('water', -8, fy + 0.72, 21, 1.3, 0.12, 1.3)
@@ -1355,9 +1550,9 @@ export function sampleColor(x: number, z: number): [number, number, number] {
   if (pathDist(x, z) < 2.3) return [166, 136, 92]
   if (y > 9) return [154, 152, 146]
   if (y < 1.1) return [122, 112, 78]
-  if (x < -10 && z < 16) return [58, 112, 54]
+  if (x < -10 && z < 16) return [62, 96, 58]
   if (z > 80 && x < -40) return [186, 156, 62]
-  return [96, 142, 64]
+  return [78, 108, 62]
 }
 
 export function riverRoadFaults() {
@@ -1391,12 +1586,22 @@ function finishViews() {
     inn: view(15, 13, -Math.PI / 2, -0.04),
     gallery: view(-59.4, 1, 0.4, -0.14, cloister.y + 3),
     cloister: view(-48, 8, Math.PI, -0.05),
+    court: view(-48, 3.2, Math.PI, -0.05),
+    'cloister-south': view(-48, 22, Math.PI, -0.14),
     riverbank: view(40, -36, 0.55, -0.08),
     bridge: view(50, 16, Math.PI, -0.04),
     apothecary: view(89, 12, Math.PI, -0.06),
     greenhouse: view(108, 14, 0.2, -0.08),
     farm: view(-76, 60, -2.4, -0.05),
     mill: view(90, 74, -2.2, -0.05),
+    church: view(-24, 26, Math.PI, -0.1),
+    barn: view(-74, 102, Math.PI, -0.08),
+    shop: view(-12, 12, 0.6, -0.04),
+    'shop-loft': view(-12, 13, 0.4, -0.02, terraced(-12, 13) + 3.125),
+    'inn-loft': view(15, 14, -Math.PI / 2, -0.02, terraced(15, 14) + 3.125),
+    nave: view(-26, 2, 0.2, -0.02),
+    bakery: view(-12, 30, Math.PI / 2, -0.04),
+    workshop: view(94, -90, 2.4, -0.08),
     'north-door': view(15, -1.6, Math.PI, -0.04),
     'north-threshold': view(15, -2.2, Math.PI / 2, -0.06),
   })

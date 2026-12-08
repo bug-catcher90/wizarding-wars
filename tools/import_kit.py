@@ -55,6 +55,9 @@ IMPORTS = [
     ("rock_b", f"{NATURE}/Rock_Medium_3.gltf", "nature"),
     ("canopy", f"{NATURE}/Bush_Common.gltf", "nature"),
     ("crop", f"{NATURE}/Plant_1_Big.gltf", "nature"),
+    ("door_leaf", f"{VILLAGE}/Door_1_Round.gltf", "village"),
+    ("shutter", f"{VILLAGE}/WindowShutters_Wide_Round_Open.gltf", "village"),
+    ("foundation", f"{VILLAGE}/Wall_BottomCover.gltf", "village"),
 ]
 
 LICENSE = {
@@ -494,6 +497,241 @@ def three_size(dims):
     return (round(dims.x, 3), round(dims.z, 3), round(dims.y, 3))
 
 
+def copy_parts(objects, prefix):
+    made = []
+    for src in objects:
+        me = src.data.copy()
+        ob = bpy.data.objects.new(prefix + src.name.split("__", 1)[-1] if "__" in src.name else prefix, me)
+        if src.data.materials:
+            for mat in src.data.materials:
+                if mat.name not in [m.name for m in ob.data.materials]:
+                    ob.data.materials.append(mat)
+        bpy.context.scene.collection.objects.link(ob)
+        made.append(ob)
+    return made
+
+
+def clip_fit(objects, length, source_width=2.0):
+    """Keep a native-width slice. UVs stay; the piece is not scaled."""
+    x_cut = -source_width / 2 + length
+    for obj in objects:
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+        bmesh.ops.bisect_plane(
+            bm,
+            geom=geom,
+            plane_co=(x_cut, 0, 0),
+            plane_no=(1, 0, 0),
+            clear_outer=True,
+        )
+        loose = [v for v in bm.verts if not v.link_faces]
+        if loose:
+            bmesh.ops.delete(bm, geom=loose, context="VERTS")
+        bm.to_mesh(obj.data)
+        obj.data.update()
+        bm.free()
+    return objects
+
+
+def tile_scale():
+    """World-to-UV scale of the round-tile roof, so new roofs match the kit."""
+    ratios = []
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or "roof_66__tile" not in obj.name:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        uv = bm.loops.layers.uv.active
+        if uv is not None:
+            for face in bm.faces:
+                for loop in face.loops:
+                    nxt = loop.link_loop_next
+                    world = (loop.vert.co - nxt.vert.co).length
+                    if world < 0.25:
+                        continue
+                    du = loop[uv].uv - nxt[uv].uv
+                    ratios.append(du.length / world)
+        bm.free()
+    if not ratios:
+        return 0.42
+    ratios.sort()
+    return ratios[len(ratios) // 2]
+
+
+def assign_uv(bm, scale):
+    layer = bm.loops.layers.uv.new("UVMap")
+    for face in bm.faces:
+        n = face.normal
+        for loop in face.loops:
+            co = loop.vert.co
+            if abs(n.z) >= 0.45:
+                u, v = co.x, co.y
+            elif abs(n.x) >= abs(n.y):
+                u, v = co.y, co.z
+            else:
+                u, v = co.x, co.z
+            loop[layer].uv = (u * scale, v * scale)
+
+
+def make_hip(name, width, depth, tile_mat, wood_mat, scale):
+    """Closed hip roof. Plate (z=0) sits on the wall top; eaves hang outside and below."""
+    hx, hy = width / 2, depth / 2
+    overhang = 0.85
+    ox, oy = hx + overhang, hy + overhang
+    pitch = 0.72
+    rise = min(hx, hy) * pitch
+    eave_z = -pitch * overhang
+    if hx >= hy:
+        ridge = [(-(hx - hy), 0.0, rise), (hx - hy, 0.0, rise)]
+    else:
+        ridge = [(0.0, -(hy - hx), rise), (0.0, hy - hx, rise)]
+    corners = [(-ox, -oy, eave_z), (ox, -oy, eave_z), (ox, oy, eave_z), (-ox, oy, eave_z)]
+    r0, r1 = ridge
+
+    def face(bm, coords, mat_index=0):
+        verts = [bm.verts.new(c) for c in coords]
+        bm.faces.new(verts)
+
+    bm = bmesh.new()
+    # Long slopes and hips. Winding is corrected after the fact.
+    if abs(hx - hy) < 0.05:
+        apex = (0.0, 0.0, rise)
+        for i in range(4):
+            face(bm, [apex, corners[i], corners[(i + 1) % 4]])
+    elif hx > hy:
+        face(bm, [r0, r1, corners[2], corners[3]])
+        face(bm, [r1, r0, corners[0], corners[1]])
+        face(bm, [r1, corners[1], corners[2]])
+        face(bm, [r0, corners[3], corners[0]])
+    else:
+        face(bm, [r0, corners[0], corners[1], r1])
+        face(bm, [r1, corners[2], corners[3], r0])
+        face(bm, [r1, corners[1], corners[2]])
+        face(bm, [r0, corners[3], corners[0]])
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    up = sum((f.normal.z for f in bm.faces), 0.0)
+    if up < 0:
+        bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.09)
+    assign_uv(bm, scale)
+    me = bpy.data.meshes.new(name + "__tile")
+    bm.to_mesh(me)
+    bm.free()
+    tile = bpy.data.objects.new(name + "__tile", me)
+    tile.data.materials.append(tile_mat)
+    tile["rise"] = rise
+    bpy.context.scene.collection.objects.link(tile)
+
+    # Fascia along the eave so the edge reads as timber, not a paper cut.
+    bm = bmesh.new()
+    fascia = 0.14
+    eave_edges = [
+        (corners[0], corners[1]),
+        (corners[1], corners[2]),
+        (corners[2], corners[3]),
+        (corners[3], corners[0]),
+    ]
+    for a, b in eave_edges:
+        a = Vector(a)
+        b = Vector(b)
+        down = Vector((0, 0, -fascia))
+        face(bm, [a, b, b + down, a + down])
+    assign_uv(bm, scale * 0.8)
+    me = bpy.data.meshes.new(name + "__wood")
+    bm.to_mesh(me)
+    bm.free()
+    wood = bpy.data.objects.new(name + "__wood", me)
+    wood.data.materials.append(wood_mat)
+    bpy.context.scene.collection.objects.link(wood)
+    return [tile, wood]
+
+
+def make_arch(name, span, clear, mat, spring=2.15):
+    """A fitted multi-bay arch. The clear width is the walkable rectangle under the spring line."""
+    height = 3.123
+    thick = 0.406
+    half = clear / 2
+    rise = min(0.85, 0.30 * (clear / 1.24))
+    crown = min(height - 0.08, spring + rise)
+    samples = 10
+    arch = []
+    for i in range(samples + 1):
+        ang = math.pi * i / samples
+        arch.append((math.cos(ang) * half, spring + math.sin(ang) * (crown - spring)))
+
+    def quad(bm, pts):
+        verts = [bm.verts.new((p[0], -thick / 2, p[1])) for p in pts]
+        bm.faces.new(verts)
+
+    bm = bmesh.new()
+    # Jambs, full height, outside the opening.
+    quad(bm, [(-span / 2, 0), (-half, 0), (-half, height), (-span / 2, height)])
+    quad(bm, [(half, 0), (span / 2, 0), (span / 2, height), (half, height)])
+    # Wall above the arch.
+    for i in range(samples):
+        x0, z0 = arch[i]
+        x1, z1 = arch[i + 1]
+        quad(bm, [(x0, z0), (x1, z1), (x1, height), (x0, height)])
+    geom = bmesh.ops.extrude_face_region(bm, geom=list(bm.faces))
+    verts = [v for v in geom["geom"] if isinstance(v, bmesh.types.BMVert)]
+    bmesh.ops.translate(bm, verts=verts, vec=(0, thick, 0))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    assign_uv(bm, 0.48)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    ob.data.materials.append(mat)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def make_sign(wood):
+    bm = bmesh.new()
+    add_box(bm, (0, 0, 0), (1.05, 0.06, 0.48))
+    add_box(bm, (0, 0.02, 0.28), (0.08, 0.08, 0.16))
+    return finish_mesh("sign", bm, wood)
+
+
+def make_bench(wood):
+    bm = bmesh.new()
+    add_box(bm, (0, 0, 0.02), (1.5, 0.42, 0.07))
+    add_box(bm, (0, -0.16, 0.22), (1.5, 0.06, 0.36))
+    for x in (-0.62, 0.62):
+        add_box(bm, (x, 0.08, -0.16), (0.07, 0.07, 0.32))
+        add_box(bm, (x, -0.12, -0.08), (0.07, 0.07, 0.28))
+    return finish_mesh("bench", bm, wood)
+
+
+def make_sack(cloth):
+    bm = bmesh.new()
+    geom = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.28)
+    for vert in geom["verts"]:
+        vert.co.z *= 0.72
+        vert.co.z -= 0.08
+        vert.co.x *= 1.15
+    return finish_mesh("sack", bm, cloth, smooth=True, band=False)
+
+
+def make_pane(glass):
+    bm = bmesh.new()
+    add_box(bm, (0, 0, 0), (1.08, 0.02, 1.05))
+    return finish_mesh("pane", bm, glass, band=False)
+
+
+def mark_seat(parts, hx, hy):
+    """Local Z of the wall plate after centering. glTF Y-up stores that as Three.js Y."""
+    tile = next((obj for obj in parts if "__tile" in obj.name), parts[0])
+    rise = float(tile.get("rise", 0.0))
+    peak = max((vert.co.z for vert in tile.data.vertices), default=0.0)
+    # The original peak stays at `rise` above the plate. Solidify can add a lower shell.
+    seat = peak - rise
+    for obj in parts:
+        obj["seat"] = seat
+    return seat, round(hx, 2), round(hy, 2)
+
+
 def write_manifest(records):
     lines = [
         "/** Generated by tools/import_kit.py. Sizes are meters in Three.js (width, height, depth). */",
@@ -507,6 +745,8 @@ def write_manifest(records):
         "  license: string",
         "  collision: 'wall' | 'prop' | 'none'",
         "  parts?: KitPart[]",
+        "  /** Local Y of the wall-plate, after the mesh is centered. Roofs only. */",
+        "  seat?: number",
         "}",
         "export const KIT: Record<string, KitAsset> = {",
     ]
@@ -532,8 +772,10 @@ def write_manifest(records):
             collision = "wall"
         lic = LICENSE.get(kind, "original")
         parts_s = ", ".join(part_lines)
+        seat = parts[0].get("seat")
+        seat_s = f", seat: {round(float(seat), 3)}" if seat is not None else ""
         lines.append(
-            f"  {asset}: {{ id: '{asset}', node: '{node}', size: [{size[0]}, {size[1]}, {size[2]}], material: '{primary}', license: '{lic}', collision: '{collision}', parts: [{parts_s}] }},"
+            f"  {asset}: {{ id: '{asset}', node: '{node}', size: [{size[0]}, {size[1]}, {size[2]}], material: '{primary}', license: '{lic}', collision: '{collision}', parts: [{parts_s}]{seat_s} }},"
         )
     lines.append("}")
     lines.append("")
@@ -566,6 +808,40 @@ def main():
     glow.name = "glow_lantern"
     glass.name = "bottle_glass"
 
+    scale = tile_scale()
+    print("tile scale", round(scale, 4))
+    plaster = find_mat("plaster") or wood
+    brick = find_mat("brick") or stone or plaster
+    roofs = [
+        ("roof_10x12", 10, 12),
+        ("roof_12x12", 12, 12),
+        ("roof_12x16", 12, 16),
+        ("roof_14x14", 14, 14),
+        ("roof_16x14", 16, 14),
+        ("roof_16x16", 16, 16),
+    ]
+    for asset, width, depth in roofs:
+        records.append((asset, make_hip(asset, width, depth, find_mat("roundtile") or find_mat("tile") or wood, wood, scale), None, "original"))
+    records.append(("arch_timber", [make_arch("arch_timber", 4.0, 2.8, wood)], None, "original"))
+    records.append(("arch_stone", [make_arch("arch_stone", 4.0, 3.4, brick or plaster)], None, "original"))
+    for asset in ("wall_plaster", "wall_stone", "wall_timber", "foundation"):
+        parts = [
+            obj
+            for obj in bpy.data.objects
+            if obj.type == "MESH" and (obj.name == asset or obj.name.startswith(asset + "__")) and "_fit" not in obj.name
+        ]
+        cloned = []
+        for src in parts:
+            suffix = src.name[len(asset) :]
+            me = src.data.copy()
+            ob = bpy.data.objects.new(asset + "_fit" + suffix, me)
+            for mat in src.data.materials:
+                ob.data.materials.append(mat)
+            bpy.context.scene.collection.objects.link(ob)
+            cloned.append(ob)
+        clip_fit(cloned, 1.188)
+        records.append((asset + "_fit", cloned, None, "village"))
+    pane_glass = new_mat("glass_pane", (0.78, 0.9, 0.86), 0.08, 0.04, alpha=0.45)
     records.append(("table", [make_table(wood)], None, "original"))
     records.extend(make_bed(wood, cloth))
     records.append(("shelf", [make_shelf(wood)], None, "original"))
@@ -578,12 +854,20 @@ def main():
     records.append(("tower", [make_tower(stone)], None, "original"))
     records.append(("cliff", [make_cliff(rock)], None, "original"))
     records.append(("wheel", [make_wheel(wood, metal)], None, "original"))
+    records.append(("sign", [make_sign(wood)], None, "original"))
+    records.append(("bench", [make_bench(wood)], None, "original"))
+    records.append(("sack", [make_sack(cloth)], None, "original"))
+    records.append(("pane", [make_pane(pane_glass)], None, "original"))
 
     # Originals stored their dims as None; measure after centering.
     measured = []
     for asset, parts, dims, kind in records:
         if dims is None:
             dims = center_parts(parts)
+        if asset.startswith("roof_") and "x" in asset and not asset.startswith("roof_6") and not asset.startswith("roof_8") and asset != "roof_tower":
+            width, depth = asset.split("_", 1)[1].split("x")
+            seat = mark_seat(parts, float(width) / 2, float(depth) / 2)[0]
+            print("seat", asset, round(seat, 3))
         measured.append((asset, parts, dims, kind))
     records = measured
 
