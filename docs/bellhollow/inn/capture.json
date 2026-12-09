@@ -19,15 +19,15 @@
     "simMs": { "n": 25, "min": 1.6, "max": 2.5 }
   },
   "assets": {
-    "bayGlbBytes": 934956,
+    "bayGlbBytes": 1412536,
     "dressGlbBytes": 424600,
     "kitGlbBytes": 25712400,
-    "bundle": "dist/assets/index-BFFGBc6d.js"
+    "bundle": "dist/assets/index-MlNDlP7m.js"
   },
   "walk": {
     "file": "inn-walk.webm",
     "viewport": [960, 540],
-    "frames": 75,
+    "frames": 22,
     "playbackFps": 3,
     "simDt": 0.0166667,
     "corridorStepsPerFrame": 18,
@@ -35,6 +35,16 @@
     "hud": true,
     "start": "outside the west door, leaf closed, then KeyF",
     "route": "west door, kitchen, both bedrooms, east door, privy"
+  },
+  "artFinish": {
+    "actors": 16,
+    "mode": "wardfall",
+    "note": "Full-frame counters after the tavern art. The probe's requestAnimationFrame waited on a software present of several seconds, so those waits are not a frame rate. Hardware 60 fps is still unverified. The common room was 1,234 calls before this pass.",
+    "market": { "calls": 1057, "triangles": 880270 },
+    "common": { "calls": 1251, "triangles": 1436862 },
+    "kitchen": { "calls": 912, "triangles": 917381 },
+    "guest": { "calls": 800, "triangles": 756056 },
+    "yard": { "calls": 878, "triangles": 778928 }
   },
   "artSprint": {
     "actors": 16,

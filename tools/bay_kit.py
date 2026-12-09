@@ -470,10 +470,12 @@ def build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, 
     bm = bmesh.new()
     add_box(bm, (0, -0.02, 1.01), (5.4, 0.8, 0.07))
     add_box(bm, (0, -0.42, 0.96), (5.4, 0.045, 0.06))
+    add_box(bm, (0, -0.46, 0.93), (5.28, 0.035, 0.045))
+    panels = bmesh.new()
     x = -2.4
     while x < 2.45:
         add_box(bm, (x, -0.36, 0.5), (0.055, 0.04, 0.9))
-        add_box(bm, (x + 0.34, -0.345, 0.5), (0.52, 0.02, 0.62))
+        add_box(panels, (x + 0.34, -0.30, 0.5), (0.48, 0.016, 0.58))
         x += 0.7
     add_box(bm, (-2.66, 0.0, 0.5), (0.07, 0.7, 0.96))
     for leg in (-2.2, -0.7, 0.7, 2.25):
@@ -481,10 +483,12 @@ def build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, 
     add_box(bm, (0, 0.3, 0.14), (4.5, 0.045, 0.045))
     add_box(bm, (0, -0.46, 0.18), (4.9, 0.04, 0.04))
     wood = mesh_of("bay_longbar__wood", bm, oak, grain=0.08, seed=40)
+    dark = bpy.data.materials["bay_oak_dark"]
+    recess = mesh_of("bay_longbar__recess", panels, dark, grain=0.06, seed=40.5)
     bm = bmesh.new()
     add_box(bm, (0, -0.02, 1.05), (5.22, 0.7, 0.025))
     top = mesh_of("bay_longbar__top", bm, timber, grain=0.05, seed=41)
-    keep("bay_longbar", [wood, top], "furniture")
+    keep("bay_longbar", [wood, recess, top], "furniture")
 
     bm = bmesh.new()
     add_box(bm, (0, -0.15, 1.01), (0.7, 0.78, 0.07))
@@ -562,40 +566,8 @@ def build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, 
     add_box(bm, (0.48, -0.62, 1.15), (0.08, 0.04, 0.04))
     keep("bay_privy", [shell, seat, mesh_of("bay_privy__pit", bm, pit, grain=0.0, seed=53)], "architecture")
 
-    # The painted face is Blender +Y. On the west wall, yaw +π/2 turns that face toward the market.
-    def ring_y(bm, r_out, r_in, y0, y1, zc, segs=12):
-        angles = [i * math.tau / segs for i in range(segs)]
-
-        def at(r, y, i):
-            return (r * math.cos(angles[i]), y, zc + r * math.sin(angles[i]))
-
-        for i in range(segs):
-            j = (i + 1) % segs
-            _quad(bm, at(r_out, y0, i), at(r_out, y0, j), at(r_out, y1, j), at(r_out, y1, i))
-            _quad(bm, at(r_in, y1, i), at(r_in, y1, j), at(r_in, y0, j), at(r_in, y0, i))
-            _quad(bm, at(r_out, y1, i), at(r_in, y1, i), at(r_in, y1, j), at(r_out, y1, j))
-            _quad(bm, at(r_in, y0, i), at(r_out, y0, i), at(r_out, y0, j), at(r_in, y0, j))
-
-    bm = bmesh.new()
-    add_box(bm, (0, 0.0, 0.58), (0.92, 0.045, 0.72))
-    add_box(bm, (0, 0.01, 0.96), (0.98, 0.06, 0.07))
-    add_box(bm, (0, 0.01, 0.2), (0.98, 0.06, 0.07))
-    add_box(bm, (-0.46, 0.01, 0.58), (0.07, 0.06, 0.76))
-    add_box(bm, (0.46, 0.01, 0.58), (0.07, 0.06, 0.76))
-    board = mesh_of("bay_sign__board", bm, pale, grain=0.06, seed=54)
-    bm = bmesh.new()
-    ring_y(bm, 0.055, 0.02, 0.04, 0.09, 0.7)
-    ring_y(bm, 0.11, 0.07, 0.09, 0.15, 0.62)
-    ring_y(bm, 0.18, 0.14, 0.15, 0.2, 0.5)
-    add_box(bm, (0, 0.1, 0.46), (0.02, 0.02, 0.08))
-    bell = mesh_of("bay_sign__bell", bm, brass, grain=0.0, seed=54)
-    bm = bmesh.new()
-    add_box(bm, (0, -0.16, 1.02), (0.045, 0.32, 0.045))
-    add_box(bm, (0, -0.3, 0.58), (0.05, 0.045, 0.9))
-    add_box(bm, (0, -0.32, 1.02), (0.18, 0.05, 0.06))
-    add_box(bm, (-0.22, 0.03, 0.96), (0.08, 0.02, 0.03))
-    add_box(bm, (0.22, 0.03, 0.96), (0.08, 0.02, 0.03))
-    keep("bay_sign", [board, bell, mesh_of("bay_sign__iron", bm, iron, grain=0.02, seed=55)], "architecture")
+    # The projecting bell board is built in tools/bay_tavern.py so the street bracket
+    # and the two painted faces stay with the rest of the frontage.
 
     bm = bmesh.new()
     add_box(bm, (-0.14, 0, 0.62), (0.24, 0.045, 1.1))
@@ -679,7 +651,7 @@ def build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, 
     keep("bay_quilt", [mesh_of("bay_quilt__wool", bm, wool, grain=0.05, seed=66)], "cloth")
 
     bm = bmesh.new()
-    cloth_drape(bm, 1.05, 1.45, 4.0, 0.1, hem=0.07, thick=0.012, cols=12, rows=16)
+    cloth_drape(bm, 1.05, 1.55, 5.0, 0.16, hem=0.09, thick=0.014, cols=14, rows=18)
     keep("bay_curtain", [mesh_of("bay_curtain__wool", bm, dye, grain=0.05, seed=67)], "cloth")
 
     bm = bmesh.new()
@@ -694,6 +666,7 @@ def build():
     bpy.context.scene.unit_settings.system = "METRIC"
     bpy.context.scene.unit_settings.scale_length = 1.0
     oak = new_mat("bay_oak", (0.45, 0.28, 0.14), 0.66)
+    new_mat("bay_oak_dark", (0.20, 0.11, 0.06), 0.74)
     timber = new_mat("bay_timber", (0.55, 0.36, 0.18), 0.7)
     stone = new_mat("bay_stone", (0.55, 0.52, 0.46), 0.9)
     stone_dark = new_mat("bay_stone_dark", (0.32, 0.30, 0.27), 0.88)
@@ -702,6 +675,7 @@ def build():
     cloth = new_mat("bay_cloth", (0.40, 0.18, 0.16), 0.82)
     cloth_wet = new_mat("bay_wet", (0.22, 0.24, 0.32), 0.55)
     brass = new_mat("bay_brass", (0.62, 0.48, 0.22), 0.4, 0.55)
+    oxblood = new_mat("bay_oxblood", (0.42, 0.13, 0.11), 0.48, 0.04)
 
     door_frame("bay_door_oak", oak, iron)
     door_frame("bay_door_timber", timber, iron, depth=0.44)
@@ -902,6 +876,10 @@ def build():
     keep("bay_towel", [mesh_of("bay_towel__linen", bm, linen, grain=0.05, seed=30)], "furn")
 
     build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, brass)
+    path = os.path.join(os.path.dirname(__file__), "bay_tavern.py")
+    with open(path, encoding="utf-8") as handle:
+        exec(compile(handle.read(), path, "exec"), globals())
+    build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxblood)
     del crust
 
 
@@ -979,6 +957,7 @@ def collision_proxies():
 
 def main():
     build()
+    bind_bay_atlas()
     collision_proxies()
     source = os.path.join(ROOT, "tools", "sources")
     os.makedirs(source, exist_ok=True)

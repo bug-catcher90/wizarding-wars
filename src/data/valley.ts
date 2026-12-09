@@ -458,6 +458,8 @@ const FACADE: Record<string, { wall: string; window: string; door: string }> = {
   plaster: { wall: 'wall_plaster', window: 'win_plaster', door: 'door_plaster' },
   stone: { wall: 'wall_stone', window: 'win_stone', door: 'door_stone' },
   timber: { wall: 'wall_timber', window: 'win_timber', door: 'door_timber' },
+  // The inn keeps the plaster wall runs, and drops the kit's loose rock and brick inserts at openings.
+  inn: { wall: 'wall_plaster', window: 'win_plaster_lime', door: 'door_plaster_lime' },
 }
 
 function facadeYaw(axis: 'x' | 'z', outward: 1 | -1) {
@@ -721,10 +723,11 @@ function assembleSide(
   windows: number[],
   outward: 1 | -1,
   finish: 'oak' | 'timber' | 'stone' = 'oak',
+  facade?: string,
 ) {
   const a = through ? outer0 : outer0 + THICK
   const b = through ? outer1 : outer1 - THICK
-  const set = FACADE[k] ?? FACADE.plaster
+  const set = FACADE[facade ?? k] ?? FACADE.plaster
   const openings: Opening[] = []
   for (const door of doors) {
     const gap = door.gap ?? 0
@@ -1224,7 +1227,8 @@ function house(
     const sideDoors = doors.filter((door) => door.side === side.side)
     const sideFloors = openUpper.includes(side.side) ? 1 : floors
     const finish = wallK === 'stone' ? 'stone' : id === 'north-house' || id === 'south-house' || id === 'farmhouse' || id === 'lodge' ? 'timber' : wallK === 'timber' ? 'timber' : 'oak'
-    const built = assembleSide(side.side, side.axis, side.fixed, side.a, side.b, y, sideFloors, wallK, side.through, sideDoors, windows[side.side] ?? [], outward[side.side], finish)
+    const facade = id === 'inn' ? 'inn' : wallK
+    const built = assembleSide(side.side, side.axis, side.fixed, side.a, side.b, y, sideFloors, wallK, side.through, sideDoors, windows[side.side] ?? [], outward[side.side], finish, facade)
     blocks.push(...built.blocks)
     for (const door of sideDoors) {
       const floor = door.floor ?? 0
@@ -1422,17 +1426,19 @@ function trimRun(a0: number, a1: number, fixed: number, base: number, top: numbe
   const len = Math.abs(a1 - a0)
   if (len < 0.25) return
   const mid = (Math.min(a0, a1) + Math.max(a0, a1)) / 2
-  const board = (y: number, sy: number, thick: number, nudge: number) => {
-    if (axis === 'x') {
-      place('plank', mid, y, fixed + nudge, len, sy, thick, {}, 'none')
-      place('plank', mid, y, fixed - nudge, len, sy, thick, {}, 'none')
-    } else {
-      place('plank', fixed + nudge, y, mid, thick, sy, len, { ry: Math.PI / 2 }, 'none')
-      place('plank', fixed - nudge, y, mid, thick, sy, len, { ry: Math.PI / 2 }, 'none')
-    }
+  // One wall-local pose: length on the plank's local X, then a single yaw onto a Z run.
+  // Stretching along Z and yawing used to turn the board across the wall.
+  const yaw = axis === 'z' ? Math.PI / 2 : 0
+  const board = (y: number, sy: number, thick: number, face: number) => {
+    const x = axis === 'x' ? mid : fixed + face
+    const z = axis === 'x' ? fixed + face : mid
+    place('plank', x, y, z, len, sy, thick, { ry: yaw }, 'none')
   }
-  board(base + 0.06, 0.1, 0.08, 0.24)
-  board(top - 0.07, 0.1, 0.12, 0)
+  const face = THICK / 2 + 0.02
+  board(base + 0.06, 0.1, 0.08, face)
+  board(base + 0.06, 0.1, 0.08, -face)
+  board(top - 0.08, 0.12, 0.1, face)
+  board(top - 0.08, 0.12, 0.1, -face)
 }
 
 function leafDoor(id: string, floor: number, x0: number, x1: number, z: number, base: number, top: number, swing: number) {
@@ -1470,7 +1476,7 @@ function furnishInn(b: Building, y: number, up: number) {
   const wallSouth = wallZ + 0.203
   const barSize = sized('bay_longbar') ?? [5.4, 1.043, 0.86]
   const barX = 11.45
-  const barNorth = wallSouth + 1.12
+  const barNorth = wallSouth + 1.32
   const barZ = barNorth + barSize[2] / 2
   const top = y + barSize[1]
 
@@ -1524,6 +1530,27 @@ function furnishInn(b: Building, y: number, up: number) {
   for (const [sx, sz] of [[-1.3, 0.34], [0.2, 0.36], [1.5, 0.32]] as const) {
     prop('stool', barX + sx, y, barZ + barSize[2] / 2 + sz, 0.2)
   }
+  const backbar = sized('bay_backbar')
+  if (backbar) {
+    const front = wallSouth + backbar[2]
+    const bx = 10.72
+    const bz = front - backbar[2] / 2
+    place('bay_backbar', bx, y + backbar[1] / 2, bz, backbar[0], backbar[1], backbar[2], {}, 'none')
+    solid(bx, (wallSouth + front) / 2, backbar[0] * 0.96, front - wallSouth, y, y + Math.min(backbar[1], 2.75))
+    const shelfZ = front - 0.06
+    stock(bx - 0.1, y + 2.4, shelfZ, 6, 'x', 2.4)
+    stock(bx + 0.55, y + 1.88, shelfZ, 4, 'x', 1.5)
+    prop('bay_jug', bx - 1.45, y + 1.88, shelfZ, 0.3)
+    prop('bay_pitcher', bx - 1.05, y + 1.88, shelfZ, 0.5)
+    prop('bay_jug', bx + 1.35, y + 2.4, shelfZ, 0.4)
+    prop('bay_tankard', bx + 0.15, y + 1.35, shelfZ, 0.2)
+    prop('bay_tankard', bx + 0.48, y + 1.35, shelfZ, 1.0)
+    prop('bay_bowl', bx + 1.35, y + 1.35, shelfZ, 0.4)
+    prop('bay_bowl', bx - 0.7, y + 1.35, shelfZ, 0.8)
+    prop('bay_pitcher', bx - 0.15, y + 1.35, shelfZ, 0.2)
+  }
+  scaled('lantern', 8.7, y + 2.35, wallSouth + 0.55, 0.38)
+  glow(8.7, y + 2.55, wallSouth + 0.55)
 
   prop('bay_cookfire', 10.05, y, north + 0.42, 0, true)
   glow(10.05, y + 0.35, north + 0.55)
@@ -1538,6 +1565,9 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_tub', 16.55, y, 7.25, 0.4, true)
   kitProp('barrel', 16.15, y, 7.85, 0.5, true)
   hang('bay_towel', 16.7, y + 1.45, 6.85, 0.4)
+  prop('bay_larder', 14.35, y, 7.15, 0, true)
+  const rack = sized('bay_rack')
+  if (rack) place('bay_rack', 15.55, y + 1.35, north + rack[2] / 2, rack[0], rack[1], rack[2], {}, 'none')
   const shelf = sized('shelf')
   if (shelf) {
     place('shelf', west + 0.2, y + shelf[1] / 2, 7.55, 1.3, shelf[1], 0.32, { ry: Math.PI / 2 }, 'none')
@@ -1569,22 +1599,32 @@ function furnishInn(b: Building, y: number, up: number) {
   place('plank', 15.15, up + 1.56, 19.2, 0.12, 3.05, 0.08, {}, 'none')
   place('plank', 15.15, up + 1.56, 19.56, 0.12, 3.05, 0.08, {}, 'none')
 
-  const board = y + (sized('dining')?.[1] ?? 0.75)
-  prop('dining', 12.2, y, 16.75, 0.05, true)
-  prop('bay_runner', 12.2, board, 16.75, 0.08)
-  prop('bay_board', 11.95, board, 16.85, 0.35)
-  prop('bowl', 12.55, board, 16.62, 0.2)
-  prop('bay_spill', 12.45, y, 16.15)
-  prop('chair', 12.55, y, 16.05, Math.PI)
-  prop('bay_chair_down', 13.45, y, 15.25, Math.PI)
+  const trestleTop = y + (sized('bay_trestle')?.[1] ?? 0.76)
+  prop('bay_trestle', 13.15, y, 17.45, 0, false)
+  solid(13.15, 17.45, 2.35, 0.72, y, y + 0.76)
+  prop('bay_bench', 13.15, y, 16.95, 0, true)
+  prop('bay_chair', 11.75, y, 17.45, -Math.PI / 2, true)
+  prop('bay_runner', 13.15, trestleTop, 17.45, 0.05)
+  prop('bay_board', 12.7, trestleTop, 17.55, 0.3)
+  prop('bread', 12.95, trestleTop, 17.35, 0.2)
+  prop('bay_bowl', 13.55, trestleTop, 17.35, 0.4)
+  prop('bay_spill', 13.7, y, 16.55)
+  prop('bay_chair_down', 14.35, y, 16.35, -0.4)
+  const supperTop = y + (sized('bay_suppers')?.[1] ?? 0.74)
+  prop('bay_suppers', 18.55, y, 18.55, 0.1, true)
+  prop('bay_chair', 18.15, y, 18.05, Math.PI, true)
+  prop('bay_chair', 18.95, y, 19.0, 0.15, true)
+  prop('bay_tankard', 18.4, supperTop, 18.5, 0.4)
+  const leafTop = y + (sized('bay_dropleaf')?.[1] ?? 0.74)
+  prop('bay_dropleaf', east - 1.0, y, 14.55, -Math.PI / 2, true)
+  prop('bay_chair', east - 1.55, y, 14.55, Math.PI / 2, true)
+  prop('book', east - 1.0, leafTop, 14.55, 0.4)
+  prop('bay_cupboard', 10.05, y, south - 0.42, Math.PI, true)
+  prop('bay_bowl', 9.75, y + (sized('bay_cupboard')?.[1] ?? 0.9), south - 0.42, 0.2)
+  prop('bay_bowl', 10.15, y + (sized('bay_cupboard')?.[1] ?? 0.9), south - 0.38, 0.6)
+  prop('bay_cloth', 10.4, y + (sized('bay_cupboard')?.[1] ?? 0.9), south - 0.48, 0.3)
   prop('bay_splinters', 11.15, y, 18.55, 0.4)
   place('bowl', 11.35, y + 0.12, 18.35, 0.24, 0.08, 0.24, { rx: 1.2, ry: 0.4 }, 'none')
-  prop('dining', 17.25, y, 17.35, 0.2, true)
-  prop('bay_tankard', 17.0, board, 17.25, 0.4)
-  prop('bay_tankard', 17.45, board, 17.45, 1.2)
-  prop('book', 17.2, board, 17.55, 0.6)
-  prop('bay_token', 17.45, board, 17.15, 0.2)
-  prop('chair', 17.25, y, 16.7, Math.PI)
   prop('hearth', 15.15, y, south - 0.28, Math.PI, true)
   prop('kettle', 15.15, y + 0.16, south - 0.85, 0.6)
   glow(15.15, y + 0.45, south - 0.7)
@@ -1636,11 +1676,36 @@ function furnishInn(b: Building, y: number, up: number) {
   glow(15.2, up + 1.7, 11.15)
 
   const gy = groundY(7.2, 13)
-  place('bay_plinth', 7.72, gy + 0.05, 13, 1.35, 0.08, 0.55, {}, 'none')
+  const step = sized('bay_step')
+  if (step) place('bay_step', 7.55, gy + step[1] / 2, 13, step[0], step[1], step[2], { ry: Math.PI / 2 }, 'none')
+  else place('bay_plinth', 7.72, gy + 0.05, 13, 1.35, 0.08, 0.55, {}, 'none')
+  for (const [cx, cz] of [[6.9, 12.3], [6.55, 13.0], [6.9, 13.7], [6.4, 13.4]] as const) {
+    place('bay_plinth', cx, groundY(cx, cz) + 0.03, cz, 0.55, 0.05, 0.38, { ry: cx }, 'none')
+  }
   const sign = sized('bay_sign')
   if (sign) {
-    const reach = sign[2] / 2 + 0.06
-    place('bay_sign', 8 - reach, y + 2.55, 13, sign[0], sign[1], sign[2], { ry: Math.PI / 2 }, 'none')
+    // The bracket's east end is the wall plate. Faces look north and south along the market.
+    place('bay_sign', 8.02 - sign[0] / 2, y + 3.05, 10.45, sign[0], sign[1], sign[2], {}, 'none')
+  }
+  const porch = sized('bay_porch')
+  if (porch) {
+    const px = 8.02 - porch[0] / 2
+    place('bay_porch', px, gy + porch[1] / 2, 13, porch[0], porch[1], porch[2], {}, 'none')
+    // The posts are thin dressing. A solid here pinches the market sprint
+    // that runs along the west wall, so the canopy stays walk-through.
+    const lampX = px - porch[0] / 2 + 0.2
+    scaled('lantern', lampX, gy + 2.05, 13, 0.5)
+    glow(lampX, gy + 2.25, 13)
+  }
+  const gable = sized('bay_gable')
+  if (gable) {
+    const wallTop = y + b.floors * b.storey
+    place('bay_gable', 8.05 - gable[0] / 2, wallTop + gable[1] / 2 - 0.15, 13, gable[0], gable[1], gable[2], {}, 'none')
+  }
+  const dado = sized('bay_dado')
+  if (dado) {
+    place('bay_dado', 12.35, y + dado[1] / 2, south - 0.08, dado[0], dado[1], dado[2], { ry: Math.PI }, 'none')
+    place('bay_dado', 18.7, y + dado[1] / 2, south - 0.08, dado[0], dado[1], dado[2], { ry: Math.PI }, 'none')
   }
   bench(6.7, gy, 15.15, Math.PI / 2)
   solid(6.7, 15.15, 0.45, 1.3, gy, gy + 0.5)

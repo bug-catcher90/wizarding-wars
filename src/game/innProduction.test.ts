@@ -69,7 +69,7 @@ test('the keeper reaches the kitchen from the counter without the passage', () =
   const door = DOOR_SPECS.find((item) => item.id === 'inn:kitchen:0')
   assert.ok(door, 'kitchen door')
   const aisle = sandbox()
-  place(aisle, 9.8, door.hz + 0.72, inn.y + 0.02, Math.PI / 2)
+  place(aisle, 9.8, door.hz + 1.05, inn.y + 0.02, Math.PI / 2)
   hold(aisle, 'KeyW', 110)
   assert.ok(aisle.player.x > 14.4, `aisle stopped at ${aisle.player.x.toFixed(2)}`)
   assert.ok(aisle.player.z < 11.2, `left the aisle at z ${aisle.player.z.toFixed(2)}`)

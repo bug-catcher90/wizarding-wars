@@ -4,9 +4,9 @@ World metres. North is −Z. The outer shell is unchanged: x = 8–22, z = 6–2
 
 ## Ground floor
 
-The public passage is the band z = 12.1–13.9, open from the west door to the east door. Supper is the west trestle at (12.2, 16.75): runner, cut loaf, bowl, a chair pulled out, an overturned chair at (13.45, 15.25) aimed toward the east exit, and a spill at (12.45, 16.15). Crockery fragments sit at (11.15, 18.55), off the passage. A second, cleared table is at (17.25, 17.35). The hearth stays on the south wall. Coats, boots, and the settle are by the east door.
+The public passage is the band z = 12.1–13.9, open from the west door to the east door. Guests have three seats, about eight places in all. The communal trestle is at (13.15, 17.45), with a bench on its north side, a chair at the west end, a runner, a cut loaf, and a bowl. An overturned chair at (14.35, 16.35) points toward the east exit, and a spill sits at (13.7, 16.55). The wiped window supper table is at (18.55, 18.55), two chairs, one tankard. The drop-leaf by the east settle is at (east − 1.0, 14.55), one chair, a book on the leaf. Crockery fragments stay at (11.15, 18.55), off the passage. The hearth stays on the south wall. Coats, boots, and the settle are by the east door.
 
-The kitchen is the north room, partition centre z = 9.02. The staff counter is `bay_longbar`, 5.4 m, centre (11.45, 10.77), with a west return. Ledger, till, and keys are at the west end of the top; casks, pitcher, and tankards are in the middle; bread, trenchers, and a towel are at the kitchen end. The clear aisle between the partition’s south face and the counter’s north face is 1.12 m. Casks sit under the counter rather than in that aisle. The keeper enters the aisle from its east end, beside the kitchen door. The return closes the west end.
+The kitchen is the north room, partition centre z = 9.02. The staff counter is `bay_longbar`, 5.4 m, centre x = 11.45. Its north face is 1.32 m south of the partition’s south face (z = 9.223), so the staff clear between the dresser front and the counter is about 1.05 m. The fitted dresser `bay_backbar` stands on that partition from about x = 8.6 to 12.9: closed lower doors, unequal open shelves, a dark back, crown, pewter, jugs, and stoneware. Its back is flush with the partition. The hatch at x = 13.05–13.97 and the kitchen door stay east of it. Ledger, till, and keys are at the west end of the counter; casks sit under it; the keeper enters from the east. A low service cupboard is at (10.05, south − 0.42). The kitchen larder is at (14.35, 7.15) and the plate rack is on the north wall at x = 15.55, away from the cookfire.
 
 The kitchen door is `inn:kitchen:0`, clear opening 1.16 m (x = 15.12–16.28), swinging north into the kitchen. The serving hatch at x = 13.05–13.97 passes a chest-high shot and stops a walking body. The cookfire is on the north wall under its own roof chimney. The public flue stays at the south wall and is boxed upstairs between the south windows. Neither flue crosses a bed, a window, or the landing.
 
@@ -16,12 +16,14 @@ Arrival is the existing top tread near (19.28, 10.52). The gallery is north of z
 
 ## Yard
 
-The east door is the way from either chamber to the yard. The privy is centred at (27.05, 8.7), north of the market road (z ≈ 16). Its door is `inn:privy:0` and opens south onto the apron. A timber screen at z = 11.45 runs from x = 24.3 to 29.1, so the path from the east door goes around the screen’s west end near x = 23.4, then east along z ≈ 10.5. Split logs and an empty cask sit north of that path. The struck shutter, the scorch, and the fallen splinters are on the east wall at z ≈ 10.35. The market front has the threshold stone, a bench, a hitching post, and a pale board with a brass bell on an iron bracket over the west door.
+The east door is the way from either chamber to the yard. The privy is centred at (27.05, 8.7), north of the market road (z ≈ 16). Its door is `inn:privy:0` and opens south onto the apron. A timber screen at z = 11.45 runs from x = 24.3 to 29.1, so the path from the east door goes around the screen’s west end near x = 23.4, then east along z ≈ 10.5. Split logs and an empty cask sit north of that path. The struck shutter, the scorch, and the fallen splinters are on the east wall at z ≈ 10.35. The west frontage, readable from down the market, is a guest-floor gable (`bay_gable`) on the wall head, an oak canopy with oxblood fascia (`bay_porch`) over the door, a worn threshold (`bay_step`) and a few loose cobble pads, a bench, and a hitching post. The two-sided oxblood bell board (`bay_sign`) projects west of the wall at z = 10.45, faces north and south along the street, and carries a brass bell. The canopy posts are thin dressing and do not collide, so the market sprint along the west wall stays clear.
 
 ## Deviations from the sheets
 
 - The kitchen leaf is the shared 1.12 m door, so the clear opening is 1.16 m rather than 1.45 m.
-- The staff aisle is 1.12 m, measured to the counter face. The casks are tucked under the counter.
+- The staff aisle is 1.32 m from the partition face to the counter, and about 1.05 m clear of the dresser. The casks are tucked under the counter.
+- Inn door and window openings use the lime plaster parts. The rock and brick trims stay on the other plaster houses.
+- `trimRun` keeps one board on each face of a run. A Z run is a board authored along X and yawed a quarter turn, so the long axis follows the wall.
 - The kitchen flue is a second chimney seated in the north wall above the cookfire. It is not a shaft through the landing.
 - The south flue is a plaster breast in the south wall, between the windows.
 - Ground-floor partition collision stops 6 cm below the loft so the gallery is not walled off by the kitchen.

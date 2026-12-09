@@ -888,6 +888,13 @@ def write_manifest(records):
         lines.append(
             f"  {asset}: {{ id: '{asset}', node: '{node}', size: [{size[0]}, {size[1]}, {size[2]}], material: '{primary}', license: '{lic}', collision: '{collision}', parts: [{parts_s}]{seat_s} }},"
         )
+    # Inn openings reuse the plaster meshes and leave out the loose rock and brick inserts.
+    lines.append(
+        "  door_plaster_lime: { id: 'door_plaster_lime', node: 'door_plaster__wood', size: [2.0, 3.123, 0.406], material: 'source', license: 'CC0-1.0 Quaternius Medieval Village MegaKit (standard)', collision: 'wall', parts: [{ node: 'door_plaster__plaster', material: 'source' }, { node: 'door_plaster__wood', material: 'source' }] },"
+    )
+    lines.append(
+        "  win_plaster_lime: { id: 'win_plaster_lime', node: 'win_plaster__wood', size: [2.0, 3.123, 0.406], material: 'source', license: 'CC0-1.0 Quaternius Medieval Village MegaKit (standard)', collision: 'wall', parts: [{ node: 'win_plaster__plaster', material: 'source' }, { node: 'win_plaster__wood', material: 'source' }] },"
+    )
     lines.append("}")
     lines.append("")
     with open(MANIFEST, "w", encoding="utf-8") as handle:

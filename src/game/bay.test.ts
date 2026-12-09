@@ -82,6 +82,14 @@ test('the inn camera stays out of the east wall through the dogleg', () => {
   }
 })
 
+test('partition trim uses one board on each face and follows the run', () => {
+  const boards = INSTANCES.filter((item) => item.asset === 'plank' && Math.abs(item.x - 17.22) < 0.35 && Math.abs(item.z - 7.76) < 0.4)
+  assert.ok(boards.length >= 4, `expected both faces, saw ${boards.length}`)
+  assert.ok(boards.every((item) => item.sx > 1 && Math.abs((item.ry ?? 0) - Math.PI / 2) < 0.05), 'Z run was yawed off its length')
+  const faces = new Set(boards.map((item) => item.x.toFixed(2)))
+  assert.ok(faces.size >= 2, `coincident trim at ${[...faces].join(',')}`)
+})
+
 test('the inn counter leaves a staff aisle and the passage stays open', () => {
   const bar = INSTANCES.find((item) => item.asset === 'bay_longbar')
   assert.ok(bar, 'counter')
