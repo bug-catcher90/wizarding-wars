@@ -415,8 +415,8 @@ function Sky({ engine }: { engine: GameEngine }) {
       <color attach="background" args={['#c5d6e6']} />
       <fog attach="fog" args={['#c5d4e6', 240, 860]} />
       <SkyDome />
-      <hemisphereLight args={['#e7f2fb', '#8a6e4e', 0.7]} />
-      <ambientLight intensity={0.22} color="#fff6ea" />
+      <hemisphereLight args={['#e7f2fb', '#8a6e4e', 0.52]} />
+      <ambientLight intensity={0.18} color="#fff6ea" />
       <BellhollowVillage engine={engine} />
     </>
   )

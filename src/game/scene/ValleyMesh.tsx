@@ -20,6 +20,7 @@ import {
   type Texture,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { DRESS, DRESS_FILE } from '../../data/dressManifest'
 import { KIT, KIT_FILE } from '../../data/kitManifest'
 import { groundY, INSTANCES, LIGHTS, PROPS, RIVER, terrainWeights, type Instance, type Prop } from '../../data/valley'
 import { useCanvasQuality } from '../graphics'
@@ -228,7 +229,8 @@ function Water() {
 
 function keepPlant(item: Instance, foliage: number) {
   if (foliage >= 0.99) return true
-  if (!item.asset.startsWith('tree') && item.asset !== 'canopy') return true
+  const soft = item.asset.startsWith('tree') || item.asset === 'canopy' || item.asset === 'grass' || item.asset === 'shrub' || item.asset === 'reed' || item.asset === 'flower'
+  if (!soft) return true
   const n = Math.sin(item.x * 12.9898 + item.z * 78.233) * 43758.5453
   return n - Math.floor(n) < foliage
 }
@@ -295,6 +297,7 @@ export function ValleyMesh() {
     windTime.value = clock.elapsedTime
   })
   const gltf = useGLTF(KIT_FILE)
+  const dress = useGLTF(DRESS_FILE)
   const maps = useTexture({
     plaster: '/textures/generated/plaster.jpg',
     clay: '/textures/generated/clay.jpg',
@@ -382,10 +385,10 @@ export function ValleyMesh() {
     const kits: Array<{ key: string; geometry: BufferGeometry; material: MeshStandardMaterial; items: Instance[]; shadow: boolean }> = []
     for (const [key, items] of batches) {
       const asset = items[0].asset
-      const record = KIT[asset]
+      const record = KIT[asset] ?? DRESS[asset]
       const parts = record?.parts?.length ? record.parts : [{ node: record?.node ?? asset, material: record?.material ?? 'wood' }]
       for (const part of parts) {
-        const source = findMesh(gltf.scene, part.node)
+        const source = findMesh(gltf.scene, part.node) ?? findMesh(dress.scene, part.node)
         if (!source) continue
         const embedded = source.material
         const embeddedMat = (Array.isArray(embedded) ? embedded[0] : embedded) as MeshStandardMaterial | undefined
@@ -401,7 +404,7 @@ export function ValleyMesh() {
       }
     }
     return { materials, meshes, kits }
-  }, [gltf, maps])
+  }, [gltf, dress, maps])
 
   return (
     <group>
@@ -416,10 +419,11 @@ export function ValleyMesh() {
         return <KitBatch key={`${batch.key}:${items.length}`} geometry={batch.geometry} material={batch.material} items={items} shadow={batch.shadow} />
       })}
       {LIGHTS.map(([x, y, z], i) => (
-        <pointLight key={`lamp-${i}`} position={[x, y, z]} color="#ffc48a" intensity={12} distance={16} decay={2} />
+        <pointLight key={`lamp-${i}`} position={[x, y, z]} color="#ffc48a" intensity={16} distance={18} decay={2} />
       ))}
     </group>
   )
 }
 
 useGLTF.preload(KIT_FILE)
+useGLTF.preload(DRESS_FILE)

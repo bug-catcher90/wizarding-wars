@@ -5,6 +5,7 @@
  */
 import type { Collider, LootSpot } from './map'
 import { bindTerrain, bindWorld, shotBlocked } from './map'
+import { DRESS } from './dressManifest'
 import { KIT } from './kitManifest'
 import type { DoorSpec } from '../game/doors'
 
@@ -974,8 +975,12 @@ function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles 
     const along = Math.max(sx, sz)
     const px = sx >= sz ? x - sx / 2 + 0.25 + t * (sx - 0.5) : x
     const pz = sz > sx ? z - sz / 2 + 0.25 + t * (sz - 0.5) : z
-    if (along < 0.4) continue
-    box('bottle', px, y + 1.62, pz, 0.16, 0.4, 0.16)
+    if (along < 0.5) continue
+    const kinds = ['bottle_a', 'bottle_b', 'bottle_c', 'bottle_d']
+    prop(kinds[i % 4], px, y + 0.26, pz, i * 0.4)
+    prop(kinds[(i + 1) % 4], px, y + 0.9, pz, i * 0.7)
+    if (i % 2 === 0) prop(kinds[(i + 2) % 4], px + (sx >= sz ? 0 : 0.05), y + 1.54, pz, i)
+    else prop('book', px, y + 1.54, pz, 0.4)
   }
 }
 
@@ -998,6 +1003,42 @@ function kitProp(asset: string, x: number, y: number, z: number, yaw = 0, collid
   if (collide) cover(x, z, size[0] * 0.72, size[2] * 0.72, y, y + size[1] * 0.85)
 }
 
+function sized(asset: string) {
+  return DRESS[asset]?.size ?? KIT[asset]?.size
+}
+
+/** Seat a dress (or kit) mesh on y. Yaw near ±90° swaps the cover footprint. */
+function prop(asset: string, x: number, y: number, z: number, yaw = 0, collide = false) {
+  const size = sized(asset)
+  if (!size) return
+  place(asset, x, y + size[1] / 2, z, size[0], size[1], size[2], { ry: yaw }, 'none')
+  if (!collide) return
+  const turned = Math.abs(Math.sin(yaw)) > 0.7
+  const w = (turned ? size[2] : size[0]) * 0.7
+  const d = (turned ? size[0] : size[2]) * 0.7
+  cover(x, z, Math.min(w, 1.7), Math.min(d, 1.7), y, y + Math.min(size[1], 1.35) * 0.85)
+}
+
+function hang(asset: string, x: number, top: number, z: number, yaw = 0) {
+  const size = sized(asset)
+  if (!size) return
+  place(asset, x, top - size[1] / 2, z, size[0], size[1], size[2], { ry: yaw }, 'none')
+}
+
+function stock(x: number, y: number, z: number, n: number, along: 'x' | 'z', span: number) {
+  const kinds = ['bottle_a', 'bottle_b', 'bottle_c', 'bottle_d']
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0.5 : i / (n - 1)
+    const o = -span / 2 + t * span
+    const jitter = ((i % 2) - 0.5) * 0.05
+    prop(kinds[i % 4], along === 'x' ? x + o : x + jitter, y, along === 'z' ? z + o : z + jitter, i * 0.55)
+  }
+}
+
+function glow(x: number, y: number, z: number) {
+  LIGHTS.push([x, y, z])
+}
+
 function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
   const height = KIT.bed?.size[1] ?? 0.7
   place('bed', x, y + height / 2, z, sx, height, sz, {}, 'none')
@@ -1007,121 +1048,192 @@ function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
 
 function furnish(b: Building) {
   const y = b.y
-    LIGHTS.push([(b.x0 + b.x1) / 2, y + 2.15, (b.z0 + b.z1) / 2])
-    LIGHTS.push([b.x0 + 1.4, y + 1.7, b.z0 + 1.6])
+  const up = y + b.storey
   if (b.id === 'lodge') {
-    table(-94, y, -84, 1.8, 1)
-    bed(-98, y, -80)
-    shelf(-90, y, -87.2, 2.2, 0.35, 5)
-    box('cloth', -93, y + 0.02, -80, 3.2, 0.04, 2.4)
-    kitProp('crate', -90.4, y, -78.4, 0.4, true)
-    bench(-96.2, y, -86, Math.PI / 2)
+    prop('hearth', -103.35, y, -84.2, Math.PI / 2, true)
+    glow(-102.7, y + 0.7, -84.2)
+    table(-96.2, y, -84.4, 1.6, 0.9)
+    prop('chair', -95.4, y, -83.55, 0.15)
+    prop('chair', -97, y, -85.25, Math.PI)
+    prop('rug', -96.2, y + 0.02, -84.2)
+    bed(-99.2, y, -78.4)
+    prop('pillow', -99.2, y + 0.58, -77.6)
+    prop('candle', -97.4, y + 0.62, -78.2)
+    shelf(-92.2, y, -87.4, 2.2, 0.35, 4)
+    prop('tools', -92.4, y, -75.7, 0)
+    kitProp('crate', -90.6, y, -78.4, 0.4, true)
     chimney(b, -99, -86)
   } else if (b.id === 'workshop') {
-    box('stone', 96, y + 0.7, -94, 1.6, 1.4, 1.2)
-    box('glow', 96, y + 1.15, -93.3, 0.7, 0.25, 0.15)
-    box('metal', 92, y + 0.45, -90, 0.55, 0.7, 0.35)
-    table(90, y, -86, 1.8, 0.8)
-    shelf(97.2, y, -88, 0.35, 2.4, 3)
-    kitProp('crate', 88.4, y, -84.2, 0.5, true)
-    kitProp('barrel', 98.4, y, -84.6, 0.8, true)
+    prop('forge', 96.4, y, -94.2, 0.4, true)
+    glow(96.4, y + 0.85, -93.6)
+    prop('anvil', 90.2, y, -92.4, 0.6, true)
+    table(93.4, y, -86.2, 1.6, 0.8)
+    prop('tools', 86.2, y, -86.4, -Math.PI / 2)
+    shelf(98.4, y, -86.6, 0.35, 2.2, 3)
+    kitProp('crate', 88.6, y, -84.4, 0.5, true)
+    kitProp('barrel', 99.2, y, -84.6, 0.8, true)
+    prop('candle', 93.4, y + 0.78, -86.2)
   } else if (b.id === 'shop') {
-    table(-14, y, 9, 1.5, 0.8)
-    shelf(-16.6, y, 14, 0.35, 2.2, 4)
-    box('cloth', -12, y + 0.02, 12, 2.4, 0.04, 3)
-    box('wood', -9, y + 0.35, 15.2, 0.8, 0.7, 0.8)
-    sack(-15.2, y, 8, 0.4)
-    sack(-11, y, 15.4, 1.1)
-    kitProp('crate', -8.4, y, 16.2, 0.4, true)
-    kitProp('barrel', -16.2, y, 16.1, 0.2, true)
-    kitProp('lantern', -12.2, y + 2.15, 11.4)
-    table(-10.2, y + b.storey, 15, 1.2, 0.7)
-    bench(-8.4, y + b.storey, 10.4, Math.PI / 2)
+    prop('counter', -12.4, y, 14.6, 0, true)
+    stock(-12.4, y + 0.92, 14.35, 5, 'x', 1.6)
+    prop('book', -11.5, y + 0.92, 14.7, 0.3)
+    prop('mortar', -13.2, y + 0.92, 14.65)
+    shelf(-16.4, y, 15.6, 0.35, 2, 4)
+    prop('rug', -12.2, y + 0.02, 11.2)
+    sack(-15.4, y, 8.4, 0.4)
+    kitProp('crate', -8.6, y, 16.2, 0.4, true)
+    kitProp('barrel', -16.2, y, 10.2, 0.2, true)
+    kitProp('lantern', -12.4, y + 1.7, 14.2)
+    glow(-12.4, y + 2.15, 14.2)
+    hang('herb_bundle', -15.2, y + 2.55, 16.4, 0.4)
+    table(-10.4, up, 15.2, 1.2, 0.7)
+    prop('chair', -9.2, up, 15.2, -Math.PI / 2)
+    prop('books', -10.4, up + 0.78, 15.3, 0.4)
+    prop('candle', -10.8, up + 0.78, 15.0)
+    bench(-8.6, up, 10.6, Math.PI / 2)
   } else if (b.id === 'inn') {
-    table(14, y, 10, 2.2, 1)
-    table(12, y, 16, 1.4, 0.8)
-    box('wood', 19.2, y + 0.55, 8, 1.4, 1.1, 0.55)
-    shelf(20.4, y, 14, 0.35, 2.4, 5)
-    box('cloth', 15, y + 0.02, 13, 4, 0.04, 4)
+    prop('rug', 13.2, y + 0.02, 10.6)
+    table(13.2, y, 10.4, 1.8, 0.9)
+    prop('chair', 12.4, y, 9.75, Math.PI)
+    prop('chair', 14, y, 9.75, Math.PI - 0.15)
+    prop('chair', 12.4, y, 11.05, 0.1)
+    prop('chair', 14, y, 11.05, -0.1)
+    table(12.2, y, 16.8, 1.4, 0.8)
+    prop('chair', 11.4, y, 16.8, Math.PI / 2)
+    prop('chair', 13, y, 16.8, -Math.PI / 2)
+    prop('counter', 14.4, y, 7.35, 0, true)
+    stock(14.4, y + 0.92, 7.55, 4, 'x', 1.5)
+    prop('stool', 13.4, y, 8.15, 0)
+    prop('stool', 15.2, y, 8.2, 0.2)
+    prop('hearth', 15.6, y, 19.35, 0, true)
+    glow(15.6, y + 0.65, 18.85)
+    kitProp('barrel', 17.2, y, 7.6, 0.4, true)
+    kitProp('crate', 10.6, y, 17.6, 0.3, true)
+    kitProp('lantern', 13.2, y + 1.85, 10.2)
+    glow(13.2, y + 2.2, 10.4)
     chimney(b, 18, 8)
-    bed(16, y + b.storey, 16, 1.4, 2)
-    bench(18.2, y, 11, Math.PI / 2)
-    kitProp('barrel', 20.2, y, 18.4, 0.5, true)
-    kitProp('crate', 10.4, y, 18.2, 0.3, true)
-    kitProp('lantern', 14.2, y + 2.2, 13.2)
-    LIGHTS.push([16, y + b.storey + 1.6, 15])
+    bed(15.2, up, 16.4, 1.4, 2)
+    prop('pillow', 15.2, up + 0.62, 17.1)
+    prop('candle', 17.2, up, 16.2)
+    glow(17.2, up + 1.15, 16.2)
+    prop('books', 12.4, up, 16.6, 0.5)
+    kitProp('crate', 11.2, up, 17.4, 0.2, true)
   } else if (b.id === 'bakery') {
-    box('stone', -15, y + 0.7, 33, 1.5, 1.4, 1.3)
-    box('glow', -15, y + 0.85, 32.3, 0.6, 0.3, 0.12)
-    table(-10, y, 28, 1.8, 0.8)
-    shelf(-16.4, y, 28, 0.35, 2, 4)
+    prop('oven', -14.8, y, 24.85, 0, true)
+    glow(-14.8, y + 0.55, 25.35)
+    table(-10.2, y, 33.2, 1.6, 0.8)
+    prop('tray', -10.2, y + 0.78, 33.15, 0.2)
+    prop('bread', -9.5, y + 0.78, 33.45)
+    prop('bread', -10.7, y + 0.9, 33.0, 0.6)
+    shelf(-16.2, y, 32.4, 0.35, 2, 3)
+    sack(-8.8, y, 33.6, 0.6)
+    kitProp('crate', -16.2, y, 26.2, 0.2, true)
+    kitProp('barrel', -8.8, y, 26.4, 1.1, true)
+    prop('candle', -10.2, y + 0.78, 32.7)
     chimney(b, -16, 34)
-    kitProp('sack', -8.6, y, 33.4, 0.6)
-    kitProp('crate', -16.2, y, 25.4, 0.2, true)
-    kitProp('barrel', -8.8, y, 34.6, 1.1, true)
   } else if (b.id === 'apothecary') {
-    shelf(84.4, y, 8, 0.4, 3, 6)
-    shelf(94.2, y, 14, 0.4, 2.2, 4)
-    shelf(89, y, 6.2, 2.4, 0.4, 5)
-    table(89, y, 9.5, 1.5, 0.85)
-    table(89, y, 14, 1.6, 0.85)
-    box('cloth', 88, y + 0.02, 11, 3, 0.04, 3)
-    table(88, y + b.storey, 8, 1.3, 0.7)
-    shelf(93.4, y + b.storey, 7, 0.35, 1.6, 3)
+    prop('counter', 88.2, y, 8.15, 0, true)
+    stock(88.2, y + 0.92, 8.22, 7, 'x', 1.8)
+    stock(88.2, y + 0.92, 8.42, 5, 'x', 1.4)
+    prop('mortar', 87.3, y + 0.92, 8.35)
+    prop('books', 89.1, y + 0.92, 8.4, 0.5)
+    prop('book', 88.6, y + 0.92, 8.42, 1.1)
+    prop('candle', 88.0, y + 0.92, 8.4)
+    shelf(86.4, y, 5.55, 2.4, 0.4, 8)
+    shelf(86.2, y, 16.55, 2.2, 0.4, 4)
+    prop('rug', 87.4, y + 0.02, 12.4)
+    hang('herb_bundle', 85.2, y + 2.65, 6.2, 0.3)
+    hang('herb_bundle', 86.4, y + 2.55, 6.05, 0.8)
+    hang('herb_bundle', 87.5, y + 2.7, 6.15, 1.2)
     kitProp('crate', 84.8, y, 16.2, 0.4, true)
-    kitProp('lantern', 90.2, y + 2.15, 11)
-    LIGHTS.push([89, y + b.storey + 1.6, 8])
+    kitProp('lantern', 88.2, y + 1.75, 8.6)
+    glow(88.2, y + 2.2, 8.4)
+    glow(86.4, y + 1.7, 5.9)
+    table(86.2, up, 7.4, 1.3, 0.7)
+    prop('chair', 86.2, up, 8.15, 0.05)
+    prop('books', 86.12, up + 0.78, 7.34, 0.3)
+    prop('books', 86.32, up + 0.78, 7.46, 0.8)
+    prop('book', 86.2, up + 0.96, 7.36, 0.2)
+    prop('bottle_a', 86.02, up + 0.78, 7.44)
+    prop('bottle_b', 86.4, up + 0.78, 7.32, 0.5)
+    prop('mortar', 86.36, up + 0.78, 7.5, 0.4)
+    prop('candle', 86.16, up + 0.78, 7.5)
+    glow(86.0, up + 1.45, 7.5)
+    shelf(84.8, up, 15.2, 0.35, 1.8, 3)
   } else if (b.id === 'farmhouse') {
-    table(-90, y, 64, 1.6, 0.9)
-    bed(-96, y, 68)
-    shelf(-86.4, y, 70, 0.35, 2, 3)
+    prop('hearth', -92.4, y, 58.7, 0, true)
+    glow(-92.4, y + 0.65, 59.25)
+    table(-90.2, y, 70.2, 1.6, 0.9)
+    prop('chair', -89.4, y, 69.55, Math.PI)
+    prop('chair', -91, y, 70.85, 0.1)
+    prop('rug', -91, y + 0.02, 68.8)
+    prop('bread', -90.2, y + 0.78, 70.15)
+    bed(-96.2, y, 70.4)
+    prop('pillow', -96.2, y + 0.58, 71.1)
+    shelf(-86.6, y, 70.6, 0.35, 2, 3)
+    kitProp('crate', -86.4, y, 60.8, 0.2, true)
+    kitProp('barrel', -97.2, y, 62.2, 0.7, true)
     chimney(b, -96, 60)
-    box('cloth', -92, y + 0.02, 66, 3, 0.04, 3)
-    kitProp('crate', -86.2, y, 60.6, 0.2, true)
-    kitProp('barrel', -97.4, y, 62.2, 0.7, true)
   } else if (b.id === 'barn') {
-    box('wheat', -76, y + 0.7, 88, 2.2, 1.4, 1.6)
-    box('wheat', -70, y + 0.55, 90, 1.6, 1.1, 1.4)
-    box('wood', -78, y + 0.5, 82, 1.2, 1, 0.5)
-    box('timber', -74, y + 1.6, 86, 0.15, 3.2, 0.15)
-    box('timber', -70, y + 1.6, 86, 0.15, 3.2, 0.15)
-    kitProp('crate', -80.2, y, 80.6, 0.3, true)
-    kitProp('barrel', -68.4, y, 80.8, 1, true)
+    prop('hay', -78.4, y, 86.2, 0.2, true)
+    prop('hay', -78.2, y, 90.4, 0.6, true)
+    prop('hay', -70.2, y, 88.4, 0.3, true)
+    prop('tools', -81.75, y, 82.4, -Math.PI / 2)
+    kitProp('crate', -80.2, y, 84.2, 0.3, true)
+    kitProp('barrel', -70.4, y, 82.6, 1, true)
+    prop('lantern', -76.4, y + 1.6, 86)
+    glow(-76.4, y + 2.1, 86)
   } else if (b.id === 'mill') {
-    box('timber', 90, y + 1.4, 76, 0.35, 2.8, 0.35)
-    box('wood', 84, y + 0.45, 80, 1.4, 0.9, 0.8)
-    table(86, y, 72, 1.5, 0.8)
-    shelf(94.4, y, 72, 0.35, 2, 3)
-    box('wood', 92, y + b.storey + 0.2, 78, 1.2, 0.3, 0.8)
-    sack(88, y + b.storey, 80)
-    kitProp('sack', 92.4, y, 78.6, 0.4)
-    kitProp('barrel', 82.6, y, 74.4, 0.2, true)
-    LIGHTS.push([90, y + b.storey + 1.5, 76])
+    const gear = sized('gear')
+    if (gear) place('gear', 92.2, y + 0.72, 80.2, 1.35, gear[1], 1.35, { rx: Math.PI / 2 }, 'none')
+    table(90.4, y, 80.6, 1.4, 0.75)
+    sack(92.6, y, 72.4, 0.4)
+    sack(93.4, y, 73.2, 1.1)
+    shelf(93.6, y, 71.6, 0.35, 1.6, 3)
+    kitProp('barrel', 82.8, y, 73.2, 0.2, true)
+    prop('candle', 90.4, y + 0.78, 80.5)
+    glow(90.4, y + 1.5, 80.4)
+    table(91.2, up, 78.4, 1.2, 0.7)
+    prop('books', 91.2, up + 0.78, 78.5, 0.3)
+    sack(88.4, up, 80.2)
+    prop('candle', 91.6, up + 0.78, 78.2)
+    glow(91.4, up + 1.4, 78.4)
   } else if (b.id === 'storehouse') {
-    box('wood', 104, y + 0.4, 74, 1.1, 0.8, 1.1)
-    box('wood', 108, y + 0.55, 78, 1.2, 1.1, 1)
-    box('wood', 102, y + 0.35, 80, 0.9, 0.7, 0.9)
-    shelf(110.4, y, 76, 0.35, 2.4, 2)
-    sack(106, y, 72, 0.3)
-    kitProp('crate', 110.6, y, 72.4, 0.6, true)
-    kitProp('barrel', 104.4, y, 81.6, 0.3, true)
+    kitProp('crate', 110.4, y, 76.2, 0.4, true)
+    kitProp('crate', 108.2, y, 80.4, 0.8, true)
+    kitProp('barrel', 104.6, y, 81.2, 0.3, true)
+    shelf(111.2, y, 74.2, 0.35, 2, 2)
+    sack(106.2, y, 72.6, 0.3)
+    prop('tools', 112.2, y, 80.6, Math.PI / 2)
+    prop('candle', 108.2, y + 0.85, 80.2)
+    glow(108.2, y + 1.6, 80.2)
   } else if (b.id === 'church') {
-    for (const row of [-2, 1, 4]) bench(-26, y, row, 0)
-    table(-29.2, y, 8.2, 1.4, 0.7)
-    box('cloth', -29.2, y + 0.82, 8.2, 1.1, 0.05, 0.5)
-    kitProp('lantern', -24.2, y + 1.35, 1.2)
-    kitProp('lantern', -27.6, y + 1.35, 1.2)
-    LIGHTS.push([-26, y + 3.4, 2])
-    LIGHTS.push([-26, y + 1.8, 6])
+    for (const row of [0, 3, 6]) prop('pew', -23.15, y, row, -Math.PI / 2, true)
+    table(-29.2, y, 7.4, 1.4, 0.7)
+    prop('candelabra', -29.2, y + 0.78, 7.35)
+    prop('book', -28.7, y + 0.78, 7.55, 0.4)
+    prop('candle', -23.8, y, 0.2)
+    prop('candle', -23.8, y, 6.2)
+    glow(-29.2, y + 1.5, 7.4)
+    glow(-23.6, y + 1.35, 3)
+    kitProp('lantern', -24.4, y + 1.15, 8.2)
   } else if (b.id === 'north-house') {
-    table(17.4, y, -13.6, 1.2, 0.7)
-    bed(12.4, y, -6.4)
+    prop('hearth', 15.2, y, -15.35, 0, true)
+    glow(15.2, y + 0.65, -14.8)
+    table(16.8, y, -12.2, 1.2, 0.7)
+    prop('chair', 16.8, y, -11.55, 0)
+    bed(12.6, y, -10.4)
+    prop('pillow', 12.6, y + 0.55, -9.7)
     chimney(b, 12, -14)
-    kitProp('crate', 18.2, y, -14.6, 0.4, true)
+    kitProp('crate', 18.2, y, -12.4, 0.4, true)
   } else if (b.id === 'south-house') {
-    table(13, y, 32, 1.4, 0.8)
-    bed(14, y, 34)
-    bench(12, y, 28, Math.PI / 2)
+    table(14.2, y, 30.2, 1.3, 0.75)
+    prop('chair', 13.6, y, 30.2, Math.PI / 2)
+    prop('chair', 14.8, y, 30.2, -Math.PI / 2)
+    bed(14.4, y, 34.6)
+    prop('pillow', 14.4, y + 0.55, 35.3)
+    prop('candle', 14.2, y + 0.78, 30.15)
+    glow(14.2, y + 1.5, 30.2)
     kitProp('crate', 16.2, y, 36.2, 0.5, true)
   }
 }
@@ -1367,6 +1479,9 @@ function buildVillage() {
   lamp(-48, 6, cy)
   bench(-56.2, cy, 2.4, Math.PI / 2)
   bench(-40.2, cy, -2.2, -Math.PI / 2)
+  prop('planter', -54.2, cy, 4.2, 0.4)
+  prop('planter', -42.2, cy, -4.4, 1.1)
+  prop('shrub', -58.4, cy, -4.6, 0.8)
 
   const gy = terraced(108, 14)
   const posts: Array<[number, number]> = [
@@ -1399,6 +1514,17 @@ function buildVillage() {
   LIGHTS.push([108, gy + 2.2, 14])
   kitProp('crate', 102.2, gy, 8.2, 0.4, true)
   kitProp('barrel', 113.4, gy, 19.6, 0.8, true)
+  for (const [px, pz] of [
+    [103.4, 9],
+    [103.4, 14],
+    [103.4, 19],
+    [112.6, 9.5],
+    [112.6, 14.5],
+    [112.6, 19.2],
+  ] as Array<[number, number]>) {
+    prop('planter', px, gy, pz, px)
+    prop('flower', px + 0.35, gy, pz + 0.2, pz)
+  }
 
   const tower = house('watchtower', 2, -110, 12, -100, 5.5, 'stone', 'stone', [{ side: 's', at: 7, gap: 2.2, open: true }], {}, true, 2, [], ['s'])
   const ty = tower.y
@@ -1412,6 +1538,8 @@ function buildVillage() {
   LIGHTS.push([7, ty + 5.4, -105])
   kitProp('crate', 5.2, ty + 4.2, -107.4, 0.4, true)
   kitProp('barrel', 8.8, ty + 4.2, -103.2, 0.2, true)
+  prop('stool', 4.6, ty + 4.2, -104.6, 0.4)
+  prop('candle', 6.4, ty + 4.2, -106.2)
 
   const wheel = KIT.wheel?.size ?? [0.4, 2.6, 2.6]
   place('wheel', 62.1, 1.35, 84, wheel[0], wheel[1], wheel[2], {}, 'none')
@@ -1475,13 +1603,68 @@ function buildVillage() {
   bench(4.4, groundY(4.4, 18), 18, Math.PI / 2)
   bench(-4.2, groundY(-4.2, 40), 40, Math.PI / 2)
   const streetSide: Record<string, Door['side']> = { shop: 'e', bakery: 'e', inn: 'w', apothecary: 'w' }
+  const streetSign: Record<string, string> = { shop: 'sign_shop', bakery: 'sign_bake', inn: 'sign_inn', apothecary: 'sign_apo' }
   for (const [id, side] of Object.entries(streetSide)) {
     const entrance = ENTRANCES.find((item) => item.building === id && item.side === side)
-    const sign = KIT.sign?.size
     const host = BUILDINGS.find((item) => item.id === id)
+    const signId = streetSign[id]
+    const sign = sized(signId)
     if (!entrance || !sign || !host) continue
-    const yaw = entrance.nx !== 0 ? Math.PI / 2 : 0
-    place('sign', entrance.x + entrance.nx * 0.55, host.y + 2.62, entrance.z + entrance.nz * 0.55, sign[0], sign[1], sign[2], { ry: yaw }, 'none')
+    const yaw = Math.atan2(entrance.nx, -entrance.nz)
+    const reach = 0.12 + sign[2] / 2
+    place(signId, entrance.x + entrance.nx * reach, host.y + 2.55, entrance.z + entrance.nz * reach, sign[0], sign[1], sign[2], { ry: yaw }, 'none')
+  }
+  const fascia = (x0: number, z0: number, x1: number, z1: number, y: number) => {
+    const dx = x1 - x0
+    const dz = z1 - z0
+    const length = Math.hypot(dx, dz)
+    const n = Math.max(1, Math.round(length))
+    const yaw = Math.abs(dz) > Math.abs(dx) ? Math.PI / 2 : 0
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n
+      place('plank', x0 + dx * t, y, z0 + dz * t, 1.02, 0.12, 0.08, { ry: yaw }, 'none')
+    }
+  }
+  const shopHost = BUILDINGS.find((item) => item.id === 'shop')
+  const bakeHost = BUILDINGS.find((item) => item.id === 'bakery')
+  const innHost = BUILDINGS.find((item) => item.id === 'inn')
+  const apoHost = BUILDINGS.find((item) => item.id === 'apothecary')
+  if (shopHost) fascia(-5.78, 6.4, -5.78, 17.6, shopHost.y + 2.95)
+  if (bakeHost) fascia(-5.78, 24.4, -5.78, 35.6, bakeHost.y + 2.95)
+  if (innHost) fascia(7.78, 6.4, 7.78, 19.6, innHost.y + 2.95)
+  if (apoHost) fascia(81.78, 4.4, 81.78, 17.6, apoHost.y + 2.95)
+  const planterAt = (x: number, z: number) => prop('planter', x, groundY(x, z), z, 0.2)
+  if (shopHost) {
+    planterAt(-5.45, 8)
+    planterAt(-5.45, 16)
+  }
+  if (bakeHost) {
+    planterAt(-5.45, 26)
+    planterAt(-5.45, 34)
+  }
+  if (innHost) {
+    planterAt(7.45, 8)
+    planterAt(7.45, 17)
+  }
+  if (apoHost) {
+    planterAt(81.45, 7)
+    planterAt(81.45, 15)
+  }
+  const goodsAt = (asset: string, x: number, z: number, lift: number, yaw = 0) => prop(asset, x, groundY(x, z) + lift, z, yaw)
+  goodsAt('goods', -4.15, 30.7, 0)
+  goodsAt('tray', -4.8, 29.55, 1.02, 0.2)
+  goodsAt('bread', 6.15, 22.55, 1.02, 0.4)
+  goodsAt('goods', 6.9, 43.4, 0)
+  goodsAt('pebbles', -18.4, 6.3, 0)
+  goodsAt('pebbles', -5.7, 18.3, 0)
+  goodsAt('pebbles', 8.3, 5.8, 0)
+  goodsAt('pebbles', 22.3, 20.2, 0)
+  goodsAt('pebbles', 81.6, 4.2, 0)
+  if (KIT.cart) {
+    const cart = KIT.cart.size
+    const cx = 9.6
+    const cz = 31.5
+    place('cart', cx, groundY(cx, cz) + cart[1] / 2, cz, cart[0], cart[1], cart[2], { ry: 1.2 }, 'none')
   }
   const shrub = (x: number, z: number, s = 0.65) => {
     const size = KIT.canopy?.size
@@ -1569,19 +1752,36 @@ function buildDressing() {
       bushes++
     }
   }
-  if (KIT.canopy) {
-    const reed = KIT.canopy.size
-    for (let i = 0; i < RIVER.length; i++) {
-      for (const side of [-1, 1]) {
-        const x = RIVER[i][0] + side * (6.4 + (i % 2) * 0.8)
-        const z = RIVER[i][1] + side * 1.6
-        if (Math.abs(x) > 112 || Math.abs(z) > 112) continue
-        if (pathDist(x, z) < 2.4 || onBridge(x, z)) continue
-        const s = 0.26 + (i % 3) * 0.05
-        const y = groundY(x, z)
-        place('canopy', x, y + reed[1] * s * 0.28, z, reed[0] * s, reed[1] * s * 0.62, reed[2] * s, { ry: i * 0.7 }, 'none')
-      }
+  let reeds = 0
+  for (let i = 0; i < RIVER.length && reeds < 28; i += 2) {
+    for (const side of [-1, 1]) {
+      const x = RIVER[i][0] + side * (5.6 + (i % 3) * 0.35)
+      const z = RIVER[i][1] + side * 0.8
+      if (Math.abs(x) > 112 || Math.abs(z) > 112) continue
+      if (pathDist(x, z) < 2.2 || onBridge(x, z)) continue
+      prop('reed', x, groundY(x, z), z, i * 0.55)
+      if (reeds % 3 === 0) prop('flower', x + side * 0.45, groundY(x, z), z + 0.3, i)
+      reeds++
     }
+  }
+  let tufts = 0
+  for (let i = 0; i < 420 && tufts < 72; i++) {
+    const x = -112 + rnd(i + 5) * 220
+    const z = -112 + rnd(i + 23) * 220
+    if (avoid(x, z)) continue
+    if (Math.abs(x) < 9 && z > 2 && z < 52) continue
+    prop('grass', x, groundY(x, z), z, rnd(i + 2) * 6)
+    if (i % 4 === 0) prop('flower', x + 0.22, groundY(x, z), z + 0.16, i * 0.3)
+    tufts++
+  }
+  let shrubs = 0
+  for (let i = 0; i < 240 && shrubs < 36; i++) {
+    const x = -110 + rnd(i + 61) * 216
+    const z = -110 + rnd(i + 88) * 216
+    if (avoid(x, z)) continue
+    if (Math.abs(x) < 12 && z > 4 && z < 48) continue
+    prop('shrub', x, groundY(x, z), z, rnd(i + 9) * 6)
+    shrubs++
   }
   const ridge = KIT.mountain?.size
   if (ridge) {
@@ -1866,27 +2066,31 @@ function finishViews() {
     quarry: view(62, -80, 0.4, -0.08),
     ridge: view(7, -105, 0, -0.12, terraced(7, -105) + 4.2),
     market: view(0, 42, Math.PI, -0.03),
-    inn: view(15, 13, -Math.PI / 2, -0.04),
-    'inn-room': view(11.2, 13.5, Math.PI / 2, -0.1),
+    inn: view(9.8, 12.6, 0.85, -0.08),
+    'inn-room': view(12.4, 14.2, 0.85, -0.06, terraced(14, 15) + 3.125),
     gallery: view(-59.4, 1, 0.4, -0.14, cloister.y + STOREY),
     cloister: view(-50.5, 0.5, 0.15, -0.04),
     court: view(-48, 3.2, Math.PI, -0.05),
     'cloister-south': view(-48, 22, Math.PI, -0.14),
     riverbank: view(40, -36, 0.55, -0.08),
     bridge: view(50, 16, Math.PI, -0.04),
-    apothecary: view(89, 12, Math.PI, -0.06),
+    apothecary: view(88.2, 10.5, Math.PI, -0.32),
+    'apo-study': view(88.2, 9.15, -2.7, -0.38, terraced(87, 8) + 3.125),
+    'apo-front': view(74, 16, 0.9, -0.04),
+    street: view(2.2, 19.5, -2.15, -0.02),
     greenhouse: view(108, 14, 0.2, -0.08),
     farm: view(-76, 60, -2.4, -0.05),
-    mill: view(90, 74, -2.2, -0.05),
+    mill: view(86.2, 74.2, 0.65, -0.06),
+    'farm-room': view(-88.4, 66.2, -0.45, -0.08),
     church: view(-16, 24, Math.PI + 0.55, -0.02),
     barn: view(-74, 102, Math.PI, -0.08),
-    shop: view(-12, 12, 0.6, -0.04),
+    shop: view(-8.4, 12.5, -1.13, -0.08),
     threshold: view(-12, 2.4, 0, -0.02),
     'shop-loft': view(-12, 13, 0.4, -0.02, terraced(-12, 13) + 3.125),
     'inn-loft': view(15, 14, -Math.PI / 2, -0.02, terraced(15, 14) + 3.125),
-    nave: view(-26, 2, 0.2, -0.02),
-    bakery: view(-12, 30, Math.PI / 2, -0.04),
-    workshop: view(94, -90, 2.4, -0.08),
+    nave: view(-26.4, -0.4, 0.28, -0.05),
+    bakery: view(-10.6, 34.6, Math.PI, -0.1),
+    workshop: view(93.2, -85.2, 2.75, -0.1),
     'north-door': view(15, -1.6, Math.PI, -0.04),
     'north-threshold': view(15, -2.2, Math.PI / 2, -0.06),
     'shop-balcony': view(-3.4, 12, -Math.PI / 2, -0.04, terraced(-12, 12) + 3.125),
@@ -1908,7 +2112,7 @@ bindTerrain(groundY)
 bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
 
 const LEAF_W = KIT.door_leaf?.size[0] ?? 1.12
-const LEAF_H = 2.08
+const LEAF_H = KIT.door_leaf?.size[1] ?? 2.318
 const LEAF_T = KIT.door_leaf?.size[2] ?? 0.12
 const SWING = (95 * Math.PI) / 180
 

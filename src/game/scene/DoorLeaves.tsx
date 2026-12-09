@@ -37,7 +37,7 @@ export function DoorLeaves() {
       if (!node || !door) continue
       const yaw = door.angle
       const reach = door.spec.width * 0.5
-      node.position.set(door.spec.hx + Math.cos(yaw) * reach, door.spec.hy + 2.318 * 0.5, door.spec.hz - Math.sin(yaw) * reach)
+      node.position.set(door.spec.hx + Math.cos(yaw) * reach, door.spec.hy + door.spec.height * 0.5, door.spec.hz - Math.sin(yaw) * reach)
       node.rotation.set(0, yaw, 0)
     }
   })
