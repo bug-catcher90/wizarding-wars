@@ -514,7 +514,6 @@ const STAIR_LAND = 1.22
 const STAIR_RUN = STAIR_COUNT * STAIR_GOING + STAIR_LAND
 const STAIR_SPAN = STAIR_WIDTH * 2
 const TABLE_TOP = KIT.table?.size[1] ?? 0.695
-const BED_TOP = KIT.bed?.size[1] ?? 0.585
 /** Shelf board tops above the floor, measured on the centered kit mesh. */
 const SHELF_BOARDS = [0.275, 0.925, 1.575]
 const COLLIDE = 0.56
@@ -841,72 +840,136 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
     landing: { x: (well.x0 + well.x1) / 2, z: (landNear + landFar) / 2, top: base + STAIR_COUNT * rise },
   }
   const board = 0.055
+  const midX = (well.x0 + well.x1) / 2
+  // Wall collision sits this far outside the well edge. Support runs to it so the wedge is not a drop.
+  const pocket = 0.437
+  const wallEast = well.exit === 'w'
+  const wallInnerX = wallEast ? well.x1 + pocket : well.x0 - pocket
+  const wallInnerZ = dir > 0 ? well.z1 + pocket : well.z0 - pocket
+  const openX = well.exit === 'w' ? well.x0 : well.x1
+  const loft = base + STOREY
+  const landTop = plan.landing.top
+  const gap = 1.05
+  const span = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const
+  const treadSolid = (x0: number, x1: number, z0: number, z1: number, top: number) => {
+    const [xa, xb] = span(x0, x1)
+    const [za, zb] = span(z0, z1)
+    if (xb - xa < 0.05 || zb - za < 0.05) return
+    solid((xa + xb) / 2, (za + zb) / 2, xb - xa, zb - za, top - 0.16, top, { stair: true })
+  }
   const stepMesh = (x: number, top: number, z: number, w: number, d: number) => {
     place('plank', x, top - board / 2, z, w, board, d, {}, 'none')
   }
-  const slope = (x: number, zStart: number, yStart: number, climb: 1 | -1, lift: number, sx: number, sy: number) => {
-    const run = flightLen
-    const up = STAIR_COUNT * rise
-    const len = Math.hypot(run, up)
-    place('plank', x, yStart + up / 2 + lift, zStart + climb * (run / 2), sx, sy, len, { rx: -climb * Math.atan2(up, run) }, 'none')
-  }
-  const one = (x: number, top: number, z: number, face: 1 | -1) => {
-    stepMesh(x, top, z, width - 0.04, going + 0.03)
-    solid(x, z, width - 0.08, going * 0.9, top - 0.16, top, { stair: true })
-    box('timber', x, top - rise * 0.55, z - face * going * 0.46, width * 0.9, rise * 0.85, 0.035)
-    plan.treads.push({ x, z, top })
-  }
-  for (let i = 0; i < STAIR_COUNT; i++) one(lowerX, base + (i + 1) * rise, mouth + dir * (i + 0.5) * going, dir)
-  const landD = Math.abs(landFar - landNear)
-  const landZ = plan.landing.z
-  const landTop = plan.landing.top
-  stepMesh((well.x0 + well.x1) / 2, landTop, landZ, well.x1 - well.x0 - 0.06, landD)
-  solid((well.x0 + well.x1) / 2, landZ, well.x1 - well.x0 - 0.08, landD * 0.92, landTop - 0.16, landTop, { stair: true })
-  for (let i = 0; i < STAIR_COUNT; i++) {
-    one(upperX, base + (STAIR_COUNT + 1 + i) * rise, landNear - dir * (i + 0.5) * going, dir === 1 ? -1 : 1)
-  }
-  const back: 1 | -1 = dir === 1 ? -1 : 1
-  for (const side of [-1, 1] as const) {
-    const edge = side * (width * 0.5 - 0.04)
-    slope(lowerX + edge, mouth, base, dir, -0.07, 0.07, 0.09)
-    slope(lowerX + edge, mouth, base, dir, 0.9, 0.045, 0.04)
-    slope(upperX + edge, landNear, base + STAIR_COUNT * rise, back, -0.07, 0.07, 0.09)
-    slope(upperX + edge, landNear, base + STAIR_COUNT * rise, back, 0.9, 0.045, 0.04)
-  }
-  for (const [px, pz] of [
-    [well.x0 + 0.08, well.z0 + 0.08],
-    [well.x1 - 0.08, well.z0 + 0.08],
-    [well.x0 + 0.08, well.z1 - 0.08],
-    [well.x1 - 0.08, well.z1 - 0.08],
-    [well.x0 + width, well.z0 + flightLen],
-  ] as Array<[number, number]>) {
-    place('post', px, base + 1.45, pz, 0.1, 2.9, 0.1, {}, 'none')
-  }
-  const loft = base + STOREY
-  const lip = 0.08
-  const guard = (x: number, z: number, w: number, d: number) => {
-    const alongX = w >= d
-    const length = alongX ? w : d
-    const thick = alongX ? d : w
-    const n = Math.max(1, Math.ceil(length / 1.6))
-    const step = length / n
-    for (let i = 0; i < n; i++) {
-      const offset = -length / 2 + step * (i + 0.5)
-      solid(alongX ? x + offset : x, alongX ? z : z + offset, alongX ? step : thick, alongX ? thick : step, loft, loft + 0.9)
+  type RailPoint = { x: number; z: number; y: number }
+  const handrail = (points: RailPoint[], block: boolean) => {
+    const newel = (p: RailPoint) => place('post', p.x, p.y + 0.55, p.z, 0.08, 1.1, 0.08, {}, 'none')
+    if (points.length > 0) newel(points[0])
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i]
+      const b = points[i + 1]
+      const len = Math.hypot(b.x - a.x, b.z - a.z)
+      const n = Math.max(1, Math.ceil(len / 1.35))
+      for (let s = 0; s < n; s++) {
+        const t0 = s / n
+        const t1 = (s + 1) / n
+        const p0 = { x: a.x + (b.x - a.x) * t0, z: a.z + (b.z - a.z) * t0, y: a.y + (b.y - a.y) * t0 }
+        const p1 = { x: a.x + (b.x - a.x) * t1, z: a.z + (b.z - a.z) * t1, y: a.y + (b.y - a.y) * t1 }
+        const dx = p1.x - p0.x
+        const dz = p1.z - p0.z
+        const dy = p1.y - p0.y
+        const seg = Math.hypot(dx, dz)
+        if (seg < 0.04) continue
+        const mx = (p0.x + p1.x) / 2
+        const mz = (p0.z + p1.z) / 2
+        const my = (p0.y + p1.y) / 2
+        const yaw = Math.atan2(dx, dz)
+        place('plank', mx, my + 0.9, mz, 0.05, 0.04, seg, { rx: -Math.atan2(dy, seg), ry: yaw }, 'none')
+        place('post', p0.x, p0.y + 0.46, p0.z, 0.045, 0.9, 0.045, {}, 'none')
+        if (!block) continue
+        const alongZ = Math.abs(dz) >= Math.abs(dx)
+        solid(mx, mz, alongZ ? 0.08 : seg, alongZ ? seg : 0.08, my, my + 0.92)
+      }
     }
+    if (points.length > 1) newel(points[points.length - 1])
   }
-  const lowerX0 = well.exit === 'e' ? well.x0 : well.x0 + width
-  const gap = 1.05
-  const openZ = dir > 0 ? well.z0 - lip / 2 : well.z1 + lip / 2
-  guard(lowerX0 + width / 2, openZ, width, lip)
-  const farEdge = dir > 0 ? well.z1 + lip / 2 : well.z0 - lip / 2
-  guard((well.x0 + well.x1) / 2, farEdge, well.x1 - well.x0, lip)
-  const sideX = well.exit === 'e' ? well.x1 + lip / 2 : well.x0 - lip / 2
-  const sideZ0 = dir > 0 ? well.z0 + gap : well.z0
-  const sideZ1 = dir > 0 ? well.z1 : well.z1 - gap
-  guard(sideX, (sideZ0 + sideZ1) / 2, lip, sideZ1 - sideZ0)
-  const farX = well.exit === 'e' ? well.x0 - lip / 2 : well.x1 + lip / 2
-  guard(farX, (well.z0 + well.z1) / 2, lip, well.z1 - well.z0)
+  const lowerInner = midX + (wallEast ? 0.04 : -0.04)
+  const upperInner = midX + (wallEast ? -0.04 : 0.04)
+  const lowerPoints: RailPoint[] = []
+  const upperInnerPoints: RailPoint[] = []
+  const upperOuterPoints: RailPoint[] = []
+  for (let i = 0; i < STAIR_COUNT; i++) {
+    const top = base + (i + 1) * rise
+    const z0 = mouth + dir * i * going
+    const z1 = mouth + dir * (i + 1) * going
+    const zBack = i === 0 ? z0 - dir * 0.16 : z0 - dir * 0.03
+    const zFront = z1 + dir * 0.03
+    treadSolid(lowerInner, wallInnerX, zBack, zFront, top)
+    const z = mouth + dir * (i + 0.5) * going
+    stepMesh(lowerX, top, z, width - 0.04, going + 0.04)
+    box('timber', lowerX, top - rise * 0.55, z - dir * going * 0.46, width * 0.9, rise * 0.85, 0.035)
+    plan.treads.push({ x: lowerX, z, top })
+    lowerPoints.push({ x: lowerInner, z, y: top })
+  }
+  lowerPoints.push({ x: lowerInner, z: landNear, y: landTop })
+  const [landZa, landZb] = span(landNear - dir * 0.04, wallInnerZ)
+  treadSolid(wallEast ? openX : wallInnerX, wallEast ? wallInnerX : openX, landZa, landZb, landTop)
+  stepMesh(midX, landTop, plan.landing.z, well.x1 - well.x0 - 0.06, Math.abs(landFar - landNear))
+  for (let i = 0; i < STAIR_COUNT; i++) {
+    const top = base + (STAIR_COUNT + 1 + i) * rise
+    const z0 = landNear - dir * i * going
+    const z1 = landNear - dir * (i + 1) * going
+    const zBack = z0 + dir * 0.03
+    const zFront = z1 - dir * 0.03
+    const arrival = i >= STAIR_COUNT - 4
+    const outer = arrival ? openX + (well.exit === 'w' ? -0.28 : 0.28) : openX
+    treadSolid(upperInner, outer, zBack, zFront, top)
+    const z = landNear - dir * (i + 0.5) * going
+    const face: 1 | -1 = dir === 1 ? -1 : 1
+    stepMesh(upperX, top, z, width - 0.04, going + 0.04)
+    box('timber', upperX, top - rise * 0.55, z - face * going * 0.46, width * 0.9, rise * 0.85, 0.035)
+    plan.treads.push({ x: upperX, z, top })
+    upperInnerPoints.push({ x: upperInner, z, y: top })
+    const fromMouth = Math.abs(z - mouth)
+    if (fromMouth >= gap - going) upperOuterPoints.push({ x: openX, z, y: top })
+  }
+  upperInnerPoints.unshift({ x: upperInner, z: landNear, y: landTop })
+  upperOuterPoints.unshift({ x: openX, z: landNear, y: landTop })
+  upperOuterPoints.unshift({ x: openX, z: landFar, y: landTop })
+  handrail(lowerPoints, true)
+  handrail(upperInnerPoints, true)
+  handrail(upperOuterPoints, true)
+  const farZ = dir > 0 ? well.z1 : well.z0
+  const mouthGuardA = wallEast ? midX : well.x0
+  const mouthGuardB = wallEast ? well.x1 : midX
+  handrail(
+    [
+      { x: mouthGuardA, z: mouth, y: loft },
+      { x: mouthGuardB, z: mouth, y: loft },
+    ],
+    true,
+  )
+  handrail(
+    [
+      { x: well.x0, z: farZ, y: loft },
+      { x: well.x1, z: farZ, y: loft },
+    ],
+    true,
+  )
+  handrail(
+    [
+      { x: wallEast ? well.x1 : well.x0, z: mouth, y: loft },
+      { x: wallEast ? well.x1 : well.x0, z: farZ, y: loft },
+    ],
+    true,
+  )
+  const openGuardZ = mouth + dir * gap
+  handrail(
+    [
+      { x: openX, z: openGuardZ, y: loft },
+      { x: openX, z: farZ, y: loft },
+    ],
+    true,
+  )
   STAIR_PLANS.push(plan)
   return {
     cx: (well.x0 + well.x1) / 2,
@@ -1295,7 +1358,7 @@ function furnish(b: Building) {
     prop('mortar', 86.8, y + 0.92, 8.28)
     prop('books', 88.4, y + 0.92, 8.3, 0.4)
     prop('candle', 87.9, y + 0.92, 8.28)
-    shelf(88.4, y, 4.85, 3.4, 0.4, 7)
+    prop('cabinet', 88.2, y, 4.72, 0, true)
     prop('hearth', 83.15, y, 14.6, -Math.PI / 2, true)
     chimney(b, 83.2, 14.8)
     table(86.4, y, 16.15, 1.35, 0.75)
@@ -1307,18 +1370,15 @@ function furnish(b: Building) {
     prop('rug', 88.2, y + 0.02, 11.2)
     kitProp('lantern', 87.6, y + 1.55, 7.7)
     glow(87.6, y + 1.9, 7.7)
-    glow(83.9, y + 1.15, 14.6)
-    const deskH = TABLE_TOP
-    place('table', 84.7, up + deskH / 2, 7.15, 1.25, deskH, 0.7, {}, 'none')
-    cover(84.15, 7.15, 0.28, 0.48, up, up + deskH * 0.8)
-    cover(85.25, 7.15, 0.28, 0.48, up, up + deskH * 0.8)
+    glow(84.7, y + 1.05, 14.2)
+    const deskTop = up + (sized('desk')?.[1] ?? 0.76)
+    prop('desk', 84.7, up, 7.15, 0, true)
     prop('chair', 84.7, up, 7.85, 0.05)
-    prop('books', 84.45, up + TABLE_TOP, 7.05, 0.3)
-    prop('book', 84.7, up + TABLE_TOP + 0.18, 7.12, 0.2)
-    prop('candle', 84.95, up + TABLE_TOP, 7.22)
+    prop('books', 84.45, deskTop, 7.05, 0.3)
+    prop('book', 84.7, deskTop + 0.16, 7.12, 0.2)
+    prop('candle', 84.95, deskTop, 7.22)
     glow(84.95, up + 1.35, 7.2)
-    bed(89.2, up, 15.15, 1.25, 2.0)
-    prop('pillow', 89.2, up + BED_TOP, 15.85)
+    prop('bedstead', 89.2, up, 15.15, 0, true)
     table(91.15, up, 15.15, 0.55, 0.45)
     prop('candle', 91.15, up + TABLE_TOP, 15.15)
     glow(91.15, up + 1.2, 15.15)
@@ -1381,23 +1441,80 @@ function furnish(b: Building) {
     glow(-23.6, y + 1.35, 3)
     kitProp('lantern', -24.4, y + 1.15, 8.2)
   } else if (b.id === 'north-house') {
-    prop('hearth', 15.2, y, -15.35, 0, true)
-    glow(15.2, y + 0.65, -14.8)
-    table(16.8, y, -12.2, 1.2, 0.7)
-    prop('chair', 16.8, y, -11.55, 0)
-    bed(12.6, y, -10.4)
-    prop('pillow', 12.6, y + 0.55, -9.7)
+    // Mender's cottage. Sewing bench under the south window, breakfast to the east, bed in the north corner.
+    prop('sewbench', 12.4, y, -6.35, 0, true)
+    prop('stool', 12.4, y, -7.25, 0.1)
+    prop('candle', 13.05, y + (sized('sewbench')?.[1] ?? 0.78), -6.35)
+    prop('chair', 16.7, y, -8.7, 0.4)
+    prop('cloak', 16.7, y + 0.42, -8.62, 0.3)
+    const board = y + (sized('dining')?.[1] ?? 0.75)
+    prop('dining', 17.35, y, -7.55, 0.15, true)
+    prop('bowl', 17.05, board, -7.45)
+    prop('kettle', 17.55, board, -7.7, 0.4)
+    prop('bread', 17.55, board, -7.35, 0.2)
+    prop('hearth', 15.2, y, -15.1, 0, true)
+    prop('pot', 15.2, y + 0.02, -14.6, 0.2)
+    glow(15.2, y + 1.05, -13.7)
     chimney(b, 12, -14)
-    kitProp('crate', 18.2, y, -12.4, 0.4, true)
+    prop('bedstead', 12.25, y, -14.5, Math.PI, true)
+    hang('pegs', 10.55, y + 1.55, -13.3, -Math.PI / 2)
+    prop('washstand', 13.7, y, -14.35, Math.PI, true)
+    prop('rug', 14.6, y + 0.02, -9.2)
   } else if (b.id === 'south-house') {
-    table(14.2, y, 30.2, 1.3, 0.75)
-    prop('chair', 13.6, y, 30.2, Math.PI / 2)
-    prop('chair', 14.8, y, 30.2, -Math.PI / 2)
-    bed(14.4, y, 34.6)
-    prop('pillow', 14.4, y + 0.55, 35.3)
-    prop('candle', 14.2, y + TABLE_TOP, 30.15)
-    glow(14.2, y + 1.5, 30.2)
-    kitProp('crate', 16.2, y, 36.2, 0.5, true)
+    // Family home. Dining nook on the west window, sleeping alcove screened to the east.
+    prop('wallbench', 8.85, y, 28.15, -Math.PI / 2, true)
+    const board = y + (sized('dining')?.[1] ?? 0.75)
+    prop('dining', 10.55, y, 28.15, 0, true)
+    prop('bowl', 10.15, board, 28.05)
+    prop('bowl', 10.55, board, 28.35)
+    prop('bowl', 10.95, board, 28.05)
+    prop('bread', 10.55, board, 27.85, 0.4)
+    prop('chair', 11.45, y, 28.15, -Math.PI / 2)
+    prop('chair', 10.55, y, 29.15, Math.PI)
+    prop('candle', 10.9, board, 28.15)
+    glow(10.7, y + 1.15, 28.15)
+    prop('dresser', 14.6, y, 26.7, 0, true)
+    prop('screen', 15.15, y, 33.9, Math.PI / 2, true)
+    prop('bedstead', 16.95, y, 36.15, 0, true)
+    prop('toy', 16.55, y, 34.15, 0.6)
+    hang('coats', 8.85, y + 1.7, 29.7, -Math.PI / 2)
+    prop('chest', 14.35, y, 35.6, 0.4, true)
+    hang('patch', 17.62, y + 1.75, 30.4, Math.PI / 2)
+    prop('rug', 12.2, y + 0.02, 31.4, 0.2)
+  }
+}
+
+/** Stone landing and steps from the workshop's south door down to the falling grade. */
+function workshopStoop() {
+  const b = BUILDINGS.find((item) => item.id === 'workshop')
+  if (!b) return
+  const floor = b.y + 0.02
+  const x = 94
+  const outer = b.z1 + 0.32
+  const landFar = outer + 1.4
+  const zc = (outer + landFar) / 2
+  const gLand = groundY(x, zc)
+  const landH = Math.max(0.45, floor - Math.min(gLand, floor - 0.15) + 0.4)
+  box('stone', x, floor - landH / 2, zc, 2.1, landH, landFar - outer)
+  solid(x, zc, 1.9, landFar - outer + 0.06, floor - 0.2, floor, { climb: true })
+  let z = landFar
+  let top = floor
+  for (let i = 0; i < 9; i++) {
+    const next = z + 0.32
+    const g = groundY(x, next)
+    if (top <= g + 0.1) break
+    const stepTop = top - Math.min(0.18, top - g)
+    const pier = Math.max(0.4, stepTop - g + 0.4)
+    box('stone', x, stepTop - pier / 2, next, 1.8, pier, 0.4)
+    solid(x, next, 1.6, 0.42, stepTop - 0.16, stepTop, { stair: true })
+    z = next
+    top = stepTop
+  }
+  for (let px = b.x0 + 1.2; px < b.x1; px += 1.4) {
+    if (Math.abs(px - x) < 1.7) continue
+    const gz = groundY(px, b.z1 + 0.35)
+    if (floor - gz < 0.45) continue
+    box('stone', px, (gz + floor) / 2, b.z1 + 0.28, 1.2, floor - gz, 0.45)
   }
 }
 
@@ -1598,6 +1715,7 @@ function buildVillage() {
 
   furnish(lodge)
   furnish(workshop)
+  workshopStoop()
   furnish(shop)
   furnish(inn)
   furnish(bakery)
@@ -1859,7 +1977,7 @@ function buildDressing() {
   const blocks: Array<[number, number, number, number, number]> = [
     [-22, -80, 28, 10, 6],
     [-78, -6, 12, 26, 6],
-    [72, 4, 14, 18, 6],
+    [66, 1, 10, 12, 5],
     [-22, 64, 12, 7, 4.2],
     [24, 66, 11, 6, 3.6],
     [-18, -28, 16, 6, 6],
@@ -1870,6 +1988,7 @@ function buildDressing() {
   const bermY = groundY(0, 59)
   box('stone', 0, bermY + 0.85, 59, 34, 1.7, 2.4)
   solid(0, 59, 34, 2.4, bermY, bermY + 2.45)
+  rock(75.5, 6.2, 3.2, 2.4, 1.9)
   rock(18, -24, 3.2, 2.4, 2.2)
   rock(24, -6, 2.6, 2.2, 1.8)
   rock(16, 2, 2.2, 1.8, 1.6)
@@ -1947,21 +2066,15 @@ function buildDressing() {
       place('plank', apo.x0 - 0.85, apo.y + 2.62, 11 + i * 0.42, 1.15, 0.05, 0.4, { rx: 0.22 }, 'none')
     }
     const bed: Array<[string, number, number, number]> = [
-      ['shrub', 97.55, 14.6, 1.55],
-      ['shrub', 98.75, 13.15, 1.2],
-      ['shrub', 97.4, 9.15, 1.4],
-      ['reed', 98.15, 15.05, 1.15],
-      ['reed', 98.5, 14.55, 0.85],
-      ['reed', 97.85, 10.55, 1.05],
-      ['reed', 98.25, 10.15, 0.72],
-      ['flower', 98.05, 12.35, 2.1],
-      ['flower', 98.32, 12.05, 1.7],
-      ['flower', 97.78, 12.6, 1.55],
-      ['flower', 98.85, 8.75, 1.8],
-      ['grass', 97.5, 11.35, 1.55],
-      ['grass', 98.55, 11.05, 1.75],
-      ['grass', 99.05, 13.55, 1.3],
-      ['grass', 97.7, 8.35, 1.6],
+      ['leafwide', 97.55, 14.5, 2.15],
+      ['leafwide', 98.45, 13.2, 1.9],
+      ['leafwide', 97.45, 9.2, 2.05],
+      ['bloom', 98.2, 15.2, 1.85],
+      ['bloom', 97.85, 10.5, 1.75],
+      ['bloom', 98.8, 8.75, 1.9],
+      ['woody', 98.05, 12.4, 2.05],
+      ['woody', 97.65, 11.2, 1.85],
+      ['woody', 98.65, 14.15, 1.75],
     ]
     for (const [asset, x, z, scale] of bed) {
       if (Math.abs(z - 11) < 0.85 && x < 102) continue

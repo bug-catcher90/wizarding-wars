@@ -1,0 +1,75 @@
+{
+  "fov": 45,
+  "quality": "medium",
+  "viewport": "1280x720",
+  "backend": "headless Chrome, --use-gl=swiftshader",
+  "playback": {
+    "approach.webm": "4 fps from successive frames while walking in from the street. Each picture is 18 steps at 1/60 s, so playback is about 1.2x realtime. The clip ends at the foot of the stair, where a diagonal into the open rail stops.",
+    "stair-route.webm": "5 fps. Climb frames are 12 steps at 1/60 s (playback 1.0x). The lean is KeyA for 60 steps then KeyD for 90, pictured every 20 and 30 steps, with yaw held at 0 on tread 14.",
+    "north-walk.webm": "5 fps, 12 steps per picture, 1.0x realtime.",
+    "south-walk.webm": "5 fps, 12 steps per picture, 1.0x realtime."
+  },
+  "renderMs": {
+    "n": 57,
+    "p50": 11947,
+    "p90": 17438,
+    "max": 28641
+  },
+  "perf": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "width": 1280,
+    "height": 720,
+    "actors": 16,
+    "frames": [
+      {
+        "label": "market",
+        "drawsPerFrame": 871,
+        "trisPerFrame": 834807,
+        "frameMs": {
+          "min": 2064,
+          "p50": 2547,
+          "p90": 3338,
+          "max": 4252
+        }
+      },
+      {
+        "label": "apothecary",
+        "drawsPerFrame": 328,
+        "trisPerFrame": 253391,
+        "frameMs": {
+          "min": 1336,
+          "p50": 1489,
+          "p90": 2029,
+          "max": 2382
+        }
+      },
+      {
+        "label": "north-house",
+        "drawsPerFrame": 745,
+        "trisPerFrame": 599242,
+        "frameMs": {
+          "min": 2621,
+          "p50": 2906,
+          "p90": 3000,
+          "max": 3370
+        }
+      },
+      {
+        "label": "south-house",
+        "drawsPerFrame": 484,
+        "trisPerFrame": 499383,
+        "frameMs": {
+          "min": 3308,
+          "p50": 3539,
+          "p90": 3608,
+          "max": 3835
+        }
+      }
+    ],
+    "simMs": {
+      "n": 20,
+      "p50": 2.4,
+      "p90": 2.6
+    }
+  }
+}
