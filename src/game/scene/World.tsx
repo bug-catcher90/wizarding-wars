@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { BackSide, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, PointLight, SphereGeometry, Vector3 } from 'three'
 import { BALANCE } from '../../data/balance'
-import { pullCamera } from '../cameraRig'
+import { pullCamera, stepCamera } from '../cameraRig'
 import { lastBlocker, standOn, worldSolids } from '../../data/map'
 import { BELLHOLLOW_VIEWS, groundY } from '../../data/bellhollow'
 import { useGame } from '../../state/store'
@@ -304,11 +304,15 @@ function CameraRig({ engine }: { engine: GameEngine }) {
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
-    const info = state.gl.info.render
-    ;(globalThis as { __WW_FRAME__?: { calls: number; triangles: number } }).__WW_FRAME__ = {
+    const gl = state.gl
+    if (gl.info.autoReset) gl.info.autoReset = false
+    const info = gl.info.render
+    ;(globalThis as { __WW_FRAME__?: { calls: number; triangles: number; lines: number } }).__WW_FRAME__ = {
       calls: info.calls,
       triangles: info.triangles,
+      lines: gl.info.render.lines,
     }
+    gl.info.reset()
     state.gl.toneMappingExposure = 1.05
     const fog = state.scene.fog as { near: number; far: number } | null
     if (engine.overview) {
@@ -353,7 +357,8 @@ function CameraRig({ engine }: { engine: GameEngine }) {
       camera.position.copy(_cam)
       booted.current = true
     } else {
-      camera.position.lerp(_cam, 0.28)
+      const next = stepCamera(camera.position, _cam)
+      camera.position.set(next.x, next.y, next.z)
     }
     _look.set(p.x + vx * 6, eye - 0.12 + vy * 6, p.z + vz * 6)
     camera.lookAt(_look)

@@ -161,10 +161,33 @@ def center_group(objects):
     return [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]]
 
 
+GROUPS = {
+    "architecture": "Architecture",
+    "furniture": "Fitted furniture",
+    "cloth": "Cloth",
+    "damage": "Damage",
+    "furn": "Fitted furniture",
+    "shutter": "Architecture",
+    "plate": "Architecture",
+}
+
+
+def collection(name):
+    col = bpy.data.collections.get(name)
+    if col is None:
+        col = bpy.data.collections.new(name)
+        bpy.context.scene.collection.children.link(col)
+    return col
+
+
 def keep(asset, objects, kind):
     dims = center_group(objects)
     size = [round(dims[0], 3), round(dims[2], 3), round(dims[1], 3)]
     RECORDS.append((asset, [ob.name for ob in objects], size, kind))
+    col = collection(GROUPS.get(kind, "Loose props"))
+    for ob in objects:
+        if ob.name not in col.objects:
+            col.objects.link(ob)
     print("bay", asset, size, kind)
 
 
@@ -420,8 +443,256 @@ def cloth_drape(bm, width, length, folds, amp, hem=0.04, thick=0.012, cols=12, r
     add_box(bm, (0, 0, length + 0.045), (0.04, 0.04, 0.04))
 
 
+def add_pitched(bm, center, size, pitch):
+    """A box rotated about local X, used for roof slopes and an open ledger."""
+    geom = bmesh.ops.create_cube(bm, size=1)
+    c = math.cos(pitch)
+    s = math.sin(pitch)
+    for vert in geom["verts"]:
+        x = vert.co.x * size[0]
+        y = vert.co.y * size[1]
+        z = vert.co.z * size[2]
+        vert.co.x = x + center[0]
+        vert.co.y = y * c - z * s + center[1]
+        vert.co.z = y * s + z * c + center[2]
+
+
+def build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, brass):
+    """Inn counter, kitchen, privy, and the supper that was left behind. Meters, Z up."""
+    pale = new_mat("bay_pale", (0.74, 0.61, 0.40), 0.55)
+    soot = new_mat("bay_soot", (0.14, 0.12, 0.11), 0.9)
+    ember = new_mat("bay_ember", (0.85, 0.32, 0.08), 0.5, 0.0, emit=1.4)
+    paper = new_mat("bay_paper", (0.78, 0.72, 0.58), 0.8)
+    wet = new_mat("bay_spill", (0.18, 0.10, 0.08), 0.15, 0.05)
+    pit = new_mat("bay_pit", (0.02, 0.02, 0.018), 0.95)
+
+    # Long counter. Customer front is Blender -Y. West end is closed. East end is open.
+    bm = bmesh.new()
+    add_box(bm, (0, -0.02, 1.01), (5.4, 0.8, 0.07))
+    add_box(bm, (0, -0.42, 0.96), (5.4, 0.045, 0.06))
+    x = -2.4
+    while x < 2.45:
+        add_box(bm, (x, -0.36, 0.5), (0.055, 0.04, 0.9))
+        add_box(bm, (x + 0.34, -0.345, 0.5), (0.52, 0.02, 0.62))
+        x += 0.7
+    add_box(bm, (-2.66, 0.0, 0.5), (0.07, 0.7, 0.96))
+    for leg in (-2.2, -0.7, 0.7, 2.25):
+        add_box(bm, (leg, 0.3, 0.48), (0.08, 0.08, 0.92))
+    add_box(bm, (0, 0.3, 0.14), (4.5, 0.045, 0.045))
+    add_box(bm, (0, -0.46, 0.18), (4.9, 0.04, 0.04))
+    wood = mesh_of("bay_longbar__wood", bm, oak, grain=0.08, seed=40)
+    bm = bmesh.new()
+    add_box(bm, (0, -0.02, 1.05), (5.22, 0.7, 0.025))
+    top = mesh_of("bay_longbar__top", bm, timber, grain=0.05, seed=41)
+    keep("bay_longbar", [wood, top], "furniture")
+
+    bm = bmesh.new()
+    add_box(bm, (0, -0.15, 1.01), (0.7, 0.78, 0.07))
+    add_box(bm, (0, -0.5, 0.5), (0.64, 0.06, 0.94))
+    add_box(bm, (-0.32, -0.1, 0.5), (0.06, 0.7, 0.94))
+    add_box(bm, (0, 0.16, 0.16), (0.5, 0.04, 0.04))
+    keep("bay_return", [mesh_of("bay_return__wood", bm, oak, grain=0.08, seed=42)], "furniture")
+
+    bm = bmesh.new()
+    for z0, z1, radius in ((0.02, 0.14, 0.2), (0.14, 0.32, 0.26), (0.32, 0.5, 0.26), (0.5, 0.64, 0.2)):
+        ring_wall(bm, radius, radius - 0.018, z0, z1, 14)
+    ring_wall(bm, 0.18, 0, 0.0, 0.025, 12)
+    ring_wall(bm, 0.18, 0, 0.64, 0.665, 12)
+    staves = mesh_of("bay_cask__wood", bm, oak, grain=0.1, seed=43)
+    bm = bmesh.new()
+    for hoop in (0.1, 0.32, 0.54):
+        ring_wall(bm, 0.275, 0.25, hoop, hoop + 0.022, 14)
+    add_box(bm, (0.3, 0, 0.3), (0.1, 0.028, 0.028))
+    add_box(bm, (0.34, 0, 0.25), (0.028, 0.028, 0.08))
+    keep("bay_cask", [staves, mesh_of("bay_cask__iron", bm, iron, grain=0.02, seed=44)], "furniture")
+
+    bm = bmesh.new()
+    add_box(bm, (-0.42, 0.05, 0.42), (0.16, 0.72, 0.84))
+    add_box(bm, (0.42, 0.05, 0.42), (0.16, 0.72, 0.84))
+    add_box(bm, (0, 0.05, 0.1), (0.68, 0.72, 0.2))
+    add_box(bm, (0, 0.32, 0.55), (0.68, 0.14, 0.7))
+    add_box(bm, (0, 0.08, 1.2), (0.78, 0.62, 0.55))
+    add_box(bm, (0, 0.08, 1.75), (0.32, 0.32, 0.55))
+    cheeks = mesh_of("bay_cookfire__stone", bm, stone, grain=0.06, seed=45)
+    bm = bmesh.new()
+    add_box(bm, (0, -0.02, 0.4), (0.46, 0.36, 0.42))
+    mouth = mesh_of("bay_cookfire__soot", bm, soot, grain=0.02, seed=46)
+    bm = bmesh.new()
+    add_box(bm, (0, -0.02, 0.16), (0.28, 0.2, 0.04))
+    coals = mesh_of("bay_cookfire__ember", bm, ember, grain=0.0, seed=47)
+    bm = bmesh.new()
+    ring_wall(bm, 0.16, 0.13, 0.22, 0.4, 12)
+    ring_wall(bm, 0.18, 0.14, 0.4, 0.46, 12)
+    add_box(bm, (0.22, 0, 0.95), (0.04, 0.04, 0.7))
+    add_box(bm, (0.12, -0.16, 0.62), (0.04, 0.28, 0.04))
+    pot = mesh_of("bay_cookfire__iron", bm, iron, grain=0.02, seed=48)
+    keep("bay_cookfire", [cheeks, mouth, coals, pot], "furniture")
+
+    bm = bmesh.new()
+    add_box(bm, (0, 0, 0.55), (0.42, 0.36, 0.7))
+    add_box(bm, (0, 0, 0.95), (0.46, 0.4, 0.06))
+    keep("bay_flour", [mesh_of("bay_flour__wood", bm, timber, grain=0.08, seed=49)], "furniture")
+
+    bm = bmesh.new()
+    ring_wall(bm, 0.34, 0.3, 0.02, 0.28, 14)
+    ring_wall(bm, 0.36, 0.3, 0.26, 0.32, 14)
+    keep("bay_tub", [mesh_of("bay_tub__wood", bm, oak, grain=0.08, seed=50)], "furniture")
+
+    # Privy. Door opening is on Blender -Y, which faces south in the yard at yaw 0.
+    bm = bmesh.new()
+    add_box(bm, (-0.8, 0, 1.05), (0.1, 1.55, 2.1))
+    add_box(bm, (0.8, 0, 1.05), (0.1, 1.55, 2.1))
+    add_box(bm, (-0.55, 0.72, 0.9), (0.55, 0.1, 1.8))
+    add_box(bm, (0.55, 0.72, 0.9), (0.55, 0.1, 1.8))
+    add_box(bm, (0, 0.72, 0.48), (0.55, 0.1, 0.96))
+    add_box(bm, (0, 0.72, 2.05), (0.55, 0.1, 0.22))
+    add_box(bm, (-0.73, -0.72, 1.02), (0.24, 0.1, 2.04))
+    add_box(bm, (0.73, -0.72, 1.02), (0.24, 0.1, 2.04))
+    add_box(bm, (0, -0.72, 2.1), (1.22, 0.1, 0.18))
+    add_pitched(bm, (0, -0.28, 2.45), (0.95, 0.08, 0.7), 0.55)
+    add_pitched(bm, (0, 0.28, 2.45), (0.95, 0.08, 0.7), -0.55)
+    add_box(bm, (0, 0, 2.72), (1.7, 0.12, 0.08))
+    shell = mesh_of("bay_privy__timber", bm, timber, grain=0.1, seed=51)
+    bm = bmesh.new()
+    add_box(bm, (0, 0.42, 0.42), (0.7, 0.42, 0.08))
+    add_box(bm, (0, 0.42, 0.18), (0.28, 0.22, 0.28))
+    seat = mesh_of("bay_privy__seat", bm, oak, grain=0.08, seed=52)
+    bm = bmesh.new()
+    add_box(bm, (0, 0.42, 0.22), (0.22, 0.16, 0.16))
+    add_box(bm, (0.48, -0.62, 1.15), (0.08, 0.04, 0.04))
+    keep("bay_privy", [shell, seat, mesh_of("bay_privy__pit", bm, pit, grain=0.0, seed=53)], "architecture")
+
+    # The painted face is Blender +Y. On the west wall, yaw +π/2 turns that face toward the market.
+    def ring_y(bm, r_out, r_in, y0, y1, zc, segs=12):
+        angles = [i * math.tau / segs for i in range(segs)]
+
+        def at(r, y, i):
+            return (r * math.cos(angles[i]), y, zc + r * math.sin(angles[i]))
+
+        for i in range(segs):
+            j = (i + 1) % segs
+            _quad(bm, at(r_out, y0, i), at(r_out, y0, j), at(r_out, y1, j), at(r_out, y1, i))
+            _quad(bm, at(r_in, y1, i), at(r_in, y1, j), at(r_in, y0, j), at(r_in, y0, i))
+            _quad(bm, at(r_out, y1, i), at(r_in, y1, i), at(r_in, y1, j), at(r_out, y1, j))
+            _quad(bm, at(r_in, y0, i), at(r_out, y0, i), at(r_out, y0, j), at(r_in, y0, j))
+
+    bm = bmesh.new()
+    add_box(bm, (0, 0.0, 0.58), (0.92, 0.045, 0.72))
+    add_box(bm, (0, 0.01, 0.96), (0.98, 0.06, 0.07))
+    add_box(bm, (0, 0.01, 0.2), (0.98, 0.06, 0.07))
+    add_box(bm, (-0.46, 0.01, 0.58), (0.07, 0.06, 0.76))
+    add_box(bm, (0.46, 0.01, 0.58), (0.07, 0.06, 0.76))
+    board = mesh_of("bay_sign__board", bm, pale, grain=0.06, seed=54)
+    bm = bmesh.new()
+    ring_y(bm, 0.055, 0.02, 0.04, 0.09, 0.7)
+    ring_y(bm, 0.11, 0.07, 0.09, 0.15, 0.62)
+    ring_y(bm, 0.18, 0.14, 0.15, 0.2, 0.5)
+    add_box(bm, (0, 0.1, 0.46), (0.02, 0.02, 0.08))
+    bell = mesh_of("bay_sign__bell", bm, brass, grain=0.0, seed=54)
+    bm = bmesh.new()
+    add_box(bm, (0, -0.16, 1.02), (0.045, 0.32, 0.045))
+    add_box(bm, (0, -0.3, 0.58), (0.05, 0.045, 0.9))
+    add_box(bm, (0, -0.32, 1.02), (0.18, 0.05, 0.06))
+    add_box(bm, (-0.22, 0.03, 0.96), (0.08, 0.02, 0.03))
+    add_box(bm, (0.22, 0.03, 0.96), (0.08, 0.02, 0.03))
+    keep("bay_sign", [board, bell, mesh_of("bay_sign__iron", bm, iron, grain=0.02, seed=55)], "architecture")
+
+    bm = bmesh.new()
+    add_box(bm, (-0.14, 0, 0.62), (0.24, 0.045, 1.1))
+    add_box(bm, (0.16, 0.06, 0.28), (0.22, 0.04, 0.62))
+    add_box(bm, (0.02, 0.02, 0.55), (0.06, 0.02, 0.7))
+    add_box(bm, (0, 0.05, 1.05), (0.28, 0.02, 0.08))
+    leaf = mesh_of("bay_shutter_split__leaf", bm, pale, grain=0.12, seed=56)
+    bm = bmesh.new()
+    add_box(bm, (0, 0.02, 0.95), (0.08, 0.02, 0.28))
+    add_box(bm, (0.1, 0.05, 0.78), (0.16, 0.015, 0.04))
+    keep("bay_shutter_split", [leaf, mesh_of("bay_shutter_split__iron", bm, iron, grain=0.02, seed=57)], "damage")
+
+    bm = bmesh.new()
+    add_box(bm, (0, 0, 0.02), (0.7, 0.02, 0.85))
+    keep("bay_scorch", [mesh_of("bay_scorch__soot", bm, soot, grain=0.04, seed=58)], "damage")
+
+    bm = bmesh.new()
+    add_box(bm, (-0.08, 0.02, 0.02), (0.16, 0.04, 0.03))
+    add_box(bm, (0.1, -0.04, 0.015), (0.08, 0.03, 0.02))
+    add_box(bm, (0.0, 0.1, 0.012), (0.05, 0.1, 0.015))
+    add_box(bm, (-0.12, -0.06, 0.02), (0.04, 0.07, 0.02))
+    keep("bay_splinters", [mesh_of("bay_splinters__wood", bm, pale, grain=0.1, seed=59)], "damage")
+
+    bm = bmesh.new()
+    ring_wall(bm, 0.22, 0, 0.0, 0.012, 14)
+    ring_wall(bm, 0.08, 0, 0.008, 0.02, 10, ox=0.06)
+    keep("bay_spill", [mesh_of("bay_spill__wet", bm, wet, grain=0.0, seed=60)], "damage")
+
+    bm = bmesh.new()
+    add_pitched(bm, (-0.16, 0, 0.02), (0.18, 0.14, 0.008), 0.15)
+    add_pitched(bm, (0.16, 0, 0.02), (0.18, 0.14, 0.008), -0.15)
+    add_box(bm, (0, 0, 0.015), (0.02, 0.28, 0.02))
+    add_box(bm, (0.22, 0.02, 0.03), (0.012, 0.16, 0.012))
+    keep("bay_ledger_open", [mesh_of("bay_ledger_open__paper", bm, paper, grain=0.03, seed=61)], "furniture")
+
+    bm = bmesh.new()
+    ring_wall(bm, 0.11, 0.09, 0.02, 0.1, 12)
+    ring_wall(bm, 0.13, 0.09, 0.1, 0.14, 12)
+    handle_loop(bm, 0.1, 0.08, 0.035, 0.006, 8)
+    keep("bay_pot", [mesh_of("bay_pot__clay", bm, clay, grain=0.05, seed=62)], "furniture")
+
+    bm = bmesh.new()
+    ring_wall(bm, 0.045, 0, 0.0, 0.008, 10)
+    add_box(bm, (0, 0, 0.012), (0.02, 0.012, 0.004))
+    keep("bay_token", [mesh_of("bay_token__brass", bm, brass, grain=0.0, seed=63)], "furniture")
+
+    bm = bmesh.new()
+    add_box(bm, (0.05, 0, 0.16), (0.42, 0.04, 0.32))
+    add_box(bm, (-0.18, 0.02, 0.28), (0.04, 0.04, 0.28))
+    add_box(bm, (-0.18, 0.02, 0.44), (0.04, 0.04, 0.28))
+    add_box(bm, (-0.18, 0.02, 0.6), (0.04, 0.04, 0.22))
+    add_box(bm, (0.22, 0.01, 0.22), (0.04, 0.36, 0.04))
+    add_box(bm, (0.22, 0.01, 0.48), (0.04, 0.36, 0.04))
+    keep("bay_chair_down", [mesh_of("bay_chair_down__wood", bm, oak, grain=0.08, seed=64)], "damage")
+
+    bm = bmesh.new()
+    for row in range(2):
+        for i in range(4):
+            add_box(bm, ((i % 2) * 0.06 - 0.03, row * 0.2 - 0.1, 0.07 + i * 0.12), (0.92, 0.18, 0.1))
+    keep("bay_logs", [mesh_of("bay_logs__wood", bm, timber, grain=0.12, seed=65)], "furniture")
+
+    wool = new_mat("bay_wool", (0.50, 0.17, 0.14), 0.78)
+    dye = new_mat("bay_dye", (0.40, 0.14, 0.16), 0.74)
+    # A quilt dragged off the east bed. Most of it stays at mattress height; one corner reaches the floor.
+    bm = bmesh.new()
+    cols, rows = 10, 8
+    grid = []
+    for j in range(rows + 1):
+        v = j / rows
+        row = []
+        for i in range(cols + 1):
+            u = i / cols
+            sag = max(0.0, u - 0.42) ** 1.15 * max(0.0, v - 0.15)
+            z = 0.5 - sag * 1.2 + math.sin(u * 6.0 + v * 3.0) * 0.012
+            row.append(((u - 0.5) * 0.9, (v - 0.5) * 1.15, z))
+        grid.append(row)
+    for j in range(rows):
+        for i in range(cols):
+            _quad(bm, grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+            _quad(bm, grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1])
+    keep("bay_quilt", [mesh_of("bay_quilt__wool", bm, wool, grain=0.05, seed=66)], "cloth")
+
+    bm = bmesh.new()
+    cloth_drape(bm, 1.05, 1.45, 4.0, 0.1, hem=0.07, thick=0.012, cols=12, rows=16)
+    keep("bay_curtain", [mesh_of("bay_curtain__wool", bm, dye, grain=0.05, seed=67)], "cloth")
+
+    bm = bmesh.new()
+    ring_wall(bm, 0.16, 0.12, 0.02, 0.14, 12)
+    ring_wall(bm, 0.2, 0.15, 0.14, 0.26, 12)
+    add_box(bm, (0.05, 0, 0.2), (0.12, 0.08, 0.04))
+    keep("bay_bag_open", [mesh_of("bay_bag_open__cloth", bm, linen, grain=0.08, seed=68)], "cloth")
+
+
 def build():
     reset()
+    bpy.context.scene.unit_settings.system = "METRIC"
+    bpy.context.scene.unit_settings.scale_length = 1.0
     oak = new_mat("bay_oak", (0.45, 0.28, 0.14), 0.66)
     timber = new_mat("bay_timber", (0.55, 0.36, 0.18), 0.7)
     stone = new_mat("bay_stone", (0.55, 0.52, 0.46), 0.9)
@@ -630,6 +901,7 @@ def build():
     cloth_drape(bm, 0.22, 0.32, 3.0, 0.018, hem=0.02, thick=0.008, cols=8, rows=10)
     keep("bay_towel", [mesh_of("bay_towel__linen", bm, linen, grain=0.05, seed=30)], "furn")
 
+    build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, brass)
     del crust
 
 
@@ -687,8 +959,33 @@ def write_manifest():
         handle.write("\n".join(lines))
 
 
+def collision_proxies():
+    """Boxes the game's solids follow. They stay in the blend and are not exported."""
+    col = collection("Collision")
+    for asset in ("bay_longbar", "bay_privy", "bay_cookfire"):
+        record = next((item for item in RECORDS if item[0] == asset), None)
+        if record is None:
+            continue
+        _name, _nodes, size, _kind = record
+        bm = bmesh.new()
+        add_box(bm, (0, 0, 0), (size[0], size[2], size[1]))
+        proxy = mesh_of(f"coll_{asset}", bm, new_mat(f"coll_{asset}", (0.9, 0.2, 0.2), 0.8))
+        proxy.display_type = "WIRE"
+        proxy.hide_render = True
+        if proxy.name not in col.objects:
+            col.objects.link(proxy)
+        bpy.context.scene.collection.objects.unlink(proxy)
+
+
 def main():
     build()
+    collision_proxies()
+    source = os.path.join(ROOT, "tools", "sources")
+    os.makedirs(source, exist_ok=True)
+    bpy.context.scene["credits"] = "Bellhollow inn kit. Original metres, Z up. Collision proxies are the wire boxes."
+    blend = os.path.join(source, "bellhollow-inn.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=blend)
+    print("saved", blend)
     keep_names = {node for _, nodes, _, _ in RECORDS for node in nodes}
     for obj in list(bpy.data.objects):
         if obj.name not in keep_names:

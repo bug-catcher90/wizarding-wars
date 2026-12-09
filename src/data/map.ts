@@ -15,6 +15,8 @@ export type Collider = {
   stair?: boolean
   /** Foliage, glass, water, and cloth. They do not stop the body or a spell. */
   pass?: boolean
+  /** Glass. Spells and bodies pass; the shoulder camera treats it as a wall. */
+  lens?: boolean
   /** How far inside the top face the feet must be before standOn accepts it. */
   inset?: number
 }
@@ -234,14 +236,49 @@ export function sweepBlocked(x0: number, y0: number, z0: number, x1: number, y1:
   return { t: best, x: x0 + (x1 - x0) * best, y: y0 + (y1 - y0) * best, z: z0 + (z1 - z0) * best }
 }
 
+/** The camera sweep. Glazing counts, so the lens cannot sit in the yard outside a window. */
+export function sweepCamera(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  let best: number | null = null
+  for (const c of solids) {
+    if (c.pass && !c.lens) continue
+    const top = c.h ?? 40
+    const bottom = c.base ?? 0
+    let span = slab(x0, x1, c.x - c.w / 2, c.x + c.w / 2, 0, 1)
+    if (!span) continue
+    span = slab(y0, y1, bottom, top, span.tmin, span.tmax)
+    if (!span) continue
+    span = slab(z0, z1, c.z - c.d / 2, c.z + c.d / 2, span.tmin, span.tmax)
+    if (!span) continue
+    if (span.tmin < 0 || span.tmin > 1) continue
+    if (best == null || span.tmin < best) best = span.tmin
+  }
+  const leaf = sweepDoors(x0, y0, z0, x1, y1, z1)
+  if (leaf != null && (best == null || leaf < best)) best = leaf
+  if (best == null) return null
+  return { t: best, x: x0 + (x1 - x0) * best, y: y0 + (y1 - y0) * best, z: z0 + (z1 - z0) * best }
+}
+
 /** Stone, timber, and frames stop a bolt. Glass, leaves, cloth, and water do not. */
+function inSolid(c: Collider, x: number, z: number, y: number) {
+  const top = c.h ?? 40
+  const bottom = c.base ?? 0
+  if (y < bottom - 0.02 || y > top + 0.02) return false
+  return Math.abs(x - c.x) <= c.w / 2 && Math.abs(z - c.z) <= c.d / 2
+}
+
 export function shotBlocked(x: number, z: number, y: number) {
   for (const c of solids) {
     if (c.pass) continue
-    const top = c.h ?? 40
-    const bottom = c.base ?? 0
-    if (y < bottom - 0.02 || y > top + 0.02) continue
-    if (Math.abs(x - c.x) <= c.w / 2 && Math.abs(z - c.z) <= c.d / 2) return true
+    if (inSolid(c, x, z, y)) return true
+  }
+  return pointInDoor(x, y, z)
+}
+
+/** Stone, timber, closed leaves, and glazing. The lens must not leave through a window. */
+export function cameraBlocked(x: number, z: number, y: number) {
+  for (const c of solids) {
+    if (c.pass && !c.lens) continue
+    if (inSolid(c, x, z, y)) return true
   }
   return pointInDoor(x, y, z)
 }

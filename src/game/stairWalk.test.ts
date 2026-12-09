@@ -3,6 +3,7 @@ import test from 'node:test'
 import { BALANCE } from '../data/balance.ts'
 import { STAIR_PLANS, type StairPlan } from '../data/valley.ts'
 import { lastBlocker, shotBlocked, standOn } from '../data/map.ts'
+import { pullCamera } from './cameraRig.ts'
 import { GameEngine } from './engine.ts'
 
 function sandbox() {
@@ -24,22 +25,9 @@ function hold(engine: GameEngine, code: string, steps: number, dt: number) {
   engine.inputKey(code, false)
 }
 
-/** The gameplay camera's pull-in. A wall that stops the body can still leave this point inside a solid. */
+/** Sandbox play uses the duel shoulder. This is the camera the match actually pulls. */
 function cameraPoint(x: number, z: number, feet: number, yaw: number, pitch = -0.08) {
-  const eye = feet + BALANCE.body.eye
-  const aimY = eye - 0.12
-  const vx = Math.sin(yaw) * Math.cos(pitch)
-  const vy = Math.sin(pitch)
-  const vz = Math.cos(yaw) * Math.cos(pitch)
-  for (let dist = 4.15; dist >= 0.85; dist -= 0.18) {
-    for (const shoulder of [0.48, 0.216, 0]) {
-      const cx = x - vx * dist + Math.cos(yaw) * shoulder
-      const cy = Math.max(0.35, aimY - vy * dist)
-      const cz = z - vz * dist - Math.sin(yaw) * shoulder
-      if (!shotBlocked(cx, cz, cy)) return { x: cx, y: cy, z: cz, clear: true }
-    }
-  }
-  return { x, y: eye, z, clear: false }
+  return pullCamera({ x, z, eye: feet + BALANCE.body.eye, yaw, pitch, duel: true })
 }
 
 function place(engine: GameEngine, x: number, z: number, feet: number, yaw: number) {

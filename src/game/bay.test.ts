@@ -82,18 +82,17 @@ test('the inn camera stays out of the east wall through the dogleg', () => {
   }
 })
 
-test('the inn bar leaves a staff aisle and the passage stays open', () => {
-  const bar = INSTANCES.find((item) => item.asset === 'bay_bar')
-  assert.ok(bar, 'bar')
-  // Yaw π/2 turns the mesh depth (local Z) onto world X. The open back faces west.
-  const depth = bar.sz
-  const back = bar.x - depth / 2
-  const wall = 8 + 0.406
-  const aisle = back - wall
-  assert.ok(aisle > 0.9 && aisle < 1.15, `staff space ${aisle.toFixed(2)}`)
-  assert.equal(shotBlocked(wall + aisle * 0.55, bar.z, 3), false)
-  assert.equal(shotBlocked(bar.x, bar.z, 3), true)
-  assert.equal(shotBlocked(14, 13, 3), false)
+test('the inn counter leaves a staff aisle and the passage stays open', () => {
+  const bar = INSTANCES.find((item) => item.asset === 'bay_longbar')
+  assert.ok(bar, 'counter')
+  // Yaw 0 keeps the staff back on the north face. The kitchen wall is the other side of the aisle.
+  const back = bar.z - bar.sz / 2
+  const wallSouth = 9.02 + 0.203
+  const aisle = back - wallSouth
+  assert.ok(aisle > 1.0 && aisle < 1.45, `staff space ${aisle.toFixed(2)}`)
+  assert.equal(shotBlocked(10.2, wallSouth + 0.45, 3.4), false)
+  assert.equal(shotBlocked(bar.x, bar.z, 3.1), true)
+  assert.equal(shotBlocked(14, 13, 3.4), false)
 })
 
 test('sandbox starts at the inn door and the bar passage is open', () => {

@@ -1,25 +1,45 @@
 {
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "hardwareAccelerated": false,
+  "hardwareSignOff": "pending",
   "fov": 45,
   "quality": "medium",
   "exposure": 1.05,
   "near": 0.08,
   "viewport": [1280, 720],
-  "note": "gl.info.render.calls stayed at 1 because the sample is the last bloom pass, not the scene total. Do not treat triangles: 1 as the inn cost. artSprint records the measured aggregate only.",
-  "inn16ActorsMs": [2951, 3046, 2990],
-  "innParkedBotsMs": [4290, 4159, 4260],
+  "note": "Frame-time samples are requestAnimationFrame gaps on a warm SwiftShader session with 16 local actors. They are not a hardware present-time measurement. A 1280x720 page screenshot of the same machine read back in about 20 seconds, and a captured animation frame took about 3 to 5 seconds. Do not read a short rAF gap as 60 fps. Simulation inside those frames stayed near 2 ms and is not a playability figure.",
+  "production": {
+    "actors": 16,
+    "market": { "n": 5, "median": 11, "p90": 170, "min": 9, "max": 170, "ms": [10, 11, 27, 9, 170], "calls": 1293, "triangles": 1831044 },
+    "common": { "n": 5, "median": 121, "p90": 126, "min": 15, "max": 126, "ms": [123, 15, 126, 15, 121], "calls": 1234, "triangles": 1544607 },
+    "kitchen": { "n": 5, "median": 22, "p90": 32, "min": 21, "max": 32, "ms": [22, 22, 21, 32, 31], "calls": 809, "triangles": 513016 },
+    "guest": { "n": 5, "median": 117, "p90": 133, "min": 14, "max": 133, "ms": [133, 17, 117, 14, 127], "calls": 1031, "triangles": 1693953 },
+    "yard": { "n": 5, "median": 12, "p90": 17, "min": 11, "max": 17, "ms": [12, 17, 11, 16, 11], "calls": 861, "triangles": 559151 },
+    "motionMs": [18, 117, 12, 13, 16, 21, 124, 15],
+    "simMs": { "n": 25, "min": 1.6, "max": 2.5 }
+  },
+  "assets": {
+    "bayGlbBytes": 934956,
+    "dressGlbBytes": 424600,
+    "kitGlbBytes": 25712400,
+    "bundle": "dist/assets/index-BFFGBc6d.js"
+  },
+  "walk": {
+    "file": "inn-walk.webm",
+    "viewport": [960, 540],
+    "frames": 75,
+    "playbackFps": 3,
+    "simDt": 0.0166667,
+    "corridorStepsPerFrame": 18,
+    "stairStepsPerFrame": 6,
+    "hud": true,
+    "start": "outside the west door, leaf closed, then KeyF",
+    "route": "west door, kitchen, both bedrooms, east door, privy"
+  },
   "artSprint": {
     "actors": 16,
     "westDoorMs": { "n": 5, "median": 2967, "p90": 3817, "min": 2833, "max": 3817 },
     "publicRoomMs": { "n": 5, "median": 3850, "p90": 25049, "min": 3583, "max": 25049 },
-    "simMs": { "n": 12, "median": 2, "p90": 2, "min": 2, "max": 3 },
-    "walk": {
-      "file": "inn-walk.webm",
-      "simDt": 0.0166667,
-      "capturedEverySteps": 16,
-      "playbackFps": 8,
-      "frames": 79,
-      "door": "inn:w:0:13.0 opened with pose() before the first frame"
-    }
+    "simMs": { "n": 12, "median": 2, "p90": 2, "min": 2, "max": 3 }
   }
 }

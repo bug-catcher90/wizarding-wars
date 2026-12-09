@@ -625,7 +625,7 @@ function openingCollision(center: number, fixed: number, axis: 'x' | 'z', span: 
   if (pass) {
     const x = axis === 'z' ? fixed : center
     const z = axis === 'z' ? center : fixed
-    solid(x, z, axis === 'z' ? THICK : clear, axis === 'z' ? clear : THICK, bottom + WIN_SILL, bottom + WIN_HEAD, { pass: true })
+    solid(x, z, axis === 'z' ? THICK : clear, axis === 'z' ? clear : THICK, bottom + WIN_SILL, bottom + WIN_HEAD, { pass: true, lens: true })
   }
 }
 
@@ -1385,6 +1385,312 @@ function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
   cover(x, z, sx * 0.75, sz * 0.75, y, y + height)
 }
 
+const CLIPS = ['wall_plaster', 'wall_plaster_c159', 'wall_plaster_c150', 'wall_plaster_fit', 'wall_plaster_c100', 'wall_plaster_c059'] as const
+
+type InteriorLeaf = { id: string; floor: number; hx: number; hy: number; hz: number; swing: number }
+
+/** Bedroom, kitchen, and privy leaves. Exterior doors still come from the entrances. */
+const INTERIOR_LEAVES: InteriorLeaf[] = []
+
+function fillRun(a0: number, a1: number, fixed: number, base: number, axis: 'x' | 'z') {
+  let cursor = Math.min(a0, a1)
+  const end = Math.max(a0, a1)
+  const yaw = axis === 'x' ? 0 : Math.PI / 2
+  while (end - cursor > 0.12) {
+    const remain = end - cursor
+    const id = CLIPS.find((name) => (KIT[name]?.size[0] ?? 99) <= remain + 0.04) ?? 'wall_plaster_c059'
+    const native = KIT[id]?.size
+    if (!native) break
+    const len = Math.min(native[0], remain)
+    const mid = cursor + len / 2
+    const px = axis === 'x' ? mid : fixed
+    const pz = axis === 'x' ? fixed : mid
+    place(id, px, base + native[1] / 2, pz, len, native[1], native[2], { ry: yaw }, 'none')
+    cursor += len
+  }
+}
+
+function spanSolid(a0: number, a1: number, fixed: number, base: number, top: number, axis: 'x' | 'z', thick = 0.406) {
+  const len = Math.abs(a1 - a0)
+  if (len < 0.08 || top - base < 0.05) return
+  const mid = (Math.min(a0, a1) + Math.max(a0, a1)) / 2
+  if (axis === 'x') solid(mid, fixed, len, thick, base, top)
+  else solid(fixed, mid, thick, len, base, top)
+}
+
+function trimRun(a0: number, a1: number, fixed: number, base: number, top: number, axis: 'x' | 'z') {
+  const len = Math.abs(a1 - a0)
+  if (len < 0.25) return
+  const mid = (Math.min(a0, a1) + Math.max(a0, a1)) / 2
+  const board = (y: number, sy: number, thick: number, nudge: number) => {
+    if (axis === 'x') {
+      place('plank', mid, y, fixed + nudge, len, sy, thick, {}, 'none')
+      place('plank', mid, y, fixed - nudge, len, sy, thick, {}, 'none')
+    } else {
+      place('plank', fixed + nudge, y, mid, thick, sy, len, { ry: Math.PI / 2 }, 'none')
+      place('plank', fixed - nudge, y, mid, thick, sy, len, { ry: Math.PI / 2 }, 'none')
+    }
+  }
+  board(base + 0.06, 0.1, 0.08, 0.24)
+  board(top - 0.07, 0.1, 0.12, 0)
+}
+
+function leafDoor(id: string, floor: number, x0: number, x1: number, z: number, base: number, top: number, swing: number) {
+  const west = Math.min(x0, x1)
+  const east = Math.max(x0, x1)
+  const mid = (west + east) / 2
+  spanSolid(west, east, z, base + 2.32, top - 0.06, 'x')
+  const frame = BAY_MESH.bay_door_oak?.size
+  if (frame) place('bay_door_oak', mid, base + frame[1] / 2, z, frame[0], frame[1], frame[2], {}, 'none')
+  const headBase = base + (frame?.[1] ?? 2.64)
+  if (top - headBase > 0.08) {
+    const headW = Math.max(east - west + 0.7, (frame?.[0] ?? 1.56) + 0.2)
+    place('plank', mid, (headBase + top) / 2, z, headW, top - headBase + 0.04, 0.44, {}, 'none')
+  }
+  INTERIOR_LEAVES.push({ id, floor, hx: west + 0.02, hy: base, hz: z, swing })
+}
+
+function scaled(asset: string, x: number, y: number, z: number, scale: number, yaw = 0) {
+  const size = sized(asset)
+  if (!size) return
+  place(asset, x, y + (size[1] * scale) / 2, z, size[0] * scale, size[1] * scale, size[2] * scale, { ry: yaw }, 'none')
+}
+
+/**
+ * The inn after the yard was struck. Kitchen and counter are north of the passage.
+ * Two chambers close off the south half of the loft. The privy is in the east yard.
+ */
+function furnishInn(b: Building, y: number, up: number) {
+  const east = b.x1 - THICK
+  const west = b.x0 + THICK
+  const south = b.z1 - THICK
+  const north = b.z0 + THICK
+  const ceil = y + b.floors * b.storey
+  const wallZ = 9.02
+  const wallSouth = wallZ + 0.203
+  const barSize = sized('bay_longbar') ?? [5.4, 1.043, 0.86]
+  const barX = 11.45
+  const barNorth = wallSouth + 1.12
+  const barZ = barNorth + barSize[2] / 2
+  const top = y + barSize[1]
+
+  const groundTop = up - 0.06
+  fillRun(8.5, 13.05, wallZ, y, 'x')
+  fillRun(13.97, 15.12, wallZ, y, 'x')
+  fillRun(16.28, 17.22, wallZ, y, 'x')
+  fillRun(6.5, wallZ, 17.22, y, 'z')
+  spanSolid(8.5, 13.05, wallZ, y, groundTop, 'x')
+  spanSolid(13.97, 15.12, wallZ, y, groundTop, 'x')
+  spanSolid(16.28, 17.22, wallZ, y, groundTop, 'x')
+  spanSolid(6.5, wallZ, 17.22, y, groundTop, 'z')
+  spanSolid(13.05, 13.97, wallZ, y, y + 1.02, 'x')
+  spanSolid(13.05, 13.97, wallZ, y + 1.72, groundTop, 'x')
+  trimRun(8.5, 13.05, wallZ, y, groundTop, 'x')
+  trimRun(13.97, 15.12, wallZ, y, groundTop, 'x')
+  trimRun(16.28, 17.22, wallZ, y, groundTop, 'x')
+  trimRun(6.5, wallZ, 17.22, y, groundTop, 'z')
+  leafDoor('inn:kitchen:0', 0, 15.12, 16.28, wallZ, y, up, 1)
+  const hatch = 13.51
+  place('plank', hatch, y + 1.0, wallZ, 0.92, 0.08, 0.42, {}, 'none')
+  place('plank', hatch, y + 1.78, wallZ, 0.92, 0.1, 0.42, {}, 'none')
+  place('post', 13.08, y + 1.55, wallZ, 0.1, 3.05, 0.12, {}, 'none')
+  place('post', 13.94, y + 1.55, wallZ, 0.1, 3.05, 0.12, {}, 'none')
+  place('plank', hatch, y + 1.04, wallZ + 0.34, 0.78, 0.05, 0.26, {}, 'none')
+
+  prop('bay_longbar', barX, y, barZ, 0, false)
+  solid(barX, barZ, barSize[0] * 0.98, barSize[2] * 0.9, y, y + barSize[1] * 0.94)
+  const ret = sized('bay_return') ?? [0.7, 1.015, 0.79]
+  const retX = barX - barSize[0] / 2 + ret[0] / 2
+  const retZ = barZ + barSize[2] / 2 + ret[2] / 2 - 0.06
+  prop('bay_return', retX, y, retZ, 0, false)
+  solid(retX, retZ, ret[0] * 0.92, ret[2] * 0.88, y, y + ret[1] * 0.92)
+  const cask = sized('bay_cask') ?? [0.63, 0.67, 0.54]
+  for (const cx of [barX - 0.15, barX + 0.72]) {
+    prop('bay_cask', cx, y, barNorth + cask[0] / 2 - 0.02, -Math.PI / 2, true)
+  }
+  prop('bay_ledger_open', barX - 2.15, top, barZ + 0.08, 0.2)
+  scaled('crate', barX - 1.55, top, barZ - 0.08, 0.22)
+  prop('bay_key', barX - 2.35, top, barZ + 0.22, 0.6)
+  hang('bay_key', west + 0.06, y + 1.55, wallZ + 0.55, Math.PI / 2)
+  prop('bay_pitcher', barX - 0.35, top, barZ + 0.12, 0.4)
+  prop('bay_tankard', barX - 0.05, top, barZ + 0.22, 0.2)
+  prop('bay_tankard', barX + 0.22, top, barZ + 0.16, 1.1)
+  prop('bay_tankard', barX + 0.42, top, barZ + 0.24, 0.5)
+  prop('bay_board', barX + 1.55, top, barZ + 0.05, 0.3)
+  prop('bread', barX + 1.95, top, barZ + 0.12, 0.4)
+  prop('bay_towel', barX + 1.15, top + 0.02, barZ - 0.05, 0.8)
+  prop('bowl', barX + 2.15, top, barZ - 0.12, 0.5)
+  prop('bay_jug', barX + 2.4, top, barZ + 0.16, 0.3)
+  for (const [sx, sz] of [[-1.3, 0.34], [0.2, 0.36], [1.5, 0.32]] as const) {
+    prop('stool', barX + sx, y, barZ + barSize[2] / 2 + sz, 0.2)
+  }
+
+  prop('bay_cookfire', 10.05, y, north + 0.42, 0, true)
+  glow(10.05, y + 0.35, north + 0.55)
+  chimney(b, 10.05, north - 0.18)
+  prop('bay_logs', 11.15, y, 7.55, 0.4, true)
+  table(12.35, y, 7.2, 1.35, 0.62)
+  prop('bay_board', 12.15, y + TABLE_TOP, 7.15, 0.2)
+  prop('bay_jug', 12.7, y + TABLE_TOP, 7.28, 0.5)
+  prop('bread', 12.45, y + TABLE_TOP, 7.35, 0.3)
+  hang('herb_bundle', 12.35, y + 2.15, north + 0.08, 0.2)
+  prop('bay_flour', 8.95, y, 7.85, 0.3, true)
+  prop('bay_tub', 16.55, y, 7.25, 0.4, true)
+  kitProp('barrel', 16.15, y, 7.85, 0.5, true)
+  hang('bay_towel', 16.7, y + 1.45, 6.85, 0.4)
+  const shelf = sized('shelf')
+  if (shelf) {
+    place('shelf', west + 0.2, y + shelf[1] / 2, 7.55, 1.3, shelf[1], 0.32, { ry: Math.PI / 2 }, 'none')
+    solid(west + 0.12, 7.55, 0.16, 1.15, y + 0.35, y + shelf[1] * 0.9)
+    prop('bay_tankard', west + 0.16, y + SHELF_BOARDS[1], 7.25, 0.4)
+    prop('bay_tankard', west + 0.16, y + SHELF_BOARDS[1], 7.6, 1.0)
+    prop('bay_tankard', west + 0.16, y + SHELF_BOARDS[0], 7.85, 0.3)
+    prop('bowl', west + 0.16, y + SHELF_BOARDS[0], 7.3)
+  }
+  prop('kettle', 10.7, y + 0.9, 7.15, 0.8)
+
+  const loftZ = 13.42
+  fillRun(8.5, 10.55, loftZ, up, 'x')
+  fillRun(11.73, 16.52, loftZ, up, 'x')
+  fillRun(17.7, 21.55, loftZ, up, 'x')
+  fillRun(loftZ + 0.2, 19.45, 14.9, up, 'z')
+  spanSolid(8.5, 10.55, loftZ, up, ceil, 'x')
+  spanSolid(11.73, 16.52, loftZ, up, ceil, 'x')
+  spanSolid(17.7, 21.55, loftZ, up, ceil, 'x')
+  spanSolid(loftZ + 0.2, 19.45, 14.9, up, ceil, 'z')
+  trimRun(8.5, 10.55, loftZ, up, ceil, 'x')
+  trimRun(11.73, 16.52, loftZ, up, ceil, 'x')
+  trimRun(17.7, 21.55, loftZ, up, ceil, 'x')
+  trimRun(loftZ + 0.2, 19.45, 14.9, up, ceil, 'z')
+  leafDoor('inn:bed-west:1', 1, 10.55, 11.73, loftZ, up, ceil, -1)
+  leafDoor('inn:bed-east:1', 1, 16.52, 17.7, loftZ, up, ceil, -1)
+  solid(15.15, 19.38, 0.55, 0.42, up, ceil)
+  place('wall_plaster_c059', 15.15, up + 1.56, 19.38, 0.55, 3.08, 0.4, {}, 'none')
+  place('plank', 15.15, up + 1.56, 19.2, 0.12, 3.05, 0.08, {}, 'none')
+  place('plank', 15.15, up + 1.56, 19.56, 0.12, 3.05, 0.08, {}, 'none')
+
+  const board = y + (sized('dining')?.[1] ?? 0.75)
+  prop('dining', 12.2, y, 16.75, 0.05, true)
+  prop('bay_runner', 12.2, board, 16.75, 0.08)
+  prop('bay_board', 11.95, board, 16.85, 0.35)
+  prop('bowl', 12.55, board, 16.62, 0.2)
+  prop('bay_spill', 12.45, y, 16.15)
+  prop('chair', 12.55, y, 16.05, Math.PI)
+  prop('bay_chair_down', 13.45, y, 15.25, Math.PI)
+  prop('bay_splinters', 11.15, y, 18.55, 0.4)
+  place('bowl', 11.35, y + 0.12, 18.35, 0.24, 0.08, 0.24, { rx: 1.2, ry: 0.4 }, 'none')
+  prop('dining', 17.25, y, 17.35, 0.2, true)
+  prop('bay_tankard', 17.0, board, 17.25, 0.4)
+  prop('bay_tankard', 17.45, board, 17.45, 1.2)
+  prop('book', 17.2, board, 17.55, 0.6)
+  prop('bay_token', 17.45, board, 17.15, 0.2)
+  prop('chair', 17.25, y, 16.7, Math.PI)
+  prop('hearth', 15.15, y, south - 0.28, Math.PI, true)
+  prop('kettle', 15.15, y + 0.16, south - 0.85, 0.6)
+  glow(15.15, y + 0.45, south - 0.7)
+  chimney(b, 15.15, south + 0.15)
+  prop('bay_settle', east - 0.42, y, 16.2, -Math.PI / 2, true)
+  prop('bay_boots', east - 1.05, y, 16.55, 0.3)
+  hang('pegs', east - 0.02, y + 1.72, 17.55, -Math.PI / 2)
+  hang('bay_wetcloak', east - 0.04, y + 1.7, 17.55, -Math.PI / 2)
+  prop('bay_bag', east - 0.35, y, 18.35, 0.8)
+  prop('rug', 12.2, y + 0.02, 16.85)
+  scaled('lantern', 14.6, y + 1.55, 15.6, 0.45)
+  glow(14.6, y + 1.85, 15.6)
+
+  prop('bedstead', 11.7, up, 16.7, 0, true)
+  hang('bay_curtain', 11.7, up + 2.05, 17.35, 0.15)
+  prop('bay_pot', 12.25, up, 17.15, 0.4)
+  table(12.35, up, 18.55, 0.7, 0.48)
+  prop('book', 12.3, up + TABLE_TOP, 18.5, 0.3)
+  prop('candle', 12.55, up + TABLE_TOP, 18.62)
+  prop('chest', 9.35, up, 18.15, 0.2, true)
+  prop('washstand', 13.45, up, 15.35, Math.PI, true)
+  const stand = up + (sized('washstand')?.[1] ?? 0.82)
+  prop('bay_jug', 13.32, stand, 15.28, 0.4)
+  hang('bay_towel', 13.62, stand + 0.02, 15.22, 0.3)
+  scaled('lantern', 12.4, up + 1.35, 15.2, 0.42)
+  glow(12.4, up + 1.55, 15.2)
+
+  prop('bed_slept', 18.15, up, 17.15, 0.15, true)
+  const quilt = sized('bay_quilt')
+  if (quilt) place('bay_quilt', 18.55, up + quilt[1] / 2, 16.9, quilt[0], quilt[1], quilt[2], { ry: 0.4 }, 'none')
+  prop('bay_bag_open', 19.55, up, 16.05, 0.7)
+  prop('bay_bag', 19.15, up, 15.7, 1.2)
+  hang('pegs', east - 0.04, up + 1.6, 16.4, -Math.PI / 2)
+  prop('washstand', 16.35, up, 18.45, Math.PI, true)
+  prop('bay_jug', 16.22, stand, 18.38, 0.5)
+  prop('bay_token', 16.5, stand, 18.5, 0.3)
+  prop('bay_pot', 18.55, up, 17.85, 1.1)
+  scaled('lantern', 17.2, up + 1.35, 15.15, 0.42)
+  glow(17.2, up + 1.55, 15.15)
+
+  prop('chest', 12.05, up, 8.05, 0.15, true)
+  prop('bay_cloth', 12.05, up + 0.72, 7.95, 0.2)
+  prop('bay_cloth', 11.85, up + 0.78, 8.15, 0.8)
+  bench(16.35, up, 7.2, 0)
+  solid(16.35, 7.2, 1.2, 0.4, up, up + 0.45)
+  prop('bay_cloth', 16.15, up + 0.78, 7.2, 0.3)
+  prop('bay_cloth', 16.55, up + 0.82, 7.28, 1.0)
+  scaled('lantern', 15.2, up + 1.45, 11.15, 0.4)
+  glow(15.2, up + 1.7, 11.15)
+
+  const gy = groundY(7.2, 13)
+  place('bay_plinth', 7.72, gy + 0.05, 13, 1.35, 0.08, 0.55, {}, 'none')
+  const sign = sized('bay_sign')
+  if (sign) {
+    const reach = sign[2] / 2 + 0.06
+    place('bay_sign', 8 - reach, y + 2.55, 13, sign[0], sign[1], sign[2], { ry: Math.PI / 2 }, 'none')
+  }
+  bench(6.7, gy, 15.15, Math.PI / 2)
+  solid(6.7, 15.15, 0.45, 1.3, gy, gy + 0.5)
+  place('post', 6.45, gy + 0.7, 11.15, 0.16, 1.35, 0.16, {}, 'none')
+  solid(6.45, 11.15, 0.22, 0.22, gy, gy + 1.35)
+
+  const shut = sized('bay_shutter_split')
+  if (shut) place('bay_shutter_split', 22.14, y + 1.75, 10.35, shut[0], shut[1], shut[2], { ry: Math.PI / 2, rz: 0.22 }, 'none')
+  const scorch = sized('bay_scorch')
+  if (scorch) place('bay_scorch', 22.08, y + 1.7, 10.35, scorch[0], scorch[1], scorch[2], { ry: Math.PI / 2 }, 'none')
+  prop('bay_splinters', 22.4, y, 10.05, 0.6)
+  prop('bay_splinters', 22.55, y, 9.7, 1.4)
+  prop('bay_logs', 24.7, groundY(24.7, 7.7), 7.7, 0.3, true)
+  prop('bay_cask', 25.7, groundY(25.7, 7.55), 7.55, 0.8, true)
+  for (const [sx, sz] of [[23.3, 12.4], [23.3, 11.1], [24.4, 10.45], [25.6, 10.45], [26.5, 10.45]] as const) {
+    place('bay_plinth', sx, groundY(sx, sz) + 0.04, sz, 0.62, 0.06, 0.4, { ry: sx * 0.2 }, 'none')
+  }
+  sprout('grass', 28.6, 7.6, 0.8, 0.4)
+  sprout('grass', 24.2, 7.15, 0.7, 1.1)
+  sprout('grass', 28.2, 10.8, 0.75, 0.2)
+  const screenY = groundY(26.5, 11.45)
+  place('plank', 26.7, screenY + 0.7, 11.45, 4.8, 0.9, 0.08, {}, 'none')
+  place('post', 24.35, screenY + 0.75, 11.45, 0.14, 1.5, 0.14, {}, 'none')
+  place('post', 29.05, screenY + 0.75, 11.45, 0.14, 1.5, 0.14, {}, 'none')
+  solid(26.7, 11.45, 4.8, 0.14, screenY, screenY + 1.15)
+
+  const privy = sized('bay_privy')
+  if (privy) {
+    const px = 27.05
+    const pz = 8.7
+    const py = groundY(px, pz)
+    prop('bay_privy', px, py, pz, 0, false)
+    const southFace = pz + privy[2] / 2
+    const northFace = pz - privy[2] / 2
+    const westFace = px - privy[0] / 2
+    const eastFace = px + privy[0] / 2
+    const head = py + 2.15
+    solid(px, northFace + 0.08, privy[0] * 0.9, 0.14, py, head)
+    solid(westFace + 0.08, pz, 0.14, privy[2] * 0.82, py, head)
+    solid(eastFace - 0.08, pz, 0.14, privy[2] * 0.82, py, head)
+    const gap = 1.18
+    const jamb = (privy[0] * 0.9 - gap) / 2
+    solid(px - (gap + jamb) / 2, southFace - 0.08, jamb, 0.16, py, head)
+    solid(px + (gap + jamb) / 2, southFace - 0.08, jamb, 0.16, py, head)
+    solid(px, southFace - 0.08, gap, 0.16, py + 2.05, head)
+    solid(px, pz - 0.05, 0.5, 0.32, py, py + 0.46)
+    INTERIOR_LEAVES.push({ id: 'inn:privy:0', floor: 0, hx: px - gap / 2 + 0.02, hy: py, hz: southFace - 0.1, swing: -1 })
+  }
+}
+
 function furnish(b: Building) {
   const y = b.y
   const up = y + b.storey
@@ -1431,85 +1737,7 @@ function furnish(b: Building) {
     prop('candle', -10.8, up + TABLE_TOP, 15.0)
     bench(-8.6, up, 10.6, Math.PI / 2)
   } else if (b.id === 'inn') {
-    // Public room. West–east passage stays on z=13. Supper is south of it,
-    // the bar is north, and the dogleg stays in the north-east corner.
-    const east = b.x1 - THICK
-    const west = b.x0 + THICK
-    const south = b.z1 - THICK
-    const barSize = sized('bay_bar') ?? [2.56, 1.02, 0.7]
-    const barDepth = barSize[2]
-    const barLen = barSize[0]
-    const barH = barSize[1]
-    const barBack = west + 1.05
-    const barX = barBack + barDepth / 2
-    const barZ = 10.25
-    prop('bay_bar', barX, y, barZ, Math.PI / 2, false)
-    solid(barX, barZ, barDepth * 0.92, barLen * 0.9, y, y + barH * 0.94)
-    const shelfRun = 1.7
-    const shelfD = 0.26
-    const shelfX = west + shelfD / 2
-    const shelf = sized('shelf')
-    if (shelf) {
-      place('shelf', shelfX, y + shelf[1] / 2, barZ + 0.15, shelfRun, shelf[1], shelfD, { ry: Math.PI / 2 }, 'none')
-      solid(west + 0.08, barZ + 0.15, 0.16, shelfRun * 0.85, y + 0.9, y + shelf[1] * 0.92)
-      for (const [dz, yaw] of [[-0.45, 0.4], [-0.15, 1.1], [0.15, 0.2], [0.45, 0.8]] as const) {
-        prop('bay_tankard', shelfX + 0.04, y + SHELF_BOARDS[1], barZ + 0.15 + dz, yaw)
-      }
-    }
-    const top = y + barH
-    prop('bay_tankard', barX + 0.08, top, barZ + 0.72, 0.4)
-    prop('bay_tankard', barX + 0.1, top, barZ + 0.42, 1.2)
-    prop('bay_tankard', barX - 0.02, top, barZ + 0.55, 0.2)
-    prop('bay_pitcher', barX + 0.06, top, barZ + 0.15, 0.8)
-    prop('bay_cloth', barX + 0.12, top, barZ - 0.15, 0.4)
-    prop('bay_ledger', barX + 0.02, top, barZ - 0.72, 0.2)
-    prop('stool', barX + barDepth / 2 + 0.38, y, barZ + 0.35, 0.2)
-    prop('stool', barX + barDepth / 2 + 0.38, y, barZ - 0.35, -0.3)
-    prop('bay_settle', east - 0.42, y, 16.15, -Math.PI / 2, true)
-    prop('bay_boots', east - 1.05, y, 16.15, 0.3)
-    hang('pegs', east - 0.02, y + 1.72, 17.55, -Math.PI / 2)
-    hang('bay_wetcloak', east - 0.04, y + 1.7, 17.55, -Math.PI / 2)
-    prop('bay_bracket', east - 0.04, y + 1.85, 16.15, -Math.PI / 2)
-    kitProp('lantern', east - 0.28, y + 1.72, 16.15)
-    glow(east - 0.42, y + 1.85, 16.15)
-    hang('bay_key', east - 0.03, y + 1.42, 14.7, -Math.PI / 2)
-    prop('hearth', 15.15, y, south - 0.28, Math.PI, true)
-    prop('kettle', 15.15, y + 0.16, south - 0.85, 0.6)
-    glow(15.15, y + 0.55, south - 0.7)
-    chimney(b, 15.15, south + 0.15)
-    const board = y + (sized('dining')?.[1] ?? 0.75)
-    // The market chest sits at (14, 16). The supper stays west of it.
-    prop('dining', 12.35, y, 16.85, 0, true)
-    prop('bay_runner', 12.35, board, 16.85, 0.1)
-    prop('bay_board', 12.05, board, 16.95, 0.4)
-    prop('bowl', 12.75, board, 16.72, 0.2)
-    prop('chair', 12.9, y, 16.05, Math.PI)
-    prop('dining', 16.7, y, 17.45, 0.15, true)
-    prop('bowl', 16.4, board, 17.35)
-    prop('bread', 17.0, board, 17.55, 0.5)
-    prop('chair', 16.7, y, 16.65, Math.PI)
-    prop('wallbench', 17.9, y, 18.55, Math.PI, true)
-    prop('rug', 16.6, y + 0.02, 17.5)
-    const side = up + (sized('table')?.[1] ?? TABLE_TOP)
-    const stand = up + (sized('washstand')?.[1] ?? 0.9)
-    prop('bedstead', 11.5, up, 16.85, 0, true)
-    table(13.05, up, 16.55, 0.52, 0.4)
-    prop('candle', 13.05, side, 16.45)
-    prop('books', 13.05, side, 16.75, 0.3)
-    glow(13.05, up + 1.2, 16.5)
-    prop('bed_slept', 16.35, up, 16.7, Math.PI, true)
-    prop('bay_bag', 16.85, up, 15.55, 0.6)
-    table(16.35, up, 15.15, 0.52, 0.4)
-    prop('candle', 16.45, side, 15.15)
-    prop('book', 16.15, side, 15.15, 0.4)
-    prop('washstand', 14.0, up, 18.85, Math.PI, true)
-    prop('bay_jug', 13.82, stand, 18.78, 0.4)
-    hang('bay_towel', 14.28, stand + 0.02, 18.72, 0.2)
-    prop('chest', 10.2, up, 18.35, 0.3, true)
-    prop('bay_chain', 14.2, up + 2.35, 13.4)
-    kitProp('lantern', 14.2, up + 1.7, 13.4)
-    glow(14.2, up + 1.85, 13.4)
-    prop('rug', 14.0, up + 0.02, 16.4)
+    furnishInn(b, y, up)
   } else if (b.id === 'bakery') {
     prop('oven', -14.8, y, 24.85, 0, true)
     glow(-14.8, y + 0.55, 25.35)
@@ -2060,6 +2288,7 @@ function buildVillage() {
   for (const [id, side] of Object.entries(streetSide)) {
     const entrance = ENTRANCES.find((item) => item.building === id && item.side === side)
     const host = BUILDINGS.find((item) => item.id === id)
+    if (id === 'inn') continue
     const signId = streetSign[id]
     const sign = sized(signId)
     if (!entrance || !sign || !host) continue
@@ -2628,6 +2857,21 @@ function buildDoorSpecs() {
       hz,
       closed,
       open: closed + swing * SWING,
+      width: LEAF_W,
+      height: LEAF_H,
+      thick: LEAF_T,
+    })
+  }
+  for (const leaf of INTERIOR_LEAVES) {
+    DOOR_SPECS.push({
+      id: leaf.id,
+      building: 'inn',
+      floor: leaf.floor,
+      hx: leaf.hx,
+      hy: leaf.hy,
+      hz: leaf.hz,
+      closed: 0,
+      open: leaf.swing * SWING,
       width: LEAF_W,
       height: LEAF_H,
       thick: LEAF_T,
