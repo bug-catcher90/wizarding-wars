@@ -1,0 +1,47 @@
+{
+  "sha": "237b004c07ab81c44a74be40efe6bffdd98d4d43",
+  "fov": 45,
+  "quality": "medium",
+  "exposure": 1.05,
+  "sun": "fixed relative to the camera; there is no day clock",
+  "viewport": "1280x720",
+  "camera": "third-person gameplay camera",
+  "perf": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "width": 1280,
+    "height": 720,
+    "actors": 16,
+    "frames": [
+      {
+        "label": "market",
+        "drawsPerFrame": 863,
+        "trisPerFrame": 707982,
+        "frameMs": {
+          "min": 2067.399999976158,
+          "p50": 2858.399999976158,
+          "p90": 4020.699999988079,
+          "max": 5257.300000011921
+        }
+      },
+      {
+        "label": "apothecary",
+        "drawsPerFrame": 341,
+        "trisPerFrame": 260321,
+        "frameMs": {
+          "min": 1396.699999988079,
+          "p50": 1779.5999999642372,
+          "p90": 2518.600000023842,
+          "max": 2836.699999988079
+        }
+      }
+    ],
+    "simMs": {
+      "n": 12,
+      "p50": 2,
+      "p90": 2.600000023841858,
+      "mean": 2.1999999980131784
+    }
+  },
+  "capturedAt": "2026-12-09T10:56:20.174Z"
+}

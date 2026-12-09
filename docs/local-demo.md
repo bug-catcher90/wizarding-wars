@@ -20,11 +20,11 @@ The market street and the apothecary are the dressed benchmark, and the same pie
 
 ## Checks
 
-`npx tsc -b` passes. `npx tsx --test` passes 54 tests, including held flicker fire, charged astral release, reserve-limited reload, two-wand assignment, save migration, health kept on delivery, thin-wall sweeps, the cloister camera, and hinged doors on both wall axes.
+`npx tsc -b` passes. `npx tsx --test` passes 58 tests, including the instance-fit regression, the terrain seal under enclosed floors, held flicker fire, charged astral release, reserve-limited reload, two-wand assignment, save migration, health kept on delivery, thin-wall sweeps, the cloister camera, and hinged doors on both wall axes.
 
-A 16-actor match stepped for 120 frames at 60 Hz took 93 ms in Node, about 0.78 ms per step. In headless Chrome on this VM the renderer reported WebKit WebGL through SwiftShader, at 1280×720. A draw counter on the market view, sampled across two frames, recorded 1,864 draws and about 2.37 million triangles. That is the software path. A desktop GPU was not available here, so 60 fps on hardware is unverified. Quality presets change pixel ratio, shadow map size, whether shadows cast, and how many trees, shrubs, and grass cards are kept.
+The current profile is in `docs/bellhollow/house-pass/capture.json`, taken on SwiftShader at 1280×720 with 16 local actors, FOV 45, and the medium preset. A market frame drew 863 calls and 707,982 triangles. The apothecary interior drew 341 calls and 260,321 triangles. Median frame time was 2.86 s on the market and 1.78 s indoors. Median simulation time inside those frames was 2.0 ms. A desktop GPU was not available here, so 60 fps on hardware is unverified. Quality presets change pixel ratio, shadow map size, whether shadows cast, and how many trees, shrubs, and grass cards are kept.
 
-The street horizon camera looks between the market roofs at several ridges of different height and distance. Those meshes sit outside the playable bound and do not collide. Shutters sit on either side of the arched windows. Stair flights use the measured treads, a riser, and railing segments scaled along the rail’s long axis.
+The street horizon camera looks between the market roofs at several ridges of different height and distance. Those meshes sit outside the playable bound and do not collide. Shutters sit on either side of the arched windows. Indoor stairs are timber doglegs driven by one flight description for the mesh, the climb solids, and the loft hole.
 
 ## Still open
 
