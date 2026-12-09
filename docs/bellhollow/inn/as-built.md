@@ -16,7 +16,7 @@ Arrival is the existing top tread near (19.28, 10.52). The gallery is north of z
 
 ## Yard
 
-The east door is the way from either chamber to the yard. The privy is centred at (27.05, 8.7), north of the market road (z ≈ 16). Its door is `inn:privy:0` and opens south onto the apron. A timber screen at z = 11.45 runs from x = 24.3 to 29.1, so the path from the east door goes around the screen’s west end near x = 23.4, then east along z ≈ 10.5. Split logs and an empty cask sit north of that path. The struck shutter, the scorch, and the fallen splinters are on the east wall at z ≈ 10.35. The west frontage, readable from down the market, is a guest-floor gable (`bay_gable`) on the wall head, an oak canopy with oxblood fascia (`bay_porch`) over the door, a worn threshold (`bay_step`) and a few loose cobble pads, a bench, and a hitching post. The two-sided oxblood bell board (`bay_sign`) projects west of the wall at z = 10.45, faces north and south along the street, and carries a brass bell. The canopy posts are thin dressing and do not collide, so the market sprint along the west wall stays clear.
+The east door is the way from either chamber to the yard. The privy is centred at (27.05, 8.7), north of the market road (z ≈ 16). Its door is `inn:privy:0` and opens south onto the apron. A timber screen at z = 11.45 runs from x = 24.3 to 29.1, so the path from the east door goes around the screen’s west end near x = 23.4, then east along z ≈ 10.5. Split logs and an empty cask sit north of that path. The east-wall strike is the ground-floor bay at z = 15, south of the door and clear of the stair. `bay_breach` is that bay’s own plaster and timber with one hole through the thickness. A chest-high shot passes. A walking body does not. The old scorch decal and the split shutter at z ≈ 10.35 are gone. The west frontage, readable from down the market, is a guest-floor gable (`bay_gable`) on the wall head, an oak canopy with oxblood fascia (`bay_porch`) over the door, a worn threshold (`bay_step`) and a few loose cobble pads, a bench, and a hitching post. The two-sided oxblood bell board (`bay_sign`) projects west of the wall at z = 10.45, faces north and south along the street, and carries a brass bell. The canopy posts are thin dressing and do not collide, so the market sprint along the west wall stays clear.
 
 ## Deviations from the sheets
 
@@ -29,3 +29,13 @@ The east door is the way from either chamber to the yard. The privy is centred a
 - Ground-floor partition collision stops 6 cm below the loft so the gallery is not walled off by the kitchen.
 - The privy is sized to the exported mesh and a 1.18 m door, centred at (27.05, 8.7), rather than filling the sheet’s 26–28 by 8–10 box.
 - The old `sign_inn` board faced the wall. The inn now uses `bay_sign`, turned toward the market.
+
+## Dressing
+
+Lights are per fixture. Other valley lamps still omit intensity and distance and keep the shared default (7, 14, `#ffc48a`). Inn candles are small warm pools (`#ffc27a`, about 2–3, reach about 3–5). The hearth is broader and lower (`#ff9448`, 4.6, 8.2). The porch cresset is `#ffb060`, 5.5, 8.5. The breach carries a cool edge (`#9eb4c8`, 1.4, 4.2). Two bar tapers share one light. The east bedroom wick is spent and has no light.
+
+The cresset is an iron plate, arm, and basket on the market side of the west door. Wall candles are bolted plates with a drip pan. The stair turn uses one. A chamberstick sits on the west bedroom table. The working end of the bar has two uneven tapers.
+
+The ferrymaster panel hangs over the east settle. A river panel is on the west wall between the door and the south window, which is the picture in the saved west-door camera. A smaller bridge panel is on the east wall by the stair. The keeper’s plate shelf is on the kitchen’s west wall, with a gap in the plates. Curtains are on a rod with rings: a tied panel at the public west window, a pair in the west bedroom, a shorter mended panel in the east bedroom, a half curtain in the kitchen, and a torn panel beside the breach. The mirror is over the west-room washstand.
+
+The market gable is the existing projection with a settled ridge, one eave lifted, and a knee brace. The sign hangs on a curved bracket. A curved bressummer sits over the hearth. The breach plaster is the village wall material with a grid cut out, so the diagonal sheathing matches the bays beside it. Short charred sticks stop inside the hole. They do not bar it. Rubble and one knocked chair lie inside.

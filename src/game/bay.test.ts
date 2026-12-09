@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Matrix4, Vector3 } from 'three'
 import { BAY, BAY_DOOR, BAY_WINDOW } from '../data/bayManifest.ts'
-import { BUILDINGS, INSTANCES, STAIR_PLANS, beamPose } from '../data/valley.ts'
+import { BUILDINGS, INSTANCES, LIGHTS, STAIR_PLANS, beamPose } from '../data/valley.ts'
 import { shotBlocked } from '../data/map.ts'
 import { composeInstance } from './scene/instanceFit.ts'
 import { CAMERA_NEAR, pullCamera } from './cameraRig.ts'
@@ -124,4 +124,37 @@ test('sandbox starts at the inn door and the bar passage is open', () => {
   engine.inputKey('KeyW', false)
   assert.ok(engine.player.x > 16, `passage stopped at ${engine.player.x.toFixed(2)},${engine.player.z.toFixed(2)}`)
   assert.ok(engine.player.airY > inn.y - 0.05)
+})
+
+test('the east-yard strike is a hole a spell can use and a body cannot', () => {
+  const inn = BUILDINGS.find((item) => item.id === 'inn')!
+  const x = inn.x1 - 0.203
+  const chest = inn.y + 1.4
+  assert.equal(INSTANCES.some((item) => item.asset === 'bay_scorch'), false)
+  assert.ok(INSTANCES.some((item) => item.asset === 'bay_breach'))
+  assert.equal(shotBlocked(x, 15, chest), false, 'chest shot through the breach')
+  assert.equal(shotBlocked(x, 15, inn.y + 0.45), true, 'sill')
+  assert.equal(shotBlocked(x, 14.2, chest), true, 'jamb')
+  assert.equal(shotBlocked(x, 15, inn.y + 2.4), true, 'lintel')
+  assert.equal(shotBlocked(x, 15, inn.y + 3.125 + 1.4), true, 'upstairs wall')
+  const cool = LIGHTS.find((lamp) => lamp.color === '#9eb4c8')
+  assert.ok(cool && (cool.distance ?? 14) < 8)
+  const street = LIGHTS.find((lamp) => Math.abs(lamp.x - 108) < 0.1)
+  assert.equal(street?.intensity, undefined)
+  const body = new GameEngine({
+    playerName: 'Adept',
+    archetypeId: 'cinder-warden',
+    teamId: 'vesperlyn',
+    serverId: 'practice',
+    mode: 'sandbox',
+  })
+  body.player.x = 20.2
+  body.player.z = 15
+  body.player.airY = inn.y + 0.02
+  body.player.vy = 0
+  body.cameraYaw = Math.PI / 2
+  body.inputKey('KeyW', true)
+  for (let i = 0; i < 150; i++) body.step(1 / 60)
+  body.inputKey('KeyW', false)
+  assert.ok(body.player.x < inn.x1 - 0.35, `body left through the breach at ${body.player.x.toFixed(2)}`)
 })

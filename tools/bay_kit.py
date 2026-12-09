@@ -880,6 +880,10 @@ def build():
     with open(path, encoding="utf-8") as handle:
         exec(compile(handle.read(), path, "exec"), globals())
     build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxblood)
+    dress_path = os.path.join(os.path.dirname(__file__), "bay_dressing.py")
+    with open(dress_path, encoding="utf-8") as handle:
+        exec(compile(handle.read(), dress_path, "exec"), globals())
+    build_inn_dressing(oak, timber, stone, iron, linen, clay, pewter, brass, oxblood)
     del crust
 
 

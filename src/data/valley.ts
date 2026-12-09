@@ -247,7 +247,16 @@ export const BUILDINGS: Building[] = []
 export const PROPS: Prop[] = []
 export const INSTANCES: Instance[] = []
 export const BELLHOLLOW_SOLIDS: Collider[] = []
-export const LIGHTS: Array<[number, number, number]> = []
+export type ValleyLight = {
+  x: number
+  y: number
+  z: number
+  /** Omitted lights keep the valley default: warm, intensity 7, reach 14. */
+  color?: string
+  intensity?: number
+  distance?: number
+}
+export const LIGHTS: ValleyLight[] = []
 export const BRIDGES: Bridge[] = []
 
 function solid(x: number, z: number, w: number, d: number, base: number, h: number, extra?: Partial<Collider>) {
@@ -558,7 +567,7 @@ type Hole = { cx: number; cz: number; hw: number; hd: number }
 type Slot = {
   center: number
   span: number
-  kind: 'door' | 'passage' | 'window'
+  kind: 'door' | 'passage' | 'window' | 'breach'
   clear: number
   spring: number
   open: boolean
@@ -636,7 +645,7 @@ type Opening = {
   right: number
   center: number
   span: number
-  kind: 'door' | 'passage' | 'window'
+  kind: 'door' | 'passage' | 'window' | 'breach'
   clear: number
   spring: number
   open: boolean
@@ -776,6 +785,22 @@ function assembleSide(
       floors: null,
     })
   }
+  // One spell strike, ground floor only, south of the east door and clear of the stair.
+  if (facade === 'inn' && side === 'e') {
+    const at = 15
+    openings.push({
+      left: at - BAY / 2,
+      right: at + BAY / 2,
+      center: at,
+      span: BAY,
+      kind: 'breach',
+      clear: 0.48,
+      spring: 1.78,
+      open: true,
+      asset: 'bay_breach',
+      floors: new Set([0]),
+    })
+  }
   const role = (opening: Opening, floor: number): 'hole' | 'window' | 'wall' => {
     if (opening.floors === null) return 'window'
     if (opening.floors.has(floor)) return 'hole'
@@ -790,7 +815,7 @@ function assembleSide(
   const winFrame = finish === 'stone' ? 'bay_win_stone' : finish === 'timber' ? 'bay_win_timber' : 'bay_win_oak'
   const slots: Slot[] = []
   for (const opening of openings) {
-    if (!opening.floors || opening.kind === 'window') continue
+    if (!opening.floors || opening.kind === 'window' || opening.kind === 'breach') continue
     for (const floor of opening.floors) {
       slots.push({
         center: opening.center,
@@ -814,6 +839,17 @@ function assembleSide(
       const x = axis === 'z' ? fixed : opening.center
       const z = axis === 'z' ? opening.center : fixed
       if (use === 'hole') {
+        if (opening.kind === 'breach') {
+          const breach = sized('bay_breach')
+          if (breach) place('bay_breach', x, bottom + breach[1] / 2, z, breach[0], breach[1], breach[2], { ry: yaw }, 'none')
+          bayBox(opening.center, fixed, axis, opening.clear, bottom, bottom + 1.02)
+          openingCollision(opening.center, fixed, axis, opening.span, opening.clear, 1.78, bottom, top, false)
+          if (floor === 0 && KIT.foundation) {
+            const skirt = KIT.foundation.size
+            putModule('foundation', opening.center, fixed, axis, bottom - skirt[1] + 0.05, yaw)
+          }
+          continue
+        }
         putModule(opening.asset, opening.center, fixed, axis, bottom, yaw)
         openingCollision(opening.center, fixed, axis, opening.span, opening.clear, opening.spring, bottom, top, false)
         if (opening.kind === 'door' && !opening.open) {
@@ -1279,7 +1315,7 @@ function lamp(x: number, z: number, y: number) {
   place('post', x, y + post[1] / 2, z, post[0], post[1], post[2], {}, 'none')
   place('lantern', x, y + post[1] + lantern[1] / 2, z, lantern[0], lantern[1], lantern[2], {}, 'none')
   PROPS.push({ k: 'glow', x, y: y + post[1], z, sx: lantern[0], sy: lantern[1], sz: lantern[2], draw: false })
-  LIGHTS.push([x, y + post[1] - 0.2, z])
+  LIGHTS.push({ x, y: y + post[1] - 0.2, z })
 }
 
 function nearDoor(x: number, z: number) {
@@ -1378,8 +1414,8 @@ function stock(x: number, y: number, z: number, n: number, along: 'x' | 'z', spa
   }
 }
 
-function glow(x: number, y: number, z: number) {
-  LIGHTS.push([x, y, z])
+function glow(x: number, y: number, z: number, light?: Partial<ValleyLight>) {
+  LIGHTS.push({ x, y, z, ...light })
 }
 
 function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
@@ -1480,6 +1516,8 @@ function furnishInn(b: Building, y: number, up: number) {
   const barZ = barNorth + barSize[2] / 2
   const top = y + barSize[1]
 
+  const lampAt = (x: number, ly: number, z: number, color: string, intensity: number, distance: number) =>
+    glow(x, ly, z, { color, intensity, distance })
   const groundTop = up - 0.06
   fillRun(8.5, 13.05, wallZ, y, 'x')
   fillRun(13.97, 15.12, wallZ, y, 'x')
@@ -1549,11 +1587,15 @@ function furnishInn(b: Building, y: number, up: number) {
     prop('bay_bowl', bx - 0.7, y + 1.35, shelfZ, 0.8)
     prop('bay_pitcher', bx - 0.15, y + 1.35, shelfZ, 0.2)
   }
-  scaled('lantern', 8.7, y + 2.35, wallSouth + 0.55, 0.38)
-  glow(8.7, y + 2.55, wallSouth + 0.55)
+  const taper = sized('bay_taper')
+  if (taper) {
+    prop('bay_taper', barX - 2.05, top, barZ + 0.04, 0.3)
+    place('bay_taper', barX - 1.58, top + (taper[1] * 0.78) / 2, barZ - 0.06, taper[0] * 0.9, taper[1] * 0.78, taper[2] * 0.9, { ry: 0.6 }, 'none')
+    lampAt(barX - 1.82, top + 0.21, barZ, '#ffc27a', 2.1, 3.3)
+  }
 
   prop('bay_cookfire', 10.05, y, north + 0.42, 0, true)
-  glow(10.05, y + 0.35, north + 0.55)
+  lampAt(10.05, y + 0.32, north + 0.5, '#ff9a55', 3.2, 5.2)
   chimney(b, 10.05, north - 0.18)
   prop('bay_logs', 11.15, y, 7.55, 0.4, true)
   table(12.35, y, 7.2, 1.35, 0.62)
@@ -1617,7 +1659,9 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_tankard', 18.4, supperTop, 18.5, 0.4)
   const leafTop = y + (sized('bay_dropleaf')?.[1] ?? 0.74)
   prop('bay_dropleaf', east - 1.0, y, 14.55, -Math.PI / 2, true)
-  prop('bay_chair', east - 1.55, y, 14.55, Math.PI / 2, true)
+  prop('bay_chair_down', east - 2.15, y, 14.95, 0.8)
+  const fallen = sized('bay_bowl')
+  if (fallen) place('bay_bowl', east - 1.25, y + 0.04, 14.72, fallen[0], fallen[1], fallen[2], { rx: 1.35, ry: 0.4 }, 'none')
   prop('book', east - 1.0, leafTop, 14.55, 0.4)
   prop('bay_cupboard', 10.05, y, south - 0.42, Math.PI, true)
   prop('bay_bowl', 9.75, y + (sized('bay_cupboard')?.[1] ?? 0.9), south - 0.42, 0.2)
@@ -1626,8 +1670,10 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_splinters', 11.15, y, 18.55, 0.4)
   place('bowl', 11.35, y + 0.12, 18.35, 0.24, 0.08, 0.24, { rx: 1.2, ry: 0.4 }, 'none')
   prop('hearth', 15.15, y, south - 0.28, Math.PI, true)
+  const bress = sized('bay_bress')
+  if (bress) place('bay_bress', 15.15, y + 1.42, south - 0.62, bress[0], bress[1], bress[2], { ry: Math.PI }, 'none')
   prop('kettle', 15.15, y + 0.16, south - 0.85, 0.6)
-  glow(15.15, y + 0.45, south - 0.7)
+  lampAt(15.15, y + 0.38, south - 0.72, '#ff9448', 4.6, 8.2)
   chimney(b, 15.15, south + 0.15)
   prop('bay_settle', east - 0.42, y, 16.2, -Math.PI / 2, true)
   prop('bay_boots', east - 1.05, y, 16.55, 0.3)
@@ -1635,22 +1681,44 @@ function furnishInn(b: Building, y: number, up: number) {
   hang('bay_wetcloak', east - 0.04, y + 1.7, 17.55, -Math.PI / 2)
   prop('bay_bag', east - 0.35, y, 18.35, 0.8)
   prop('rug', 12.2, y + 0.02, 16.85)
-  scaled('lantern', 14.6, y + 1.55, 15.6, 0.45)
-  glow(14.6, y + 1.85, 15.6)
+  hang('bay_portrait', east - 0.05, y + 2.2, 16.45, -Math.PI / 2)
+  hang('bay_river', west + 0.05, y + 2.05, 15.2, Math.PI / 2)
+  hang('bay_bridge', east - 0.05, y + 1.9, 11.2, -Math.PI / 2)
+  const sconce = sized('bay_sconce')
+  if (sconce) {
+    place('bay_sconce', west + 0.1, y + 1.62, 14.2, sconce[0], sconce[1], sconce[2], { ry: Math.PI / 2 }, 'none')
+    lampAt(west + 0.16, y + 1.75, 14.2, '#ffc27a', 2.6, 4.4)
+  }
+  hang('bay_drape', west + 0.14, y + 2.48, 16.65, Math.PI / 2)
+  hang('bay_drape', 12.05, y + 2.48, south - 0.1, Math.PI)
+  hang('bay_drape', 18.35, y + 2.48, south - 0.1, Math.PI)
+  hang('bay_drape_half', 12.1, y + 2.15, north + 0.1, 0)
+  hang('bay_drape_torn', east - 0.22, y + 2.4, 15.62, -Math.PI / 2)
+  lampAt(21.55, y + 1.45, 15, '#9eb4c8', 1.4, 4.2)
+  const rubble = sized('bay_rubble')
+  if (rubble) {
+    for (const [rx, rz, yaw] of [[east - 0.55, 15.05, 0.3], [east - 0.95, 14.7, 1.1], [east - 0.42, 15.38, 2.1]] as const) {
+      place('bay_rubble', rx, y + rubble[1], rz, rubble[0] * 2.4, rubble[1] * 2.4, rubble[2] * 2.4, { ry: yaw }, 'none')
+    }
+  }
+  const plateShelf = sized('bay_shelf')
+  if (plateShelf) place('bay_shelf', west + 0.1, y + 0.72 + plateShelf[1] / 2, 9.9, plateShelf[0], plateShelf[1], plateShelf[2], { ry: Math.PI / 2 }, 'none')
 
   prop('bedstead', 11.7, up, 16.7, 0, true)
   hang('bay_curtain', 11.7, up + 2.05, 17.35, 0.15)
   prop('bay_pot', 12.25, up, 17.15, 0.4)
   table(12.35, up, 18.55, 0.7, 0.48)
   prop('book', 12.3, up + TABLE_TOP, 18.5, 0.3)
-  prop('candle', 12.55, up + TABLE_TOP, 18.62)
+  prop('bay_stick', 12.52, up + TABLE_TOP, 18.6, 0.4)
+  lampAt(12.52, up + TABLE_TOP + 0.22, 18.6, '#ffc27a', 1.8, 3.1)
   prop('chest', 9.35, up, 18.15, 0.2, true)
-  prop('washstand', 13.45, up, 15.35, Math.PI, true)
+  prop('washstand', 13.2, up, 14.2, Math.PI, true)
   const stand = up + (sized('washstand')?.[1] ?? 0.82)
-  prop('bay_jug', 13.32, stand, 15.28, 0.4)
-  hang('bay_towel', 13.62, stand + 0.02, 15.22, 0.3)
-  scaled('lantern', 12.4, up + 1.35, 15.2, 0.42)
-  glow(12.4, up + 1.55, 15.2)
+  prop('bay_jug', 13.08, stand, 14.12, 0.4)
+  hang('bay_towel', 13.38, stand + 0.02, 14.08, 0.3)
+  hang('bay_mirror', 13.2, up + 1.72, 13.7, 0)
+  hang('bay_drape', 11.55, up + 2.32, south - 0.1, Math.PI)
+  hang('bay_drape', 12.5, up + 2.32, south - 0.1, Math.PI)
 
   prop('bed_slept', 18.15, up, 17.15, 0.15, true)
   const quilt = sized('bay_quilt')
@@ -1662,8 +1730,8 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_jug', 16.22, stand, 18.38, 0.5)
   prop('bay_token', 16.5, stand, 18.5, 0.3)
   prop('bay_pot', 18.55, up, 17.85, 1.1)
-  scaled('lantern', 17.2, up + 1.35, 15.15, 0.42)
-  glow(17.2, up + 1.55, 15.15)
+  prop('bay_spent', 16.48, stand, 18.52, 0.6)
+  hang('bay_drape_short', 18.15, up + 2.05, south - 0.1, Math.PI)
 
   prop('chest', 12.05, up, 8.05, 0.15, true)
   prop('bay_cloth', 12.05, up + 0.72, 7.95, 0.2)
@@ -1672,8 +1740,10 @@ function furnishInn(b: Building, y: number, up: number) {
   solid(16.35, 7.2, 1.2, 0.4, up, up + 0.45)
   prop('bay_cloth', 16.15, up + 0.78, 7.2, 0.3)
   prop('bay_cloth', 16.55, up + 0.82, 7.28, 1.0)
-  scaled('lantern', 15.2, up + 1.45, 11.15, 0.4)
-  glow(15.2, up + 1.7, 11.15)
+  if (sconce) {
+    place('bay_sconce', 20.15, y + 2.15, north + 0.08, sconce[0], sconce[1], sconce[2], {}, 'none')
+    lampAt(20.15, y + 2.32, north + 0.16, '#ffc27a', 3.0, 4.8)
+  }
 
   const gy = groundY(7.2, 13)
   const step = sized('bay_step')
@@ -1693,9 +1763,11 @@ function furnishInn(b: Building, y: number, up: number) {
     place('bay_porch', px, gy + porch[1] / 2, 13, porch[0], porch[1], porch[2], {}, 'none')
     // The posts are thin dressing. A solid here pinches the market sprint
     // that runs along the west wall, so the canopy stays walk-through.
-    const lampX = px - porch[0] / 2 + 0.2
-    scaled('lantern', lampX, gy + 2.05, 13, 0.5)
-    glow(lampX, gy + 2.25, 13)
+  }
+  const cresset = sized('bay_cresset')
+  if (cresset) {
+    place('bay_cresset', 8.02 - cresset[0] / 2, y + 1.55, 14.45, cresset[0], cresset[1], cresset[2], {}, 'none')
+    lampAt(8.02 - cresset[0] / 2 - 0.24, y + 1.72, 14.45, '#ffb060', 5.5, 8.5)
   }
   const gable = sized('bay_gable')
   if (gable) {
@@ -1712,12 +1784,7 @@ function furnishInn(b: Building, y: number, up: number) {
   place('post', 6.45, gy + 0.7, 11.15, 0.16, 1.35, 0.16, {}, 'none')
   solid(6.45, 11.15, 0.22, 0.22, gy, gy + 1.35)
 
-  const shut = sized('bay_shutter_split')
-  if (shut) place('bay_shutter_split', 22.14, y + 1.75, 10.35, shut[0], shut[1], shut[2], { ry: Math.PI / 2, rz: 0.22 }, 'none')
-  const scorch = sized('bay_scorch')
-  if (scorch) place('bay_scorch', 22.08, y + 1.7, 10.35, scorch[0], scorch[1], scorch[2], { ry: Math.PI / 2 }, 'none')
-  prop('bay_splinters', 22.4, y, 10.05, 0.6)
-  prop('bay_splinters', 22.55, y, 9.7, 1.4)
+  if (rubble) place('bay_rubble', 22.32, y + rubble[1], 15.12, rubble[0] * 2.2, rubble[1] * 2.2, rubble[2] * 2.2, { ry: 0.7 }, 'none')
   prop('bay_logs', 24.7, groundY(24.7, 7.7), 7.7, 0.3, true)
   prop('bay_cask', 25.7, groundY(25.7, 7.55), 7.55, 0.8, true)
   for (const [sx, sz] of [[23.3, 12.4], [23.3, 11.1], [24.4, 10.45], [25.6, 10.45], [26.5, 10.45]] as const) {
@@ -2199,7 +2266,7 @@ function buildVillage() {
   wall(-3.9, 9.6, 3.2, 0.15, shopY + shop.storey, shopY + shop.storey + 0.85, 'timber')
   wall(-3.9, 14.4, 3.2, 0.15, shopY + shop.storey, shopY + shop.storey + 0.85, 'timber')
   bed(-12, shopY + shop.storey, 13, 1.2, 1.8)
-  LIGHTS.push([-12, shopY + shop.storey + 1.6, 12])
+  LIGHTS.push({ x: -12, y: shopY + shop.storey + 1.6, z: 12 })
 
   const cy = BUILDINGS.find((b) => b.id === 'cloister')!.y
   deck(-61.9, -8, -58, 8, cy + STOREY, 'stone')
@@ -2257,7 +2324,7 @@ function buildVillage() {
     box('herb', 111, gy + 0.4, hz, 2.4, 0.55, 0.6)
   }
   BUILDINGS.push({ id: 'greenhouse', x0: 100, z0: 6, x1: 116, z1: 22, y: gy, h: 3.3, wall: 'glass', roof: 'glass', open: true, floors: 1, storey: 3.3 })
-  LIGHTS.push([108, gy + 2.2, 14])
+  LIGHTS.push({ x: 108, y: gy + 2.2, z: 14 })
   kitProp('crate', 102.2, gy, 8.2, 0.4, true)
   kitProp('barrel', 113.4, gy, 19.6, 0.8, true)
   for (const [px, pz] of [
@@ -2281,7 +2348,7 @@ function buildVillage() {
   wall(4.2, -101.3, 2.2, 0.3, ty + 4.2, ty + 5.3, 'stone')
   wall(9.8, -101.3, 2.2, 0.3, ty + 4.2, ty + 5.3, 'stone')
   box('stone', 7, ty + 6.4, -109.2, 1.4, 2.2, 1.4)
-  LIGHTS.push([7, ty + 5.4, -105])
+  LIGHTS.push({ x: 7, y: ty + 5.4, z: -105 })
   kitProp('crate', 5.2, ty + 4.2, -107.4, 0.4, true)
   kitProp('barrel', 8.8, ty + 4.2, -103.2, 0.2, true)
   prop('stool', 4.6, ty + 4.2, -104.6, 0.4)

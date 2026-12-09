@@ -23,6 +23,20 @@ def _panel_run(bm, x0, x1, z0, z1, y, door_w, door_h, pull=True):
             add_box(bm, (cx + step * 0.28, y - 0.02, z0 + door_h * 0.55), (0.02, 0.02, 0.12))
 
 
+def _profile_prism(bm, x, thick, profile):
+    """A filled silhouette in the YZ plane, extruded along X. profile is (y, z)."""
+    h = thick * 0.5
+    front = [bm.verts.new((x - h, y, z)) for y, z in profile]
+    back = [bm.verts.new((x + h, y, z)) for y, z in profile]
+    bm.verts.ensure_lookup_table()
+    bm.faces.new(front)
+    bm.faces.new(list(reversed(back)))
+    n = len(profile)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((front[i], back[i], back[j], front[j]))
+
+
 def _tri_prism(bm, x, thick, half_w, z0, height):
     """A filled gable triangle in the YZ plane, extruded along X."""
     h = thick * 0.5
@@ -51,6 +65,12 @@ def build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxb
         add_box(bm, (0, -0.02, z), (span, depth - 0.02, lip))
     add_box(bm, (0, -0.03, height - 0.045), (width + 0.08, depth + 0.05, 0.08))
     add_box(bm, (0, 0.0, height - 0.11), (width, 0.04, 0.05))
+    # A pair of shallow curves under the crown, echoing the street bracket.
+    for side in (-1.15, 1.15):
+        for i in range(5):
+            t = i / 4
+            ang = -0.55 + t * 1.1
+            add_box(bm, (side + math.sin(ang) * 0.28, -0.09, 2.42 + math.cos(ang) * 0.12), (0.055, 0.03, 0.05))
     wood = mesh_of("bay_backbar__wood", bm, oak, grain=0.11, seed=80)
     bm = bmesh.new()
     # Dark ground behind the open bays so the shelves and pots separate from the wall.
@@ -190,15 +210,26 @@ def build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxb
     paint = mesh_of("bay_porch__paint", bm, oxblood, grain=0.04, seed=94)
     keep("bay_porch", [posts, paint], "architecture")
 
-    # Guest-floor gable: a filled triangle with oxblood barges, not a stick frame.
+    # Crooked guest-floor gable. One eave has settled, the other was lifted,
+    # and a carved knee carries the street projection.
     bm = bmesh.new()
-    add_box(bm, (0, 0, 0.1), (0.32, 3.3, 0.2))
-    _tri_prism(bm, 0.02, 0.18, 1.5, 0.2, 1.35)
+    add_box(bm, (0.02, -0.05, 0.1), (0.34, 3.45, 0.18))
+    _profile_prism(bm, 0.0, 0.22, (
+        (-1.82, 0.04),
+        (-0.85, 0.28),
+        (0.42, 1.82),
+        (1.2, 1.05),
+        (1.72, 0.62),
+    ))
+    # Knee brace under the low eave, carved where it leaves the wall.
+    add_box(bm, (0.1, -1.35, 0.42), (0.18, 0.16, 0.7))
+    add_box(bm, (-0.16, -1.55, 0.16), (0.34, 0.2, 0.18))
+    add_box(bm, (-0.02, -1.22, 0.72), (0.12, 0.26, 0.1))
     frame = mesh_of("bay_gable__wood", bm, timber, grain=0.08, seed=95)
     bm = bmesh.new()
-    add_pitched(bm, (-0.1, -0.75, 0.95), (0.08, 2.15, 0.09), 0.73)
-    add_pitched(bm, (-0.1, 0.75, 0.95), (0.08, 2.15, 0.09), -0.73)
-    add_box(bm, (-0.12, 0, 1.62), (0.08, 0.22, 0.16))
+    add_pitched(bm, (-0.12, -0.85, 0.85), (0.07, 1.7, 0.08), 0.55)
+    add_pitched(bm, (-0.12, 0.85, 1.05), (0.07, 1.35, 0.08), -0.85)
+    add_box(bm, (-0.14, 0.15, 1.62), (0.08, 0.2, 0.12))
     keep("bay_gable", [frame, mesh_of("bay_gable__paint", bm, oxblood, grain=0.04, seed=96)], "architecture")
 
     # Worn threshold. A shallow dished stone, not a step that stops a foot.
@@ -225,26 +256,37 @@ def build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxb
     add_box(bm, (-1.24, 0, 0.15), (0.06, 0.06, 1.0))
     add_box(bm, (-0.66, 0, 0.15), (0.06, 0.06, 1.0))
     board = mesh_of("bay_sign__board", bm, oxblood, grain=0.05, seed=99)
+    heron_mat = bpy.data.materials.get("bay_heron") or new_mat("bay_heron", (0.90, 0.86, 0.74), 0.55)
     bm = bmesh.new()
-    # A brass bell on each face, large enough to read from along the street,
-    # plus the hanging bell under the board.
-    for y in (-0.05, 0.05):
-        add_box(bm, (-0.95, y, 0.02), (0.34, 0.025, 0.38))
-        add_box(bm, (-0.95, y, 0.28), (0.14, 0.025, 0.16))
-        add_box(bm, (-0.95, y, -0.18), (0.42, 0.025, 0.06))
-    ring_wall(bm, 0.1, 0.04, -0.64, -0.46, 12, ox=-0.95)
-    ring_wall(bm, 0.16, 0.1, -0.46, -0.26, 12, ox=-0.95)
-    add_box(bm, (-0.95, 0, -0.2), (0.03, 0.03, 0.12))
-    bell = mesh_of("bay_sign__bell", bm, brass, grain=0.0, seed=100)
+    # A wading heron with a room key, large enough to read from the market.
+    for y in (-0.048, 0.048):
+        add_box(bm, (-0.98, y, 0.02), (0.28, 0.018, 0.22))
+        add_box(bm, (-0.84, y, 0.22), (0.055, 0.014, 0.28))
+        add_box(bm, (-0.76, y, 0.38), (0.1, 0.014, 0.07))
+        add_box(bm, (-0.66, y, 0.34), (0.12, 0.01, 0.028))
+        add_box(bm, (-1.06, y, -0.16), (0.02, 0.01, 0.26))
+        add_box(bm, (-0.9, y, -0.16), (0.02, 0.01, 0.26))
+        add_box(bm, (-0.58, y, 0.28), (0.055, 0.01, 0.055))
+        add_box(bm, (-0.54, y, 0.18), (0.016, 0.01, 0.12))
+        add_box(bm, (-0.5, y, 0.13), (0.05, 0.008, 0.016))
+    heron = mesh_of("bay_sign__heron", bm, heron_mat, grain=0.0, seed=100)
     bm = bmesh.new()
-    add_box(bm, (-0.15, 0, 0.62), (1.55, 0.045, 0.045))
-    add_box(bm, (0.55, 0, 0.35), (0.06, 0.06, 0.55))
-    add_box(bm, (0.62, 0.2, 0.62), (0.16, 0.28, 0.05))
-    add_box(bm, (-0.95, 0, 0.62), (0.08, 0.12, 0.05))
-    add_box(bm, (-0.55, 0.18, 0.55), (0.35, 0.025, 0.025))
-    add_box(bm, (-0.55, -0.18, 0.55), (0.35, 0.025, 0.025))
+    ring_wall(bm, 0.07, 0.03, -0.58, -0.46, 10, ox=-0.95)
+    ring_wall(bm, 0.11, 0.07, -0.46, -0.3, 10, ox=-0.95)
+    add_box(bm, (-0.95, 0, -0.22), (0.025, 0.025, 0.08))
+    bell = mesh_of("bay_sign__bell", bm, brass, grain=0.0, seed=100.2)
+    bm = bmesh.new()
+    add_box(bm, (0.58, 0, 0.2), (0.05, 0.16, 0.24))
+    add_box(bm, (0.58, 0.05, 0.28), (0.02, 0.02, 0.02))
+    add_box(bm, (0.58, -0.05, 0.12), (0.02, 0.02, 0.02))
+    for i in range(8):
+        t = i / 7
+        ang = 0.15 + t * 1.25
+        x = 0.42 - math.sin(ang) * 1.25
+        z = 0.62 - (1.0 - math.cos(ang)) * 0.48
+        add_box(bm, (x, 0, z), (0.09, 0.038, 0.04))
     bracket = mesh_of("bay_sign__iron", bm, iron, grain=0.02, seed=101)
-    keep("bay_sign", [board, bell, bracket], "architecture")
+    keep("bay_sign", [board, heron, bell, bracket], "architecture")
 
 
 def bind_bay_atlas():
@@ -289,11 +331,14 @@ def bind_bay_atlas():
         "bay_oak_dark": (0.02, 0.02, 0.48, 0.48),
         "bay_timber": (0.02, 0.02, 0.48, 0.48),
         "bay_pale": (0.02, 0.02, 0.48, 0.48),
+        "bay_lime": (0.52, 0.02, 0.98, 0.48),
+        "bay_heron": (0.52, 0.02, 0.98, 0.48),
         "bay_oxblood": (0.52, 0.02, 0.98, 0.48),
         "bay_dye": (0.52, 0.02, 0.98, 0.48),
         "bay_wool": (0.52, 0.52, 0.98, 0.73),
         "bay_cloth": (0.02, 0.77, 0.98, 0.98),
         "bay_linen": (0.02, 0.77, 0.98, 0.98),
+        "bay_linen_warm": (0.02, 0.77, 0.98, 0.98),
         "bay_wet": (0.02, 0.77, 0.98, 0.98),
         "bay_stone": (0.02, 0.52, 0.48, 0.73),
         "bay_stone_dark": (0.02, 0.52, 0.48, 0.73),
@@ -306,7 +351,7 @@ def bind_bay_atlas():
         "bay_paper": (0.52, 0.02, 0.98, 0.48),
         "bay_soot": (0.02, 0.52, 0.48, 0.73),
     }
-    skip = {"bay_glass", "bay_ember", "bay_spill", "bay_pit"}
+    skip = {"bay_glass", "bay_ember", "bay_flame", "bay_spill", "bay_pit"}
 
     for mat in bpy.data.materials:
         if mat.name in skip or mat.name.startswith("coll_"):

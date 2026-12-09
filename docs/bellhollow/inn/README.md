@@ -60,4 +60,38 @@ A later sample, same viewport and 16 local actors, drew these full-frame counts.
 
 ## Sources
 
-Editable geometry is `tools/bay_kit.py`, `tools/bay_tavern.py`, and `tools/sources/bellhollow-inn.blend`. Rebuild with `blender --background --python tools/bay_kit.py`. The dress set in `tools/dress_kit.py` still supplies the beds, hearth, stools, and washstand. Tests: `npx tsx --test src/game/*.test.ts src/data/*.test.ts src/rules/*.test.ts` (79 passed on this export).
+Editable geometry is `tools/bay_kit.py`, `tools/bay_tavern.py`, `tools/bay_dressing.py`, and `tools/sources/bellhollow-inn.blend`. Rebuild with `blender --background --python tools/bay_kit.py`. The dress set in `tools/dress_kit.py` still supplies the beds, hearth, stools, and washstand. Tests: `npx tsx --test src/game/*.test.ts src/data/*.test.ts src/rules/*.test.ts` (80 passed on this export, including the breach shot).
+
+## Dressing pass
+
+Baseline stills are `before/`. The same poses after this pass are `after/market.jpg`, `after/west.jpg`, `after/supper.jpg`, and `after/yard.jpg`. Player, feet, yaw, pitch, FOV 45, exposure 1.05, medium, 1280×720, HUD on. The west-door pose is still (14.4, 13.15), feet y 2.37, yaw −π/2, pitch −0.04.
+
+Close views from the same session: `after/close-yard.jpg` and `after/close-breach.jpg` are the two faces of the hole. `after/close-candle.jpg` and `after/close-sconce.jpg` are the bar tapers and the bolted wall candle. `after/close-curtain.jpg` is the tied public-room casement. `after/close-mirror.jpg` is the west-bedroom mirror; the camera is partly inside the red bed hanging.
+
+`inn-dress-walk.webm` is the HUD walk for this pass. 14 frames, 960×540, playback 3 fps. Street, west door, bar, hearth, the breach from inside, the east door, the breach from the yard, the landing, the gallery, both bedrooms, and back to the west-door pose. The west-bedroom frame looks south from the window so the lens is not inside the bed hanging.
+
+Sandbox entry is `http://127.0.0.1:5173/#sandbox`. Production bundle from this export is `dist/assets/index-CotuECT8.js`. `public/models/bay.glb` is 7,884,808 bytes. The breach embeds the village plaster and wood-trim textures, which is why the file grew.
+
+Renderer for every still and for the profile: `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)`. Software rendered. Hardware 60 fps was not measured.
+
+The profile is a warm sample with 16 actors at 1280×720. Three samples were dropped, then seven `requestAnimationFrame` gaps were kept. Each gap includes the pose lock and a SwiftShader present, so the milliseconds are not a frame time a desktop GPU would show. Draw calls and triangles are `gl.info.render` for that frame: the directional shadow map and the color pass together. Bloom is on (duel intensity 0.4). Line count was 0. That is three passes in the frame, and the counter does not list them separately.
+
+| View | median | p90 | calls | triangles |
+| --- | --- | --- | --- | --- |
+| Market | 5976 ms | 59487 ms | 1146 | 902,076 |
+| Common room | 6919 ms | 35239 ms | 1298 | 1,414,927 |
+| Kitchen | 5271 ms | 28507 ms | 975 | 876,001 |
+| Guest gallery | 5919 ms | 41883 ms | 803 | 762,308 |
+| Yard | 7540 ms | 7925 ms | 1418 | 1,448,292 |
+
+The yard looks through the hole into the public room, so that view draws both sides.
+
+### Defects still visible
+
+- East wall, supper camera (16.5, 16.2, yaw about 1.23) and the interior breach close-up: the torn curtain is a pale panel on a rod. The public west curtain and the south-window curtains show folds. The torn one does not.
+- West door, saved pose: the river panel reads as a framed picture. The face, cloak, and river of the ferrymaster are the east-wall portrait, readable from the supper camera, not from this west-door pose.
+- Yard close-up (23.15, 13.85, yaw −π/2): the hole is irregular and the room shows through, with a short timber in the opening. The interior close-up shows the same opening and less of that timber. Soot does not read as a gradient dying onto the plaster.
+- Market approach (3.2, 22.5): the gable is crooked and the sign is on a curved bracket. The heron-and-key emblem is a pale mark at that distance, not a readable bird. A dark roof shape sits west of the inn and can look detached.
+- West bedroom mirror close-up: the lens is inside the red bed hanging. The mirror is the small framed panel beyond it.
+- Supper camera: a dark blue rectangle hangs in the air to the right of the ferrymaster portrait.
+- Low and high graphics presets were not rechecked on this export.

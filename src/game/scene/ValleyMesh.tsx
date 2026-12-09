@@ -381,8 +381,15 @@ export function ValleyMesh() {
         if (items.length === 0) return null
         return <KitBatch key={`${batch.key}:${items.length}`} geometry={batch.geometry} material={batch.material} items={items} shadow={batch.shadow} />
       })}
-      {LIGHTS.map(([x, y, z], i) => (
-        <pointLight key={`lamp-${i}`} position={[x, y, z]} color="#ffc48a" intensity={7} distance={14} decay={2} />
+      {LIGHTS.map((lamp, i) => (
+        <pointLight
+          key={`lamp-${i}`}
+          position={[lamp.x, lamp.y, lamp.z]}
+          color={lamp.color ?? '#ffc48a'}
+          intensity={lamp.intensity ?? 7}
+          distance={lamp.distance ?? 14}
+          decay={2}
+        />
       ))}
     </group>
   )
