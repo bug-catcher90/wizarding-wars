@@ -5,24 +5,23 @@ import {
   BoxGeometry,
   BufferGeometry,
   DoubleSide,
-  Euler,
   Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   NoColorSpace,
-  Quaternion,
   RepeatWrapping,
   SRGBColorSpace,
-  Vector3,
   type Object3D,
   type Texture,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { DRESS, DRESS_FILE } from '../../data/dressManifest'
-import { KIT, KIT_FILE } from '../../data/kitManifest'
-import { groundY, INSTANCES, LIGHTS, PROPS, RIVER, terrainWeights, type Instance, type Prop } from '../../data/valley'
+import { DRESS_FILE } from '../../data/dressManifest'
+import { KIT_FILE } from '../../data/kitManifest'
+import { buildTerrainChunks } from '../../data/terrainSeal'
+import { INSTANCES, LIGHTS, PROPS, RIVER, type Instance, type Prop } from '../../data/valley'
+import { assetRecord, composeInstance } from './instanceFit'
 import { useCanvasQuality } from '../graphics'
 
 function stamp(tex: Texture, color = true) {
@@ -64,43 +63,14 @@ function findMesh(root: Object3D, name: string) {
 
 function Terrain({ maps }: { maps: Record<string, Texture> }) {
   const chunks = useMemo(() => {
-    const out: BufferGeometry[] = []
-    const n = 108
-    const div = 4
-    for (let cz = 0; cz < div; cz++) {
-      for (let cx = 0; cx < div; cx++) {
-        const x0 = Math.floor((cx * n) / div)
-        const x1 = Math.floor(((cx + 1) * n) / div)
-        const z0 = Math.floor((cz * n) / div)
-        const z1 = Math.floor(((cz + 1) * n) / div)
-        const cols = x1 - x0 + 1
-        const rows = z1 - z0 + 1
-        const positions: number[] = []
-        const weights: number[] = []
-        const indices: number[] = []
-        for (let iz = 0; iz < rows; iz++) {
-          for (let ix = 0; ix < cols; ix++) {
-            const x = -120 + ((x0 + ix) / n) * 240
-            const z = -120 + ((z0 + iz) / n) * 240
-            positions.push(x, groundY(x, z), z)
-            weights.push(...terrainWeights(x, z))
-          }
-        }
-        for (let iz = 0; iz < rows - 1; iz++) {
-          for (let ix = 0; ix < cols - 1; ix++) {
-            const a = iz * cols + ix
-            indices.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1)
-          }
-        }
-        const geo = new BufferGeometry()
-        geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
-        geo.setAttribute('splat', new Float32BufferAttribute(weights, 3))
-        geo.setIndex(indices)
-        geo.computeVertexNormals()
-        out.push(geo)
-      }
-    }
-    return out
+    return buildTerrainChunks().map((chunk) => {
+      const geo = new BufferGeometry()
+      geo.setAttribute('position', new Float32BufferAttribute(chunk.positions, 3))
+      geo.setAttribute('splat', new Float32BufferAttribute(chunk.weights, 3))
+      geo.setIndex(chunk.indices)
+      geo.computeVertexNormals()
+      return geo
+    })
   }, [])
   const material = useMemo(() => {
     const mat = new MeshStandardMaterial({
@@ -271,17 +241,8 @@ function KitBatch({ geometry, material, items, shadow }: { geometry: BufferGeome
     const mesh = ref.current
     if (!mesh) return
     const matrix = new Matrix4()
-    const quat = new Quaternion()
-    const scale = new Vector3()
-    const pos = new Vector3()
-    const euler = new Euler()
     items.forEach((item, index) => {
-      const size = KIT[item.asset]?.size ?? [1, 1, 1]
-      euler.set(item.rx ?? 0, item.ry ?? 0, item.rz ?? 0)
-      quat.setFromEuler(euler)
-      scale.set(item.sx / size[0], item.sy / size[1], item.sz / size[2])
-      pos.set(item.x, item.y, item.z)
-      matrix.compose(pos, quat, scale)
+      composeInstance(item, matrix)
       mesh.setMatrixAt(index, matrix)
     })
     mesh.instanceMatrix.needsUpdate = true
@@ -385,7 +346,7 @@ export function ValleyMesh() {
     const kits: Array<{ key: string; geometry: BufferGeometry; material: MeshStandardMaterial; items: Instance[]; shadow: boolean }> = []
     for (const [key, items] of batches) {
       const asset = items[0].asset
-      const record = KIT[asset] ?? DRESS[asset]
+      const record = assetRecord(asset)
       const parts = record?.parts?.length ? record.parts : [{ node: record?.node ?? asset, material: record?.material ?? 'wood' }]
       for (const part of parts) {
         const source = findMesh(gltf.scene, part.node) ?? findMesh(dress.scene, part.node)

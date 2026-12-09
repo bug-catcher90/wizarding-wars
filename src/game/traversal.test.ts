@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BALANCE } from '../data/balance.ts'
 import { BUILDINGS, ENTRANCES, groundY, type Entrance } from '../data/bellhollow.ts'
-import { BELLHOLLOW_SOLIDS, INSTANCES } from '../data/valley.ts'
+import { BELLHOLLOW_SOLIDS, INSTANCES, STAIR_PLANS } from '../data/valley.ts'
 import { BELLHOLLOW_VIEWS } from '../data/bellhollow.ts'
-import { headClearance, moveBody, shotBlocked, standOn, sweepBlocked } from '../data/map.ts'
+import { headClearance, lastBlocker, moveBody, shotBlocked, standOn, sweepBlocked } from '../data/map.ts'
 
 const BODY = BALANCE.body
 
@@ -131,37 +131,42 @@ test('standing headroom holds under lofts, lintels, stairs, and open ground', ()
   }
 
   const inn = BUILDINGS.find((b) => b.id === 'inn')!
-  const underStair = headClearance(19.2, 10.75, BODY.radius, inn.y)
+  const plan = STAIR_PLANS.find((item) => item.building === 'inn')!
+  const low = plan.treads.find((tread) => Math.abs(tread.top - (plan.base + plan.rise * 9)) < 0.02)!
+  const underStair = headClearance(low.x, low.z, BODY.radius, inn.y)
   assert.ok(underStair < BODY.stand, `stair underside should stop a standing body, clearance ${underStair.toFixed(2)}`)
   assert.ok(underStair + 0.05 >= BODY.crouch, `crouch should fit under that tread, clearance ${underStair.toFixed(2)}`)
-  const ducked = moveBody(19.2, 10.75, BODY.radius, inn.y, BODY.crouch, 19.2, 9.6)
-  assert.ok(Math.abs(ducked.z - 10.75) < 0.2, 'crouch cannot pass under the stair')
-  const upright = moveBody(19.2, 10.75, BODY.radius, inn.y, BODY.stand, 19.2, 9.6)
-  assert.ok(Math.abs(upright.z - 10.75) > 0.2, 'standing body walked through a low stair')
+  const ducked = moveBody(low.x, low.z, BODY.radius, inn.y, BODY.crouch, low.x, low.z - 0.7)
+  assert.ok(Math.hypot(ducked.x - low.x, ducked.z - low.z) < 0.12, 'crouch cannot pass under the stair')
+  const upright = moveBody(low.x, low.z, BODY.radius, inn.y, BODY.stand, low.x, low.z - 0.7)
+  assert.ok(Math.hypot(upright.x - low.x, upright.z - low.z) > 0.05, 'standing body walked through a low stair')
+  assert.equal(lastBlocker()?.stair, true)
 
-  let x = 19.2
-  let z = 7.15
+  let x = plan.treads[0].x
+  let z = plan.treads[0].z - plan.dir * 0.45
   let feet = inn.y
   let peak = feet
-  for (let i = 0; i < 48; i++) {
-    const destZ = z + 0.14
-    const moved = moveBody(x, destZ, BODY.radius, feet, BODY.stand, x, z)
-    assert.ok(Math.abs(moved.z - destZ) < 0.08, `inn stair ${i} rejected at z ${z.toFixed(2)}`)
+  const route = [...plan.treads.slice(0, 9), { x: plan.landing.x, z: plan.landing.z, top: plan.landing.top }, ...plan.treads.slice(9)]
+  for (let i = 0; i < route.length; i++) {
+    const step = route[i]
+    const moved = moveBody(step.x, step.z, BODY.radius, feet, BODY.stand, x, z)
+    assert.ok(Math.hypot(moved.x - step.x, moved.z - step.z) < 0.2, `inn stair ${i} rejected at ${step.x.toFixed(2)},${step.z.toFixed(2)}`)
     x = moved.x
     z = moved.z
     feet = standOn(x, z, feet)
     peak = Math.max(peak, feet)
     const room = headClearance(x, z, BODY.radius, feet)
-    assert.ok(room >= BODY.stand - 0.05, `inn stair headroom ${room.toFixed(2)} at z ${z.toFixed(2)}`)
+    assert.ok(room >= BODY.stand - 0.05, `inn stair headroom ${room.toFixed(2)} at ${z.toFixed(2)}`)
   }
   assert.ok(peak > inn.y + 2.2, `inn stair rise ${(peak - inn.y).toFixed(2)}`)
 })
 
 test('the shop stair opening does not keep a loft tile', () => {
   const shop = BUILDINGS.find((b) => b.id === 'shop')!
+  const plan = STAIR_PLANS.find((item) => item.building === 'shop')!
   const loft = shop.y + shop.storey
-  const x = -16.3
-  const z = 10.1
+  const x = plan.landing.x
+  const z = plan.landing.z
   const visual = INSTANCES.filter(
     (item) => item.asset === 'floor' && Math.abs(item.x - x) <= item.sx / 2 && Math.abs(item.z - z) <= item.sz / 2 && Math.abs(item.y + item.sy / 2 - loft) < 0.08,
   )
