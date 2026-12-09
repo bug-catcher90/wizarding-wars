@@ -821,7 +821,6 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
   const flightLen = STAIR_COUNT * going
   const upperX = well.exit === 'e' ? well.x0 + width * 1.5 : well.x0 + width * 0.5
   const lowerX = well.exit === 'e' ? well.x0 + width * 0.5 : well.x0 + width * 1.5
-  const thick = 0.08
   const dir = well.dir
   const mouth = dir > 0 ? well.z0 : well.z1
   const landNear = mouth + dir * flightLen
@@ -841,9 +840,15 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
     treads: [],
     landing: { x: (well.x0 + well.x1) / 2, z: (landNear + landFar) / 2, top: base + STAIR_COUNT * rise },
   }
+  const board = 0.055
   const stepMesh = (x: number, top: number, z: number, w: number, d: number) => {
-    if (KIT.step) place('step', x, top - thick / 2, z, w, thick, d, {}, 'none')
-    else box('timber', x, top - thick / 2, z, w, thick, d)
+    place('plank', x, top - board / 2, z, w, board, d, {}, 'none')
+  }
+  const slope = (x: number, zStart: number, yStart: number, climb: 1 | -1, lift: number, sx: number, sy: number) => {
+    const run = flightLen
+    const up = STAIR_COUNT * rise
+    const len = Math.hypot(run, up)
+    place('plank', x, yStart + up / 2 + lift, zStart + climb * (run / 2), sx, sy, len, { rx: -climb * Math.atan2(up, run) }, 'none')
   }
   const one = (x: number, top: number, z: number, face: 1 | -1) => {
     stepMesh(x, top, z, width - 0.04, going + 0.03)
@@ -860,23 +865,13 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
   for (let i = 0; i < STAIR_COUNT; i++) {
     one(upperX, base + (STAIR_COUNT + 1 + i) * rise, landNear - dir * (i + 0.5) * going, dir === 1 ? -1 : 1)
   }
-  const rail = KIT.railing?.size
-  if (rail) {
-    const runs: Array<{ x: number; y0: number; back: boolean }> = [
-      { x: lowerX - width * 0.42, y0: base, back: false },
-      { x: lowerX + width * 0.42, y0: base, back: false },
-      { x: upperX - width * 0.42, y0: base + STAIR_COUNT * rise, back: true },
-      { x: upperX + width * 0.42, y0: base + STAIR_COUNT * rise, back: true },
-    ]
-    for (const run of runs) {
-      for (let i = 0; i < STAIR_COUNT; i += 3) {
-        const n = Math.min(3, STAIR_COUNT - i)
-        const along = (i + n / 2) * going
-        const z = run.back ? landNear - dir * along : mouth + dir * along
-        const py = run.y0 + (i + 1) * rise + 0.86
-        place('railing', run.x, py, z, n * going, rail[1], rail[2], { ry: Math.PI / 2 }, 'none')
-      }
-    }
+  const back: 1 | -1 = dir === 1 ? -1 : 1
+  for (const side of [-1, 1] as const) {
+    const edge = side * (width * 0.5 - 0.04)
+    slope(lowerX + edge, mouth, base, dir, -0.07, 0.07, 0.09)
+    slope(lowerX + edge, mouth, base, dir, 0.9, 0.045, 0.04)
+    slope(upperX + edge, landNear, base + STAIR_COUNT * rise, back, -0.07, 0.07, 0.09)
+    slope(upperX + edge, landNear, base + STAIR_COUNT * rise, back, 0.9, 0.045, 0.04)
   }
   for (const [px, pz] of [
     [well.x0 + 0.08, well.z0 + 0.08],
@@ -1302,7 +1297,6 @@ function furnish(b: Building) {
     prop('candle', 87.9, y + 0.92, 8.28)
     shelf(88.4, y, 4.85, 3.4, 0.4, 7)
     prop('hearth', 83.15, y, 14.6, -Math.PI / 2, true)
-    glow(83.7, y + 0.55, 14.6)
     chimney(b, 83.2, 14.8)
     table(86.4, y, 16.15, 1.35, 0.75)
     prop('mortar', 86.15, y + TABLE_TOP, 16.2, 0.4)
@@ -1953,16 +1947,21 @@ function buildDressing() {
       place('plank', apo.x0 - 0.85, apo.y + 2.62, 11 + i * 0.42, 1.15, 0.05, 0.4, { rx: 0.22 }, 'none')
     }
     const bed: Array<[string, number, number, number]> = [
-      ['shrub', 97.7, 8.3, 1.15],
-      ['shrub', 98.9, 14.3, 0.82],
-      ['shrub', 97.5, 14.8, 1.25],
-      ['flower', 97.6, 13.1, 1.2],
-      ['flower', 98.8, 8.7, 0.75],
-      ['flower', 99.2, 13.8, 1.05],
-      ['grass', 97.4, 9.8, 0.9],
-      ['grass', 98.6, 12.6, 1.2],
-      ['grass', 99.1, 9.2, 0.7],
-      ['grass', 97.9, 15.4, 1.05],
+      ['shrub', 97.55, 14.6, 1.55],
+      ['shrub', 98.75, 13.15, 1.2],
+      ['shrub', 97.4, 9.15, 1.4],
+      ['reed', 98.15, 15.05, 1.15],
+      ['reed', 98.5, 14.55, 0.85],
+      ['reed', 97.85, 10.55, 1.05],
+      ['reed', 98.25, 10.15, 0.72],
+      ['flower', 98.05, 12.35, 2.1],
+      ['flower', 98.32, 12.05, 1.7],
+      ['flower', 97.78, 12.6, 1.55],
+      ['flower', 98.85, 8.75, 1.8],
+      ['grass', 97.5, 11.35, 1.55],
+      ['grass', 98.55, 11.05, 1.75],
+      ['grass', 99.05, 13.55, 1.3],
+      ['grass', 97.7, 8.35, 1.6],
     ]
     for (const [asset, x, z, scale] of bed) {
       if (Math.abs(z - 11) < 0.85 && x < 102) continue
