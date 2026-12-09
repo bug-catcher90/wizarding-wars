@@ -64,6 +64,8 @@ Editable geometry is `tools/bay_kit.py`, `tools/bay_tavern.py`, `tools/bay_dress
 
 ## Dressing pass
 
+Commit `57082bef1fffd54e6c43e880b16c442cca444c10` on `cursor/bellhollow-assembly-3b40`, parent `529b3b7`.
+
 Baseline stills are `before/`. The same poses after this pass are `after/market.jpg`, `after/west.jpg`, `after/supper.jpg`, and `after/yard.jpg`. Player, feet, yaw, pitch, FOV 45, exposure 1.05, medium, 1280×720, HUD on. The west-door pose is still (14.4, 13.15), feet y 2.37, yaw −π/2, pitch −0.04.
 
 Close views from the same session: `after/close-yard.jpg` and `after/close-breach.jpg` are the two faces of the hole. `after/close-candle.jpg` and `after/close-sconce.jpg` are the bar tapers and the bolted wall candle. `after/close-curtain.jpg` is the tied public-room casement. `after/close-mirror.jpg` is the west-bedroom mirror; the camera is partly inside the red bed hanging.
