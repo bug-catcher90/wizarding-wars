@@ -23,6 +23,7 @@ import {
   BELLHOLLOW_SOLIDS,
   BELLHOLLOW_SPAWNS,
   BELLHOLLOW_STATIONS,
+  DOOR_SPECS,
   groundY,
   inWater,
 } from '../data/bellhollow'
@@ -37,6 +38,7 @@ import { CATALOG_SPELLS, type CarriedWand } from '../data/spellKit'
 import type { Account } from '../rules/progression'
 import type { ElementKind, InventoryItem, SpellDef } from '../data/types'
 import { sfx } from './audio'
+import { doorCenter, doorIsOpen, doorOnPath, doorStates, requestOpen, resetDoors, tickDoors, toggleDoor, type DoorState } from './doors'
 import { addAmmo, addReserve, catalogOf, effectMag, giveSupply, makeKit, noteElement, refreshKitStats, spellDamage, spendAmmo, takeSupply, type PlayerKit, type SupplyKey } from './playerKit'
 import { advanceClock, beginCast, beginSwitch, beginWard, cancelReload, clearCombat, freshClock, releaseButton, specFor, startReload, type CastSpec, type Clock } from './combatClock'
 import { feetRate, galeLaunch, integrateVelocity, jumpSpeed, targetVelocity, type Stance } from './locomotion'
@@ -569,6 +571,7 @@ export class GameEngine {
     else this.setupRoyale(cfg)
     if (cfg.account) this.bindAccount(cfg.account)
     this.cameraYaw = this.player.yaw
+    resetDoors(DOOR_SPECS)
   }
 
   private bindAccount(account: Account) {
@@ -616,6 +619,7 @@ export class GameEngine {
 
   private setupDuel(cfg: EngineConfig) {
     bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
+    resetDoors(DOOR_SPECS)
     this.places = BELLHOLLOW_STATIONS
     const playerArch = cfg.archetypeId
     const cpuArch = PLAYABLE_IDS.find((id) => id !== playerArch) ?? 'frost-binder'
@@ -661,6 +665,7 @@ export class GameEngine {
 
   private setupRoyale(cfg: EngineConfig) {
     bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
+    resetDoors(DOOR_SPECS)
     this.places = BELLHOLLOW_STATIONS
     this.finalSite = BELLHOLLOW_FINALS[Math.floor(Math.random() * BELLHOLLOW_FINALS.length)]
     this.zone = {
@@ -825,6 +830,29 @@ export class GameEngine {
     }
   }
 
+  private aimedDoor(): DoorState | null {
+    const p = this.player
+    const fx = Math.sin(this.cameraYaw)
+    const fz = Math.cos(this.cameraYaw)
+    const eye = p.airY + 1.35
+    let best: DoorState | null = null
+    let bestD = 2.05
+    for (const door of doorStates()) {
+      const center = doorCenter(door)
+      const dx = center.x - p.x
+      const dz = center.z - p.z
+      const d = Math.hypot(dx, dz)
+      if (d > bestD || d < 0.15) continue
+      if ((fx * dx + fz * dz) / d < Math.cos(0.75)) continue
+      const px = center.x - (dx / d) * 0.55
+      const pz = center.z - (dz / d) * 0.55
+      if (sweepBlocked(p.x, eye, p.z, px, eye, pz)) continue
+      best = door
+      bestD = d
+    }
+    return best
+  }
+
   private tryInteract() {
     if (this.station) {
       this.station = null
@@ -841,11 +869,7 @@ export class GameEngine {
         node = l
       }
     }
-    if (node) {
-      if (node.defId === 'loadout-drop' && !this.claimLoadout()) return
-      this.pickup(p, node)
-      return
-    }
+    const closeLoot = node && dist(p.x, p.z, node.x, node.z) < 1.15
     if (p.kit) {
       for (const mate of this.actors) {
         if (mate.alive || mate.id === p.id || mate.teamId !== p.teamId || !mate.kit) continue
@@ -862,6 +886,21 @@ export class GameEngine {
         this.toast(`Reviving ${mate.name}`)
         return
       }
+    }
+    if (closeLoot && node) {
+      if (node.defId === 'loadout-drop' && !this.claimLoadout()) return
+      this.pickup(p, node)
+      return
+    }
+    const door = this.aimedDoor()
+    if (door) {
+      toggleDoor(door.spec.id)
+      return
+    }
+    if (node) {
+      if (node.defId === 'loadout-drop' && !this.claimLoadout()) return
+      this.pickup(p, node)
+      return
     }
     for (const s of this.places) {
       if (dist(p.x, p.z, s.x, s.z) < 3.4) {
@@ -2293,6 +2332,19 @@ export class GameEngine {
 
   private simulate(dt: number) {
     this.time += dt
+    const cues = tickDoors(
+      dt,
+      this.actors.map((actor) => ({
+        x: actor.x,
+        z: actor.z,
+        feet: actor.airY,
+        body: actor.ducking ? BALANCE.body.crouch : BALANCE.body.stand,
+        r: BALANCE.body.radius,
+        alive: actor.alive,
+      })),
+    )
+    const listener = { x: this.player.x, z: this.player.z, yaw: this.cameraYaw }
+    for (const cue of cues) sfx.door(cue.x, cue.z, listener, cue.kind)
     this.updateZone(dt)
 
     const p = this.player
@@ -2382,7 +2434,11 @@ export class GameEngine {
           const before = Math.hypot(a.x - a.ai.sx, a.z - a.ai.sz)
           this.moveActor(a, dx, dz, dt, a.ai.kind === 'zone' || a.ai.kind === 'fight')
           const moved = Math.hypot(a.x - a.ai.sx, a.z - a.ai.sz)
-          if (moved < 0.05 && before < 0.12) {
+          const ahead = doorOnPath(a.x, a.z, a.ai.tx, a.ai.tz)
+          if (ahead && !doorIsOpen(ahead)) {
+            requestOpen(ahead.spec.id)
+            a.ai.stuck = 0
+          } else if (moved < 0.05 && before < 0.12) {
             a.ai.stuck += 1
             if (a.ai.stuck >= 3) {
               const door = this.routePoint(a.x, a.z)
@@ -2478,26 +2534,35 @@ export class GameEngine {
     this.interact = null
     if (p.alive) {
       if (!this.inZone(p)) this.prompt = 'Outside the Veil — take cover'
-      let best = 2.5
+      const key = this.controlLabel(this.padBinds.interact, this.bindings.interact)
+      let lootLabel = ''
+      let lootD = 2.5
       for (const l of this.loot) {
         if (l.taken) continue
         const d = dist(p.x, p.z, l.x, l.z)
-        if (d < best) {
-          best = d
-          const verb = l.defId === 'loadout-drop' ? 'Collect your loadout' : `Gather ${this.lootLabel(l.defId)}`
-          this.interact = `${this.controlLabel(this.padBinds.interact, this.bindings.interact)}  ${verb}`
+        if (d < lootD) {
+          lootD = d
+          lootLabel = l.defId === 'loadout-drop' ? 'Collect your loadout' : `Gather ${this.lootLabel(l.defId)}`
         }
       }
+      let stationLabel = ''
       for (const s of this.places) {
-        if (dist(p.x, p.z, s.x, s.z) < 3.4) {
-          const key = this.controlLabel(this.padBinds.interact, this.bindings.interact)
-          this.interact = this.station ? `${key}  Close station` : `${key}  ${s.name}`
-        }
+        if (dist(p.x, p.z, s.x, s.z) < 3.4) stationLabel = this.station ? 'Close station' : s.name
       }
+      let reviveLabel = ''
       for (const mate of this.actors) {
         if (mate.alive || mate.teamId !== p.teamId || !mate.kit || mate.kit.downedUntil <= this.time) continue
-        if (dist(p.x, p.z, mate.x, mate.z) < 2.4) this.interact = `${this.controlLabel(this.padBinds.interact, this.bindings.interact)}  Revive ${mate.name}`
+        if (dist(p.x, p.z, mate.x, mate.z) < 2.4) reviveLabel = `Revive ${mate.name}`
       }
+      const door = this.aimedDoor()
+      if (stationLabel) this.interact = `${key}  ${stationLabel}`
+      if (lootLabel) this.interact = `${key}  ${lootLabel}`
+      if (door) {
+        const closing = Math.abs(door.target - door.spec.open) <= Math.abs(door.target - door.spec.closed)
+        this.interact = `${key}  ${closing ? 'Close door' : 'Open door'}`
+      }
+      if (lootLabel && lootD < 1.15) this.interact = `${key}  ${lootLabel}`
+      if (reviveLabel) this.interact = `${key}  ${reviveLabel}`
       if (p.kit) {
         const sense = effectMag(p.kit, 'trapDetect')
         if (sense > 0) {

@@ -3,6 +3,8 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { bracketForLevels } from '../data/balance'
 import { PRACTICE_SQUAD } from '../data/squad'
 import { GameEngine } from './engine'
+import { DOOR_SPECS } from '../data/bellhollow'
+import { doorById, doorStates, openAllDoors, resetDoors } from './doors'
 import { MatchWorld } from './scene/World'
 import { HUD } from '../ui/HUD'
 import { accountOf, useGame } from '../state/store'
@@ -39,7 +41,33 @@ export function GameCanvas() {
     },
     [playerName, selectedArchetype, assignedTeam, selectedServer, selectedGame, matchPlayers, level],
   )
-  if (import.meta.env.DEV) (globalThis as { __WW_ENGINE__?: GameEngine }).__WW_ENGINE__ = engine
+  if (import.meta.env.DEV) {
+    const dev = globalThis as {
+      __WW_ENGINE__?: GameEngine
+      __WW_DOORS__?: {
+        pose: (id: string, t: number) => { id: string; angle: number } | null
+        ids: () => string[]
+        openAll: () => void
+        reset: () => void
+      }
+    }
+    dev.__WW_ENGINE__ = engine
+    dev.__WW_DOORS__ = {
+      pose(id, t) {
+        const door = doorById(id) ?? doorStates().find((item) => item.spec.id.includes(id)) ?? null
+        if (!door) return null
+        const angle = door.spec.closed + (door.spec.open - door.spec.closed) * t
+        door.angle = angle
+        door.target = angle
+        door.moving = false
+        door.blocked = false
+        return { id: door.spec.id, angle }
+      },
+      ids: () => doorStates().map((door) => door.spec.id),
+      openAll: openAllDoors,
+      reset: () => resetDoors(DOOR_SPECS),
+    }
+  }
   const [hud, setHud] = useState(() => engine.hud())
   const [locked, setLocked] = useState(false)
   const [booted, setBooted] = useState(false)

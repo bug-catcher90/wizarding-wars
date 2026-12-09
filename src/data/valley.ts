@@ -4,8 +4,9 @@
  * labeled 240 m plan (north is −Z, X east) and the valley prompt. The painting is style only.
  */
 import type { Collider, LootSpot } from './map'
-import { bindTerrain, bindWorld } from './map'
+import { bindTerrain, bindWorld, shotBlocked } from './map'
 import { KIT } from './kitManifest'
+import type { DoorSpec } from '../game/doors'
 
 export const VALLEY_SIZE = 240
 export const VALLEY_HALF = 120
@@ -705,10 +706,6 @@ function assembleSide(
       if (use === 'hole') {
         putModule(opening.asset, opening.center, fixed, axis, bottom, yaw)
         openingCollision(opening.center, fixed, axis, opening.span, opening.clear, opening.spring, bottom, top, false)
-        if (opening.kind === 'door' && !opening.open && KIT.door_leaf) {
-          const leaf = KIT.door_leaf.size
-          place('door_leaf', x + normal.x * 0.06, bottom + leaf[1] / 2, z + normal.z * 0.06, leaf[0], leaf[1], leaf[2], { ry: yaw + 0.7 }, 'none')
-        }
         continue
       }
       putModule(set.window, opening.center, fixed, axis, bottom, yaw)
@@ -994,6 +991,13 @@ function sack(x: number, y: number, z: number, yaw = 0) {
   PROPS.push({ k: 'cloth', x, y: y + size[1] / 2, z, sx: size[0], sy: size[1], sz: size[2], ry: yaw, draw: false })
 }
 
+function kitProp(asset: string, x: number, y: number, z: number, yaw = 0, collide = false) {
+  const size = KIT[asset]?.size
+  if (!size) return
+  place(asset, x, y + size[1] / 2, z, size[0], size[1], size[2], { ry: yaw }, 'none')
+  if (collide) cover(x, z, size[0] * 0.72, size[2] * 0.72, y, y + size[1] * 0.85)
+}
+
 function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
   const height = KIT.bed?.size[1] ?? 0.7
   place('bed', x, y + height / 2, z, sx, height, sz, {}, 'none')
@@ -1003,12 +1007,15 @@ function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
 
 function furnish(b: Building) {
   const y = b.y
-  LIGHTS.push([(b.x0 + b.x1) / 2, y + 2.1, (b.z0 + b.z1) / 2])
+    LIGHTS.push([(b.x0 + b.x1) / 2, y + 2.15, (b.z0 + b.z1) / 2])
+    LIGHTS.push([b.x0 + 1.4, y + 1.7, b.z0 + 1.6])
   if (b.id === 'lodge') {
     table(-94, y, -84, 1.8, 1)
     bed(-98, y, -80)
     shelf(-90, y, -87.2, 2.2, 0.35, 5)
     box('cloth', -93, y + 0.02, -80, 3.2, 0.04, 2.4)
+    kitProp('crate', -90.4, y, -78.4, 0.4, true)
+    bench(-96.2, y, -86, Math.PI / 2)
     chimney(b, -99, -86)
   } else if (b.id === 'workshop') {
     box('stone', 96, y + 0.7, -94, 1.6, 1.4, 1.2)
@@ -1016,6 +1023,8 @@ function furnish(b: Building) {
     box('metal', 92, y + 0.45, -90, 0.55, 0.7, 0.35)
     table(90, y, -86, 1.8, 0.8)
     shelf(97.2, y, -88, 0.35, 2.4, 3)
+    kitProp('crate', 88.4, y, -84.2, 0.5, true)
+    kitProp('barrel', 98.4, y, -84.6, 0.8, true)
   } else if (b.id === 'shop') {
     table(-14, y, 9, 1.5, 0.8)
     shelf(-16.6, y, 14, 0.35, 2.2, 4)
@@ -1023,6 +1032,9 @@ function furnish(b: Building) {
     box('wood', -9, y + 0.35, 15.2, 0.8, 0.7, 0.8)
     sack(-15.2, y, 8, 0.4)
     sack(-11, y, 15.4, 1.1)
+    kitProp('crate', -8.4, y, 16.2, 0.4, true)
+    kitProp('barrel', -16.2, y, 16.1, 0.2, true)
+    kitProp('lantern', -12.2, y + 2.15, 11.4)
     table(-10.2, y + b.storey, 15, 1.2, 0.7)
     bench(-8.4, y + b.storey, 10.4, Math.PI / 2)
   } else if (b.id === 'inn') {
@@ -1034,6 +1046,9 @@ function furnish(b: Building) {
     chimney(b, 18, 8)
     bed(16, y + b.storey, 16, 1.4, 2)
     bench(18.2, y, 11, Math.PI / 2)
+    kitProp('barrel', 20.2, y, 18.4, 0.5, true)
+    kitProp('crate', 10.4, y, 18.2, 0.3, true)
+    kitProp('lantern', 14.2, y + 2.2, 13.2)
     LIGHTS.push([16, y + b.storey + 1.6, 15])
   } else if (b.id === 'bakery') {
     box('stone', -15, y + 0.7, 33, 1.5, 1.4, 1.3)
@@ -1041,6 +1056,9 @@ function furnish(b: Building) {
     table(-10, y, 28, 1.8, 0.8)
     shelf(-16.4, y, 28, 0.35, 2, 4)
     chimney(b, -16, 34)
+    kitProp('sack', -8.6, y, 33.4, 0.6)
+    kitProp('crate', -16.2, y, 25.4, 0.2, true)
+    kitProp('barrel', -8.8, y, 34.6, 1.1, true)
   } else if (b.id === 'apothecary') {
     shelf(84.4, y, 8, 0.4, 3, 6)
     shelf(94.2, y, 14, 0.4, 2.2, 4)
@@ -1050,6 +1068,8 @@ function furnish(b: Building) {
     box('cloth', 88, y + 0.02, 11, 3, 0.04, 3)
     table(88, y + b.storey, 8, 1.3, 0.7)
     shelf(93.4, y + b.storey, 7, 0.35, 1.6, 3)
+    kitProp('crate', 84.8, y, 16.2, 0.4, true)
+    kitProp('lantern', 90.2, y + 2.15, 11)
     LIGHTS.push([89, y + b.storey + 1.6, 8])
   } else if (b.id === 'farmhouse') {
     table(-90, y, 64, 1.6, 0.9)
@@ -1057,12 +1077,16 @@ function furnish(b: Building) {
     shelf(-86.4, y, 70, 0.35, 2, 3)
     chimney(b, -96, 60)
     box('cloth', -92, y + 0.02, 66, 3, 0.04, 3)
+    kitProp('crate', -86.2, y, 60.6, 0.2, true)
+    kitProp('barrel', -97.4, y, 62.2, 0.7, true)
   } else if (b.id === 'barn') {
     box('wheat', -76, y + 0.7, 88, 2.2, 1.4, 1.6)
     box('wheat', -70, y + 0.55, 90, 1.6, 1.1, 1.4)
     box('wood', -78, y + 0.5, 82, 1.2, 1, 0.5)
     box('timber', -74, y + 1.6, 86, 0.15, 3.2, 0.15)
     box('timber', -70, y + 1.6, 86, 0.15, 3.2, 0.15)
+    kitProp('crate', -80.2, y, 80.6, 0.3, true)
+    kitProp('barrel', -68.4, y, 80.8, 1, true)
   } else if (b.id === 'mill') {
     box('timber', 90, y + 1.4, 76, 0.35, 2.8, 0.35)
     box('wood', 84, y + 0.45, 80, 1.4, 0.9, 0.8)
@@ -1070,6 +1094,8 @@ function furnish(b: Building) {
     shelf(94.4, y, 72, 0.35, 2, 3)
     box('wood', 92, y + b.storey + 0.2, 78, 1.2, 0.3, 0.8)
     sack(88, y + b.storey, 80)
+    kitProp('sack', 92.4, y, 78.6, 0.4)
+    kitProp('barrel', 82.6, y, 74.4, 0.2, true)
     LIGHTS.push([90, y + b.storey + 1.5, 76])
   } else if (b.id === 'storehouse') {
     box('wood', 104, y + 0.4, 74, 1.1, 0.8, 1.1)
@@ -1077,19 +1103,26 @@ function furnish(b: Building) {
     box('wood', 102, y + 0.35, 80, 0.9, 0.7, 0.9)
     shelf(110.4, y, 76, 0.35, 2.4, 2)
     sack(106, y, 72, 0.3)
+    kitProp('crate', 110.6, y, 72.4, 0.6, true)
+    kitProp('barrel', 104.4, y, 81.6, 0.3, true)
   } else if (b.id === 'church') {
     for (const row of [-2, 1, 4]) bench(-26, y, row, 0)
     table(-29.2, y, 8.2, 1.4, 0.7)
     box('cloth', -29.2, y + 0.82, 8.2, 1.1, 0.05, 0.5)
+    kitProp('lantern', -24.2, y + 1.35, 1.2)
+    kitProp('lantern', -27.6, y + 1.35, 1.2)
     LIGHTS.push([-26, y + 3.4, 2])
+    LIGHTS.push([-26, y + 1.8, 6])
   } else if (b.id === 'north-house') {
     table(17.4, y, -13.6, 1.2, 0.7)
     bed(12.4, y, -6.4)
     chimney(b, 12, -14)
+    kitProp('crate', 18.2, y, -14.6, 0.4, true)
   } else if (b.id === 'south-house') {
     table(13, y, 32, 1.4, 0.8)
     bed(14, y, 34)
     bench(12, y, 28, Math.PI / 2)
+    kitProp('crate', 16.2, y, 36.2, 0.5, true)
   }
 }
 
@@ -1332,6 +1365,8 @@ function buildVillage() {
   solid(-48, 0, 3.2, 3.2, cy, cy + 0.95)
   box('water', -48, cy + 0.78, 0, 2.2, 0.16, 2.2)
   lamp(-48, 6, cy)
+  bench(-56.2, cy, 2.4, Math.PI / 2)
+  bench(-40.2, cy, -2.2, -Math.PI / 2)
 
   const gy = terraced(108, 14)
   const posts: Array<[number, number]> = [
@@ -1362,6 +1397,8 @@ function buildVillage() {
   }
   BUILDINGS.push({ id: 'greenhouse', x0: 100, z0: 6, x1: 116, z1: 22, y: gy, h: 3.3, wall: 'glass', roof: 'glass', open: true, floors: 1, storey: 3.3 })
   LIGHTS.push([108, gy + 2.2, 14])
+  kitProp('crate', 102.2, gy, 8.2, 0.4, true)
+  kitProp('barrel', 113.4, gy, 19.6, 0.8, true)
 
   const tower = house('watchtower', 2, -110, 12, -100, 5.5, 'stone', 'stone', [{ side: 's', at: 7, gap: 2.2, open: true }], {}, true, 2, [], ['s'])
   const ty = tower.y
@@ -1373,6 +1410,8 @@ function buildVillage() {
   wall(9.8, -101.3, 2.2, 0.3, ty + 4.2, ty + 5.3, 'stone')
   box('stone', 7, ty + 6.4, -109.2, 1.4, 2.2, 1.4)
   LIGHTS.push([7, ty + 5.4, -105])
+  kitProp('crate', 5.2, ty + 4.2, -107.4, 0.4, true)
+  kitProp('barrel', 8.8, ty + 4.2, -103.2, 0.2, true)
 
   const wheel = KIT.wheel?.size ?? [0.4, 2.6, 2.6]
   place('wheel', 62.1, 1.35, 84, wheel[0], wheel[1], wheel[2], {}, 'none')
@@ -1414,6 +1453,10 @@ function buildVillage() {
   stall(-4.8, 30)
   stall(6.6, 22)
   stall(6.2, 44, 2.1)
+  kitProp('crate', -6.6, groundY(-6.6, 33.4), 33.4, 0.4, true)
+  kitProp('barrel', 8.4, groundY(8.4, 24.2), 24.2, 0.6, true)
+  kitProp('barrel', -7.2, groundY(-7.2, 46.2), 46.2, 1.2, true)
+  kitProp('sack', 7.6, groundY(7.6, 42.4), 42.4, 0.4)
   const clutter: Array<[string, number, number, number]> = [
     ['barrel', 7.4, 36, 0],
     ['barrel', 7.8, 36.7, 0.6],
@@ -1524,6 +1567,20 @@ function buildDressing() {
       const y = groundY(x, z)
       place('canopy', x, y + bushSize[1] * s * 0.42, z, bushSize[0] * s, bushSize[1] * s * 0.85, bushSize[2] * s, { ry: rnd(x + z) * 6 }, 'none')
       bushes++
+    }
+  }
+  if (KIT.canopy) {
+    const reed = KIT.canopy.size
+    for (let i = 0; i < RIVER.length; i++) {
+      for (const side of [-1, 1]) {
+        const x = RIVER[i][0] + side * (6.4 + (i % 2) * 0.8)
+        const z = RIVER[i][1] + side * 1.6
+        if (Math.abs(x) > 112 || Math.abs(z) > 112) continue
+        if (pathDist(x, z) < 2.4 || onBridge(x, z)) continue
+        const s = 0.26 + (i % 3) * 0.05
+        const y = groundY(x, z)
+        place('canopy', x, y + reed[1] * s * 0.28, z, reed[0] * s, reed[1] * s * 0.62, reed[2] * s, { ry: i * 0.7 }, 'none')
+      }
     }
   }
   const ridge = KIT.mountain?.size
@@ -1748,7 +1805,12 @@ export function terrainWeights(x: number, z: number): [number, number, number] {
   const river = 1 - smooth(5.1, 12.5, riverDist(x, z))
   const y = groundY(x, z)
   const farm = z > 72 && x < -28 ? 0.7 : 0
-  const dirt = clamp(river * 0.9 + farm * 0.5 + (y < 1.15 ? 0.4 : 0), 0, 1)
+  let worn = 0
+  for (const door of ENTRANCES) {
+    const d = Math.hypot(x - door.x, z - door.z)
+    if (d < 3.4) worn = Math.max(worn, 1 - smooth(0.6, 3.4, d))
+  }
+  const dirt = clamp(river * 0.9 + farm * 0.5 + (y < 1.15 ? 0.4 : 0) + worn * 0.8, 0, 1)
   const pave = path * (1 - river * 0.85)
   const grass = clamp((1 - pave) * (1 - dirt * 0.7), 0, 1)
   return [pave, grass, dirt]
@@ -1805,6 +1867,7 @@ function finishViews() {
     ridge: view(7, -105, 0, -0.12, terraced(7, -105) + 4.2),
     market: view(0, 42, Math.PI, -0.03),
     inn: view(15, 13, -Math.PI / 2, -0.04),
+    'inn-room': view(11.2, 13.5, Math.PI / 2, -0.1),
     gallery: view(-59.4, 1, 0.4, -0.14, cloister.y + STOREY),
     cloister: view(-50.5, 0.5, 0.15, -0.04),
     court: view(-48, 3.2, Math.PI, -0.05),
@@ -1818,6 +1881,7 @@ function finishViews() {
     church: view(-16, 24, Math.PI + 0.55, -0.02),
     barn: view(-74, 102, Math.PI, -0.08),
     shop: view(-12, 12, 0.6, -0.04),
+    threshold: view(-12, 2.4, 0, -0.02),
     'shop-loft': view(-12, 13, 0.4, -0.02, terraced(-12, 13) + 3.125),
     'inn-loft': view(15, 14, -Math.PI / 2, -0.02, terraced(15, 14) + 3.125),
     nave: view(-26, 2, 0.2, -0.02),
@@ -1842,3 +1906,48 @@ buildDressing()
 finishViews()
 bindTerrain(groundY)
 bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
+
+const LEAF_W = KIT.door_leaf?.size[0] ?? 1.12
+const LEAF_H = 2.08
+const LEAF_T = KIT.door_leaf?.size[2] ?? 0.12
+const SWING = (95 * Math.PI) / 180
+
+/** Closed leaves for every real door. Open arches and the shop balcony stay passages. */
+export const DOOR_SPECS: DoorSpec[] = []
+
+function buildDoorSpecs() {
+  for (const entrance of ENTRANCES) {
+    if (entrance.open) continue
+    const building = BUILDINGS.find((item) => item.id === entrance.building)
+    if (!building) continue
+    const floor = entrance.floor ?? 0
+    const alongX = Math.abs(entrance.nx) < 0.5
+    const hy = building.y + floor * building.storey
+    const hx = alongX ? entrance.x - entrance.gap / 2 + 0.04 : entrance.x - entrance.nx * (THICK / 2)
+    const hz = alongX ? entrance.z - entrance.nz * (THICK / 2) : entrance.z - entrance.gap / 2 + 0.04
+    const closed = alongX ? 0 : -Math.PI / 2
+    let swing = alongX ? entrance.nz : -entrance.nx
+    const centerBlocked = (yaw: number) => {
+      const reach = LEAF_W * 0.55
+      const x = hx + Math.cos(yaw) * reach
+      const z = hz - Math.sin(yaw) * reach
+      return shotBlocked(x, z, hy + 1)
+    }
+    if (centerBlocked(closed + swing * SWING) && !centerBlocked(closed - swing * SWING)) swing = -swing
+    DOOR_SPECS.push({
+      id: `${entrance.building}:${entrance.side}:${floor}:${entrance.at.toFixed(1)}`,
+      building: entrance.building,
+      floor,
+      hx,
+      hy,
+      hz,
+      closed,
+      open: closed + swing * SWING,
+      width: LEAF_W,
+      height: LEAF_H,
+      thick: LEAF_T,
+    })
+  }
+}
+
+buildDoorSpecs()

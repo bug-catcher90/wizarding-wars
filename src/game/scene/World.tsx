@@ -8,6 +8,7 @@ import { lastBlocker, shotBlocked, standOn, worldSolids } from '../../data/map'
 import { BELLHOLLOW_VIEWS, groundY } from '../../data/bellhollow'
 import { useGame } from '../../state/store'
 import { BellhollowVillage } from './Bellhollow'
+import { DoorLeaves } from './DoorLeaves'
 import { LOOT_BY_ID } from '../../data/loot'
 import { CATALOG_BY_ID } from '../../data/spellKit'
 import type { GameEngine } from '../engine'
@@ -307,7 +308,7 @@ function CameraRig({ engine }: { engine: GameEngine }) {
       camera.updateProjectionMatrix()
     }
     const info = state.gl.info.render
-    ;(globalThis as { __WW_FRAME?: { calls: number; triangles: number } }).__WW_FRAME = {
+    ;(globalThis as { __WW_FRAME__?: { calls: number; triangles: number } }).__WW_FRAME__ = {
       calls: info.calls,
       triangles: info.triangles,
     }
@@ -414,8 +415,8 @@ function Sky({ engine }: { engine: GameEngine }) {
       <color attach="background" args={['#c5d6e6']} />
       <fog attach="fog" args={['#c5d4e6', 240, 860]} />
       <SkyDome />
-      <hemisphereLight args={['#e7f2fb', '#8a6e4e', 0.92]} />
-      <ambientLight intensity={0.36} color="#fff6ea" />
+      <hemisphereLight args={['#e7f2fb', '#8a6e4e', 0.7]} />
+      <ambientLight intensity={0.22} color="#fff6ea" />
       <BellhollowVillage engine={engine} />
     </>
   )
@@ -482,6 +483,7 @@ export function MatchWorld({ engine }: { engine: GameEngine }) {
   return (
     <>
       <Sky engine={engine} />
+      <DoorLeaves />
       <CollisionDebug engine={engine} />
       <CameraRig engine={engine} />
       <Actors engine={engine} />

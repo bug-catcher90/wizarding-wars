@@ -234,6 +234,34 @@ function keepPlant(item: Instance, foliage: number) {
 }
 
 const SOLID = new Set(['stone', 'plaster', 'timber', 'clay', 'slate', 'wood', 'dirt', 'cobble'])
+const windTime = { value: 0 }
+
+function windLeaf(material: MeshStandardMaterial) {
+  if (material.userData.wind) return
+  material.userData.wind = true
+  const previous = material.onBeforeCompile
+  material.onBeforeCompile = (shader, renderer) => {
+    previous?.(shader, renderer)
+    shader.uniforms.uWind = windTime
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       #ifdef USE_INSTANCING
+       vec3 windP = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+       #else
+       vec3 windP = vec3(0.0);
+       #endif
+       float gust = sin(uWind * 1.25 + windP.x * 0.31 + windP.z * 0.22);
+       float lift = smoothstep(-0.2, 0.85, transformed.y);
+       transformed.x += gust * 0.045 * lift;
+       transformed.z += gust * 0.03 * lift;`,
+    )
+  }
+  const prior = material.customProgramCacheKey.bind(material)
+  material.customProgramCacheKey = () => `${prior()}:wind`
+}
 
 function KitBatch({ geometry, material, items, shadow }: { geometry: BufferGeometry; material: MeshStandardMaterial; items: Instance[]; shadow: boolean }) {
   const ref = useRef<InstancedMesh>(null)
@@ -263,6 +291,9 @@ function KitBatch({ geometry, material, items, shadow }: { geometry: BufferGeome
 
 export function ValleyMesh() {
   const foliage = useCanvasQuality().foliage
+  useFrame(({ clock }) => {
+    windTime.value = clock.elapsedTime
+  })
   const gltf = useGLTF(KIT_FILE)
   const maps = useTexture({
     plaster: '/textures/generated/plaster.jpg',
@@ -365,6 +396,7 @@ export function ValleyMesh() {
         }
         const glassy = part.material === 'glass' || part.material === 'glow' || part.material === 'bottle' || material.transparent
         const leafy = material.alphaTest > 0.01
+        if (leafy) windLeaf(material)
         kits.push({ key: `${key}:${part.node}`, geometry: source.geometry, material, items, shadow: !glassy && !leafy })
       }
     }

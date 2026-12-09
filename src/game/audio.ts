@@ -87,6 +87,12 @@ export const sfx = {
   land: () => beep(70, 0.08, 'sine', 0.03, 40),
   deny: () => beep(140, 0.08, 'square', 0.03, 90),
   reload: () => beep(220, 0.12, 'triangle', 0.03, 360),
+  door: (x: number, z: number, listener: { x: number; z: number; yaw: number }, kind: 'hinge' | 'latch' | 'shut') => {
+    const placed = panFrom(x, z, listener)
+    if (kind === 'hinge') beep(180, 0.12, 'triangle', 0.028 * placed.gain, 90, placed.pan)
+    else if (kind === 'shut') beep(90, 0.09, 'square', 0.04 * placed.gain, 50, placed.pan)
+    else beep(240, 0.07, 'triangle', 0.035 * placed.gain, 140, placed.pan)
+  },
   world: (x: number, z: number, listener: { x: number; z: number; yaw: number }, kind: 'cast' | 'hit' | 'step') => {
     const placed = panFrom(x, z, listener)
     const freq = kind === 'hit' ? 150 : kind === 'step' ? 80 : 520

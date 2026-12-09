@@ -1,3 +1,5 @@
+import { pointInDoor, pushOutOfDoors, sweepDoors } from '../game/doors'
+
 export type Collider = {
   x: number
   z: number
@@ -137,6 +139,9 @@ export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8, 
       else nz += dz > 0 ? pz : -pz
     }
   }
+  const swung = pushOutOfDoors(nx, nz, r, feet, body)
+  nx = swung.x
+  nz = swung.z
   nx = clamp(nx, -bound, bound)
   nz = clamp(nz, -bound, bound)
   const horiz = Math.hypot(nx - ox, nz - oz)
@@ -223,6 +228,8 @@ export function sweepBlocked(x0: number, y0: number, z0: number, x1: number, y1:
     if (span.tmin < 0 || span.tmin > 1) continue
     if (best == null || span.tmin < best) best = span.tmin
   }
+  const leaf = sweepDoors(x0, y0, z0, x1, y1, z1)
+  if (leaf != null && (best == null || leaf < best)) best = leaf
   if (best == null) return null
   return { t: best, x: x0 + (x1 - x0) * best, y: y0 + (y1 - y0) * best, z: z0 + (z1 - z0) * best }
 }
@@ -236,7 +243,7 @@ export function shotBlocked(x: number, z: number, y: number) {
     if (y < bottom - 0.02 || y > top + 0.02) continue
     if (Math.abs(x - c.x) <= c.w / 2 && Math.abs(z - c.z) <= c.d / 2) return true
   }
-  return false
+  return pointInDoor(x, y, z)
 }
 
 export type LootSpot = {
