@@ -5,7 +5,21 @@
   "exposure": 1.05,
   "near": 0.08,
   "viewport": [1280, 720],
-  "note": "gl.info.render.calls stayed at 1 because the sample is the last bloom pass, not the scene total. Do not treat triangles: 1 as the inn cost.",
+  "note": "gl.info.render.calls stayed at 1 because the sample is the last bloom pass, not the scene total. Do not treat triangles: 1 as the inn cost. artSprint records the measured aggregate only.",
   "inn16ActorsMs": [2951, 3046, 2990],
-  "innParkedBotsMs": [4290, 4159, 4260]
+  "innParkedBotsMs": [4290, 4159, 4260],
+  "artSprint": {
+    "actors": 16,
+    "westDoorMs": { "n": 5, "median": 2967, "p90": 3817, "min": 2833, "max": 3817 },
+    "publicRoomMs": { "n": 5, "median": 3850, "p90": 25049, "min": 3583, "max": 25049 },
+    "simMs": { "n": 12, "median": 2, "p90": 2, "min": 2, "max": 3 },
+    "walk": {
+      "file": "inn-walk.webm",
+      "simDt": 0.0166667,
+      "capturedEverySteps": 16,
+      "playbackFps": 8,
+      "frames": 79,
+      "door": "inn:w:0:13.0 opened with pose() before the first frame"
+    }
+  }
 }

@@ -275,16 +275,16 @@ def window_bay(prefix, trim, sill_mat, iron, depth=0.46, crown=2.86, flat=False,
     samples.append((crown, 0.02, 0.0))
     _shell(bm, samples, depth)
     wood = mesh_of(f"{prefix}__frame", bm, trim, grain=0.08, seed=2)
+    # Two sashes seated into the jambs and the mullion. Diamonds sit on the glass.
     bm = bmesh.new()
-    for x in (-0.27, 0.27):
-        for pane_z in (1.46, 1.74, 1.98):
-            add_box(bm, (x, -0.02, pane_z), (0.56, 0.016, 0.32))
+    for x in (-0.29, 0.29):
+        add_box(bm, (x, -0.02, 1.73), (0.56, 0.012, 0.80))
     glass = mesh_of(f"{prefix}__glass", bm, trim, grain=0)
     glass.data.materials.clear()
     bm = bmesh.new()
-    for rail in (1.60, 1.86):
-        add_box(bm, (0, -0.035, rail), (1.04, 0.012, 0.016))
-    add_box(bm, (0, -0.035, 1.68), (0.016, 0.012, 0.72))
+    add_box(bm, (0, -0.032, 1.73), (0.018, 0.012, 0.78))
+    for x0 in (-0.55, 0.03):
+        diamond_leads(bm, x0, x0 + 0.52, 1.35, 2.11, -0.034)
     lead = mesh_of(f"{prefix}__lead", bm, iron, grain=0.02, seed=4)
     bm = bmesh.new()
     add_box(bm, (0, 0.06, 1.14), (1.62, 0.50, 0.08))
@@ -296,6 +296,128 @@ def window_bay(prefix, trim, sill_mat, iron, depth=0.46, crown=2.86, flat=False,
 def assign_glass(obj, material):
     obj.data.materials.clear()
     obj.data.materials.append(material)
+
+
+def _prism(bm, a, b, y, half=0.007, lift=0.012):
+    """A thin came from (x,z) a to (x,z) b, standing on y."""
+    dx = b[0] - a[0]
+    dz = b[1] - a[1]
+    length = math.hypot(dx, dz) or 1.0
+    px = -dz / length * half
+    pz = dx / length * half
+    y0 = y
+    y1 = y + lift
+    _quad(bm, (a[0] - px, y0, a[1] - pz), (a[0] + px, y0, a[1] + pz), (b[0] + px, y0, b[1] + pz), (b[0] - px, y0, b[1] - pz))
+    _quad(bm, (a[0] - px, y1, a[1] - pz), (b[0] - px, y1, b[1] - pz), (b[0] + px, y1, b[1] + pz), (a[0] + px, y1, a[1] + pz))
+    _quad(bm, (a[0] - px, y0, a[1] - pz), (b[0] - px, y0, b[1] - pz), (b[0] - px, y1, b[1] - pz), (a[0] - px, y1, a[1] - pz))
+    _quad(bm, (a[0] + px, y0, a[1] + pz), (a[0] + px, y1, a[1] + pz), (b[0] + px, y1, b[1] + pz), (b[0] + px, y0, b[1] + pz))
+
+
+def diamond_leads(bm, x0, x1, z0, z1, y):
+    """Slim diagonal cames across one seated pane."""
+    step = 0.18
+    span = (x1 - x0) + (z1 - z0) + step
+
+    def clip(family):
+        t = -span
+        while t < span:
+            pts = []
+            for x in (x0, x1):
+                z = (x - t) if family == 0 else (t - x)
+                if z0 - 1e-6 <= z <= z1 + 1e-6:
+                    pts.append((x, z))
+            for z in (z0, z1):
+                x = (z + t) if family == 0 else (t - z)
+                if x0 - 1e-6 <= x <= x1 + 1e-6:
+                    pts.append((x, z))
+            uniq = []
+            for p in pts:
+                if not any(abs(p[0] - q[0]) < 1e-4 and abs(p[1] - q[1]) < 1e-4 for q in uniq):
+                    uniq.append(p)
+            if len(uniq) >= 2:
+                uniq.sort()
+                if math.hypot(uniq[-1][0] - uniq[0][0], uniq[-1][1] - uniq[0][1]) > 0.05:
+                    _prism(bm, uniq[0], uniq[-1], y, 0.0055, 0.009)
+            t += step
+
+    clip(0)
+    clip(1)
+
+
+def ring_wall(bm, r_out, r_in, z0, z1, segs=16, ox=0.0, oy=0.0):
+    """Open cylinder. r_in 0 closes the bottom only."""
+    angles = [i * math.tau / segs for i in range(segs)]
+
+    def at(r, z, i):
+        return (ox + r * math.cos(angles[i]), oy + r * math.sin(angles[i]), z)
+
+    for i in range(segs):
+        j = (i + 1) % segs
+        _quad(bm, at(r_out, z0, i), at(r_out, z0, j), at(r_out, z1, j), at(r_out, z1, i))
+        if r_in > 0.001:
+            _quad(bm, at(r_in, z1, i), at(r_in, z1, j), at(r_in, z0, j), at(r_in, z0, i))
+            _quad(bm, at(r_out, z1, i), at(r_in, z1, i), at(r_in, z1, j), at(r_out, z1, j))
+            _quad(bm, at(r_in, z0, i), at(r_out, z0, i), at(r_out, z0, j), at(r_in, z0, j))
+        else:
+            _quad(bm, at(0, z0, i), at(r_out, z0, i), at(r_out, z0, j), at(0, z0, j))
+
+
+def handle_loop(bm, cx, cz, radius, tube, segs=12, cy=0.0):
+    """A handle in the XZ plane with a real opening. The loop sits on +X."""
+    angles = []
+    a = -0.55 * math.pi
+    while a < 0.55 * math.pi + 1e-6:
+        angles.append(a)
+        a += (1.1 * math.pi) / segs
+    rings = []
+    for ang in angles:
+        center = (cx + math.cos(ang) * radius, cy, cz + math.sin(ang) * radius)
+        ring = []
+        for k in range(8):
+            t = k * math.tau / 8
+            # Tube cross-section in the plane normal to the arc's tangent.
+            rx = math.cos(ang)
+            rz = math.sin(ang)
+            ring.append((
+                center[0] + math.cos(t) * tube * rx,
+                center[1] + math.sin(t) * tube,
+                center[2] + math.cos(t) * tube * rz,
+            ))
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        a_ring = rings[i]
+        b_ring = rings[i + 1]
+        for k in range(8):
+            n = (k + 1) % 8
+            _quad(bm, a_ring[k], b_ring[k], b_ring[n], a_ring[n])
+
+
+def cloth_drape(bm, width, length, folds, amp, hem=0.04, thick=0.012, cols=12, rows=16):
+    """Cloth hanging from z=length. Folds grow toward a broken hem."""
+    layers = []
+    for side in (0, 1):
+        grid = []
+        y_base = (side - 0.5) * thick
+        for j in range(rows + 1):
+            v = j / rows
+            row = []
+            sag = v * v
+            for i in range(cols + 1):
+                u = i / cols
+                x = (u - 0.5) * width * (1.0 - 0.06 * sag)
+                wave = math.sin((u * folds + side) * math.pi) * amp * sag
+                flare = math.sin(u * math.pi * 2.0 + j) * hem * max(0.0, v - 0.72) / 0.28
+                z = length * (1.0 - v) - max(0.0, flare)
+                row.append((x, y_base + wave, z))
+            grid.append(row)
+        layers.append(grid)
+    for grid in layers:
+        for j in range(rows):
+            for i in range(cols):
+                _quad(bm, grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+    # Collar, the hook passes through this.
+    add_box(bm, (0, 0, length + 0.02), (0.10, 0.04, 0.05))
+    add_box(bm, (0, 0, length + 0.045), (0.04, 0.04, 0.04))
 
 
 def build():
@@ -362,16 +484,30 @@ def build():
     add_box(bm, (0, 0, 0.08), (0.58, 0.32, 0.02))
     keep("bay_boots", [mesh_of("bay_boots__tray", bm, timber, grain=0.08, seed=11)], "furn")
 
-    bm = bmesh.new()
-    add_box(bm, (0, 0, 0.07), (0.09, 0.09, 0.12))
-    add_box(bm, (0.06, 0, 0.08), (0.03, 0.025, 0.07))
-    keep("bay_tankard", [mesh_of("bay_tankard__clay", bm, stone_dark, grain=0.04, seed=12)], "furn")
+    pewter = new_mat("bay_pewter", (0.66, 0.68, 0.70), 0.22, 0.82)
+    clay = new_mat("bay_clay", (0.55, 0.30, 0.18), 0.58)
+    glaze = new_mat("bay_glaze", (0.22, 0.38, 0.32), 0.18, 0.25)
+    linen = new_mat("bay_linen", (0.32, 0.42, 0.58), 0.84)
+    bread_m = new_mat("bay_crumb", (0.74, 0.52, 0.26), 0.72)
+    crust = new_mat("bay_crust", (0.55, 0.32, 0.14), 0.66)
 
+    # Pewter tankard: hollow, thick rim, handle you can see through.
     bm = bmesh.new()
-    add_box(bm, (0, 0, 0.10), (0.12, 0.12, 0.16))
-    add_box(bm, (0, 0, 0.20), (0.08, 0.08, 0.05))
-    add_box(bm, (0.07, 0, 0.14), (0.04, 0.03, 0.08))
-    keep("bay_pitcher", [mesh_of("bay_pitcher__clay", bm, stone, grain=0.05, seed=13)], "furn")
+    ring_wall(bm, 0.046, 0.038, 0.0, 0.105, 16)
+    ring_wall(bm, 0.052, 0.036, 0.098, 0.112, 16)
+    handle_loop(bm, 0.046, 0.058, 0.032, 0.008, 10)
+    keep("bay_tankard", [mesh_of("bay_tankard__pewter", bm, pewter, grain=0.02, seed=12)], "furn")
+
+    # Clay pitcher with a pouring lip and an open handle.
+    bm = bmesh.new()
+    ring_wall(bm, 0.055, 0.046, 0.0, 0.045, 16)
+    ring_wall(bm, 0.048, 0.040, 0.045, 0.13, 16)
+    ring_wall(bm, 0.034, 0.026, 0.13, 0.175, 14)
+    # Lip
+    _quad(bm, (0.02, -0.03, 0.16), (0.055, -0.01, 0.155), (0.07, 0.0, 0.145), (0.03, 0.02, 0.15))
+    _quad(bm, (0.02, -0.03, 0.175), (0.03, 0.02, 0.17), (0.07, 0.0, 0.16), (0.055, -0.01, 0.17))
+    handle_loop(bm, 0.04, 0.09, 0.038, 0.009, 10, cy=0.0)
+    keep("bay_pitcher", [mesh_of("bay_pitcher__clay", bm, clay, grain=0.04, seed=13)], "furn")
 
     bm = bmesh.new()
     add_box(bm, (0, 0, 0.015), (0.36, 0.26, 0.03))
@@ -395,15 +531,106 @@ def build():
         add_box(bm, (0, 0, 0.20 + i * 0.16), (0.025, 0.025, 0.14))
     keep("bay_chain", [mesh_of("bay_chain__iron", bm, iron, grain=0.02, seed=17)], "furn")
 
-    # A wet cloak is the dress cloak retinted. This one hangs heavier.
+    # Wet cloak. The collar is the top of the mesh so hang() seats the hook.
     bm = bmesh.new()
-    add_box(bm, (0, 0, 0.55), (0.52, 0.07, 1.05))
-    add_box(bm, (0.16, 0.02, 0.28), (0.16, 0.04, 0.42))
-    add_box(bm, (-0.14, -0.01, 0.22), (0.14, 0.04, 0.36))
-    keep("bay_wetcloak", [mesh_of("bay_wetcloak__cloth", bm, cloth_wet, grain=0.12, seed=18)], "furn")
+    cloth_drape(bm, 0.62, 1.15, 4.0, 0.055, hem=0.06, thick=0.016, cols=12, rows=16)
+    keep("bay_wetcloak", [mesh_of("bay_wetcloak__cloth", bm, cloth_wet, grain=0.1, seed=18)], "furn")
 
-    # Unused cloth handle keeps the import if the wet cloak is the only cloth.
-    del cloth
+    # Working bar. Length along X, customer front is Blender -Y (Three +Z).
+    # The back is open so a keeper can stand behind it and turn to the wall.
+    bm = bmesh.new()
+    # Stiles and rails on the public face.
+    for x in (-1.16, -0.58, 0.0, 0.58, 1.16):
+        add_box(bm, (x, -0.30, 0.48), (0.07, 0.06, 0.92))
+    add_box(bm, (0, -0.30, 0.90), (2.40, 0.06, 0.07))
+    add_box(bm, (0, -0.30, 0.08), (2.40, 0.06, 0.08))
+    # Inset panels, recessed behind the stiles.
+    for x in (-0.87, -0.29, 0.29, 0.87):
+        add_box(bm, (x, -0.255, 0.48), (0.50, 0.025, 0.74))
+    # Top, lip proud of the public face, worn darker second mesh below.
+    add_box(bm, (0, -0.02, 0.99), (2.62, 0.74, 0.07))
+    add_box(bm, (0, -0.40, 0.955), (2.50, 0.06, 0.035))
+    # Back legs and stretcher. No back panel.
+    for x in (-1.16, 1.16):
+        add_box(bm, (x, 0.28, 0.46), (0.07, 0.07, 0.92))
+    add_box(bm, (0, 0.28, 0.10), (2.28, 0.05, 0.06))
+    add_box(bm, (0, 0.0, 0.12), (2.20, 0.05, 0.045))
+    # Closed return at +X (north once the bar is yawed π/2). South end stays open.
+    add_box(bm, (1.22, 0.0, 0.48), (0.045, 0.58, 0.90))
+    # Foot rail on the public side.
+    add_box(bm, (0, -0.40, 0.16), (2.10, 0.035, 0.035))
+    bar_body = mesh_of("bay_bar__wood", bm, oak, grain=0.1, seed=21)
+    bm = bmesh.new()
+    add_box(bm, (0, -0.02, 1.005), (2.40, 0.62, 0.012))
+    bar_top = mesh_of("bay_bar__top", bm, timber, grain=0.06, seed=22)
+    keep("bay_bar", [bar_body, bar_top], "furn")
+
+    # Linen runner. The ripples change the outline at gameplay distance.
+    bm = bmesh.new()
+    cols, rows = 8, 18
+    grid = []
+    for j in range(rows + 1):
+        v = j / rows
+        row = []
+        for i in range(cols + 1):
+            u = i / cols
+            x = (v - 0.5) * 1.15
+            y = (u - 0.5) * 0.34
+            z = 0.012 + math.sin(v * math.pi * 4.0) * 0.012 * math.sin(u * math.pi)
+            row.append((x, y, z))
+        grid.append(row)
+    for j in range(rows):
+        for i in range(cols):
+            _quad(bm, grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+    keep("bay_runner", [mesh_of("bay_runner__linen", bm, linen, grain=0.05, seed=23)], "furn")
+
+    # Cut loaf, board and the knife that belongs with it.
+    bm = bmesh.new()
+    add_box(bm, (0, 0, 0.015), (0.42, 0.26, 0.025))
+    board = mesh_of("bay_board__wood", bm, timber, grain=0.08, seed=24)
+    bm = bmesh.new()
+    geom = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.07)
+    for vert in geom["verts"]:
+        vert.co.x *= 1.7
+        vert.co.y *= 0.85
+        vert.co.z *= 0.7
+        vert.co.z += 0.07
+        vert.co.x -= 0.02
+        if vert.co.x > 0.045:
+            vert.co.x = 0.045
+    loaf = mesh_of("bay_board__crumb", bm, bread_m, grain=0.04, seed=25)
+    bm = bmesh.new()
+    add_box(bm, (0.09, 0.02, 0.045), (0.16, 0.012, 0.008))
+    add_box(bm, (0.16, 0.02, 0.05), (0.07, 0.016, 0.012))
+    knife = mesh_of("bay_board__knife", bm, iron, grain=0.02, seed=26)
+    keep("bay_board", [board, loaf, knife], "furn")
+
+    # Wiping cloth, draped so the hem is not a rectangle.
+    bm = bmesh.new()
+    cloth_drape(bm, 0.28, 0.22, 3.0, 0.02, hem=0.015, thick=0.008, cols=8, rows=8)
+    keep("bay_cloth", [mesh_of("bay_cloth__linen", bm, linen, grain=0.05, seed=27)], "furn")
+
+    # Open travel bag for the slept-in bed.
+    bm = bmesh.new()
+    add_box(bm, (0, 0, 0.10), (0.42, 0.22, 0.16))
+    add_box(bm, (-0.12, 0, 0.20), (0.16, 0.16, 0.08))
+    add_box(bm, (0.08, 0.02, 0.22), (0.22, 0.10, 0.04))
+    add_box(bm, (0, 0, 0.26), (0.06, 0.16, 0.10))
+    keep("bay_bag", [mesh_of("bay_bag__cloth", bm, cloth, grain=0.08, seed=28)], "furn")
+
+    # Wash jug. Hollow mouth, handle.
+    bm = bmesh.new()
+    ring_wall(bm, 0.055, 0.0, 0.0, 0.02, 14)
+    ring_wall(bm, 0.05, 0.04, 0.02, 0.14, 14)
+    ring_wall(bm, 0.038, 0.028, 0.14, 0.19, 12)
+    handle_loop(bm, 0.04, 0.09, 0.03, 0.007, 8)
+    keep("bay_jug", [mesh_of("bay_jug__clay", bm, glaze, grain=0.04, seed=29)], "furn")
+
+    bm = bmesh.new()
+    cloth_drape(bm, 0.22, 0.32, 3.0, 0.018, hem=0.02, thick=0.008, cols=8, rows=10)
+    keep("bay_towel", [mesh_of("bay_towel__linen", bm, linen, grain=0.05, seed=30)], "furn")
+
+    del crust
 
 
 def write_manifest():

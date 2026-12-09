@@ -89,6 +89,10 @@ def blade_image():
     return img
 
 
+def _quad_dress(bm, a, b, c, d):
+    bm.faces.new((bm.verts.new(a), bm.verts.new(b), bm.verts.new(c), bm.verts.new(d)))
+
+
 def add_box(bm, center, size):
     geom = bmesh.ops.create_cube(bm, size=1)
     verts = geom["verts"]
@@ -213,18 +217,18 @@ def build():
     panels = mesh_of("counter__panel", bm, wood_dark, grain=0.05, seed=2)
     keep("counter", [body, panels])
 
-    # Chair.
+    # Chair. Back slats face Blender -Y. Seat is thick; the front stretcher leaves knee room.
     bm = bmesh.new()
-    add_box(bm, (0, 0, 0.46), (0.42, 0.42, 0.05))
+    add_box(bm, (0, 0.0, 0.46), (0.42, 0.40, 0.055))
     for x in (-0.16, 0.16):
-        for y in (-0.16, 0.16):
-            add_box(bm, (x, y, 0.22), (0.045, 0.045, 0.44))
-    add_box(bm, (-0.16, -0.16, 0.72), (0.045, 0.045, 0.52))
-    add_box(bm, (0.16, -0.16, 0.72), (0.045, 0.045, 0.52))
-    add_box(bm, (0, -0.16, 0.86), (0.36, 0.03, 0.05))
-    add_box(bm, (0, -0.16, 0.68), (0.36, 0.03, 0.04))
-    add_box(bm, (0, -0.15, 0.76), (0.3, 0.025, 0.22))
-    keep("chair", [mesh_of("chair", bm, wood, grain=0.18, seed=3)])
+        add_box(bm, (x, 0.15, 0.22), (0.04, 0.04, 0.44))
+        add_box(bm, (x, -0.15, 0.46), (0.04, 0.04, 0.92))
+    add_box(bm, (0, 0.15, 0.10), (0.32, 0.03, 0.03))
+    add_box(bm, (0, -0.15, 0.16), (0.32, 0.03, 0.03))
+    add_box(bm, (0, -0.16, 0.92), (0.36, 0.035, 0.04))
+    for x in (-0.10, 0.0, 0.10):
+        add_box(bm, (x, -0.155, 0.74), (0.035, 0.025, 0.32))
+    keep("chair", [mesh_of("chair", bm, wood, grain=0.14, seed=3)])
 
     # Stool.
     bm = bmesh.new()
@@ -234,34 +238,53 @@ def build():
             add_box(bm, (x, y, 0.23), (0.045, 0.045, 0.46))
     keep("stool", [mesh_of("stool", bm, wood, grain=0.1, seed=4)])
 
-    # Hearth. Opening on -Y (+Z in Three). The firebox is a dark recess so the ember does not blow out the masonry.
-    ember_soft = new_mat("dress_ember_soft", (0.85, 0.28, 0.08), 0.55, emit=0.55)
+    # Hearth. Opening on -Y. Individual stones, a deep dark firebox, soot on the hood.
+    ember_soft = new_mat("dress_ember_soft", (0.85, 0.28, 0.08), 0.55, emit=0.45)
+    soot = new_mat("dress_soot", (0.10, 0.09, 0.08), 0.95)
     bm = bmesh.new()
-    add_box(bm, (-0.62, 0.08, 0.72), (0.26, 0.7, 1.4))
-    add_box(bm, (0.62, 0.08, 0.72), (0.26, 0.7, 1.4))
-    add_box(bm, (0, 0.2, 1.34), (1.5, 0.58, 0.18))
-    add_box(bm, (0, 0.05, 0.1), (1.1, 0.72, 0.16))
-    add_box(bm, (0, 0.28, 0.62), (0.86, 0.16, 0.62))
-    add_box(bm, (0.78, -0.05, 0.28), (0.28, 0.36, 0.22))
-    hearth = mesh_of("hearth__masonry", bm, stone_warm, grain=0.16, seed=5)
+    # Raised hearth slab and staggered jamb stones.
+    add_box(bm, (0, -0.02, 0.08), (1.62, 0.78, 0.16))
+    courses = [
+        (-0.68, 0.06, 0.28, 0.28, 0.55, 0.36),
+        (-0.66, 0.08, 0.64, 0.30, 0.50, 0.34),
+        (-0.70, 0.04, 1.00, 0.26, 0.58, 0.34),
+        (-0.64, 0.10, 1.32, 0.32, 0.46, 0.22),
+        (0.68, 0.04, 0.30, 0.30, 0.52, 0.38),
+        (0.66, 0.10, 0.66, 0.28, 0.48, 0.32),
+        (0.70, 0.02, 1.02, 0.26, 0.60, 0.36),
+        (0.64, 0.08, 1.32, 0.34, 0.44, 0.20),
+        (-0.28, 0.12, 1.28, 0.42, 0.36, 0.20),
+        (0.16, 0.06, 1.30, 0.40, 0.40, 0.18),
+        (0.0, 0.02, 1.46, 0.70, 0.28, 0.12),
+    ]
+    for block in courses:
+        add_box(bm, block[:3], block[3:])
+    # Log niche on the right, in front of the jamb.
+    add_box(bm, (0.72, -0.22, 0.16), (0.22, 0.28, 0.18))
+    hearth = mesh_of("hearth__masonry", bm, stone_warm, grain=0.14, seed=5)
     bm = bmesh.new()
-    add_box(bm, (0, 0.08, 0.48), (0.7, 0.28, 0.48))
-    add_box(bm, (0.05, 0.02, 0.22), (0.42, 0.12, 0.08))
-    add_box(bm, (-0.12, 0.04, 0.24), (0.28, 0.1, 0.07))
-    firebox = mesh_of("hearth__firebox", bm, stone_dark, grain=0.08, seed=6)
+    # Recessed firebox. The mouth is the -Y face; the back sits deeper in +Y.
+    add_box(bm, (0, 0.10, 0.42), (0.72, 0.36, 0.46))
+    add_box(bm, (0, 0.22, 0.62), (0.58, 0.16, 0.22))
+    firebox = mesh_of("hearth__firebox", bm, stone_dark, grain=0.06, seed=6)
     bm = bmesh.new()
-    add_box(bm, (0, -0.02, 1.05), (0.86, 0.04, 0.04))
-    add_box(bm, (0.18, -0.02, 0.82), (0.04, 0.04, 0.42))
-    hook = mesh_of("hearth__iron", bm, metal, grain=0.04, seed=1)
+    add_box(bm, (0, -0.02, 1.18), (0.78, 0.22, 0.16))
+    add_box(bm, (0, 0.02, 1.34), (0.46, 0.16, 0.10))
+    hood = mesh_of("hearth__soot", bm, soot, grain=0.04, seed=8)
     bm = bmesh.new()
-    add_box(bm, (0, 0.02, 0.32), (0.28, 0.1, 0.06))
-    add_box(bm, (0.08, 0.0, 0.4), (0.16, 0.08, 0.05))
+    add_box(bm, (0, -0.08, 1.08), (0.70, 0.03, 0.03))
+    add_box(bm, (0.12, -0.06, 0.78), (0.03, 0.03, 0.48))
+    add_box(bm, (0.12, -0.16, 0.52), (0.08, 0.08, 0.03))
+    hook = mesh_of("hearth__iron", bm, metal, grain=0.03, seed=1)
+    bm = bmesh.new()
+    add_box(bm, (0, 0.0, 0.20), (0.22, 0.12, 0.03))
     coals = mesh_of("hearth__ember", bm, ember_soft, grain=0)
     bm = bmesh.new()
-    add_box(bm, (0.74, -0.1, 0.16), (0.22, 0.1, 0.08))
-    add_box(bm, (0.76, -0.02, 0.24), (0.18, 0.08, 0.07))
-    logs = mesh_of("hearth__logs", bm, wood_dark, grain=0.12, seed=4)
-    keep("hearth", [hearth, firebox, hook, coals, logs])
+    add_box(bm, (0.70, -0.28, 0.10), (0.16, 0.08, 0.07))
+    add_box(bm, (0.74, -0.30, 0.18), (0.18, 0.07, 0.06))
+    add_box(bm, (0.68, -0.26, 0.25), (0.14, 0.07, 0.06))
+    logs = mesh_of("hearth__logs", bm, wood_dark, grain=0.1, seed=4)
+    keep("hearth", [hearth, firebox, hood, hook, coals, logs])
 
     # Bakery oven. Mouth on -Y.
     bm = bmesh.new()
@@ -564,11 +587,44 @@ def build():
     add_box(bm, (0, -0.02, 0.36), (0.92, 1.55, 0.16))
     add_box(bm, (0, 0.2, 0.46), (0.84, 1.0, 0.08))
     mattress = mesh_of("bedstead__cloth", bm, cloth_cream, grain=0.06, seed=2)
-    bm = bmesh.new()
-    add_box(bm, (0, -0.42, 0.5), (0.94, 0.72, 0.06))
-    add_box(bm, (0, 0.55, 0.52), (0.4, 0.24, 0.1))
-    quilt = mesh_of("bedstead__quilt", bm, madder, grain=0.05, seed=3)
+    def quilt_sheet(name, y0, y1, z, amp, waves, mat, seed):
+        mesh = bmesh.new()
+        cols, rows = 8, 14
+        grid = []
+        for j in range(rows + 1):
+            v = j / rows
+            row = []
+            for i in range(cols + 1):
+                u = i / cols
+                x = -0.46 + 0.92 * u
+                y = y0 + (y1 - y0) * v
+                fold = amp * math.sin(v * waves * math.pi) * math.sin(u * math.pi)
+                row.append((x, y, z + fold))
+            grid.append(row)
+        for j in range(rows):
+            for i in range(cols):
+                _quad_dress(mesh, grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+        return mesh_of(name, mesh, mat, grain=0.05, seed=seed)
+
+    quilt = quilt_sheet("bedstead__quilt", -0.78, 0.15, 0.52, 0.02, 3.0, madder, 3)
     keep("bedstead", [frame, mattress, quilt])
+
+    # Occupied guest bed. Same frame, a creased quilt turned down, pillow askew.
+    bm = bmesh.new()
+    add_box(bm, (0, 0.86, 0.58), (1.08, 0.08, 1.02))
+    add_box(bm, (0, -0.86, 0.28), (1.08, 0.08, 0.42))
+    add_box(bm, (-0.5, 0, 0.22), (0.07, 1.68, 0.1))
+    add_box(bm, (0.5, 0, 0.22), (0.07, 1.68, 0.1))
+    for sx in (-0.46, 0.46):
+        for sy in (-0.8, 0.8):
+            add_box(bm, (sx, sy, 0.16), (0.08, 0.08, 0.32))
+    slept_frame = mesh_of("bed_slept__wood", bm, wood_dark, grain=0.14, seed=5)
+    bm = bmesh.new()
+    add_box(bm, (0, -0.02, 0.36), (0.92, 1.55, 0.16))
+    add_box(bm, (0.08, 0.55, 0.50), (0.36, 0.28, 0.1))
+    slept_mattress = mesh_of("bed_slept__cloth", bm, cloth_cream, grain=0.06, seed=2)
+    slept_quilt = quilt_sheet("bed_slept__quilt", -0.7, 0.35, 0.50, 0.045, 5.0, madder, 6)
+    keep("bed_slept", [slept_frame, slept_mattress, slept_quilt])
 
     bm = bmesh.new()
     add_box(bm, (0, 0, 0.74), (1.4, 0.56, 0.06))
@@ -592,9 +648,9 @@ def build():
     keep("cloak", [cloak])
 
     bm = bmesh.new()
-    add_box(bm, (0, 0, 0.06), (0.26, 0.26, 0.08))
-    add_box(bm, (0, 0, 0.12), (0.2, 0.2, 0.04))
-    bowl = mesh_of("bowl__clay", bm, clay, grain=0.08, seed=2)
+    cone(bm, 0.07, 0.12, 0.05, 0.045, 14)
+    cone(bm, 0.05, 0.09, 0.035, 0.055, 14)
+    bowl = mesh_of("bowl__clay", bm, clay, smooth=True, grain=0.04, seed=2)
     keep("bowl", [bowl])
 
     bm = bmesh.new()
@@ -609,12 +665,21 @@ def build():
     pot = mesh_of("pot__iron", bm, metal, grain=0.06, seed=3)
     keep("pot", [pot])
 
+    # Trestle table. Thick top, splayed pegged ends, under-stretcher.
     bm = bmesh.new()
-    add_box(bm, (0, 0, 0.72), (1.45, 0.82, 0.06))
-    for sx in (-0.6, 0.6):
-        for sy in (-0.32, 0.32):
-            add_box(bm, (sx, sy, 0.34), (0.08, 0.08, 0.68))
-    dining = mesh_of("dining__wood", bm, wood_dark, grain=0.16, seed=6)
+    add_box(bm, (0, 0, 0.72), (1.42, 0.78, 0.055))
+    add_box(bm, (0, 0, 0.688), (1.36, 0.72, 0.02))
+    for x, splay in ((-0.52, 1), (0.52, 1)):
+        add_box(bm, (x - 0.04, 0, 0.36), (0.055, 0.08, 0.68))
+        add_box(bm, (x + 0.04, 0, 0.36), (0.055, 0.08, 0.68))
+        add_box(bm, (x, -0.28, 0.10), (0.08, 0.16, 0.08))
+        add_box(bm, (x, 0.28, 0.10), (0.08, 0.16, 0.08))
+        add_box(bm, (x, 0, 0.16), (0.06, 0.62, 0.045))
+        # Pegs through the trestle.
+        add_box(bm, (x, -0.05, 0.55), (0.09, 0.025, 0.025))
+        add_box(bm, (x, 0.05, 0.48), (0.09, 0.025, 0.025))
+    add_box(bm, (0, 0, 0.18), (0.92, 0.06, 0.05))
+    dining = mesh_of("dining__wood", bm, wood_dark, grain=0.12, seed=6)
     keep("dining", [dining])
 
     bm = bmesh.new()
@@ -682,15 +747,18 @@ def build():
     keep("pegs", [pegs])
 
     bm = bmesh.new()
-    add_box(bm, (0, 0, 0.72), (0.55, 0.38, 0.05))
+    add_box(bm, (0, 0, 0.74), (0.58, 0.40, 0.045))
     for sx in (-0.22, 0.22):
         for sy in (-0.14, 0.14):
-            add_box(bm, (sx, sy, 0.34), (0.06, 0.06, 0.68))
-    add_box(bm, (0, 0, 0.78), (0.28, 0.22, 0.08))
+            add_box(bm, (sx, sy, 0.36), (0.045, 0.045, 0.70))
+    add_box(bm, (0, 0, 0.16), (0.46, 0.035, 0.035))
+    add_box(bm, (0.24, 0, 0.62), (0.03, 0.03, 0.22))
+    add_box(bm, (0.24, 0.10, 0.72), (0.03, 0.16, 0.03))
     wash = mesh_of("washstand__wood", bm, wood, grain=0.1, seed=3)
     bm = bmesh.new()
-    add_box(bm, (0, 0, 0.86), (0.22, 0.16, 0.06))
-    basin = mesh_of("washstand__clay", bm, clay, grain=0.06, seed=1)
+    cone(bm, 0.06, 0.11, 0.045, 0.80, 12)
+    cone(bm, 0.045, 0.085, 0.03, 0.81, 12)
+    basin = mesh_of("washstand__clay", bm, clay, smooth=True, grain=0.04, seed=1)
     keep("washstand", [wash, basin])
 
     bm = bmesh.new()

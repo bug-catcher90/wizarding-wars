@@ -1262,7 +1262,9 @@ function house(
 function chimney(b: Building, x: number, z: number) {
   const size = KIT.chimney?.size ?? [0.95, 3.1, 1]
   const wallTop = b.y + b.floors * b.storey
-  const seat = wallTop + size[1] * 0.22
+  // The mesh is centered, and 0.22 of its height used to leave the shaft hanging through the ceiling.
+  const base = wallTop + 0.06
+  const seat = base + size[1] / 2
   place('chimney', x, seat, z, size[0], size[1], size[2], {}, 'none')
   PROPS.push({ k: 'stone', x, y: seat, z, sx: size[0], sy: size[1], sz: size[2], draw: false })
 }
@@ -1429,61 +1431,85 @@ function furnish(b: Building) {
     prop('candle', -10.8, up + TABLE_TOP, 15.0)
     bench(-8.6, up, 10.6, Math.PI / 2)
   } else if (b.id === 'inn') {
-    // Public room. A clear west–east passage at z=13, stairs in the north-east, settle by the east door.
+    // Public room. West–east passage stays on z=13. Supper is south of it,
+    // the bar is north, and the dogleg stays in the north-east corner.
     const east = b.x1 - THICK
     const west = b.x0 + THICK
     const south = b.z1 - THICK
-    prop('bay_settle', 21.28, y, 16.35, -Math.PI / 2, true)
-    prop('bay_boots', 20.55, y, 16.35, 0.2)
-    hang('pegs', east - 0.04, y + 1.7, 17.7, -Math.PI / 2)
-    hang('bay_wetcloak', east - 0.08, y + 1.62, 17.7, -Math.PI / 2)
-    prop('bay_bracket', east - 0.06, y + 1.72, 16.35, -Math.PI / 2)
-    kitProp('lantern', 20.95, y + 1.78, 16.35)
-    glow(20.7, y + 1.85, 16.35)
-    hang('bay_key', east - 0.05, y + 1.45, 14.35, -Math.PI / 2)
-    prop('counter', west + 0.36, y, 9.05, Math.PI / 2, true)
-    const bar = y + (sized('counter')?.[1] ?? 0.92)
-    shelf(west + 0.16, y, 9.05, 0.32, 1.7, 3)
-    prop('bay_tankard', west + 0.55, bar, 8.45, 0.4)
-    prop('bay_tankard', west + 0.55, bar, 8.85, 1.1)
-    prop('bay_tankard', west + 0.55, bar, 9.35, 0.2)
-    prop('bay_pitcher', west + 0.58, bar, 9.75, 0.6)
-    prop('bay_ledger', west + 0.62, bar, 10.15, 0.3)
-    prop('stool', west + 1.15, y, 8.7, 0.4)
-    prop('stool', west + 1.15, y, 9.5, -0.2)
-    prop('hearth', 14.6, y, south - 0.38, Math.PI, true)
-    prop('kettle', 14.6, y + 0.02, south - 0.95, 0.4)
-    glow(14.6, y + 1.05, south - 1.35)
-    chimney(b, 12.2, 18.2)
-    prop('wallbench', 16.7, y, 18.15, Math.PI, true)
+    const barSize = sized('bay_bar') ?? [2.56, 1.02, 0.7]
+    const barDepth = barSize[2]
+    const barLen = barSize[0]
+    const barH = barSize[1]
+    const barBack = west + 1.05
+    const barX = barBack + barDepth / 2
+    const barZ = 10.25
+    prop('bay_bar', barX, y, barZ, Math.PI / 2, false)
+    solid(barX, barZ, barDepth * 0.92, barLen * 0.9, y, y + barH * 0.94)
+    const shelfRun = 1.7
+    const shelfD = 0.26
+    const shelfX = west + shelfD / 2
+    const shelf = sized('shelf')
+    if (shelf) {
+      place('shelf', shelfX, y + shelf[1] / 2, barZ + 0.15, shelfRun, shelf[1], shelfD, { ry: Math.PI / 2 }, 'none')
+      solid(west + 0.08, barZ + 0.15, 0.16, shelfRun * 0.85, y + 0.9, y + shelf[1] * 0.92)
+      for (const [dz, yaw] of [[-0.45, 0.4], [-0.15, 1.1], [0.15, 0.2], [0.45, 0.8]] as const) {
+        prop('bay_tankard', shelfX + 0.04, y + SHELF_BOARDS[1], barZ + 0.15 + dz, yaw)
+      }
+    }
+    const top = y + barH
+    prop('bay_tankard', barX + 0.08, top, barZ + 0.72, 0.4)
+    prop('bay_tankard', barX + 0.1, top, barZ + 0.42, 1.2)
+    prop('bay_tankard', barX - 0.02, top, barZ + 0.55, 0.2)
+    prop('bay_pitcher', barX + 0.06, top, barZ + 0.15, 0.8)
+    prop('bay_cloth', barX + 0.12, top, barZ - 0.15, 0.4)
+    prop('bay_ledger', barX + 0.02, top, barZ - 0.72, 0.2)
+    prop('stool', barX + barDepth / 2 + 0.38, y, barZ + 0.35, 0.2)
+    prop('stool', barX + barDepth / 2 + 0.38, y, barZ - 0.35, -0.3)
+    prop('bay_settle', east - 0.42, y, 16.15, -Math.PI / 2, true)
+    prop('bay_boots', east - 1.05, y, 16.15, 0.3)
+    hang('pegs', east - 0.02, y + 1.72, 17.55, -Math.PI / 2)
+    hang('bay_wetcloak', east - 0.04, y + 1.7, 17.55, -Math.PI / 2)
+    prop('bay_bracket', east - 0.04, y + 1.85, 16.15, -Math.PI / 2)
+    kitProp('lantern', east - 0.28, y + 1.72, 16.15)
+    glow(east - 0.42, y + 1.85, 16.15)
+    hang('bay_key', east - 0.03, y + 1.42, 14.7, -Math.PI / 2)
+    prop('hearth', 15.15, y, south - 0.28, Math.PI, true)
+    prop('kettle', 15.15, y + 0.16, south - 0.85, 0.6)
+    glow(15.15, y + 0.55, south - 0.7)
+    chimney(b, 15.15, south + 0.15)
     const board = y + (sized('dining')?.[1] ?? 0.75)
-    prop('dining', 12.15, y, 16.55, 0.1, true)
-    prop('bowl', 11.85, board, 16.4)
-    prop('bread', 12.45, board, 16.7, 0.4)
-    prop('chair', 12.15, y, 17.35, Math.PI)
-    prop('chair', 11.25, y, 16.55, Math.PI / 2)
-    prop('dining', 16.55, y, 16.15, -0.2, true)
-    prop('bowl', 16.25, board, 16.05)
-    prop('bowl', 16.85, board, 16.25)
-    prop('chair', 16.55, y, 15.35, 0)
-    prop('chair', 17.4, y, 16.15, -Math.PI / 2)
-    prop('rug', 14.4, y + 0.02, 15.6)
+    // The market chest sits at (14, 16). The supper stays west of it.
+    prop('dining', 12.35, y, 16.85, 0, true)
+    prop('bay_runner', 12.35, board, 16.85, 0.1)
+    prop('bay_board', 12.05, board, 16.95, 0.4)
+    prop('bowl', 12.75, board, 16.72, 0.2)
+    prop('chair', 12.9, y, 16.05, Math.PI)
+    prop('dining', 16.7, y, 17.45, 0.15, true)
+    prop('bowl', 16.4, board, 17.35)
+    prop('bread', 17.0, board, 17.55, 0.5)
+    prop('chair', 16.7, y, 16.65, Math.PI)
+    prop('wallbench', 17.9, y, 18.55, Math.PI, true)
+    prop('rug', 16.6, y + 0.02, 17.5)
     const side = up + (sized('table')?.[1] ?? TABLE_TOP)
-    prop('bedstead', 11.4, up, 16.7, 0, true)
-    table(13.15, up, 16.7, 0.55, 0.42)
-    prop('candle', 13.15, side, 16.55)
-    prop('books', 13.15, side, 16.9, 0.4)
-    glow(13.15, up + 1.25, 16.6)
-    prop('bedstead', 16.4, up, 16.35, Math.PI, true)
-    table(16.4, up, 14.85, 0.55, 0.42)
-    prop('candle', 16.55, side, 14.85)
-    prop('book', 16.2, side, 14.85, 0.5)
-    prop('washstand', 18.15, up, 17.4, Math.PI, true)
-    prop('chest', 10.15, up, 18.15, 0.4, true)
-    prop('bay_chain', 14.2, up + 2.15, 13.6)
-    kitProp('lantern', 14.2, up + 1.55, 13.6)
-    glow(14.2, up + 1.7, 13.6)
-    prop('rug', 14.2, up + 0.02, 16.2)
+    const stand = up + (sized('washstand')?.[1] ?? 0.9)
+    prop('bedstead', 11.5, up, 16.85, 0, true)
+    table(13.05, up, 16.55, 0.52, 0.4)
+    prop('candle', 13.05, side, 16.45)
+    prop('books', 13.05, side, 16.75, 0.3)
+    glow(13.05, up + 1.2, 16.5)
+    prop('bed_slept', 16.35, up, 16.7, Math.PI, true)
+    prop('bay_bag', 16.85, up, 15.55, 0.6)
+    table(16.35, up, 15.15, 0.52, 0.4)
+    prop('candle', 16.45, side, 15.15)
+    prop('book', 16.15, side, 15.15, 0.4)
+    prop('washstand', 14.0, up, 18.85, Math.PI, true)
+    prop('bay_jug', 13.82, stand, 18.78, 0.4)
+    hang('bay_towel', 14.28, stand + 0.02, 18.72, 0.2)
+    prop('chest', 10.2, up, 18.35, 0.3, true)
+    prop('bay_chain', 14.2, up + 2.35, 13.4)
+    kitProp('lantern', 14.2, up + 1.7, 13.4)
+    glow(14.2, up + 1.85, 13.4)
+    prop('rug', 14.0, up + 0.02, 16.4)
   } else if (b.id === 'bakery') {
     prop('oven', -14.8, y, 24.85, 0, true)
     glow(-14.8, y + 0.55, 25.35)

@@ -1,29 +1,41 @@
 # Inn doorway
 
-Baseline `41cded8` and this branch, same pose, FOV 45, exposure 1.05, medium quality, 1280×720. The player stands at (14.4, 13.15) with feet at y 2.37, yaw −π/2, pitch −0.04, facing the inn's west door. That wall is the one with windows on both sides of the door. The east wall has the door only.
+The saved west-door pose is in `camera.json`: player (14.4, 13.15), feet y 2.37, yaw −π/2, pitch −0.04, FOV 45, exposure 1.05, medium quality, 1280×720. That wall has windows on both sides of the door.
 
 | Still | What it is |
 | --- | --- |
 | `inn-owner-before.jpg` | `41cded8`. Arched holes, daylight past the leaf, bare room. |
-| `inn-owner.jpg` | Same pose after the bay. Oak frame, casements, bar. |
-| `inn-exterior.jpg` | Outside that west door. |
-| `inn-rake.jpg` | Along the east wall, plinth and door in profile. |
-| `inn-landing.jpg` | Ground floor looking at the dogleg. |
-| `inn-settle.jpg` | East door, settle, lamp. |
-| `inn-hearth.jpg` | South wall, hearth and tables. |
-| `inn-upper.jpg` | Guest room. |
+| `inn-art-before.jpg` | `ce89b03`, same pose. Bay, bar against the west pier, box furniture. |
+| `inn-owner.jpg` | Same pose after this sprint. Supper on the left, paneled bar on the right, diamond-leaded windows, passage clear. |
+| `inn-behind-bar.jpg` | Staff aisle, open back of the counter, shelf and window ahead. |
+| `inn-return.jpg` | Back in the public room, facing the west door. |
+| `inn-upper.jpg` | Guest room. The grey shaft above the south windows is gone. |
+| `inn-exterior.jpg` | Outside that west door, from the previous pass. |
+| `inn-landing.jpg` | Ground floor looking at the dogleg, from the previous pass. |
 
-`inn-walk.webm` is 2 fps, six pictures, three seconds. Between pictures the real `inputKey` / `engine.step(1/60)` ran 40, then 50, then 0, then 35, then 30 steps. The shoulder camera lerps, so `frames/03-inside.jpg` is still inside the door jamb while the body is already in the room. `frames/06-landing.jpg` is the body after it turned north inside. The west door id is `inn:w:0:13.0`. It was opened with `pose(id, 1)` for the entry and shut with `pose(id, 0)` before the stair steps.
+`inn-walk.webm` is the route: in through the west door, behind the counter, up the dogleg, both beds, and back down. Chrome was SwiftShader. The body was driven with `KeyW` and `engine.step(1/60)`, aiming at the next point the way the stair test does. Poses were rendered offline, about every 16th simulated step, and the file plays at 8 fps, so the walk is a little faster than real time. The west leaf was set open with `pose('inn:w:0:13.0', 1)` before the first frame so the offline step did not fight the hinge. Frames where the shoulder camera entered the east wall on the dogleg were left out. The pictures are the WebGL view; the HUD is in the stills, which were page screenshots.
 
-Sandbox mode starts the player at (5.8, 13.2), yaw π, about 2.2 m west of the west door. `#match` is still a squad match and does not use that spawn.
+Sandbox mode still starts at (5.8, 13.2), yaw π, about 2.2 m west of the west door.
 
-Chrome was launched with `--use-gl=swiftshader`. The unmasked renderer is `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)`. With 16 actors standing in the inn, three frames took 2951, 3046, and 2990 ms. A later interior frame with the other actors parked took about 4.2 s. `capture.json` records that. The draw-call counter on `gl.info.render` stayed at 1 because it is the last bloom pass, so this pass does not replace the household scene totals.
+## Profile
 
-The bay is `tools/bay_kit.py` → `public/models/bay.glb`. Production bundle from the final export: `dist/assets/index-CpRnwyv_.js`.
+Same machine and flags as the `ce89b03` sample: `--use-gl=swiftshader`, unmasked renderer `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)`. A 16-actor squad match, actors held inside the inn.
+
+| View | n | median | p90 |
+| --- | --- | --- | --- |
+| West door | 5 | 2967 ms | 3817 ms |
+| Public room | 5 | 3850 ms | 25049 ms |
+
+The public-room p90 equals its maximum because one frame took 25 s. The minimum there was 3583 ms. Simulation inside those frames was 2–3 ms (n 12, median 2). `gl.info.render` still reads calls 1 and triangles 1 because the sample is the last bloom pass. The earlier west-door sample at `ce89b03` was 2951, 3046, and 2990 ms and was measured the same way.
+
+Production bundle from this export: `dist/assets/index-BqbdUl_n.js`.
+
+## What changed
+
+The bar sits off the west wall with about a metre of staff space, an open back, and a south end the keeper can walk around. Supper is the west trestle: runner, cut loaf, bowl, and a chair pulled out. The hearth is on the south wall under the chimney. The chimney base now sits 6 cm above the ceiling; it used to hang through the guest room and read as a grey triangle over the south windows. Tankards, pitcher, trestle, cloak, hearth, beds, and the washstand were rebuilt in `tools/bay_kit.py` and `tools/dress_kit.py`.
 
 ## Still visible
 
-- A grey roof timber breaks the guest-room ceiling just above the right-hand south window. It is part of `roof_14x14`, not a shutter. It stayed after the window head was shortened and after the top-floor shutters were removed and put back.
-- The hearth in `inn-hearth.jpg` reads as a pale timber surround. The kit hearth is not a dark stone firebox.
-- The wet cloak on the east wall reads as a flat grey panel from the settle camera.
-- The scripted camera trails the body, so a fast step through the doorway puts the near plane in the jamb for one picture. The stair camera test still passes when the body is standing on the treads.
+- On the dogleg, a shoulder camera aimed into the corner can pass through the east wall or sit on a rail. Standing on the treads, the stair camera test still passes.
+- From the saved doorway the runner and the quilt creases are small. The beds read more clearly from inside the guest room.
+- The kit lantern at the guest-room ceiling is large and bright.
