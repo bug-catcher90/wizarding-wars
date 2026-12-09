@@ -634,11 +634,12 @@ export class GameEngine {
       archetypeId: playerArch,
       slot: 0,
     })
-    // Market street, facing north, with room to walk, sprint, and roll.
-    this.player.x = 0
-    this.player.z = 16
+    // Sandbox starts outside the inn's west door. Duel stays on the market street.
+    const atInn = cfg.mode === 'sandbox'
+    this.player.x = atInn ? 5.8 : 0
+    this.player.z = atInn ? 13.2 : 16
     this.player.yaw = Math.PI
-    this.player.airY = groundY(0, 16)
+    this.player.airY = groundY(this.player.x, this.player.z)
     this.actors.push(this.player)
 
     const cpu = makeActor({

@@ -4,7 +4,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { BackSide, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, PointLight, SphereGeometry, Vector3 } from 'three'
 import { BALANCE } from '../../data/balance'
-import { lastBlocker, shotBlocked, standOn, worldSolids } from '../../data/map'
+import { pullCamera } from '../cameraRig'
+import { lastBlocker, standOn, worldSolids } from '../../data/map'
 import { BELLHOLLOW_VIEWS, groundY } from '../../data/bellhollow'
 import { useGame } from '../../state/store'
 import { BellhollowVillage } from './Bellhollow'
@@ -293,10 +294,6 @@ function ZoneRing({ engine }: { engine: GameEngine }) {
   )
 }
 
-function insideSolid(x: number, y: number, z: number) {
-  return shotBlocked(x, z, y)
-}
-
 function CameraRig({ engine }: { engine: GameEngine }) {
   const { camera } = useThree()
   const booted = useRef(false)
@@ -344,40 +341,21 @@ function CameraRig({ engine }: { engine: GameEngine }) {
     const p = engine.player
     const pitch = engine.cameraPitch
     const yaw = engine.cameraYaw
-    const baseShoulder = engine.mode === 'duel' ? 0.82 : 0.48
-    const eyeBase = BALANCE.body.eye + (BALANCE.body.crouchEye - BALANCE.body.eye) * engine.crouchBlend + p.airY
     const gy = standOn(p.x, p.z, p.airY)
     const bob = !engine.reducedMotion && p.speed > 0.4 && p.airY < gy + 0.08 ? Math.sin(engine.time * 9) * 0.015 * Math.min(1, p.speed / 4.5) : 0
-    const eye = eyeBase + bob
-    const aimY = eye - 0.12
+    const eye = BALANCE.body.eye + (BALANCE.body.crouchEye - BALANCE.body.eye) * engine.crouchBlend + p.airY + bob
+    const shot = pullCamera({ x: p.x, z: p.z, eye, yaw, pitch, duel: engine.mode === 'duel' })
+    _cam.set(shot.x, shot.y, shot.z)
     const vx = Math.sin(yaw) * Math.cos(pitch)
     const vy = Math.sin(pitch)
     const vz = Math.cos(yaw) * Math.cos(pitch)
-    let dist = engine.mode === 'duel' ? 3.55 : 4.15
-    let placed = false
-    for (; dist >= 0.85; dist -= 0.18) {
-      for (const shMul of [1, 0.45, 0]) {
-        const shoulder = baseShoulder * shMul
-        const x = p.x - vx * dist + Math.cos(yaw) * shoulder
-        const z = p.z - vz * dist - Math.sin(yaw) * shoulder
-        if (!insideSolid(x, aimY - vy * dist, z)) {
-          _cam.set(x, Math.max(0.35, aimY - vy * dist), z)
-          placed = true
-          break
-        }
-      }
-      if (placed) break
-    }
-    if (!placed) {
-      _cam.set(p.x, eye + 0.4, p.z)
-    }
     if (!booted.current) {
       camera.position.copy(_cam)
       booted.current = true
     } else {
       camera.position.lerp(_cam, 0.28)
     }
-    _look.set(p.x + vx * 6, aimY + vy * 6, p.z + vz * 6)
+    _look.set(p.x + vx * 6, eye - 0.12 + vy * 6, p.z + vz * 6)
     camera.lookAt(_look)
   })
   return null

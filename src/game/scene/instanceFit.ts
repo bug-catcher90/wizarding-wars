@@ -1,14 +1,15 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
+import { BAY, type BayAsset } from '../../data/bayManifest'
 import { DRESS, type DressAsset } from '../../data/dressManifest'
 import { KIT, type KitAsset } from '../../data/kitManifest'
 
-export type FitAsset = KitAsset | DressAsset
+export type FitAsset = KitAsset | DressAsset | BayAsset
 
 const warned = new Set<string>()
 
 /** The record that owns a placed id, whether it lives in the village kit or the dress kit. */
 export function assetRecord(id: string): FitAsset | undefined {
-  return KIT[id] ?? DRESS[id]
+  return KIT[id] ?? DRESS[id] ?? BAY[id]
 }
 
 function inDev() {

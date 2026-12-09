@@ -17,6 +17,7 @@ import {
   type Texture,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { BAY_FILE } from '../../data/bayManifest'
 import { DRESS_FILE } from '../../data/dressManifest'
 import { KIT_FILE } from '../../data/kitManifest'
 import { buildTerrainChunks } from '../../data/terrainSeal'
@@ -259,6 +260,7 @@ export function ValleyMesh() {
   })
   const gltf = useGLTF(KIT_FILE)
   const dress = useGLTF(DRESS_FILE)
+  const bay = useGLTF(BAY_FILE)
   const maps = useTexture({
     plaster: '/textures/generated/plaster.jpg',
     clay: '/textures/generated/clay.jpg',
@@ -349,7 +351,7 @@ export function ValleyMesh() {
       const record = assetRecord(asset)
       const parts = record?.parts?.length ? record.parts : [{ node: record?.node ?? asset, material: record?.material ?? 'wood' }]
       for (const part of parts) {
-        const source = findMesh(gltf.scene, part.node) ?? findMesh(dress.scene, part.node)
+        const source = findMesh(gltf.scene, part.node) ?? findMesh(dress.scene, part.node) ?? findMesh(bay.scene, part.node)
         if (!source) continue
         const embedded = source.material
         const embeddedMat = (Array.isArray(embedded) ? embedded[0] : embedded) as MeshStandardMaterial | undefined
@@ -365,7 +367,7 @@ export function ValleyMesh() {
       }
     }
     return { materials, meshes, kits }
-  }, [gltf, dress, maps])
+  }, [gltf, dress, bay, maps])
 
   return (
     <group>
@@ -388,3 +390,4 @@ export function ValleyMesh() {
 
 useGLTF.preload(KIT_FILE)
 useGLTF.preload(DRESS_FILE)
+useGLTF.preload(BAY_FILE)

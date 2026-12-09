@@ -1,0 +1,10 @@
+{
+  "fov": 45,
+  "quality": "medium",
+  "exposure": 1.05,
+  "near": 0.08,
+  "viewport": [
+    1280,
+    720
+  ]
+}

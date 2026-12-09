@@ -1,0 +1,11 @@
+{
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "fov": 45,
+  "quality": "medium",
+  "exposure": 1.05,
+  "near": 0.08,
+  "viewport": [1280, 720],
+  "note": "gl.info.render.calls stayed at 1 because the sample is the last bloom pass, not the scene total. Do not treat triangles: 1 as the inn cost.",
+  "inn16ActorsMs": [2951, 3046, 2990],
+  "innParkedBotsMs": [4290, 4159, 4260]
+}

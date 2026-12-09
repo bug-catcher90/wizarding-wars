@@ -3,8 +3,10 @@
  * The layout JSON named in the brief was not in the workspace; these coordinates follow the
  * labeled 240 m plan (north is −Z, X east) and the valley prompt. The painting is style only.
  */
+import { Euler, Quaternion, Vector3 } from 'three'
 import type { Collider, LootSpot } from './map'
 import { bindTerrain, bindWorld, shotBlocked } from './map'
+import { BAY as BAY_MESH } from './bayManifest'
 import { DRESS } from './dressManifest'
 import { KIT } from './kitManifest'
 import type { DoorSpec } from '../game/doors'
@@ -511,6 +513,7 @@ const STAIR_WIDTH = 1.2
 const STAIR_GOING = 0.28
 const STAIR_COUNT = 9
 const STAIR_LAND = 1.22
+const STAIR_INSET = 0.92
 const STAIR_RUN = STAIR_COUNT * STAIR_GOING + STAIR_LAND
 const STAIR_SPAN = STAIR_WIDTH * 2
 const TABLE_TOP = KIT.table?.size[1] ?? 0.695
@@ -543,6 +546,9 @@ export type StairPlan = {
   width: number
   treads: Array<{ x: number; z: number; top: number }>
   landing: { x: number; z: number; top: number }
+  /** Finished inner face the visible treads and the loft cut meet. */
+  wallX: number
+  wallZ: number
 }
 
 export const STAIR_PLANS: StairPlan[] = []
@@ -637,6 +643,70 @@ type Opening = {
   floors: Set<number> | null
 }
 
+function wallTrim(
+  along: number,
+  fixed: number,
+  axis: 'x' | 'z',
+  len: number,
+  bottom: number,
+  top: number,
+  yaw: number,
+  outward: 1 | -1,
+  floor: number,
+  withPosts: boolean,
+  posted: Set<string>,
+) {
+  const nx = axis === 'x' ? 0 : outward
+  const nz = axis === 'x' ? outward : 0
+  const x = axis === 'z' ? fixed : along
+  const z = axis === 'z' ? along : fixed
+  const sole = sized('bay_sole')
+  const plinth = sized('bay_plinth')
+  if (sole && len > 0.4) {
+    const ix = x - nx * (THICK / 2 + sole[2] / 2 - 0.02)
+    const iz = z - nz * (THICK / 2 + sole[2] / 2 - 0.02)
+    place('bay_sole', ix, bottom + sole[1] / 2, iz, len, sole[1], sole[2], { ry: yaw }, 'none')
+    place('bay_sole', ix, top - sole[1] / 2, iz, len, sole[1], sole[2], { ry: yaw }, 'none')
+  }
+  if (plinth && floor === 0 && len > 0.4) {
+    const px = x + nx * (THICK / 2 + plinth[2] / 2 - 0.03)
+    const pz = z + nz * (THICK / 2 + plinth[2] / 2 - 0.03)
+    place('bay_plinth', px, bottom + plinth[1] / 2, pz, len, plinth[1], plinth[2], { ry: yaw }, 'none')
+  }
+  const post = sized('bay_post')
+  if (!withPosts || !post || len < 0.9) return
+  for (const end of [-1, 1]) {
+    const at = along + end * (len / 2 - 0.08)
+    const px = (axis === 'z' ? fixed : at) - nx * (THICK / 2 + 0.02)
+    const pz = (axis === 'z' ? at : fixed) - nz * (THICK / 2 + 0.02)
+    const key = `${px.toFixed(1)}:${pz.toFixed(1)}:${bottom.toFixed(1)}`
+    if (posted.has(key)) continue
+    posted.add(key)
+    place('bay_post', px, bottom + post[1] / 2, pz, post[0], post[1], post[2], { ry: yaw }, 'none')
+  }
+  if (len < 1.4) return
+  const a = along - len / 2 + 0.12
+  const b = along + len / 2 - 0.12
+  const pose = beamPose(
+    { x: axis === 'z' ? fixed - nx * (THICK / 2) : a, y: bottom + 0.35, z: axis === 'z' ? a : fixed - nz * (THICK / 2) },
+    { x: axis === 'z' ? fixed - nx * (THICK / 2) : b, y: bottom + 1.85, z: axis === 'z' ? b : fixed - nz * (THICK / 2) },
+  )
+  place('plank', pose.x, pose.y, pose.z, 0.06, 0.05, pose.len, { rx: pose.rx, ry: pose.ry, rz: pose.rz }, 'none')
+}
+
+function plinthReturn(along: number, fixed: number, axis: 'x' | 'z', span: number, bottom: number, yaw: number, outward: 1 | -1) {
+  const plinth = sized('bay_plinth')
+  if (!plinth) return
+  const nx = axis === 'x' ? 0 : outward
+  const nz = axis === 'x' ? outward : 0
+  for (const sign of [-1, 1]) {
+    const at = along + sign * (span / 2 - 0.16)
+    const x = (axis === 'z' ? fixed : at) + nx * (THICK / 4)
+    const z = (axis === 'z' ? at : fixed) + nz * (THICK / 4)
+    place('bay_plinth', x, bottom + plinth[1] / 2, z, 0.46, plinth[1], plinth[2], { ry: yaw + Math.PI / 2 }, 'none')
+  }
+}
+
 function assembleSide(
   side: Door['side'],
   axis: 'x' | 'z',
@@ -650,6 +720,7 @@ function assembleSide(
   doors: Door[],
   windows: number[],
   outward: 1 | -1,
+  finish: 'oak' | 'timber' | 'stone' = 'oak',
 ) {
   const a = through ? outer0 : outer0 + THICK
   const b = through ? outer1 : outer1 - THICK
@@ -711,6 +782,9 @@ function assembleSide(
   const yaw = facadeYaw(axis, outward)
   const normal = axis === 'x' ? { x: 0, z: outward } : { x: outward, z: 0 }
   const blocks: Block[] = []
+  const posted = new Set<string>()
+  const doorFrame = finish === 'stone' ? 'bay_door_stone' : finish === 'timber' ? 'bay_door_timber' : 'bay_door_oak'
+  const winFrame = finish === 'stone' ? 'bay_win_stone' : finish === 'timber' ? 'bay_win_timber' : 'bay_win_oak'
   const slots: Slot[] = []
   for (const opening of openings) {
     if (!opening.floors || opening.kind === 'window') continue
@@ -739,6 +813,13 @@ function assembleSide(
       if (use === 'hole') {
         putModule(opening.asset, opening.center, fixed, axis, bottom, yaw)
         openingCollision(opening.center, fixed, axis, opening.span, opening.clear, opening.spring, bottom, top, false)
+        if (opening.kind === 'door' && !opening.open) {
+          const frame = sized(doorFrame)
+          // The leaf hinge is at center − gap/2. Yaw π and π/2 put that edge on local +X, so mirror the frame.
+          const hingeOnPositive = Math.abs(yaw - Math.PI) < 0.01 || Math.abs(yaw - Math.PI / 2) < 0.01
+          if (frame) place(doorFrame, x, bottom + frame[1] / 2, z, frame[0] * (hingeOnPositive ? -1 : 1), frame[1], frame[2], { ry: yaw }, 'none')
+          if (floor === 0) plinthReturn(opening.center, fixed, axis, opening.span, bottom, yaw, outward)
+        }
         continue
       }
       putModule(set.window, opening.center, fixed, axis, bottom, yaw)
@@ -748,53 +829,32 @@ function assembleSide(
         const skirt = KIT.foundation.size
         putModule('foundation', opening.center, fixed, axis, bottom - skirt[1] + 0.05, yaw)
       }
-      const paneId = KIT.pane_arch ? 'pane_arch' : 'pane'
-      const pane = KIT[paneId]?.size
-      if (pane) {
-        const paneY = paneId === 'pane_arch' ? bottom + 1.2 + pane[1] / 2 : bottom + 1.82
-        const psx = paneId === 'pane_arch' ? pane[0] : 1.02
-        const psy = paneId === 'pane_arch' ? pane[1] : 0.68
-        place(paneId, x, paneY, z, psx, psy, pane[2], { ry: yaw }, 'none')
-      }
-      const sillY = bottom + WIN_SILL - 0.03
-      place(
-        'plank',
-        x - normal.x * 0.16,
-        sillY,
-        z - normal.z * 0.16,
-        axis === 'z' ? 0.14 : WIN_CLEAR * 0.92,
-        0.05,
-        axis === 'z' ? WIN_CLEAR * 0.92 : 0.14,
-        { ry: axis === 'z' ? Math.PI / 2 : 0 },
-        'none',
-      )
-      const shutterId = KIT.shutter_fit ? 'shutter_fit' : 'shutter'
-      const shutter = KIT[shutterId]?.size
+      const winAsset = floor === floors - 1 ? `${winFrame}_low` : winFrame
+      const win = sized(winAsset)
+      if (win) place(winAsset, x, bottom + win[1] / 2, z, win[0], win[1], win[2], { ry: yaw }, 'none')
+      const shutter = sized('bay_shutter')
       if (shutter) {
-        const leafW = Math.min(0.62, opening.span * 0.3)
-        const leafH = WIN_HEAD - WIN_SILL + 0.12
-        const leafY = bottom + WIN_SILL + leafH / 2
-        const hang = opening.span / 2 - leafW / 2
-        for (const sign of [-1, 1]) {
-          const alongX = axis === 'z' ? 0 : sign * hang
-          const alongZ = axis === 'z' ? sign * hang : 0
+        for (const sign of [-1, 1] as const) {
+          const along = sign * 0.86
           place(
-            shutterId,
-            x + normal.x * 0.14 + alongX,
-            leafY,
-            z + normal.z * 0.14 + alongZ,
-            leafW,
-            leafH,
-            Math.min(0.14, shutter[2]),
-            { ry: yaw + sign * 0.22 },
+            'bay_shutter',
+            x + (axis === 'z' ? normal.x * 0.28 : along),
+            bottom + (floor === floors - 1 ? 1.42 : 1.86),
+            z + (axis === 'z' ? along : normal.z * 0.28),
+            shutter[0],
+            shutter[1],
+            shutter[2],
+            { ry: yaw + sign * 0.38 },
             'none',
           )
         }
       }
+      wallTrim(opening.center, fixed, axis, opening.span, bottom, top, yaw, outward, floor, false, posted)
     }
     for (const piece of wallRuns(a, b, blocked)) {
       putModule(clipName(set.wall, piece.len), piece.at, fixed, axis, bottom, yaw)
       bayBox(piece.at, fixed, axis, piece.len, bottom, top)
+      wallTrim(piece.at, fixed, axis, piece.len, bottom, top, yaw, outward, floor, true, posted)
       if (floor === 0) {
         const skirt = clipName('foundation', piece.len)
         const skirtSize = KIT[skirt]?.size
@@ -806,10 +866,36 @@ function assembleSide(
 }
 
 function wellAgainst(foot: { x0: number; z0: number; x1: number; z1: number }, wall: 'e' | 'w', end: 'n' | 's'): StairWell {
-  const inset = 0.92
+  const inset = STAIR_INSET
   const x0 = wall === 'w' ? foot.x0 + inset : foot.x1 - inset - STAIR_SPAN
   const z0 = end === 'n' ? foot.z0 + inset : foot.z1 - inset - STAIR_RUN
   return { x0, z0, x1: x0 + STAIR_SPAN, z1: z0 + STAIR_RUN, exit: wall === 'w' ? 'e' : 'w', dir: end === 's' ? 1 : -1 }
+}
+
+const beamDir = new Vector3()
+const beamFrom = new Vector3(0, 0, 1)
+const beamQuat = new Quaternion()
+const beamEuler = new Euler()
+
+/** A beam from two hand-height endpoints. Local Z follows their difference for the full 3D length. */
+export function beamPose(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const dz = b.z - a.z
+  const len = Math.hypot(dx, dy, dz)
+  if (len < 1e-5) return { x: a.x, y: a.y, z: a.z, len: 0, rx: 0, ry: 0, rz: 0 }
+  beamDir.set(dx / len, dy / len, dz / len)
+  beamQuat.setFromUnitVectors(beamFrom, beamDir)
+  beamEuler.setFromQuaternion(beamQuat, 'XYZ')
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    z: (a.z + b.z) / 2,
+    len,
+    rx: beamEuler.x,
+    ry: beamEuler.y,
+    rz: beamEuler.z,
+  }
 }
 
 /** Timber dogleg. The same treads drive the mesh, the stair solids, and the upper hole. */
@@ -838,14 +924,18 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
     width,
     treads: [],
     landing: { x: (well.x0 + well.x1) / 2, z: (landNear + landFar) / 2, top: base + STAIR_COUNT * rise },
+    wallX: 0,
+    wallZ: 0,
   }
   const board = 0.055
   const midX = (well.x0 + well.x1) / 2
-  // Wall collision sits this far outside the well edge. Support runs to it so the wedge is not a drop.
-  const pocket = 0.437
+  // The well sits STAIR_INSET inside the footprint. The finished plaster is one wall thickness in.
+  const skirt = STAIR_INSET - THICK
   const wallEast = well.exit === 'w'
-  const wallInnerX = wallEast ? well.x1 + pocket : well.x0 - pocket
-  const wallInnerZ = dir > 0 ? well.z1 + pocket : well.z0 - pocket
+  const wallInnerX = wallEast ? well.x1 + skirt : well.x0 - skirt
+  const wallInnerZ = dir > 0 ? well.z1 + skirt : well.z0 - skirt
+  plan.wallX = wallInnerX
+  plan.wallZ = wallInnerZ
   const openX = well.exit === 'w' ? well.x0 : well.x1
   const loft = base + STOREY
   const landTop = plan.landing.top
@@ -876,14 +966,13 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
         const p1 = { x: a.x + (b.x - a.x) * t1, z: a.z + (b.z - a.z) * t1, y: a.y + (b.y - a.y) * t1 }
         const dx = p1.x - p0.x
         const dz = p1.z - p0.z
-        const dy = p1.y - p0.y
         const seg = Math.hypot(dx, dz)
         if (seg < 0.04) continue
         const mx = (p0.x + p1.x) / 2
         const mz = (p0.z + p1.z) / 2
         const my = (p0.y + p1.y) / 2
-        const yaw = Math.atan2(dx, dz)
-        place('plank', mx, my + 0.9, mz, 0.05, 0.04, seg, { rx: -Math.atan2(dy, seg), ry: yaw }, 'none')
+        const rail = beamPose({ x: p0.x, y: p0.y + 0.9, z: p0.z }, { x: p1.x, y: p1.y + 0.9, z: p1.z })
+        place('plank', rail.x, rail.y, rail.z, 0.05, 0.04, rail.len, { rx: rail.rx, ry: rail.ry, rz: rail.rz }, 'none')
         place('post', p0.x, p0.y + 0.46, p0.z, 0.045, 0.9, 0.045, {}, 'none')
         if (!block) continue
         const alongZ = Math.abs(dz) >= Math.abs(dx)
@@ -905,7 +994,10 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
     const zFront = z1 + dir * 0.03
     treadSolid(lowerInner, wallInnerX, zBack, zFront, top)
     const z = mouth + dir * (i + 0.5) * going
-    stepMesh(lowerX, top, z, width - 0.04, going + 0.04)
+    const wallSide = wallEast ? 1 : -1
+    const openEdge = lowerX - wallSide * (width - 0.04) / 2
+    const wallEdge = wallInnerX + wallSide * 0.02
+    stepMesh((openEdge + wallEdge) / 2, top, z, Math.abs(wallEdge - openEdge), going + 0.04)
     box('timber', lowerX, top - rise * 0.55, z - dir * going * 0.46, width * 0.9, rise * 0.85, 0.035)
     plan.treads.push({ x: lowerX, z, top })
     lowerPoints.push({ x: lowerInner, z, y: top })
@@ -913,7 +1005,11 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
   lowerPoints.push({ x: lowerInner, z: landNear, y: landTop })
   const [landZa, landZb] = span(landNear - dir * 0.04, wallInnerZ)
   treadSolid(wallEast ? openX : wallInnerX, wallEast ? wallInnerX : openX, landZa, landZb, landTop)
-  stepMesh(midX, landTop, plan.landing.z, well.x1 - well.x0 - 0.06, Math.abs(landFar - landNear))
+  const landX0 = Math.min(openX, wallInnerX)
+  const landX1 = Math.max(openX, wallInnerX)
+  const landZ0 = Math.min(landNear, wallInnerZ)
+  const landZ1 = Math.max(landNear, wallInnerZ)
+  stepMesh((landX0 + landX1) / 2, landTop, (landZ0 + landZ1) / 2, landX1 - landX0 + 0.02, landZ1 - landZ0 + 0.02)
   for (let i = 0; i < STAIR_COUNT; i++) {
     const top = base + (STAIR_COUNT + 1 + i) * rise
     const z0 = landNear - dir * i * going
@@ -935,6 +1031,22 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
   upperInnerPoints.unshift({ x: upperInner, z: landNear, y: landTop })
   upperOuterPoints.unshift({ x: openX, z: landNear, y: landTop })
   upperOuterPoints.unshift({ x: openX, z: landFar, y: landTop })
+  const stringer = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+    const pose = beamPose({ x: x0, y: y0, z: z0 }, { x: x1, y: y1, z: z1 })
+    if (pose.len < 0.2) return
+    place('plank', pose.x, pose.y, pose.z, 0.07, 0.08, pose.len, { rx: pose.rx, ry: pose.ry, rz: pose.rz }, 'none')
+  }
+  const firstTop = base + rise
+  const firstZ = mouth + dir * going * 0.5
+  const wallSide = wallEast ? 1 : -1
+  const openStringX = lowerX - wallSide * (width / 2 - 0.04)
+  stringer(wallInnerX, firstTop - 0.06, firstZ, wallInnerX, landTop - 0.06, landNear)
+  stringer(openStringX, firstTop - 0.06, firstZ, openStringX, landTop - 0.06, landNear)
+  const lastUpper = upperInnerPoints[upperInnerPoints.length - 1]
+  if (lastUpper) {
+    stringer(upperX - width / 2 + 0.04, landTop - 0.06, landNear, upperX - width / 2 + 0.04, lastUpper.y - 0.06, lastUpper.z)
+    stringer(upperX + width / 2 - 0.04, landTop - 0.06, landNear, upperX + width / 2 - 0.04, lastUpper.y - 0.06, lastUpper.z)
+  }
   handrail(lowerPoints, true)
   handrail(upperInnerPoints, true)
   handrail(upperOuterPoints, true)
@@ -971,11 +1083,15 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
     true,
   )
   STAIR_PLANS.push(plan)
+  const hx0 = wallEast ? Math.min(well.x0, wallInnerX) : wallInnerX - THICK
+  const hx1 = wallEast ? wallInnerX + THICK : Math.max(well.x1, wallInnerX)
+  const hz0 = dir < 0 ? wallInnerZ - THICK : Math.min(well.z0, wallInnerZ)
+  const hz1 = dir > 0 ? wallInnerZ + THICK : Math.max(well.z1, wallInnerZ)
   return {
-    cx: (well.x0 + well.x1) / 2,
-    cz: (well.z0 + well.z1) / 2,
-    hw: (well.x1 - well.x0) / 2,
-    hd: (well.z1 - well.z0) / 2,
+    cx: (hx0 + hx1) / 2,
+    cz: (hz0 + hz1) / 2,
+    hw: (hx1 - hx0) / 2 + 0.02,
+    hd: (hz1 - hz0) / 2 + 0.02,
   }
 }
 
@@ -1107,7 +1223,8 @@ function house(
   for (const side of sides) {
     const sideDoors = doors.filter((door) => door.side === side.side)
     const sideFloors = openUpper.includes(side.side) ? 1 : floors
-    const built = assembleSide(side.side, side.axis, side.fixed, side.a, side.b, y, sideFloors, wallK, side.through, sideDoors, windows[side.side] ?? [], outward[side.side])
+    const finish = wallK === 'stone' ? 'stone' : id === 'north-house' || id === 'south-house' || id === 'farmhouse' || id === 'lodge' ? 'timber' : wallK === 'timber' ? 'timber' : 'oak'
+    const built = assembleSide(side.side, side.axis, side.fixed, side.a, side.b, y, sideFloors, wallK, side.through, sideDoors, windows[side.side] ?? [], outward[side.side], finish)
     blocks.push(...built.blocks)
     for (const door of sideDoors) {
       const floor = door.floor ?? 0
@@ -1216,7 +1333,7 @@ function kitProp(asset: string, x: number, y: number, z: number, yaw = 0, collid
 }
 
 function sized(asset: string) {
-  return DRESS[asset]?.size ?? KIT[asset]?.size
+  return BAY_MESH[asset]?.size ?? DRESS[asset]?.size ?? KIT[asset]?.size
 }
 
 /** Seat a dress (or kit) mesh on y. Yaw near ±90° swaps the cover footprint. */
@@ -1312,32 +1429,61 @@ function furnish(b: Building) {
     prop('candle', -10.8, up + TABLE_TOP, 15.0)
     bench(-8.6, up, 10.6, Math.PI / 2)
   } else if (b.id === 'inn') {
-    prop('rug', 13.2, y + 0.02, 10.6)
-    table(13.2, y, 10.4, 1.8, 0.9)
-    prop('chair', 12.4, y, 9.75, Math.PI)
-    prop('chair', 14, y, 9.75, Math.PI - 0.15)
-    prop('chair', 12.4, y, 11.05, 0.1)
-    prop('chair', 14, y, 11.05, -0.1)
-    table(12.2, y, 16.8, 1.4, 0.8)
-    prop('chair', 11.4, y, 16.8, Math.PI / 2)
-    prop('chair', 13, y, 16.8, -Math.PI / 2)
-    prop('counter', 14.4, y, 7.35, 0, true)
-    stock(14.4, y + 0.92, 7.55, 4, 'x', 1.5)
-    prop('stool', 13.4, y, 8.15, 0)
-    prop('stool', 15.2, y, 8.2, 0.2)
-    prop('hearth', 15.6, y, 19.35, 0, true)
-    glow(15.6, y + 0.65, 18.85)
-    kitProp('barrel', 17.2, y, 7.6, 0.4, true)
-    kitProp('crate', 10.6, y, 17.6, 0.3, true)
-    kitProp('lantern', 13.2, y + 1.85, 10.2)
-    glow(13.2, y + 2.2, 10.4)
-    chimney(b, 18, 8)
-    bed(15.2, up, 16.4, 1.4, 2)
-    prop('pillow', 15.2, up + 0.62, 17.1)
-    prop('candle', 17.2, up, 16.2)
-    glow(17.2, up + 1.15, 16.2)
-    prop('books', 12.4, up, 16.6, 0.5)
-    kitProp('crate', 11.2, up, 17.4, 0.2, true)
+    // Public room. A clear west–east passage at z=13, stairs in the north-east, settle by the east door.
+    const east = b.x1 - THICK
+    const west = b.x0 + THICK
+    const south = b.z1 - THICK
+    prop('bay_settle', 21.28, y, 16.35, -Math.PI / 2, true)
+    prop('bay_boots', 20.55, y, 16.35, 0.2)
+    hang('pegs', east - 0.04, y + 1.7, 17.7, -Math.PI / 2)
+    hang('bay_wetcloak', east - 0.08, y + 1.62, 17.7, -Math.PI / 2)
+    prop('bay_bracket', east - 0.06, y + 1.72, 16.35, -Math.PI / 2)
+    kitProp('lantern', 20.95, y + 1.78, 16.35)
+    glow(20.7, y + 1.85, 16.35)
+    hang('bay_key', east - 0.05, y + 1.45, 14.35, -Math.PI / 2)
+    prop('counter', west + 0.36, y, 9.05, Math.PI / 2, true)
+    const bar = y + (sized('counter')?.[1] ?? 0.92)
+    shelf(west + 0.16, y, 9.05, 0.32, 1.7, 3)
+    prop('bay_tankard', west + 0.55, bar, 8.45, 0.4)
+    prop('bay_tankard', west + 0.55, bar, 8.85, 1.1)
+    prop('bay_tankard', west + 0.55, bar, 9.35, 0.2)
+    prop('bay_pitcher', west + 0.58, bar, 9.75, 0.6)
+    prop('bay_ledger', west + 0.62, bar, 10.15, 0.3)
+    prop('stool', west + 1.15, y, 8.7, 0.4)
+    prop('stool', west + 1.15, y, 9.5, -0.2)
+    prop('hearth', 14.6, y, south - 0.38, Math.PI, true)
+    prop('kettle', 14.6, y + 0.02, south - 0.95, 0.4)
+    glow(14.6, y + 1.05, south - 1.35)
+    chimney(b, 12.2, 18.2)
+    prop('wallbench', 16.7, y, 18.15, Math.PI, true)
+    const board = y + (sized('dining')?.[1] ?? 0.75)
+    prop('dining', 12.15, y, 16.55, 0.1, true)
+    prop('bowl', 11.85, board, 16.4)
+    prop('bread', 12.45, board, 16.7, 0.4)
+    prop('chair', 12.15, y, 17.35, Math.PI)
+    prop('chair', 11.25, y, 16.55, Math.PI / 2)
+    prop('dining', 16.55, y, 16.15, -0.2, true)
+    prop('bowl', 16.25, board, 16.05)
+    prop('bowl', 16.85, board, 16.25)
+    prop('chair', 16.55, y, 15.35, 0)
+    prop('chair', 17.4, y, 16.15, -Math.PI / 2)
+    prop('rug', 14.4, y + 0.02, 15.6)
+    const side = up + (sized('table')?.[1] ?? TABLE_TOP)
+    prop('bedstead', 11.4, up, 16.7, 0, true)
+    table(13.15, up, 16.7, 0.55, 0.42)
+    prop('candle', 13.15, side, 16.55)
+    prop('books', 13.15, side, 16.9, 0.4)
+    glow(13.15, up + 1.25, 16.6)
+    prop('bedstead', 16.4, up, 16.35, Math.PI, true)
+    table(16.4, up, 14.85, 0.55, 0.42)
+    prop('candle', 16.55, side, 14.85)
+    prop('book', 16.2, side, 14.85, 0.5)
+    prop('washstand', 18.15, up, 17.4, Math.PI, true)
+    prop('chest', 10.15, up, 18.15, 0.4, true)
+    prop('bay_chain', 14.2, up + 2.15, 13.6)
+    kitProp('lantern', 14.2, up + 1.55, 13.6)
+    glow(14.2, up + 1.7, 13.6)
+    prop('rug', 14.2, up + 0.02, 16.2)
   } else if (b.id === 'bakery') {
     prop('oven', -14.8, y, 24.85, 0, true)
     glow(-14.8, y + 0.55, 25.35)
@@ -2374,6 +2520,8 @@ function finishViews() {
     ridge: view(7, -105, 0, -0.12, terraced(7, -105) + 4.2),
     market: view(0, 42, Math.PI, -0.03),
     inn: view(9.8, 12.6, 0.85, -0.08),
+    'inn-owner': view(15.2, 13.15, -Math.PI / 2, -0.03),
+    'inn-east': view(16.4, 13.4, Math.PI / 2, -0.02),
     'inn-room': view(12.4, 14.2, 0.85, -0.06, terraced(14, 15) + 3.125),
     gallery: view(-59.4, 1, 0.4, -0.14, cloister.y + STOREY),
     cloister: view(-50.5, 0.5, 0.15, -0.04),
@@ -2445,9 +2593,6 @@ function buildDoorSpecs() {
       return shotBlocked(x, z, hy + 1)
     }
     if (centerBlocked(closed + swing * SWING) && !centerBlocked(closed - swing * SWING)) swing = -swing
-    const sillX = alongX ? entrance.x : entrance.x + entrance.nx * 0.28
-    const sillZ = alongX ? entrance.z + entrance.nz * 0.28 : entrance.z
-    place('plank', sillX, hy + 0.015, sillZ, alongX ? entrance.gap : 0.22, 0.04, alongX ? 0.22 : entrance.gap, {}, 'none')
     DOOR_SPECS.push({
       id: `${entrance.building}:${entrance.side}:${floor}:${entrance.at.toFixed(1)}`,
       building: entrance.building,
