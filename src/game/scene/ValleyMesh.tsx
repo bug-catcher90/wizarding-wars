@@ -430,10 +430,8 @@ export function ValleyMesh() {
           if (material.alphaTest > 0) material.transparent = false
         }
         const innTint: Record<string, string> = {
-          'bay_inn__stone': '#8e8a84',
           'bay_inn__plaster': '#f4e7d2',
           'bay_inn__timber': '#3d2414',
-          'bay_inn__slate': '#3c4652',
           'bay_inn__paint': '#7a1e28',
           'bay_inn__soot': '#24160f',
           'bay_inn__teal': '#3e5c66',
@@ -442,6 +440,23 @@ export function ValleyMesh() {
         if (tint && material.isMeshStandardMaterial) {
           material = material.clone()
           material.color.set(tint)
+          material.needsUpdate = true
+        }
+        if (part.node === 'bay_inn__stone' && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.map = maps.stone
+          material.normalMap = maps.stoneNor
+          material.roughnessMap = maps.stoneRough
+          material.color.set('#ffffff')
+          material.roughness = 0.92
+          material.needsUpdate = true
+        }
+        if (part.node === 'bay_inn__slate' && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.map = maps.slate
+          material.normalMap = maps.slateNor
+          material.color.set('#ffffff')
+          material.roughness = 0.8
           material.needsUpdate = true
         }
         if (part.node.endsWith('__glass') && material.isMeshStandardMaterial) {

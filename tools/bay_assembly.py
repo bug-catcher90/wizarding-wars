@@ -755,33 +755,6 @@ def taproom_wash(teal, timber):
     band_x(KITCHEN_Z + 0.18, 8.75, 14.85)
     band_x(KITCHEN_Z + 0.18, 16.95, 21.15)
 
-    def frame(x, z, y, w, h, along):
-        t, d = 0.04, 0.028
-        if along == "x":
-            game_box(timber, x, z, y + h / 2 - t / 2, w, d, t)
-            game_box(timber, x, z, y - h / 2 + t / 2, w, d, t)
-            game_box(timber, x - w / 2 + t / 2, z, y, t, d, h - t)
-            game_box(timber, x + w / 2 - t / 2, z, y, t, d, h - t)
-        else:
-            game_box(timber, x, z, y + h / 2 - t / 2, d, w, t)
-            game_box(timber, x, z, y - h / 2 + t / 2, d, w, t)
-            game_box(timber, x, z - w / 2 + t / 2, y, d, t, h - t)
-            game_box(timber, x, z + w / 2 - t / 2, y, d, t, h - t)
-
-    for x, y, w, h in (
-        (9.7, GROUND + 2.35, 0.38, 0.5),
-        (10.55, GROUND + 2.15, 0.46, 0.34),
-        (19.55, GROUND + 2.4, 0.4, 0.52),
-        (20.45, GROUND + 2.15, 0.34, 0.42),
-    ):
-        frame(x, SOUTH - 0.1, y, w, h, "x")
-    for z, y, w, h in (
-        (11.2, GROUND + 2.3, 0.36, 0.48),
-        (15.0, GROUND + 2.2, 0.42, 0.36),
-        (18.2, GROUND + 2.45, 0.34, 0.5),
-    ):
-        frame(WEST + 0.1, z, y, w, h, "z")
-
 
 def crooked_openings(timber):
     """Lintels and jambs that lean, outside the straight opening the glass sits in."""
