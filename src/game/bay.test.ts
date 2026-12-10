@@ -67,45 +67,50 @@ test('visible stair contact meets the finished inner wall', () => {
   }
 })
 
-test('the inn camera stays out of the east wall through the dogleg', () => {
-  const plan = STAIR_PLANS.find((item) => item.building === 'inn')!
-  const samples = [...plan.treads, { x: plan.landing.x, z: plan.landing.z, top: plan.landing.top }]
-  for (let i = 0; i < samples.length; i++) {
-    const here = samples[i]
-    const next = samples[Math.min(samples.length - 1, i + 1)]
-    const yaw = Math.atan2(next.x - here.x, next.z - here.z)
-    for (const pitch of [-0.2, 0, 0.15]) {
-      const eye = here.top + 1.62
-      const cam = pullCamera({ x: here.x, z: here.z, eye, yaw, pitch, duel: true })
-      assert.equal(shotBlocked(cam.x, cam.z, cam.y), false, `${here.x.toFixed(2)},${here.z.toFixed(2)}`)
-      assert.equal(shotBlocked(cam.x, cam.z, cam.y - CAMERA_NEAR), false)
+test('the inn camera stays out of the walls on both doglegs', () => {
+  const plans = STAIR_PLANS.filter((item) => item.building === 'inn')
+  assert.equal(plans.length, 2)
+  for (const plan of plans) {
+    const samples = [...plan.treads, { x: plan.landing.x, z: plan.landing.z, top: plan.landing.top }]
+    for (let i = 0; i < samples.length; i++) {
+      const here = samples[i]
+      const next = samples[Math.min(samples.length - 1, i + 1)]
+      const yaw = Math.atan2(next.x - here.x, next.z - here.z)
+      for (const pitch of [-0.2, 0, 0.15]) {
+        const eye = here.top + 1.62
+        const cam = pullCamera({ x: here.x, z: here.z, eye, yaw, pitch, duel: true })
+        assert.equal(shotBlocked(cam.x, cam.z, cam.y), false, `${plan.base.toFixed(2)} ${here.x.toFixed(2)},${here.z.toFixed(2)}`)
+        assert.equal(shotBlocked(cam.x, cam.z, cam.y - CAMERA_NEAR), false)
+      }
     }
   }
 })
 
-test('the inn shell is one mesh and the kitchen return is not a loose trim board', () => {
+test('the inn shell is one mesh and the service wall is the north room', () => {
+  const inn = BUILDINGS.find((item) => item.id === 'inn')!
   const shells = INSTANCES.filter((item) => item.asset === 'bay_inn')
   assert.equal(shells.length, 1)
+  assert.equal(inn.floors, 3)
   const boards = INSTANCES.filter((item) => item.asset === 'plank' && Math.abs(item.x - 16.62) < 0.35 && Math.abs(item.z - 7.76) < 0.4)
   assert.equal(boards.length, 0)
-  assert.equal(shotBlocked(16.62, 7.6, 3.4), true)
-  assert.equal(shotBlocked(18, 6.2, 4.0), false)
+  assert.equal(shotBlocked(14, 9.02, inn.y + 1.2), true, 'service wall')
+  assert.equal(shotBlocked(18, 6.2, inn.y + 1.65), false, 'north window')
 })
 
 test('the inn counter leaves a staff aisle and the passage stays open', () => {
   const bar = INSTANCES.find((item) => item.asset === 'bay_longbar')
   assert.ok(bar, 'counter')
-  // Yaw 0 keeps the staff back on the north face. The kitchen wall is the other side of the aisle.
   const back = bar.z - bar.sz / 2
   const wallSouth = 9.02 + 0.203
   const aisle = back - wallSouth
   assert.ok(aisle > 1.0 && aisle < 1.45, `staff space ${aisle.toFixed(2)}`)
-  assert.equal(shotBlocked(10.2, wallSouth + 0.45, 3.4), false)
+  assert.ok(bar.x - bar.sx / 2 > 11.4, 'bar stays east of the stair apron')
+  assert.equal(shotBlocked(12.6, wallSouth + 0.5, 3.4), false)
   assert.equal(shotBlocked(bar.x, bar.z, 3.1), true)
   assert.equal(shotBlocked(14, 13, 3.4), false)
 })
 
-test('sandbox starts at the inn door and the bar passage is open', () => {
+test('sandbox starts at the inn door and the fight lane stops at the hearth', () => {
   const engine = new GameEngine({
     playerName: 'Adept',
     archetypeId: 'cinder-warden',
@@ -113,6 +118,8 @@ test('sandbox starts at the inn door and the bar passage is open', () => {
     serverId: 'practice',
     mode: 'sandbox',
   })
+  assert.ok(Math.abs(engine.player.x - 5.8) < 0.05 && Math.abs(engine.player.z - 13.2) < 0.05, `${engine.player.x},${engine.player.z}`)
+  assert.ok(Math.abs(engine.player.yaw - Math.PI) < 0.05)
   assert.ok(Math.hypot(engine.player.x - 8, engine.player.z - 13) < 2.4, `${engine.player.x},${engine.player.z}`)
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
   assert.ok(Math.abs(engine.player.airY - inn.y) < 1.2)
@@ -122,25 +129,28 @@ test('sandbox starts at the inn door and the bar passage is open', () => {
   engine.player.vy = 0
   engine.cameraYaw = Math.PI / 2
   engine.inputKey('KeyW', true)
-  for (let i = 0; i < 180; i++) engine.step(1 / 60)
+  for (let i = 0; i < 220; i++) engine.step(1 / 60)
   engine.inputKey('KeyW', false)
   assert.ok(engine.player.x > 16, `passage stopped at ${engine.player.x.toFixed(2)},${engine.player.z.toFixed(2)}`)
+  assert.ok(engine.player.x < 20.9, `walked into the hearth at ${engine.player.x.toFixed(2)}`)
   assert.ok(engine.player.airY > inn.y - 0.05)
 })
 
 test('the east-yard strike is a hole a spell can use and a body cannot', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
   const x = inn.x1 - 0.203
+  const z = 15.4
   const chest = inn.y + 1.4
   assert.equal(INSTANCES.some((item) => item.asset === 'bay_scorch'), false)
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_breach'))
-  assert.equal(shotBlocked(x, 15, chest), false, 'chest shot through the breach')
-  assert.equal(shotBlocked(x, 15, inn.y + 0.45), true, 'sill')
-  assert.equal(shotBlocked(x, 14.2, chest), true, 'jamb')
-  assert.equal(shotBlocked(x, 15, inn.y + 2.4), true, 'lintel')
-  assert.equal(shotBlocked(x, 15, inn.y + 3.125 + 1.4), true, 'upstairs wall')
+  assert.equal(shotBlocked(x, z, chest), false, 'chest shot through the breach')
+  assert.equal(shotBlocked(x, z, inn.y + 0.45), true, 'sill')
+  assert.equal(shotBlocked(x, z - 0.8, chest), true, 'jamb')
+  assert.equal(shotBlocked(x, z, inn.y + 2.4), true, 'lintel')
+  assert.equal(shotBlocked(x, z, inn.y + 3.125 + 1.4), true, 'upstairs wall')
   const cool = LIGHTS.find((lamp) => lamp.color === '#9eb4c8')
   assert.ok(cool && (cool.distance ?? 14) < 8)
+  assert.ok(cool && Math.hypot(cool.x - x, cool.z - z) < 8, 'cool light stays with the breach')
   const street = LIGHTS.find((lamp) => Math.abs(lamp.x - 108) < 0.1)
   assert.equal(street?.intensity, undefined)
   const body = new GameEngine({
@@ -151,7 +161,7 @@ test('the east-yard strike is a hole a spell can use and a body cannot', () => {
     mode: 'sandbox',
   })
   body.player.x = 20.2
-  body.player.z = 15
+  body.player.z = z
   body.player.airY = inn.y + 0.02
   body.player.vy = 0
   body.cameraYaw = Math.PI / 2

@@ -59,6 +59,23 @@ test('tread 14 strafe stays on the flight and reverses', () => {
   assert.notEqual(lastBlocker()?.reason === 'solid' && player.airY < plan.base + 0.2, true)
 })
 
+test('the inn is two doglegs in the west well, ground to gallery and gallery to attic', () => {
+  const plans = STAIR_PLANS.filter((item) => item.building === 'inn')
+  assert.equal(plans.length, 2)
+  const [lower, upper] = plans
+  assert.ok(lower.x0 > 8.8 && lower.x0 < 9.1 && lower.x1 > 11.2 && lower.x1 < 11.5, `well x ${lower.x0}-${lower.x1}`)
+  assert.ok(lower.z0 > 6.8 && lower.z0 < 7.1 && lower.z1 > 10.5 && lower.z1 < 10.8, `well z ${lower.z0}-${lower.z1}`)
+  assert.equal(upper.x0, lower.x0)
+  assert.equal(upper.z0, lower.z0)
+  assert.equal(lower.dir, -1)
+  assert.ok(Math.abs(upper.base - (lower.base + 3.125)) < 0.02)
+  assert.ok(lower.treads[0].z > 10.2, 'mouth opens south')
+  assert.ok(lower.treads[lower.treads.length - 1].top > lower.base + 3)
+  assert.ok(upper.treads[upper.treads.length - 1].top > lower.base + 6)
+  const apo = STAIR_PLANS.find((item) => item.building === 'apothecary')!
+  assert.ok(apo.x0 > 90, 'apothecary stair stays on its own wall')
+})
+
 test('every indoor dogleg climbs, reverses, and leans at 30, 60, and 120 Hz', () => {
   const failed: string[] = []
   for (const plan of STAIR_PLANS) {
