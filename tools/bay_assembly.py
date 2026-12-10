@@ -53,7 +53,7 @@ GALLERY_GLASS_Z0 = 9.02
 GALLERY_GLASS_Z1 = 14.48
 GALLERY_GLASS_Y0 = LOFT + 0.52
 GALLERY_GLASS_Y1 = LOFT + 2.50
-GALLERY_GLASS_X = 8.20
+GALLERY_GLASS_X = 8.32
 
 
 def game_box(bm, x, z, y, sx, sz, sy):
@@ -1454,11 +1454,12 @@ def string_lights(iron, brass, flame):
 
 def oriel(timber, glass, iron, slate):
     """Projecting bay on the gallery, south of the door. Right of the door from the street."""
-    wall_x, front_x = 7.96, 7.22
-    z_back_n, z_back_s = 14.72, 16.05
-    z_front_n, z_front_s = 14.58, 16.22
-    sill_y = LOFT + 0.58
-    head_y = LOFT + 2.18
+    wall_x, front_x = 8.00, 7.18
+    z_back_n, z_back_s = 15.15, 16.85
+    z_front_n, z_front_s = 15.05, 16.95
+    # The deck is the gallery floor, carried out through the wall.
+    sill_y = LOFT
+    head_y = LOFT + 2.05
     path = [(wall_x, z_back_n), (front_x, z_front_n), (front_x, z_front_s), (wall_x, z_back_s)]
     sill = (
         (0.00, 0.00),
@@ -1485,6 +1486,8 @@ def oriel(timber, glass, iron, slate):
         section_beam(timber, (x, z, sill_y + 0.18), (x, z, head_y), post)
     glass_y0, glass_y1 = sill_y + 0.24, head_y - 0.04
 
+    dull = bmesh.new()
+
     def pane(a, b):
         ax, az = a
         bx, bz = b
@@ -1498,7 +1501,7 @@ def oriel(timber, glass, iron, slate):
         inset = 0.035
         a2 = (ax + ox * inset, az + oz * inset)
         b2 = (bx + ox * inset, bz + oz * inset)
-        sheet(glass, [(*a2, glass_y0), (*b2, glass_y0), (*b2, glass_y1), (*a2, glass_y1)])
+        sheet(dull, [(*a2, glass_y0), (*b2, glass_y0), (*b2, glass_y1), (*a2, glass_y1)])
         lead = chamfer_section(0.018, 0.018, 0.004)
         section_beam(iron, (*a2, (glass_y0 + glass_y1) * 0.5), (*b2, (glass_y0 + glass_y1) * 0.5), lead)
         for step in (0.33, 0.66):
@@ -1516,13 +1519,13 @@ def oriel(timber, glass, iron, slate):
     )
     # A deck, not a floating cage. The soffit is what the street sees under the bay.
     deck = [
-        (wall_x, z_back_n, sill_y + 0.02),
-        (front_x, z_front_n, sill_y + 0.02),
-        (front_x, z_front_s, sill_y + 0.02),
-        (wall_x, z_back_s, sill_y + 0.02),
+        (wall_x + 0.05, z_back_n, sill_y + 0.14),
+        (front_x - 0.02, z_front_n, sill_y + 0.14),
+        (front_x - 0.02, z_front_s, sill_y + 0.14),
+        (wall_x + 0.05, z_back_s, sill_y + 0.14),
     ]
     sheet(timber, deck)
-    sheet(timber, [(x, z, y - 0.1) for x, z, y in deck])
+    sheet(timber, [(x, z, sill_y) for x, z, _y in deck])
     sheet(slate, [
         (wall_x + 0.02, z_back_n - 0.06, head_y + 0.42),
         (wall_x + 0.02, z_back_s + 0.06, head_y + 0.42),
@@ -1538,7 +1541,7 @@ def oriel(timber, glass, iron, slate):
     for z_foot, z_head in ((z_back_n + 0.15, z_front_n + 0.08), (z_back_s - 0.15, z_front_s - 0.08)):
         steps = 5
         points = []
-        spring = sill_y - 1.15
+        spring = sill_y - 0.95
         for index in range(steps + 1):
             t = index / steps
             bulge = math.sin(t * math.pi) * 0.22
@@ -1547,13 +1550,48 @@ def oriel(timber, glass, iron, slate):
                 z_foot + (z_head - z_foot) * t,
                 spring + (sill_y - spring) * t - bulge,
             ))
-        bracket = chamfer_section(0.07, 0.08, 0.018)
+        bracket = chamfer_section(0.12, 0.14, 0.028)
         for start, end in zip(points, points[1:]):
             section_beam(timber, start, end, bracket)
+    return dull
 
 
-def entrance(timber, slate, brass, iron, plaster, glass, flame):
-    """Porch posts carry the plate. No loose truss, no borrowed name on the door."""
+def grounded_arch(timber, stone):
+    """A pointed frame on the wall. The feet stand on stone pads. The point stops under the gallery glass. No name."""
+    x = 7.58
+    foot_z = 1.48
+    foot_y = GROUND + 0.46
+    peak_y = 5.82
+    collar_y = 5.12
+    crown = GROUND + 2.64
+    if collar_y - 0.12 <= crown:
+        raise RuntimeError("door arch crosses the crown")
+    if peak_y >= LOFT + 0.42:
+        raise RuntimeError("door arch crosses the gallery glass")
+    member = chamfer_section(0.13, 0.16, 0.028)
+    for sign in (-1, 1):
+        game_box(stone, x, 13.0 + sign * foot_z, GROUND + 0.23, 0.46, 0.38, 0.46)
+        points = []
+        for index in range(5):
+            t = index / 4
+            bow = math.sin(t * math.pi) * 0.34
+            z = 13.0 + sign * (foot_z * (1.0 - t) + bow)
+            y = foot_y + (peak_y - foot_y) * (t ** 0.65)
+            points.append((x - 0.02 * t, z, y))
+        for start, end in zip(points, points[1:]):
+            section_beam(timber, start, end, member)
+    t = (collar_y - foot_y) / (peak_y - foot_y)
+    half = foot_z * (1.0 - t)
+    section_beam(
+        timber,
+        (x, 13.0 - half, collar_y),
+        (x, 13.0 + half, collar_y),
+        chamfer_section(0.13, 0.18, 0.028),
+    )
+
+
+def entrance(timber, slate, brass, iron, plaster, glass, stone, flame):
+    """Porch posts carry the plate. The door arch stands on the ground. No borrowed name."""
     z0, z1 = 11.2, 14.8
     post_x = 6.45
     wall_x = 7.9
@@ -1563,7 +1601,10 @@ def entrance(timber, slate, brass, iron, plaster, glass, flame):
         porch_knee(timber, post_x, z, GROUND + 1.7, wall_x, eave_y)
     section_beam(timber, (post_x, z0, eave_y), (post_x, z1, eave_y), chamfer_section(0.2, 0.16, 0.035))
     street_gable(plaster, timber, slate)
+    grounded_arch(timber, stone)
     string_lights(iron, brass, flame)
+    # The oriel stays off. A thin deck still reads as a yellow box from the street.
+    return bmesh.new()
 
 
 def leaded(iron, x, z, y0, y1, half):
@@ -1735,20 +1776,21 @@ def _paint_hearth_maps():
         fx = ((u + shift * brick_w) % period) / period
         joint = fy < (mortar / course_h) or fx > (brick_w / period)
         if joint:
-            return (0.33, 0.30, 0.27), 0.94, 0.22
+            return (0.74, 0.70, 0.64), 0.9, 0.18
         tone = 0.55 + 0.45 * _hash2(cy + 3, int((u + shift) / period) + 11)
         if (cy + int(u / period)) % 5 == 0:
             tone *= 0.82
-        red = 0.42 + 0.28 * tone
-        return (red, red * 0.42, red * 0.32), 0.78 + 0.08 * (1.0 - tone), 0.92
+        # Dusty orange brick. The mortar is the dark joint, so the courses read at a few metres.
+        red = 0.48 + 0.22 * tone
+        return (red, red * 0.62, red * 0.48), 0.82, 0.55
 
     def oak_pixel(u, v):
         grain = math.sin(v * 46.0 + math.sin(u * 2.2) * 1.4)
         grain += 0.45 * math.sin(v * 17.0 + u * 0.7)
         grain += (_hash2(int(u * 30), int(v * 80)) - 0.5) * 0.35
         late = 1.0 if math.sin(v * 9.0 + u * 0.4) > 0.82 else 0.0
-        base = 0.46 + 0.08 * grain - 0.12 * late
-        return (base * 0.72, base * 0.46, base * 0.26), 0.58 + 0.12 * late, 0.62 + 0.2 * late
+        base = 0.22 + 0.05 * grain - 0.06 * late
+        return (base * 0.85, base * 0.55, base * 0.32), 0.62 + 0.1 * late, 0.7
 
     def stone_pixel(u, v):
         course_h = 0.16 / 0.62
@@ -2759,12 +2801,10 @@ def _came():
 
 
 QUARRY_COLORS = (
-    ("amber", (0.55, 0.36, 0.16)),
-    ("ruby", (0.42, 0.16, 0.14)),
-    ("emerald", (0.22, 0.32, 0.24)),
-    ("cobalt", (0.22, 0.28, 0.36)),
-    ("gold", (0.48, 0.38, 0.20)),
-    ("cream", (0.62, 0.54, 0.40)),
+    ("amber", (0.58, 0.40, 0.18)),
+    ("honey", (0.52, 0.34, 0.16)),
+    ("straw", (0.64, 0.46, 0.22)),
+    ("wine", (0.40, 0.18, 0.14)),
 )
 
 
@@ -2774,6 +2814,12 @@ def gallery_dress(timber, iron):
     x = GALLERY_GLASS_X
     z0, z1 = GALLERY_GLASS_Z0, GALLERY_GLASS_Z1
     y0, y1 = GALLERY_GLASS_Y0, GALLERY_GLASS_Y1
+    # A timber reveal on the street face, so the glass sits in a hole instead of on the wall.
+    face = 8.02
+    game_box(timber, face, (z0 + z1) / 2, y0 - 0.05, 0.12, z1 - z0 + 0.16, 0.1)
+    game_box(timber, face, (z0 + z1) / 2, y1 + 0.05, 0.12, z1 - z0 + 0.16, 0.1)
+    game_box(timber, face, z0 - 0.05, (y0 + y1) / 2, 0.12, 0.1, y1 - y0)
+    game_box(timber, face, z1 + 0.05, (y0 + y1) / 2, 0.12, 0.1, y1 - y0)
     count = 8
     mullion = 0.07
     light_w = (z1 - z0 - mullion * (count - 1)) / count
@@ -2788,8 +2834,10 @@ def gallery_dress(timber, iron):
     came = _came()
     roundels = {2, 5}
 
+    field = ("amber", "honey", "straw")
+
     def color_of(key):
-        return meshes[QUARRY_COLORS[key % len(QUARRY_COLORS)][0]]
+        return meshes[field[key % 3]]
 
     for light in range(count):
         z_mull = z0 + light * (light_w + mullion)
@@ -2797,7 +2845,7 @@ def gallery_dress(timber, iron):
         za, zb = z_mull + 0.02, z_next - 0.02
         ya, yb = y0 + 0.07, y1 - 0.06
         width, height = zb - za, yb - ya
-        cols, rows = 3, 8
+        cols, rows = 2, 5
         hw, hh = width / cols, height / rows
         center = (width * 0.5, height * 0.52)
         roundel = light in roundels
@@ -2872,21 +2920,21 @@ def _roundel(meshes, iron, x, zc, yc, came):
                 pts.append((zc + math.cos(ang) * radius, yc + math.sin(ang) * radius))
             _pane(meshes[names[index % len(names)]], x, pts)
 
-    disc("cobalt", 0.172, 0.0, 0.0, 1.0, 1.0, 14, 0.0)
-    ring(0.176, 0.255, 16, ("ruby", "gold"))
+    disc("wine", 0.172, 0.0, 0.0, 1.0, 1.0, 14, 0.0)
+    ring(0.176, 0.255, 16, ("wine", "straw"))
     body = [(-0.078, 0.072), (-0.084, 0.012), (-0.078, -0.034)]
     for index in range(1, 8):
         ang = math.pi + index * math.pi / 8
         body.append((math.cos(ang) * 0.078, -0.034 + math.sin(ang) * 0.062))
     body.extend(((0.078, -0.034), (0.084, 0.012), (0.078, 0.072)))
     _pane(meshes["amber"], x + 0.004, [(zc + dz, yc + dy) for dz, dy in body])
-    _pane(meshes["gold"], x + 0.006, [
+    _pane(meshes["straw"], x + 0.006, [
         (zc - 0.080, yc + 0.052),
         (zc + 0.080, yc + 0.052),
         (zc + 0.082, yc + 0.078),
         (zc - 0.082, yc + 0.078),
     ])
-    disc("cream", 0.100, 0.0, 0.100, 1.05, 0.40, 12, 0.008)
+    disc("honey", 0.100, 0.0, 0.100, 1.05, 0.40, 12, 0.008)
     handle = []
     for index in range(7):
         ang = -1.15 + index * 2.3 / 6
@@ -3035,8 +3083,19 @@ def build_inn_assembly():
     windows(timber, glass, iron)
     doors(timber, iron)
     flame = bmesh.new()
-    entrance(timber, roof_bm, brass, iron, plaster, glass, flame)
+    oriel_glass = entrance(timber, roof_bm, brass, iron, plaster, glass, stone, flame)
     teal = bmesh.new()
+    # One continuous coat on each public wall, above the chair rail. Paint, not a stack of slabs.
+    def coat(x, z, y, sx, sz, sy):
+        game_box(teal, x, z, y, sx, sz, sy)
+
+    y_paint = GROUND + 2.15
+    h_paint = 2.4
+    coat(15.0, SOUTH - 0.012, y_paint, 12.2, 0.012, h_paint)
+    coat(EAST - 0.012, 10.3, y_paint, 0.012, 2.4, h_paint)
+    coat(EAST - 0.012, 16.8, y_paint, 0.012, 4.6, h_paint)
+    coat(WEST + 0.012, 10.2, y_paint, 0.012, 2.2, h_paint)
+    coat(WEST + 0.012, 16.6, y_paint, 0.012, 5.2, h_paint)
     extras = gallery_dress(timber, iron)
     frontage({
         "bay_oak": timber,
@@ -3066,6 +3125,11 @@ def build_inn_assembly():
         parts.append(mesh_of("bay_inn__teal", teal, plaster_m, grain=0.02, seed=12))
     else:
         teal.free()
+    if oriel_glass.faces:
+        oriel_mat = new_mat("bay_oriel_glass", (0.42, 0.30, 0.16), 0.18, 0.0, 0.06, 0.88)
+        parts.append(mesh_of("bay_inn__oriel", oriel_glass, oriel_mat, grain=0))
+    else:
+        oriel_glass.free()
     parts.extend(extras)
     if flame.faces:
         parts.append(mesh_of("bay_inn__flame", flame, bpy.data.materials["bay_flame"], grain=0.0, seed=13))
