@@ -1549,8 +1549,9 @@ function furnishInn(b: Building, y: number, up: number) {
     place('bay_backbar', bx, y + backbar[1] / 2, bz, backbar[0], backbar[1], backbar[2], {}, 'none')
     solid(bx, (wallSouth + front) / 2, backbar[0] * 0.96, front - wallSouth, y, y + Math.min(backbar[1], 2.75))
     const shelfZ = front - 0.06
-    stock(bx - 0.1, y + 2.4, shelfZ, 6, 'x', 2.4)
-    stock(bx + 0.55, y + 1.88, shelfZ, 4, 'x', 1.5)
+    stock(bx - 0.1, y + 2.4, shelfZ, 9, 'x', 2.6)
+    stock(bx + 0.55, y + 1.88, shelfZ, 7, 'x', 1.8)
+    stock(bx - 0.2, y + 1.35, shelfZ, 6, 'x', 2.2)
     prop('bay_jug', bx - 1.45, y + 1.88, shelfZ, 0.3)
     prop('bay_pitcher', bx - 1.05, y + 1.88, shelfZ, 0.5)
     prop('bay_jug', bx + 1.35, y + 2.4, shelfZ, 0.4)
@@ -1567,9 +1568,18 @@ function furnishInn(b: Building, y: number, up: number) {
     lampAt(barX - 1.82, top + 0.21, barZ, '#ffc27a', 2.8, 4.2)
   }
   // Warm fill so the taproom reads at the shoulder camera, not as a dark box.
-  glow(13.8, y + 2.45, 15.2, { color: '#ffb56a', intensity: 5.2, distance: 11 })
-  glow(11.3, y + 2.2, 12.6, { color: '#ffc27a', intensity: 3.6, distance: 7.5 })
-  glow(17.8, y + 2.25, 16.6, { color: '#ffb56a', intensity: 3.2, distance: 7 })
+  glow(13.8, y + 2.35, 15.2, { color: '#ffb060', intensity: 10, distance: 13 })
+  glow(11.3, y + 2.15, 12.4, { color: '#ffc27a', intensity: 6, distance: 8 })
+  glow(17.6, y + 2.15, 16.6, { color: '#ffb060', intensity: 7, distance: 9 })
+  glow(7.2, y + 1.85, 8.0, { color: '#ffc48a', intensity: 4.2, distance: 6 })
+  glow(7.2, y + 1.85, 17.0, { color: '#ffc48a', intensity: 4.2, distance: 6 })
+  const wheel = sized('bay_chandelier')
+  if (wheel) {
+    for (const [wx, wz] of [[12.4, 15.15], [17.3, 16.55]] as const) {
+      place('bay_chandelier', wx, y + 1.9, wz, wheel[0], wheel[1], wheel[2], {}, 'none')
+      lampAt(wx, y + 1.75, wz, '#ffb060', 9, 10)
+    }
+  }
   for (let i = 0; i < 6; i++) prop('bay_tankard', 9.5 + i * 0.7, y + 2.22, 11.05, 0.15 * i)
 
   prop('bay_cookfire', 10.05, y, north + 0.42, 0, true)
@@ -1632,6 +1642,8 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_chair_down', east - 2.15, y, 14.95, 0.8)
   // More tables south of the combat passage (z = 13), in the same oak as the bar.
   const supperTop2 = y + (sized('bay_suppers')?.[1] ?? 0.74)
+  prop('bay_settle', 9.2, y, 15.55, Math.PI / 2, true)
+  prop('bay_settle', 14.6, y, 18.9, Math.PI, true)
   prop('bay_suppers', 11.15, y, 15.35, 0.15, true)
   prop('bay_chair', 10.45, y, 15.05, -0.5, true)
   prop('bay_chair', 11.2, y, 14.72, Math.PI, true)
@@ -1751,6 +1763,8 @@ function furnishInn(b: Building, y: number, up: number) {
     lampAt(20.15, y + 2.32, north + 0.16, '#ffc27a', 3.0, 4.8)
   }
 
+  solid(6.45, 11.2, 0.38, 0.38, y, y + 2.7)
+  solid(6.45, 14.8, 0.38, 0.38, y, y + 2.7)
   const gy = groundY(7.2, 13)
   const step = sized('bay_step')
   if (step) place('bay_step', 7.55, gy + step[1] / 2, 13, step[0], step[1], step[2], { ry: Math.PI / 2 }, 'none')

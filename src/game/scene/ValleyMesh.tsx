@@ -435,11 +435,20 @@ export function ValleyMesh() {
           'bay_inn__timber': '#3d2414',
           'bay_inn__slate': '#3c4652',
           'bay_inn__paint': '#7a1e28',
+          'bay_inn__soot': '#24160f',
         }
         const tint = innTint[part.node]
         if (tint && material.isMeshStandardMaterial) {
           material = material.clone()
           material.color.set(tint)
+          material.needsUpdate = true
+        }
+        if (part.node.endsWith('__glass') && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.color.set('#ffe2a4')
+          material.emissive.set('#ffb45a')
+          material.emissiveIntensity = 0.9
+          material.opacity = Math.max(material.opacity, 0.62)
           material.needsUpdate = true
         }
         if ((part.node.endsWith('__flame') || part.node.endsWith('__ember')) && material.isMeshStandardMaterial) {

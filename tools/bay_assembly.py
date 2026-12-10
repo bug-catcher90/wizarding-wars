@@ -555,7 +555,7 @@ def jetty_plate(timber):
             width = 0.9 + (index % 4) * 0.38
             if cursor + width > a1:
                 width = a1 - cursor
-            proud = 0.1 + (index % 3) * 0.045
+            proud = 0.28 + (index % 3) * 0.08
             lift = ((index % 2) - 0.5) * 0.035
             face = fixed + outward * proud
             if axis == "z":
@@ -584,28 +584,51 @@ def sag(timber, a, b, width, depth, drop):
     beam(timber, mid, b, width, depth)
 
 
-def taproom(timber):
-    """Sagging ceiling timbers, a dado, and the rail the tankards hang from."""
-    beam_y = LOFT - 0.18
-    for index, z in enumerate((11.35, 13.85, 16.05, 18.15)):
-        sag(timber, (WEST + 0.15, z, beam_y), (EAST - 0.15, z, beam_y + (0.04 if index % 2 else -0.03)), 0.16, 0.2, 0.1)
-    for x in (10.7, 16.35):
-        sag(timber, (x, 11.15, beam_y + 0.02), (x, 19.15, beam_y - 0.02), 0.14, 0.16, 0.08)
+def taproom(timber, soot):
+    """A dark plank ceiling, beams deep enough to read, and paneled walls."""
+    soffit = LOFT - 0.16
+    game_box(soot, (WEST + EAST) / 2, (9.55 + 19.35) / 2, soffit, EAST - WEST - 0.55, 19.35 - 9.55, 0.06)
+    beam_y = soffit - 0.22
+    for index, z in enumerate((11.2, 13.55, 15.7, 17.85)):
+        sag(soot, (WEST + 0.35, z, beam_y), (EAST - 0.35, z, beam_y + (0.05 if index % 2 else -0.04)), 0.28, 0.36, 0.12)
+        game_box(soot, WEST + 0.28, z, beam_y - 0.05, 0.34, 0.3, 0.42)
+        game_box(soot, EAST - 0.28, z, beam_y - 0.05, 0.34, 0.3, 0.42)
+    for x in (10.6, 16.4):
+        sag(soot, (x, 10.0, beam_y + 0.04), (x, 19.2, beam_y - 0.02), 0.22, 0.28, 0.1)
     # Ties under the roof, above head height, with the same sag.
     tie = WALL_TOP - 0.55
     for z in (8.15, 11.05, 16.4):
         sag(timber, (WEST + 0.2, z, tie), (EAST - 0.35, z, tie), 0.14, 0.16, 0.12)
     sag(timber, (12.1, NORTH + 0.3, tie), (12.1, SOUTH - 0.4, tie - 0.05), 0.12, 0.14, 0.1)
-    # Dado on the inside of the public room, stopped under the window sills and around the hearth.
-    dado_y = GROUND + 0.62
-    game_box(timber, WEST + 0.05, (9.4 + 12.15) / 2, dado_y, 0.06, 12.15 - 9.4, 1.05)
-    game_box(timber, WEST + 0.05, (13.85 + 19.15) / 2, dado_y, 0.06, 19.15 - 13.85, 1.05)
-    game_box(timber, (8.7 + 14.15) / 2, SOUTH - 0.05, dado_y, 14.15 - 8.7, 0.06, 1.05)
-    game_box(timber, (16.15 + 21.2) / 2, SOUTH - 0.05, dado_y, 21.2 - 16.15, 0.06, 1.05)
-    game_box(timber, EAST - 0.05, (9.4 + 12.15) / 2, dado_y, 0.06, 12.15 - 9.4, 1.05)
-    game_box(timber, EAST - 0.05, (13.85 + 14.2) / 2, dado_y, 0.06, 14.2 - 13.85, 1.05)
-    game_box(timber, EAST - 0.05, (15.8 + 19.15) / 2, dado_y, 0.06, 19.15 - 15.8, 1.05)
-    game_box(timber, 11.45, 11.2, GROUND + 2.42, 4.6, 0.14, 0.16)
+    # Paneling to the chair rail. Stiles break the wall into boards.
+    panel_y = GROUND + 0.78
+    panel_h = 1.35
+
+    def panels_z(x, z0, z1, outward):
+        game_box(soot, x, (z0 + z1) / 2, panel_y, 0.06, z1 - z0, panel_h)
+        z = z0 + 0.12
+        while z < z1:
+            game_box(timber, x + outward * 0.025, z, panel_y, 0.03, 0.045, panel_h)
+            z += 0.42
+        game_box(timber, x + outward * 0.02, (z0 + z1) / 2, GROUND + 1.48, 0.05, z1 - z0, 0.08)
+
+    def panels_x(z, x0, x1, outward):
+        game_box(soot, (x0 + x1) / 2, z, panel_y, x1 - x0, 0.06, panel_h)
+        x = x0 + 0.12
+        while x < x1:
+            game_box(timber, x, z + outward * 0.025, panel_y, 0.045, 0.03, panel_h)
+            x += 0.42
+        game_box(timber, (x0 + x1) / 2, z + outward * 0.02, GROUND + 1.48, x1 - x0, 0.05, 0.08)
+
+    panels_z(WEST + 0.06, 9.35, 12.15, 1)
+    panels_z(WEST + 0.06, 13.9, 19.2, 1)
+    panels_x(SOUTH - 0.06, 8.7, 14.2, -1)
+    panels_x(SOUTH - 0.06, 16.15, 21.2, -1)
+    panels_z(EAST - 0.06, 9.4, 13.6, -1)
+    panels_z(EAST - 0.06, 16.3, 19.2, -1)
+    panels_x(KITCHEN_Z + 0.12, 8.7, 12.7, 1)
+    panels_x(KITCHEN_Z + 0.12, 14.15, 14.95, 1)
+    game_box(timber, 11.45, 11.2, GROUND + 2.55, 4.8, 0.16, 0.18)
 
 
 def crooked_openings(timber):
@@ -642,30 +665,94 @@ def street_braces(timber):
     west = X0 - 0.06
     for z0, z1, up in ((9.05, 12.15, True), (14.05, 16.35, False), (17.95, 19.45, True)):
         if up:
-            beam(timber, (west, z0, y0), (west, z1, y1), 0.065, 0.08)
+            beam(timber, (west, z0, y0), (west, z1, y1), 0.12, 0.14)
         else:
-            beam(timber, (west, z0, y1), (west, z1, y0), 0.065, 0.08)
+            beam(timber, (west, z0, y1), (west, z1, y0), 0.12, 0.14)
     south = Z1 + 0.06
     for x0, x1, up in ((8.7, 11.15, False), (13.15, 16.7, True), (18.95, 21.15, False)):
         if up:
-            beam(timber, (x0, south, y0), (x1, south, y1), 0.065, 0.08)
+            beam(timber, (x0, south, y0), (x1, south, y1), 0.12, 0.14)
         else:
-            beam(timber, (x0, south, y1), (x1, south, y0), 0.065, 0.08)
+            beam(timber, (x0, south, y1), (x1, south, y0), 0.12, 0.14)
 
 
-def entrance(timber, paint):
-    """A timber porch and gablet over the west door, in the scale of the street front."""
-    for z in (11.55, 14.45):
-        game_box(timber, 7.2, z, GROUND + 1.55, 0.2, 0.2, 3.15)
-        beam(timber, (7.2, z, GROUND + 2.95), (7.55, 13, GROUND + 3.55), 0.12, 0.14)
-    game_box(timber, 7.25, 13, GROUND + 3.05, 0.22, 3.15, 0.2)
-    game_box(paint, 7.05, 13, GROUND + 3.22, 0.05, 3.25, 0.16)
-    beam(timber, (7.35, 11.55, GROUND + 3.15), (6.85, 13, GROUND + 4.45), 0.1, 0.16)
-    beam(timber, (7.35, 14.45, GROUND + 3.15), (6.85, 13, GROUND + 4.45), 0.1, 0.16)
-    game_box(timber, 7.15, 13, GROUND + 3.7, 0.12, 0.14, 0.7)
+def sheet(bm, pts):
+    bm.faces.new([bm.verts.new((x, -z, y)) for x, z, y in pts])
+    bm.faces.new([bm.verts.new((x, -z, y)) for x, z, y in reversed(pts)])
 
 
-def shell_walls(plaster, timber, stone, paint):
+def entrance(timber, paint, slate):
+    """A porch with its own steep gable, the way the street front of the tavern is built."""
+    z0, z1 = 11.2, 14.8
+    post_x = 6.45
+    wall_x = 7.9
+    eave_y = GROUND + 3.15
+    ridge_y = GROUND + 5.05
+    for z in (z0, z1):
+        game_box(timber, post_x, z, GROUND + 1.6, 0.32, 0.32, 3.25)
+        beam(timber, (post_x, z, GROUND + 1.7), (wall_x, z, eave_y), 0.14, 0.16)
+        beam(timber, (post_x, z, eave_y - 0.15), (wall_x - 0.15, z, GROUND + 1.85), 0.1, 0.12)
+    game_box(timber, post_x, 13, eave_y, 0.26, z1 - z0 + 0.2, 0.22)
+    game_box(timber, (post_x + wall_x) / 2, z0, eave_y - 0.02, wall_x - post_x, 0.18, 0.16)
+    game_box(timber, (post_x + wall_x) / 2, z1, eave_y - 0.02, wall_x - post_x, 0.18, 0.16)
+    game_box(paint, post_x - 0.08, 13, eave_y + 0.16, 0.05, z1 - z0 + 0.35, 0.14)
+    north = [
+        (post_x - 0.15, 13, ridge_y),
+        (wall_x, 13, ridge_y - 0.15),
+        (wall_x, z0 - 0.25, eave_y),
+        (post_x - 0.15, z0 - 0.25, eave_y),
+    ]
+    south = [
+        (post_x - 0.15, 13, ridge_y),
+        (post_x - 0.15, z1 + 0.25, eave_y),
+        (wall_x, z1 + 0.25, eave_y),
+        (wall_x, 13, ridge_y - 0.15),
+    ]
+    sheet(slate, north)
+    sheet(slate, south)
+    beam(timber, (post_x - 0.15, 13, ridge_y), (post_x - 0.15, z0 - 0.2, eave_y), 0.1, 0.2)
+    beam(timber, (post_x - 0.15, 13, ridge_y), (post_x - 0.15, z1 + 0.2, eave_y), 0.1, 0.2)
+    game_box(timber, post_x - 0.05, 13, (ridge_y + eave_y) / 2 + 0.15, 0.08, 0.16, 0.7)
+
+
+def leaded(iron, x, z, y0, y1, half):
+    span = y1 - y0
+    for index in range(-3, 4):
+        game_box(iron, x, z + index * (half / 3.2), (y0 + y1) / 2, 0.025, 0.02, span)
+    for step in range(1, 5):
+        game_box(iron, x, z, y0 + span * step / 5, 0.025, half * 2, 0.02)
+
+
+def bay_windows(timber, glass, iron, slate):
+    """Projecting leaded bays on the street wall, and a muntin grid in every opening."""
+    face = X0 - 0.02
+    for z in (8.0, 17.0):
+        depth = 0.58
+        half = 0.7
+        front = face - depth
+        y0, y1 = GROUND + 0.95, GROUND + 2.72
+        game_box(timber, (face + front) / 2, z, y0, depth + 0.12, half * 2 + 0.2, 0.12)
+        for side in (-1, 1):
+            game_box(timber, (face + front) / 2, z + side * half, (y0 + y1) / 2, depth, 0.09, y1 - y0)
+        game_box(timber, front - 0.02, z, y1, 0.08, half * 2 + 0.16, 0.1)
+        game_box(glass, front, z, (y0 + y1) / 2 + 0.02, 0.03, half * 2 - 0.12, y1 - y0 - 0.16)
+        leaded(iron, front - 0.03, z, y0 + 0.08, y1 - 0.06, half - 0.08)
+        sheet(slate, [
+            (front - 0.08, z - half - 0.08, y1 + 0.02),
+            (front - 0.08, z + half + 0.08, y1 + 0.02),
+            (face + 0.05, z + half + 0.08, y1 + 0.42),
+            (face + 0.05, z - half - 0.08, y1 + 0.42),
+        ])
+        # Upper window, same bay, shallower, so the street front is two storeys of glass.
+        uy0, uy1 = LOFT + 0.85, LOFT + 2.35
+        ufront = face - 0.28
+        game_box(glass, ufront, z, (uy0 + uy1) / 2, 0.03, 1.15, uy1 - uy0)
+        leaded(iron, ufront - 0.03, z, uy0, uy1, 0.58)
+        game_box(timber, ufront, z, uy1 + 0.04, 0.1, 1.35, 0.08)
+        game_box(timber, ufront, z, uy0 - 0.02, 0.12, 1.4, 0.08)
+
+
+def shell_walls(plaster, timber, stone, paint, soot):
     def wins(centers, floor, half, crown):
         y0 = GROUND + floor * STOREY
         return [(at - half, at + half, y0 + 1.02, y0 + crown) for at in centers]
@@ -718,10 +805,9 @@ def shell_walls(plaster, timber, stone, paint):
     gable_ends(plaster)
     stone_base(stone)
     jetty_plate(timber)
-    taproom(timber)
+    taproom(timber, soot)
     crooked_openings(timber)
     street_braces(timber)
-    entrance(timber, paint)
     arc_brace(timber, 8.02, 7.4, 6.4, 7.55, 7.7)
     arc_brace(timber, 21.98, 7.4, 6.4, 22.45, 7.7)
     arc_brace(timber, 8.02, 18.6, 6.4, 7.55, 7.7)
@@ -823,7 +909,7 @@ def frontage(targets):
     sign = group_span("bay_sign__")
     # The street porch and gablet are built with the shell. The hanging board stays.
     if sign:
-        embed_parts("bay_sign__", 8.02 - sign[0] / 2, GROUND + 3.05, 10.45, targets)
+        embed_parts("bay_sign__", 6.55, GROUND + 3.55, 11.55, targets)
 
 
 def hearth_flame():
@@ -840,6 +926,35 @@ def hearth_flame():
     add_box(bm, (0.0, 0.0, 0.02), (0.42, 0.22, 0.03))
     ember = mesh_of("bay_hearthflame__ember", bm, ember_mat, grain=0.0, seed=8)
     keep("bay_hearthflame", [flame, ember], "furniture")
+
+
+def chandelier():
+    """An iron ring of candles. Built at the origin and placed from the taproom."""
+    iron_m = bpy.data.materials["bay_iron"]
+    wax_m = bpy.data.materials["bay_pale"]
+    flame_m = bpy.data.materials.get("bay_flame")
+    if flame_m is None:
+        return
+    bm = bmesh.new()
+    add_box(bm, (0.0, 0.0, 0.22), (0.05, 0.05, 0.4))
+    for index in range(10):
+        ang = index / 10 * math.tau
+        add_box(bm, (math.cos(ang) * 0.46, math.sin(ang) * 0.46, 0.0), (0.18, 0.05, 0.045))
+    for index in range(6):
+        ang = index / 6 * math.tau
+        add_box(bm, (math.cos(ang) * 0.4, math.sin(ang) * 0.4, -0.16), (0.03, 0.03, 0.22))
+    iron = mesh_of("bay_chandelier__iron", bm, iron_m, grain=0.02, seed=40)
+    bm = bmesh.new()
+    for index in range(6):
+        ang = index / 6 * math.tau
+        add_box(bm, (math.cos(ang) * 0.4, math.sin(ang) * 0.4, -0.28), (0.045, 0.045, 0.12))
+    wax = mesh_of("bay_chandelier__wax", bm, wax_m, grain=0.02, seed=41)
+    bm = bmesh.new()
+    for index in range(6):
+        ang = index / 6 * math.tau
+        add_box(bm, (math.cos(ang) * 0.4, math.sin(ang) * 0.4, -0.38), (0.02, 0.02, 0.07))
+    flame = mesh_of("bay_chandelier__flame", bm, flame_m, grain=0.0, seed=42)
+    keep("bay_chandelier", [iron, wax, flame], "furniture")
 
 
 def look(camera, target):
@@ -937,7 +1052,7 @@ def build_inn_assembly():
     paint = bmesh.new()
     heron = bmesh.new()
     brass = bmesh.new()
-    shell_walls(plaster, timber, stone, paint)
+    shell_walls(plaster, timber, stone, paint, soot)
     floors(timber)
     stairs(timber)
     roof(roof_bm, timber)
@@ -945,6 +1060,8 @@ def build_inn_assembly():
     fireplace(stone, timber, iron, soot)
     windows(timber, glass, iron)
     doors(timber, iron)
+    entrance(timber, paint, roof_bm)
+    bay_windows(timber, glass, iron, roof_bm)
     frontage({
         "bay_oak": timber,
         "bay_timber": timber,
@@ -989,3 +1106,4 @@ def build_inn_assembly():
         obj.hide_render = False
     write_center(parts)
     keep("bay_inn", parts, "architecture")
+    chandelier()
