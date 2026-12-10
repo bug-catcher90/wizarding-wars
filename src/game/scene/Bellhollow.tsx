@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
-import { type DirectionalLight } from 'three'
+import { type DirectionalLight, type HemisphereLight } from 'three'
 import { BELLHOLLOW_VIEWS } from '../../data/bellhollow'
 import type { GameEngine } from '../engine'
 import { useCanvasQuality } from '../graphics'
@@ -20,6 +20,17 @@ function Sun({ engine }: { engine: GameEngine }) {
     sun.position.set(x + 28, 42, z - 20)
     sun.target.position.set(x, 0, z)
     sun.target.updateMatrixWorld()
+    // Fit the shadow map to the building when the player is at the inn.
+    // The valley frustum is 84 m wide, which makes a 4 cm rebate disappear.
+    const extent = x > 2 && x < 28 && z > 2 && z < 26 ? 16 : 42
+    const cam = sun.shadow.camera
+    if (Math.abs(cam.right - extent) > 0.1) {
+      cam.left = -extent
+      cam.right = extent
+      cam.top = extent
+      cam.bottom = -extent
+      cam.updateProjectionMatrix()
+    }
   })
   return (
     <directionalLight
@@ -74,11 +85,23 @@ export function VillageBackdrop() {
   )
 }
 
+function InnFill({ engine }: { engine: GameEngine }) {
+  const light = useRef<HemisphereLight>(null)
+  useFrame(() => {
+    const { x, z } = engine.player
+    const inside = x > 8.5 && x < 21.5 && z > 6.5 && z < 19.5
+    if (light.current) light.current.intensity = inside ? 0.42 : 0
+  })
+  // Warm ceiling, dark floor. Off on the street so the sun stays the key.
+  return <hemisphereLight ref={light} args={['#e4c9a4', '#2c1c14', 0]} />
+}
+
 export function BellhollowVillage({ engine }: { engine: GameEngine }) {
   return (
     <group>
       <ValleyMesh />
       <Sun engine={engine} />
+      <InnFill engine={engine} />
     </group>
   )
 }

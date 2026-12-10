@@ -1759,8 +1759,8 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_cloth', 16.15, up + 0.78, 7.2, 0.3)
   prop('bay_cloth', 16.55, up + 0.82, 7.28, 1.0)
 
-  solid(6.45, 11.2, 0.38, 0.38, y, y + 2.7)
-  solid(6.45, 14.8, 0.38, 0.38, y, y + 2.7)
+  solid(6.45, 11.2, 0.28, 0.28, y, y + 2.7)
+  solid(6.45, 14.8, 0.28, 0.28, y, y + 2.7)
   const gy = groundY(7.2, 13)
   const step = sized('bay_step')
   if (step) place('bay_step', 7.55, gy + step[1] / 2, 13, step[0], step[1], step[2], { ry: Math.PI / 2 }, 'none')
@@ -1775,10 +1775,8 @@ function furnishInn(b: Building, y: number, up: number) {
     place('bay_dado', 12.35, y + dado[1] / 2, south - 0.08, dado[0], dado[1], dado[2], { ry: Math.PI }, 'none')
     place('bay_dado', 18.7, y + dado[1] / 2, south - 0.08, dado[0], dado[1], dado[2], { ry: Math.PI }, 'none')
   }
-  bench(6.7, gy, 15.15, Math.PI / 2)
-  solid(6.7, 15.15, 0.45, 1.3, gy, gy + 0.5)
-  place('post', 6.45, gy + 0.7, 11.15, 0.16, 1.35, 0.16, {}, 'none')
-  solid(6.45, 11.15, 0.22, 0.22, gy, gy + 1.35)
+  bench(6.7, gy, 16.15, Math.PI / 2)
+  solid(6.7, 16.15, 0.45, 1.1, gy, gy + 0.5)
 
   if (rubble) place('bay_rubble', 22.32, y + rubble[1], 15.12, rubble[0] * 2.2, rubble[1] * 2.2, rubble[2] * 2.2, { ry: 0.7 }, 'none')
   prop('bay_logs', 24.7, groundY(24.7, 7.7), 7.7, 0.3, true)
