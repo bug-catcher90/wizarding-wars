@@ -25,7 +25,7 @@ The east door is the way from either chamber to the yard. The privy is centred a
 - The kitchen leaf is the shared 1.12 m door, so the clear opening is 1.16 m rather than 1.45 m.
 - The staff aisle is 1.32 m from the partition face to the counter, and about 1.05 m clear of the dresser. The casks are tucked under the counter.
 - Inn door and window openings use the lime plaster parts. The rock and brick trims stay on the other plaster houses.
-- `trimRun` keeps one board on each face of a run. A Z run is a board authored along X and yawed a quarter turn, so the long axis follows the wall.
+- The inn no longer places `trimRun` boards. Partition faces, door frames, and window frames are in `bay_inn`. Other houses still trim a run with one board on each face.
 - The kitchen flue is a second chimney seated in the north wall above the cookfire. It is not a shaft through the landing.
 - The south flue is a plaster breast in the south wall, between the windows.
 - Ground-floor partition collision stops 6 cm below the loft so the gallery is not walled off by the kitchen.
@@ -48,4 +48,22 @@ The measured shell is `tools/sources/bellhollow-inn-shell.blend`, built by `tool
 
 Inn windows are `bay_win_inn` and `bay_win_inn_low`. Other houses still use the oak, timber, and stone casements. The inn frame is 0.56 m deep on the lower storey so the jamb stands proud of the 0.406 m wall. The upper frame stays 0.36 m deep under the roof.
 
-`bay_chair` is a spindle chair: saddle seat, green cushion, turned legs, an H stretcher, and one curved crest. `bay_trestle` keeps the 2.41 m top, with breadboard ends and a stretcher through both trestles. `bay_cupboard` is the oxblood sideboard with a recessed panel in each door and a ring pull. The counter front is the same oxblood. Grain on these pieces runs along the part. The atlas lines sit a few centimetres apart instead of one band across a top.
+`bay_chair` is a spindle chair: saddle seat, green cushion, turned legs, an H stretcher, and one curved crest. `bay_trestle` keeps the 2.41 m top, with breadboard ends and a stretcher through both trestles. `bay_cupboard` is the oxblood sideboard with a recessed panel in each door and a ring pull. The counter front is the same oxblood.
+
+## Shell and materials
+
+`bay_inn` is the playable shell. `tools/bay_assembly.py` builds it from the measured footprint (x 8–22, z 6–20, ground y 2.35, storey 3.125, wall 0.406) and `tools/bay_kit.py` exports it with the rest of the bay kit. The editable file is `tools/sources/bellhollow-inn.blend`. The game places one instance at the centre in `src/data/innAssembly.ts`. Inn wall collision uses the visual thickness, 0.406 m. Other buildings stay on the wider solid. Kit plaster modules, kit floors, the kit roof, corner posts, stair plank meshes, and the loose partition boards are not drawn for the inn. Leaves, the porch, the gable, the sign, the threshold, the curtains, the breach dressing, and the furniture stay as their own props. Stair treads in the shell sit on the same tops as the dogleg solids. The visible rail is one rail and four newels. The collision rails are unchanged.
+
+Each mesh keeps the UVs written in `mesh_of`: a long face follows its long edge, a broad face follows the piece, in metres. `bind_bay_atlas` only wires a tint multiplied by a seamless tile. `seat_authored_uvs` folds those metres into that material's rectangle. Wood repeats about 0.9 m along the grain and 0.045 m across it. Limewash repeats about 2.6 m and stays nearly flat. Cloth, stone, and metal have their own tiles. A face no longer walks out of its rectangle into the next material.
+
+Neutral stills and the matching game frames are in `docs/bellhollow/inn/foundation/`. Blender: `chair.png`, `cupboard.png`, `window.png`, `shell-front.png`, `shell-room.png`. The game, in the shoulder camera on SwiftShader: `game-facade.png`, `game-room.png`, `game-chair.png`, `game-cupboard.png`, `game-window.png`.
+
+## Remaining visible defects
+
+- The chair's left stile still meets the crest with a small notch. The spindles enter the crest. Grain runs along each member. The cushion weave repeats as a regular grid of about 16 cm.
+- The cupboard's neutral still keeps a dark line under the top overhang, where the underside is in shadow. The game doors read as solid panels. The earlier black squares at the frame corners are gone.
+- The window head is a stack of bands. The neutral still shows a dark line where the arch meets the straight jambs. In the game the casement reads as one frame. The teal curtains hang just outside the jambs rather than dying into them.
+- The shell is a rectangular block. Timber posts sit in the wall thickness and read as dark vertical joints in the neutral exterior. The game plaster at the porch reads as a continuous lime wall. The sheet's half-timber panels, jetty, and carved bargeboard are not in this massing. The gable, porch, sign, and threshold are still separate props seated on the west wall.
+- The ceiling seen from the public room is the underside of the 0.42 m floor boards, not a plastered soffit with beams. Grain runs along each board.
+- The roof is two slopes, ridge near y 11.75, eaves near y 8.42, with a stone chimney on the south ridge at (15, 20.25). Slate uses the stone tile, so it is a soft grain rather than cut slates. The roof is not a collider. The flat ceiling solid remains at the wall head. The cookfire keeps its own kit chimney on the north roof.
+- `bay_breach` is still a separate mesh in the east hole. Its UVs were not reseated. The stair rail in the shell is simpler than the collision rail it stands in for.

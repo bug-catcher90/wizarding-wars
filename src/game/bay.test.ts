@@ -82,12 +82,13 @@ test('the inn camera stays out of the east wall through the dogleg', () => {
   }
 })
 
-test('partition trim uses one board on each face and follows the run', () => {
+test('the inn shell is one mesh and the kitchen return is not a loose trim board', () => {
+  const shells = INSTANCES.filter((item) => item.asset === 'bay_inn')
+  assert.equal(shells.length, 1)
   const boards = INSTANCES.filter((item) => item.asset === 'plank' && Math.abs(item.x - 16.62) < 0.35 && Math.abs(item.z - 7.76) < 0.4)
-  assert.ok(boards.length >= 4, `expected both faces, saw ${boards.length}`)
-  assert.ok(boards.every((item) => item.sx > 1 && Math.abs((item.ry ?? 0) - Math.PI / 2) < 0.05), 'Z run was yawed off its length')
-  const faces = new Set(boards.map((item) => item.x.toFixed(2)))
-  assert.ok(faces.size >= 2, `coincident trim at ${[...faces].join(',')}`)
+  assert.equal(boards.length, 0)
+  assert.equal(shotBlocked(16.62, 7.6, 3.4), true)
+  assert.equal(shotBlocked(18, 6.2, 4.0), false)
 })
 
 test('the inn counter leaves a staff aisle and the passage stays open', () => {

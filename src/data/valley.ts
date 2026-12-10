@@ -7,6 +7,7 @@ import { Euler, Quaternion, Vector3 } from 'three'
 import type { Collider, LootSpot } from './map'
 import { bindTerrain, bindWorld, shotBlocked } from './map'
 import { BAY as BAY_MESH } from './bayManifest'
+import { INN_SHELL } from './innAssembly'
 import { DRESS } from './dressManifest'
 import { KIT } from './kitManifest'
 import type { DoorSpec } from '../game/doors'
@@ -621,18 +622,18 @@ function putModule(asset: string, along: number, fixed: number, axis: 'x' | 'z',
   place(asset, x, bottom + size[1] / 2, z, size[0], size[1], size[2], { ry: yaw }, 'none')
 }
 
-function bayBox(along: number, fixed: number, axis: 'x' | 'z', len: number, bottom: number, top: number, extra?: Partial<Collider>) {
+function bayBox(along: number, fixed: number, axis: 'x' | 'z', len: number, bottom: number, top: number, extra?: Partial<Collider>, thick = COLLIDE) {
   if (len < 0.08 || top - bottom < 0.08) return
   const x = axis === 'z' ? fixed : along
   const z = axis === 'z' ? along : fixed
-  solid(x, z, axis === 'z' ? COLLIDE : len, axis === 'z' ? len : COLLIDE, bottom, top, extra)
+  solid(x, z, axis === 'z' ? thick : len, axis === 'z' ? len : thick, bottom, top, extra)
 }
 
-function openingCollision(center: number, fixed: number, axis: 'x' | 'z', span: number, clear: number, spring: number, bottom: number, top: number, pass = false) {
+function openingCollision(center: number, fixed: number, axis: 'x' | 'z', span: number, clear: number, spring: number, bottom: number, top: number, pass = false, thick = COLLIDE) {
   const jamb = Math.max(0.12, (span - clear) / 2)
-  bayBox(center - span / 2 + jamb / 2, fixed, axis, jamb, bottom, top)
-  bayBox(center + span / 2 - jamb / 2, fixed, axis, jamb, bottom, top)
-  bayBox(center, fixed, axis, clear, bottom + spring, top)
+  bayBox(center - span / 2 + jamb / 2, fixed, axis, jamb, bottom, top, undefined, thick)
+  bayBox(center + span / 2 - jamb / 2, fixed, axis, jamb, bottom, top, undefined, thick)
+  bayBox(center, fixed, axis, clear, bottom + spring, top, undefined, thick)
   if (pass) {
     const x = axis === 'z' ? fixed : center
     const z = axis === 'z' ? center : fixed
@@ -829,6 +830,9 @@ function assembleSide(
       })
     }
   }
+  // The inn shell mesh owns plaster, frames and the roof. Collision stays here and uses the wall thickness.
+  const dress = facade !== 'inn'
+  const thick = facade === 'inn' ? THICK : COLLIDE
   for (let floor = 0; floor < floors; floor++) {
     const bottom = base + floor * STOREY
     const top = bottom + STOREY
@@ -842,17 +846,17 @@ function assembleSide(
         if (opening.kind === 'breach') {
           const breach = sized('bay_breach')
           if (breach) place('bay_breach', x, bottom + breach[1] / 2, z, breach[0], breach[1], breach[2], { ry: yaw }, 'none')
-          bayBox(opening.center, fixed, axis, opening.clear, bottom, bottom + 1.02)
-          openingCollision(opening.center, fixed, axis, opening.span, opening.clear, 1.78, bottom, top, false)
-          if (floor === 0 && KIT.foundation) {
+          bayBox(opening.center, fixed, axis, opening.clear, bottom, bottom + 1.02, undefined, thick)
+          openingCollision(opening.center, fixed, axis, opening.span, opening.clear, 1.78, bottom, top, false, thick)
+          if (dress && floor === 0 && KIT.foundation) {
             const skirt = KIT.foundation.size
             putModule('foundation', opening.center, fixed, axis, bottom - skirt[1] + 0.05, yaw)
           }
           continue
         }
-        putModule(opening.asset, opening.center, fixed, axis, bottom, yaw)
-        openingCollision(opening.center, fixed, axis, opening.span, opening.clear, opening.spring, bottom, top, false)
-        if (opening.kind === 'door' && !opening.open) {
+        if (dress) putModule(opening.asset, opening.center, fixed, axis, bottom, yaw)
+        openingCollision(opening.center, fixed, axis, opening.span, opening.clear, opening.spring, bottom, top, false, thick)
+        if (dress && opening.kind === 'door' && !opening.open) {
           const frame = sized(doorFrame)
           // The leaf hinge is at center − gap/2. Yaw π and π/2 put that edge on local +X, so mirror the frame.
           const hingeOnPositive = Math.abs(yaw - Math.PI) < 0.01 || Math.abs(yaw - Math.PI / 2) < 0.01
@@ -861,18 +865,18 @@ function assembleSide(
         }
         continue
       }
-      putModule(set.window, opening.center, fixed, axis, bottom, yaw)
-      openingCollision(opening.center, fixed, axis, opening.span, WIN_CLEAR, WIN_HEAD, bottom, top, true)
-      bayBox(opening.center, fixed, axis, opening.span, bottom, bottom + WIN_SILL)
-      if (floor === 0 && KIT.foundation) {
+      if (dress) putModule(set.window, opening.center, fixed, axis, bottom, yaw)
+      openingCollision(opening.center, fixed, axis, opening.span, WIN_CLEAR, WIN_HEAD, bottom, top, true, thick)
+      bayBox(opening.center, fixed, axis, opening.span, bottom, bottom + WIN_SILL, undefined, thick)
+      if (dress && floor === 0 && KIT.foundation) {
         const skirt = KIT.foundation.size
         putModule('foundation', opening.center, fixed, axis, bottom - skirt[1] + 0.05, yaw)
       }
       const winAsset = floor === floors - 1 ? `${winFrame}_low` : winFrame
       const win = sized(winAsset)
-      if (win) place(winAsset, x, bottom + win[1] / 2, z, win[0], win[1], win[2], { ry: yaw }, 'none')
+      if (dress && win) place(winAsset, x, bottom + win[1] / 2, z, win[0], win[1], win[2], { ry: yaw }, 'none')
       const shutter = sized('bay_shutter')
-      if (shutter) {
+      if (dress && shutter) {
         for (const sign of [-1, 1] as const) {
           const along = sign * 0.86
           place(
@@ -888,13 +892,13 @@ function assembleSide(
           )
         }
       }
-      wallTrim(opening.center, fixed, axis, opening.span, bottom, top, yaw, outward, floor, false, posted)
+      if (dress) wallTrim(opening.center, fixed, axis, opening.span, bottom, top, yaw, outward, floor, false, posted)
     }
     for (const piece of wallRuns(a, b, blocked)) {
-      putModule(clipName(set.wall, piece.len), piece.at, fixed, axis, bottom, yaw)
-      bayBox(piece.at, fixed, axis, piece.len, bottom, top)
-      wallTrim(piece.at, fixed, axis, piece.len, bottom, top, yaw, outward, floor, true, posted)
-      if (floor === 0) {
+      if (dress) putModule(clipName(set.wall, piece.len), piece.at, fixed, axis, bottom, yaw)
+      bayBox(piece.at, fixed, axis, piece.len, bottom, top, undefined, thick)
+      if (dress) wallTrim(piece.at, fixed, axis, piece.len, bottom, top, yaw, outward, floor, true, posted)
+      if (dress && floor === 0) {
         const skirt = clipName('foundation', piece.len)
         const skirtSize = KIT[skirt]?.size
         if (skirtSize) putModule(skirt, piece.at, fixed, axis, bottom - skirtSize[1] + 0.05, yaw)
@@ -986,12 +990,16 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
     if (xb - xa < 0.05 || zb - za < 0.05) return
     solid((xa + xb) / 2, (za + zb) / 2, xb - xa, zb - za, top - 0.16, top, { stair: true })
   }
+  const showMesh = building !== 'inn'
   const stepMesh = (x: number, top: number, z: number, w: number, d: number) => {
+    if (!showMesh) return
     place('plank', x, top - board / 2, z, w, board, d, {}, 'none')
   }
   type RailPoint = { x: number; z: number; y: number }
   const handrail = (points: RailPoint[], block: boolean) => {
-    const newel = (p: RailPoint) => place('post', p.x, p.y + 0.55, p.z, 0.08, 1.1, 0.08, {}, 'none')
+    const newel = (p: RailPoint) => {
+      if (showMesh) place('post', p.x, p.y + 0.55, p.z, 0.08, 1.1, 0.08, {}, 'none')
+    }
     if (points.length > 0) newel(points[0])
     for (let i = 0; i < points.length - 1; i++) {
       const a = points[i]
@@ -1011,8 +1019,10 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
         const mz = (p0.z + p1.z) / 2
         const my = (p0.y + p1.y) / 2
         const rail = beamPose({ x: p0.x, y: p0.y + 0.9, z: p0.z }, { x: p1.x, y: p1.y + 0.9, z: p1.z })
-        place('plank', rail.x, rail.y, rail.z, 0.05, 0.04, rail.len, { rx: rail.rx, ry: rail.ry, rz: rail.rz }, 'none')
-        place('post', p0.x, p0.y + 0.46, p0.z, 0.045, 0.9, 0.045, {}, 'none')
+        if (showMesh) {
+          place('plank', rail.x, rail.y, rail.z, 0.05, 0.04, rail.len, { rx: rail.rx, ry: rail.ry, rz: rail.rz }, 'none')
+          place('post', p0.x, p0.y + 0.46, p0.z, 0.045, 0.9, 0.045, {}, 'none')
+        }
         if (!block) continue
         const alongZ = Math.abs(dz) >= Math.abs(dx)
         solid(mx, mz, alongZ ? 0.08 : seg, alongZ ? seg : 0.08, my, my + 0.92)
@@ -1037,7 +1047,7 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
     const openEdge = lowerX - wallSide * (width - 0.04) / 2
     const wallEdge = wallInnerX + wallSide * 0.02
     stepMesh((openEdge + wallEdge) / 2, top, z, Math.abs(wallEdge - openEdge), going + 0.04)
-    box('timber', lowerX, top - rise * 0.55, z - dir * going * 0.46, width * 0.9, rise * 0.85, 0.035)
+    if (showMesh) box('timber', lowerX, top - rise * 0.55, z - dir * going * 0.46, width * 0.9, rise * 0.85, 0.035)
     plan.treads.push({ x: lowerX, z, top })
     lowerPoints.push({ x: lowerInner, z, y: top })
   }
@@ -1061,7 +1071,7 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
     const z = landNear - dir * (i + 0.5) * going
     const face: 1 | -1 = dir === 1 ? -1 : 1
     stepMesh(upperX, top, z, width - 0.04, going + 0.04)
-    box('timber', upperX, top - rise * 0.55, z - face * going * 0.46, width * 0.9, rise * 0.85, 0.035)
+    if (showMesh) box('timber', upperX, top - rise * 0.55, z - face * going * 0.46, width * 0.9, rise * 0.85, 0.035)
     plan.treads.push({ x: upperX, z, top })
     upperInnerPoints.push({ x: upperInner, z, y: top })
     const fromMouth = Math.abs(z - mouth)
@@ -1072,7 +1082,7 @@ function dogleg(well: StairWell, base: number, building: string): Hole {
   upperOuterPoints.unshift({ x: openX, z: landFar, y: landTop })
   const stringer = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
     const pose = beamPose({ x: x0, y: y0, z: z0 }, { x: x1, y: y1, z: z1 })
-    if (pose.len < 0.2) return
+    if (pose.len < 0.2 || !showMesh) return
     place('plank', pose.x, pose.y, pose.z, 0.07, 0.08, pose.len, { rx: pose.rx, ry: pose.ry, rz: pose.rz }, 'none')
   }
   const firstTop = base + rise
@@ -1285,17 +1295,24 @@ function house(
       })
     }
   }
-  placeCorners(b, wallK, blocks, openUpper)
+  if (id !== 'inn') placeCorners(b, wallK, blocks, openUpper)
   if (!open) {
     const holes = stairs.map((stair) => dogleg(stair, y, id))
-    layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
+    if (id !== 'inn') layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
     floorSolids(x0, z0, x1, z1, y + 0.02, [])
     for (let level = 1; level < floors; level++) {
       const top = y + level * STOREY
-      layFloor(x0, z0, x1, z1, top, holes)
+      if (id !== 'inn') layFloor(x0, z0, x1, z1, top, holes)
       floorSolids(x0, z0, x1, z1, top, holes)
     }
-    placeRoof(b)
+    if (id === 'inn') {
+      const wallTop = y + floors * STOREY
+      const w = Math.round(x1 - x0)
+      const d = Math.round(z1 - z0)
+      solid((x0 + x1) / 2, (z0 + z1) / 2, w - THICK * 2, d - THICK * 2, wallTop - 0.18, wallTop + 0.04)
+      const shell = sized('bay_inn')
+      if (shell) place('bay_inn', INN_SHELL.x, INN_SHELL.y, INN_SHELL.z, shell[0], shell[1], shell[2], {}, 'none')
+    } else placeRoof(b)
   }
   return b
 }
@@ -1425,30 +1442,10 @@ function bed(x: number, y: number, z: number, sx = 1.3, sz = 2.1) {
   cover(x, z, sx * 0.75, sz * 0.75, y, y + height)
 }
 
-const CLIPS = ['wall_plaster', 'wall_plaster_c159', 'wall_plaster_c150', 'wall_plaster_fit', 'wall_plaster_c100', 'wall_plaster_c059'] as const
-
 type InteriorLeaf = { id: string; floor: number; hx: number; hy: number; hz: number; swing: number }
 
 /** Bedroom, kitchen, and privy leaves. Exterior doors still come from the entrances. */
 const INTERIOR_LEAVES: InteriorLeaf[] = []
-
-function fillRun(a0: number, a1: number, fixed: number, base: number, axis: 'x' | 'z') {
-  let cursor = Math.min(a0, a1)
-  const end = Math.max(a0, a1)
-  const yaw = axis === 'x' ? 0 : Math.PI / 2
-  while (end - cursor > 0.12) {
-    const remain = end - cursor
-    const id = CLIPS.find((name) => (KIT[name]?.size[0] ?? 99) <= remain + 0.04) ?? 'wall_plaster_c059'
-    const native = KIT[id]?.size
-    if (!native) break
-    const len = Math.min(native[0], remain)
-    const mid = cursor + len / 2
-    const px = axis === 'x' ? mid : fixed
-    const pz = axis === 'x' ? fixed : mid
-    place(id, px, base + native[1] / 2, pz, len, native[1], native[2], { ry: yaw }, 'none')
-    cursor += len
-  }
-}
 
 function spanSolid(a0: number, a1: number, fixed: number, base: number, top: number, axis: 'x' | 'z', thick = 0.406) {
   const len = Math.abs(a1 - a0)
@@ -1458,34 +1455,15 @@ function spanSolid(a0: number, a1: number, fixed: number, base: number, top: num
   else solid(fixed, mid, thick, len, base, top)
 }
 
-function trimRun(a0: number, a1: number, fixed: number, base: number, top: number, axis: 'x' | 'z') {
-  const len = Math.abs(a1 - a0)
-  if (len < 0.25) return
-  const mid = (Math.min(a0, a1) + Math.max(a0, a1)) / 2
-  // One wall-local pose: length on the plank's local X, then a single yaw onto a Z run.
-  // Stretching along Z and yawing used to turn the board across the wall.
-  const yaw = axis === 'z' ? Math.PI / 2 : 0
-  const board = (y: number, sy: number, thick: number, face: number) => {
-    const x = axis === 'x' ? mid : fixed + face
-    const z = axis === 'x' ? fixed + face : mid
-    place('plank', x, y, z, len, sy, thick, { ry: yaw }, 'none')
-  }
-  const face = THICK / 2 + 0.02
-  board(base + 0.06, 0.1, 0.08, face)
-  board(base + 0.06, 0.1, 0.08, -face)
-  board(top - 0.08, 0.12, 0.1, face)
-  board(top - 0.08, 0.12, 0.1, -face)
-}
-
-function leafDoor(id: string, floor: number, x0: number, x1: number, z: number, base: number, top: number, swing: number) {
+function leafDoor(id: string, floor: number, x0: number, x1: number, z: number, base: number, top: number, swing: number, frameMesh = true) {
   const west = Math.min(x0, x1)
   const east = Math.max(x0, x1)
   const mid = (west + east) / 2
   spanSolid(west, east, z, base + 2.32, top - 0.06, 'x')
   const frame = BAY_MESH.bay_door_oak?.size
-  if (frame) place('bay_door_oak', mid, base + frame[1] / 2, z, frame[0], frame[1], frame[2], {}, 'none')
+  if (frameMesh && frame) place('bay_door_oak', mid, base + frame[1] / 2, z, frame[0], frame[1], frame[2], {}, 'none')
   const headBase = base + (frame?.[1] ?? 2.64)
-  if (top - headBase > 0.08) {
+  if (frameMesh && top - headBase > 0.08) {
     const headW = Math.max(east - west + 0.7, (frame?.[0] ?? 1.56) + 0.2)
     place('plank', mid, (headBase + top) / 2, z, headW, top - headBase + 0.04, 0.44, {}, 'none')
   }
@@ -1519,24 +1497,16 @@ function furnishInn(b: Building, y: number, up: number) {
   const lampAt = (x: number, ly: number, z: number, color: string, intensity: number, distance: number) =>
     glow(x, ly, z, { color, intensity, distance })
   const groundTop = up - 0.06
-  fillRun(8.5, 13.05, wallZ, y, 'x')
-  fillRun(13.97, 15.12, wallZ, y, 'x')
-  // The north windows occupy x 11–13 and 17–19. This return used to sit at
-  // x 17.22, inside the eastern opening. It now dies into the pier at x 16.62.
+  // Partitions, trim and frames are in bay_inn. These solids are the same faces.
+  // The north windows occupy x 11–13 and 17–19. The return dies into the pier at x 16.62.
   const kitchenReturn = 16.62
-  fillRun(16.28, kitchenReturn, wallZ, y, 'x')
-  fillRun(north, wallZ, kitchenReturn, y, 'z')
   spanSolid(8.5, 13.05, wallZ, y, groundTop, 'x')
   spanSolid(13.97, 15.12, wallZ, y, groundTop, 'x')
   spanSolid(16.28, kitchenReturn, wallZ, y, groundTop, 'x')
   spanSolid(north, wallZ, kitchenReturn, y, groundTop, 'z')
   spanSolid(13.05, 13.97, wallZ, y, y + 1.02, 'x')
   spanSolid(13.05, 13.97, wallZ, y + 1.72, groundTop, 'x')
-  trimRun(8.5, 13.05, wallZ, y, groundTop, 'x')
-  trimRun(13.97, 15.12, wallZ, y, groundTop, 'x')
-  trimRun(16.28, kitchenReturn, wallZ, y, groundTop, 'x')
-  trimRun(north, wallZ, kitchenReturn, y, groundTop, 'z')
-  leafDoor('inn:kitchen:0', 0, 15.12, 16.28, wallZ, y, up, 1)
+  leafDoor('inn:kitchen:0', 0, 15.12, 16.28, wallZ, y, up, 1, false)
   const hatch = 13.51
   place('plank', hatch, y + 1.0, wallZ, 0.92, 0.08, 0.42, {}, 'none')
   place('plank', hatch, y + 1.78, wallZ, 0.92, 0.1, 0.42, {}, 'none')
@@ -1627,23 +1597,14 @@ function furnishInn(b: Building, y: number, up: number) {
   const loftZ = 13.42
   // South windows occupy x 11–13 and 17–19. The bedroom wall is the pier between them.
   const pierX = 15
-  fillRun(west, 10.55, loftZ, up, 'x')
-  fillRun(11.73, 16.52, loftZ, up, 'x')
-  fillRun(17.7, east, loftZ, up, 'x')
-  fillRun(loftZ + 0.2, south, pierX, up, 'z')
   spanSolid(west, 10.55, loftZ, up, ceil, 'x')
   spanSolid(11.73, 16.52, loftZ, up, ceil, 'x')
   spanSolid(17.7, east, loftZ, up, ceil, 'x')
   spanSolid(loftZ + 0.2, south, pierX, up, ceil, 'z')
-  trimRun(west, 10.55, loftZ, up, ceil, 'x')
-  trimRun(11.73, 16.52, loftZ, up, ceil, 'x')
-  trimRun(17.7, east, loftZ, up, ceil, 'x')
-  trimRun(loftZ + 0.2, south, pierX, up, ceil, 'z')
-  leafDoor('inn:bed-west:1', 1, 10.55, 11.73, loftZ, up, ceil, -1)
-  leafDoor('inn:bed-east:1', 1, 16.52, 17.7, loftZ, up, ceil, -1)
+  leafDoor('inn:bed-west:1', 1, 10.55, 11.73, loftZ, up, ceil, -1, false)
+  leafDoor('inn:bed-east:1', 1, 16.52, 17.7, loftZ, up, ceil, -1, false)
   // The flue is the same junction: thicker than the partition, still inside the pier.
   solid(pierX, south - 0.12, 0.36, 0.28, up, ceil)
-  place('wall_plaster_c059', pierX, up + 1.56, south - 0.14, 0.36, 3.08, 0.24, {}, 'none')
 
   const trestleTop = y + (sized('bay_trestle')?.[1] ?? 0.76)
   prop('bay_trestle', 13.15, y, 17.45, 0, false)

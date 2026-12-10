@@ -290,77 +290,117 @@ def build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxb
 
 
 def bind_bay_atlas():
-    """Grayscale grain atlas. Material tint keeps the hue; the map supplies the break-up."""
+    """Shared grayscale atlas. Each material keeps the UVs authored on its mesh.
+
+    The map is a set of seamless tiles. Tint stays the hue. Roughness and metal
+    are the surface, not another copy of the grain. UVs are seated afterwards
+    from the metre coordinates written in mesh_of().
+    """
     import bpy
 
-    size = 256
+    size = 512
     img = bpy.data.images.new("bay_atlas", size, size, alpha=False)
-    px = [0.0] * (size * size * 4)
+    px = [1.0] * (size * size * 4)
 
     def put(x, y, value):
         i = (y * size + x) * 4
+        value = min(1.0, max(0.0, value))
         px[i] = px[i + 1] = px[i + 2] = value
         px[i + 3] = 1.0
 
-    for y in range(size):
-        for x in range(size):
-            u = x / size
-            v = y / size
-            if v < 0.5 and u < 0.5:
-                # Oak grain. Dark streaks so the multiply survives at medium settings.
-                wave = 0.5 + 0.5 * math.sin(u * 160.0 + math.sin(v * 70.0) * 3.0)
-                streak = 0.42 if int(v * 110) % 6 == 0 else 1.0
-                put(x, y, min(1.0, (0.62 + 0.38 * wave) * streak))
-            elif v < 0.5:
-                mottled = 0.86 + 0.14 * math.sin(u * 34.0) * math.sin(v * 28.0)
-                put(x, y, mottled)
-            elif u < 0.5 and v < 0.75:
-                block = 0.72 + 0.22 * (1.0 if (int(u * 8) + int(v * 6)) % 2 == 0 else 0.0)
-                put(x, y, block)
-            elif v < 0.75:
-                scratch = 0.62 + 0.38 * math.sin(u * 150.0 + v * 18.0)
-                put(x, y, scratch)
-            else:
-                weave = 0.78 + 0.2 * math.sin(u * 90.0) * math.sin(v * 90.0)
-                put(x, y, weave)
+    def tile(u0, v0, u1, v1, fn):
+        x0 = int(u0 * size)
+        x1 = int(u1 * size)
+        y0 = int(v0 * size)
+        y1 = int(v1 * size)
+        for y in range(y0, y1):
+            t = (y - y0) / max(1, y1 - y0)
+            for x in range(x0, x1):
+                s = (x - x0) / max(1, x1 - x0)
+                put(x, y, fn(s, t))
+
+    tau = math.tau
+
+    def oak(s, t):
+        # Lines follow U (the board). Integer cycles meet at the tile edge.
+        wave = 0.5 + 0.5 * math.sin(t * tau * 7 + math.sin(s * tau * 2) * 0.45)
+        fine = 0.5 + 0.5 * math.sin(t * tau * 21 + s * tau)
+        pore = 0.5 + 0.5 * math.sin(s * tau * 4 + t * tau * 2)
+        return 0.84 + 0.08 * wave + 0.04 * fine + 0.03 * pore
+
+    def paint(s, t):
+        # Limewash. One soft mottling per tile, not a course of stripes.
+        mottling = math.sin(s * tau) * math.sin(t * tau)
+        brush = math.sin((s * 2 + t) * tau)
+        return 0.94 + 0.02 * mottling + 0.012 * brush
+
+    def cloth(s, t):
+        warp = math.sin(s * tau * 16)
+        weft = math.sin(t * tau * 16)
+        return 0.86 + 0.06 * warp * weft + 0.03 * math.sin((s + t) * tau * 4)
+
+    def stone(s, t):
+        return 0.8 + 0.08 * math.sin(s * tau * 3) * math.sin(t * tau * 2) + 0.04 * math.sin((s - t) * tau * 5)
+
+    def metal(s, t):
+        return 0.9 + 0.05 * math.sin(s * tau * 28) + 0.03 * math.sin(t * tau * 11)
+
+    tile(0.02, 0.02, 0.48, 0.48, oak)
+    tile(0.52, 0.02, 0.98, 0.48, paint)
+    tile(0.02, 0.52, 0.48, 0.73, stone)
+    tile(0.52, 0.52, 0.74, 0.73, cloth)
+    tile(0.78, 0.52, 0.98, 0.73, metal)
+    tile(0.02, 0.77, 0.48, 0.98, paint)
+    tile(0.52, 0.77, 0.98, 0.98, cloth)
     img.pixels.foreach_set(px)
     img.pack()
 
-    rects = {
-        "bay_oak": (0.02, 0.02, 0.48, 0.48),
-        "bay_oak_dark": (0.02, 0.02, 0.48, 0.48),
-        "bay_timber": (0.02, 0.02, 0.48, 0.48),
-        "bay_pale": (0.02, 0.02, 0.48, 0.48),
-        "bay_lime": (0.52, 0.02, 0.98, 0.48),
-        "bay_heron": (0.52, 0.02, 0.98, 0.48),
-        "bay_oxblood": (0.52, 0.02, 0.98, 0.48),
-        "bay_dye": (0.52, 0.02, 0.98, 0.48),
-        "bay_wool": (0.52, 0.52, 0.98, 0.73),
-        "bay_cushion": (0.52, 0.52, 0.98, 0.73),
-        "bay_teal": (0.02, 0.77, 0.98, 0.98),
-        "bay_cloth": (0.02, 0.77, 0.98, 0.98),
-        "bay_linen": (0.02, 0.77, 0.98, 0.98),
-        "bay_linen_warm": (0.02, 0.77, 0.98, 0.98),
-        "bay_wet": (0.02, 0.77, 0.98, 0.98),
-        "bay_stone": (0.02, 0.52, 0.48, 0.73),
-        "bay_stone_dark": (0.02, 0.52, 0.48, 0.73),
-        "bay_iron": (0.52, 0.52, 0.73, 0.73),
-        "bay_pewter": (0.52, 0.52, 0.73, 0.73),
-        "bay_brass": (0.52, 0.52, 0.73, 0.73),
-        "bay_clay": (0.02, 0.77, 0.48, 0.98),
-        "bay_glaze": (0.02, 0.77, 0.48, 0.98),
-        "bay_crumb": (0.02, 0.02, 0.48, 0.48),
-        "bay_paper": (0.52, 0.02, 0.98, 0.48),
-        "bay_soot": (0.02, 0.52, 0.48, 0.73),
+    # (rect, along-metres, across-metres, roughness, metal)
+    # Wood grain repeats slowly along the board and every few centimetres across it.
+    wood = ((0.02, 0.02, 0.48, 0.48), 0.9, 0.045, 0.58, 0.0)
+    painted = ((0.52, 0.02, 0.98, 0.48), 0.55, 0.55, 0.4, 0.02)
+    wool = ((0.52, 0.52, 0.74, 0.73), 0.12, 0.12, 0.9, 0.0)
+    weave = ((0.52, 0.77, 0.98, 0.98), 0.1, 0.1, 0.86, 0.0)
+    rock = ((0.02, 0.52, 0.48, 0.73), 0.4, 0.4, 0.86, 0.0)
+    iron = ((0.78, 0.52, 0.98, 0.73), 0.06, 0.06, 0.38, 0.84)
+    clay = ((0.02, 0.77, 0.48, 0.98), 0.18, 0.18, 0.62, 0.0)
+    specs = {
+        "bay_oak": wood,
+        "bay_oak_dark": ((0.02, 0.02, 0.48, 0.48), 0.7, 0.04, 0.64, 0.0),
+        "bay_timber": ((0.02, 0.02, 0.48, 0.48), 0.85, 0.05, 0.68, 0.0),
+        "bay_pale": wood,
+        "bay_crumb": wood,
+        "bay_lime": ((0.52, 0.02, 0.98, 0.48), 2.6, 2.6, 0.84, 0.0),
+        "bay_slate": ((0.02, 0.52, 0.48, 0.73), 0.55, 0.22, 0.78, 0.0),
+        "bay_heron": painted,
+        "bay_oxblood": painted,
+        "bay_dye": painted,
+        "bay_paper": painted,
+        "bay_wool": wool,
+        "bay_cushion": ((0.52, 0.52, 0.74, 0.73), 0.16, 0.16, 0.92, 0.0),
+        "bay_teal": weave,
+        "bay_cloth": weave,
+        "bay_linen": weave,
+        "bay_linen_warm": weave,
+        "bay_wet": ((0.52, 0.77, 0.98, 0.98), 0.2, 0.2, 0.28, 0.0),
+        "bay_stone": rock,
+        "bay_stone_dark": rock,
+        "bay_soot": ((0.02, 0.52, 0.48, 0.73), 0.2, 0.2, 0.9, 0.0),
+        "bay_iron": iron,
+        "bay_pewter": ((0.78, 0.52, 0.98, 0.73), 0.05, 0.05, 0.32, 0.78),
+        "bay_brass": ((0.78, 0.52, 0.98, 0.73), 0.05, 0.05, 0.26, 0.9),
+        "bay_clay": clay,
+        "bay_glaze": ((0.02, 0.77, 0.48, 0.98), 0.16, 0.16, 0.34, 0.04),
     }
     skip = {"bay_glass", "bay_ember", "bay_flame", "bay_spill", "bay_pit"}
 
     for mat in bpy.data.materials:
         if mat.name in skip or mat.name.startswith("coll_"):
             continue
-        rect = rects.get(mat.name)
-        if rect is None or mat.node_tree is None:
+        spec = specs.get(mat.name)
+        if spec is None or mat.node_tree is None:
             continue
+        rect, tile_u, tile_v, rough, metal = spec
         tree = mat.node_tree
         bsdf = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if bsdf is None:
@@ -384,30 +424,36 @@ def bind_bay_atlas():
         tree.links.new(tex.outputs["Color"], mix.inputs[6])
         tree.links.new(tint.outputs[0], mix.inputs[7])
         tree.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = rough
+        bsdf.inputs["Metallic"].default_value = metal
         mat["bay_uv"] = rect
+        mat["bay_tile"] = (tile_u, tile_v)
+
+
+def seat_authored_uvs():
+    """Fold metre UVs into that material's atlas tile. Faces shorter than a tile do not wrap."""
+    import bpy
 
     for obj in bpy.data.objects:
         if obj.type != "MESH" or not obj.data.materials:
             continue
+        me = obj.data
+        if not me.get("metres") or not me.uv_layers:
+            continue
         mat = obj.data.materials[0]
         rect = mat.get("bay_uv") if mat else None
-        if not rect:
+        tile = mat.get("bay_tile") if mat else None
+        if not rect or not tile:
             continue
-        me = obj.data
-        while me.uv_layers:
-            me.uv_layers.remove(me.uv_layers[0])
-        uv = me.uv_layers.new(name="UVMap")
+        uv = me.uv_layers[0]
         u0, v0, u1, v1 = rect
+        tile_u, tile_v = tile
+        du = u1 - u0
+        dv = v1 - v0
         for poly in me.polygons:
-            n = poly.normal
-            ax = 0
-            if abs(n.y) > abs(n.x) and abs(n.y) >= abs(n.z):
-                ax = 1
-            elif abs(n.z) > abs(n.x) and abs(n.z) > abs(n.y):
-                ax = 2
-            axes = [i for i in (0, 1, 2) if i != ax]
             for li in poly.loop_indices:
-                co = me.vertices[me.loops[li].vertex_index].co
-                uu = (co[axes[0]] * 1.7 + 3.0) % 1.0
-                vv = (co[axes[1]] * 1.7 + 3.0) % 1.0
-                uv.data[li].uv = (u0 + uu * (u1 - u0) * 0.92, v0 + vv * (v1 - v0) * 0.92)
+                # Stay inside the tile. The tiles repeat on an integer cycle, so a wrap is not a seam.
+                fu = (uv.data[li].uv[0] / tile_u) % 1.0
+                fv = (uv.data[li].uv[1] / tile_v) % 1.0
+                uv.data[li].uv = (u0 + fu * du, v0 + fv * dv)
+        me["metres"] = 0

@@ -18,6 +18,7 @@ import os
 
 import bmesh
 import bpy
+import mathutils
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT = os.path.join(ROOT, "public", "models", "bay.glb")
@@ -124,12 +125,68 @@ def vary(bm, amount, seed):
             loop[layer] = (f, f * 0.97, f * 0.93, 1.0)
 
 
+def _axis_vector(index):
+    return mathutils.Vector(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))[index])
+
+
+def author_uvs(me):
+    """Metre UVs. A long face follows its long edge. A broad face follows the piece.
+
+    Seat triangles share one direction instead of radiating. A rail or a stile
+    follows its own length. The atlas bind only scales these coordinates.
+    """
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    if not bm.verts:
+        bm.free()
+        return
+    spans = []
+    for index in range(3):
+        coords = [vert.co[index] for vert in bm.verts]
+        spans.append(max(coords) - min(coords))
+    order = sorted(range(3), key=lambda index: spans[index], reverse=True)
+    primary = _axis_vector(order[0])
+    secondary = _axis_vector(order[1])
+
+    def project(face, direction):
+        flat = direction - face.normal * direction.dot(face.normal)
+        return flat if flat.length > 0.2 else None
+
+    for face in bm.faces:
+        ranked = sorted(
+            ((edge.verts[1].co - edge.verts[0].co) for edge in face.edges),
+            key=lambda vector: vector.length,
+            reverse=True,
+        )
+        tangent = None
+        if len(ranked) >= 2 and ranked[0].length > ranked[1].length * 1.6 and ranked[0].length > 1e-5:
+            tangent = ranked[0].normalized()
+        if tangent is None:
+            tangent = project(face, primary) or project(face, secondary)
+        if tangent is None:
+            tangent = ranked[0].normalized() if ranked and ranked[0].length > 1e-8 else mathutils.Vector((1.0, 0.0, 0.0))
+        else:
+            tangent = tangent.normalized()
+        bitangent = face.normal.cross(tangent)
+        if bitangent.length < 1e-8:
+            bitangent = tangent.cross(face.normal)
+        bitangent.normalize()
+        for loop in face.loops:
+            # Absolute metres along the face axes, so neighbouring boards share a grain.
+            loop[uv_layer].uv = (loop.vert.co.dot(tangent), loop.vert.co.dot(bitangent))
+    bm.to_mesh(me)
+    bm.free()
+    me["metres"] = 1
+
+
 def mesh_of(name, bm, material, grain=0.08, seed=0.0):
     vary(bm, grain, seed)
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
+    author_uvs(me)
     ob = bpy.data.objects.new(name, me)
     ob.data.materials.append(material)
     bpy.context.scene.collection.objects.link(ob)
@@ -670,6 +727,7 @@ def build():
     timber = new_mat("bay_timber", (0.55, 0.36, 0.18), 0.7)
     stone = new_mat("bay_stone", (0.55, 0.52, 0.46), 0.9)
     stone_dark = new_mat("bay_stone_dark", (0.32, 0.30, 0.27), 0.88)
+    new_mat("bay_slate", (0.34, 0.36, 0.40), 0.78)
     iron = new_mat("bay_iron", (0.28, 0.29, 0.31), 0.35, 0.7)
     glass = new_mat("bay_glass", (0.72, 0.86, 0.8), 0.08, 0.04, alpha=0.45)
     cloth = new_mat("bay_cloth", (0.40, 0.18, 0.16), 0.82)
@@ -966,7 +1024,12 @@ def collision_proxies():
 def main():
     build()
     bind_bay_atlas()
-    aim_joinery_grain()
+    seat_authored_uvs()
+    assembly_path = os.path.join(os.path.dirname(__file__), "bay_assembly.py")
+    with open(assembly_path, encoding="utf-8") as handle:
+        exec(compile(handle.read(), assembly_path, "exec"), globals())
+    build_inn_assembly()
+    seat_authored_uvs()
     collision_proxies()
     source = os.path.join(ROOT, "tools", "sources")
     os.makedirs(source, exist_ok=True)
