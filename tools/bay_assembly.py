@@ -117,7 +117,8 @@ def proud_rails(timber, axis, fixed, a0, a1, y0, y1, holes, outward):
     """Horizontal members on the street face, broken where an opening passes."""
     if outward == 0:
         return
-    for y in (y0 + 0.14, y0 + 1.08, y0 + 2.52, y1 - 0.07):
+    # A sill on the jetty and a head under the plate. Mid-rails that miss the windows are just sticks.
+    for y in (y0 + 0.16, y1 - 0.08):
         blocked = [(h0, h1, y - 0.25, y + 0.25) for h0, h1, b0, b1 in holes if b0 < y < b1]
         for s0, s1, _r0, _r1 in cut_rects((a0, a1, y - 0.01, y + 0.01), blocked):
             if s1 - s0 < 0.25:
@@ -145,12 +146,13 @@ def wall_along_z(plaster, timber, x, z0, z1, y0, y1, holes, outward=0):
             posts.add(a1)
     post = THICK + (0.03 if outward else 0)
     nudge = outward * 0.012
-    for z in posts:
-        if z0 - 0.02 <= z <= z1 + 0.02:
-            game_box(timber, x + nudge, z, (y0 + y1) / 2, post, 0.14, y1 - y0)
-    # Ground storey is masonry. Rails stay on the jettied upper floor.
-    if outward and y0 >= LOFT - 0.2:
-        proud_rails(timber, "z", x, z0, z1, y0, y1, holes, outward)
+    # Stone carries the ground storey. Timber posts start where the jetty starts.
+    if outward == 0 or y0 >= LOFT - 0.2:
+        for z in posts:
+            if z0 - 0.02 <= z <= z1 + 0.02:
+                game_box(timber, x + nudge, z, (y0 + y1) / 2, post, 0.14, y1 - y0)
+        if outward and y0 >= LOFT - 0.2:
+            proud_rails(timber, "z", x, z0, z1, y0, y1, holes, outward)
 
 
 def wall_along_x(plaster, timber, z, x0, x1, y0, y1, holes, outward=0):
@@ -167,11 +169,12 @@ def wall_along_x(plaster, timber, z, x0, x1, y0, y1, holes, outward=0):
             posts.add(a1)
     post = THICK + (0.03 if outward else 0)
     nudge = outward * 0.012
-    for x in posts:
-        if x0 - 0.02 <= x <= x1 + 0.02:
-            game_box(timber, x, z + nudge, (y0 + y1) / 2, 0.14, post, y1 - y0)
-    if outward and y0 >= LOFT - 0.2:
-        proud_rails(timber, "x", z, x0, x1, y0, y1, holes, outward)
+    if outward == 0 or y0 >= LOFT - 0.2:
+        for x in posts:
+            if x0 - 0.02 <= x <= x1 + 0.02:
+                game_box(timber, x, z + nudge, (y0 + y1) / 2, 0.14, post, y1 - y0)
+        if outward and y0 >= LOFT - 0.2:
+            proud_rails(timber, "x", z, x0, x1, y0, y1, holes, outward)
 
 
 def transplant(src_name, bm, mapping):
@@ -737,30 +740,13 @@ def stone_base(stone):
 
 
 def jetty_plate(timber):
-    """The storey line, broken into lengths that step in and out."""
-    y = LOFT - 0.02
-
-    def run(axis, fixed, a0, a1, outward):
-        cursor = a0
-        index = 0
-        while cursor < a1 - 0.35:
-            width = 0.9 + (index % 4) * 0.38
-            if cursor + width > a1:
-                width = a1 - cursor
-            proud = 0.28 + (index % 3) * 0.08
-            lift = ((index % 2) - 0.5) * 0.035
-            face = fixed + outward * proud
-            if axis == "z":
-                game_box(timber, face, cursor + width / 2, y + lift, 0.16, width - 0.04, 0.2 + (index % 3) * 0.02)
-            else:
-                game_box(timber, cursor + width / 2, face, y + lift, width - 0.04, 0.16, 0.2 + (index % 3) * 0.02)
-            cursor += width
-            index += 1
-
-    run("z", X0, Z0, Z1, -1)
-    run("z", X1, Z0, Z1, 1)
-    run("x", Z0, X0, X1, -1)
-    run("x", Z1, X0, X1, 1)
+    """One plate per wall, same projection, meeting at the corners. The upper floors sit on it."""
+    y = LOFT - 0.06
+    proud = 0.20
+    game_box(timber, X0 - proud, (Z0 + Z1) / 2, y, 0.18, (Z1 - Z0) + 0.56, 0.22)
+    game_box(timber, X1 + proud, (Z0 + Z1) / 2, y, 0.18, (Z1 - Z0) + 0.56, 0.22)
+    game_box(timber, (X0 + X1) / 2, Z0 - proud, y, (X1 - X0) + 0.56, 0.18, 0.22)
+    game_box(timber, (X0 + X1) / 2, Z1 + proud, y, (X1 - X0) + 0.56, 0.18, 0.22)
 
 
 def swept_beam(bm, start, end, width, depth, drop, chamfer=0.04, haunch=0.08, steps=14):
@@ -864,26 +850,28 @@ def taproom(timber, soot):
         sag(timber, (WEST + 0.2, z, tie), (EAST - 0.35, z, tie), 0.14, 0.16, 0.12)
     sag(timber, (12.1, NORTH + 0.3, tie), (12.1, 10.9, tie - 0.04), 0.12, 0.14, 0.08)
     sag(timber, (12.1, 16.4, tie), (12.1, SOUTH - 0.4, tie - 0.05), 0.12, 0.14, 0.08)
-    # Paneling to the chair rail. Stiles break the wall into boards.
-    panel_y = GROUND + 0.78
-    panel_h = 1.35
+    # Dado stops under the window sills. One run per wall, broken only at a door.
+    panel_h = 0.84
+    panel_y = GROUND + 0.50
+    rail_y = GROUND + 0.96
 
     def panels_z(x, z0, z1, outward):
-        game_box(soot, x, (z0 + z1) / 2, panel_y, 0.06, z1 - z0, panel_h)
-        game_box(timber, x + outward * 0.02, (z0 + z1) / 2, GROUND + 1.48, 0.05, z1 - z0, 0.08)
+        if z1 - z0 < 0.8:
+            return
+        game_box(soot, x, (z0 + z1) / 2, panel_y, 0.045, z1 - z0, panel_h)
+        game_box(timber, x + outward * 0.012, (z0 + z1) / 2, rail_y, 0.035, z1 - z0, 0.07)
 
     def panels_x(z, x0, x1, outward):
-        game_box(soot, (x0 + x1) / 2, z, panel_y, x1 - x0, 0.06, panel_h)
-        game_box(timber, (x0 + x1) / 2, z + outward * 0.02, GROUND + 1.48, x1 - x0, 0.05, 0.08)
+        if x1 - x0 < 0.8:
+            return
+        game_box(soot, (x0 + x1) / 2, z, panel_y, x1 - x0, 0.045, panel_h)
+        game_box(timber, (x0 + x1) / 2, z + outward * 0.012, rail_y, x1 - x0, 0.035, 0.07)
 
-    panels_z(WEST + 0.06, 13.9, 19.2, 1)
-    panels_x(SOUTH - 0.06, 8.7, 14.2, -1)
-    panels_x(SOUTH - 0.06, 16.15, 21.2, -1)
-    panels_z(EAST - 0.06, 9.4, 11.5, -1)
-    panels_z(EAST - 0.06, 18.85, 19.2, -1)
-    panels_x(KITCHEN_Z + 0.12, 11.6, 12.4, 1)
-    panels_x(KITCHEN_Z + 0.12, 13.55, 14.9, 1)
-    panels_x(KITCHEN_Z + 0.12, 16.4, 17.7, 1)
+    panels_z(WEST + 0.05, 10.9, 12.15, 1)
+    panels_z(WEST + 0.05, 13.95, 19.35, 1)
+    panels_x(SOUTH - 0.05, 8.7, 21.3, -1)
+    panels_z(EAST - 0.05, 9.3, 11.7, -1)
+    panels_z(EAST - 0.05, 14.45, 16.85, -1)
 
 
 def taproom_wash(teal, timber):
@@ -1258,22 +1246,16 @@ def street_gable(plaster, timber, slate):
         thick_poly(plaster, poly, 0.07)
         thick_poly(plaster, [(x, 26.0 - z, y) for x, z, y in poly], 0.07)
 
-    rail = chamfer_section(0.16, 0.22, 0.035)
-    barge = chamfer_section(0.20, 0.34, 0.045)
+    # One tie, two barges that land on it, a collar, a king, and studs that meet the barge.
+    barge = chamfer_section(0.18, 0.28, 0.04)
     stud = chamfer_section(0.12, 0.16, 0.028)
-    section_beam(timber, (face_x, GABLE_Z0 + 0.06, EAVE + 0.04), (face_x, 13.0, GABLE_PEAK - 0.08), rail)
-    section_beam(timber, (face_x, GABLE_Z1 - 0.06, EAVE + 0.04), (face_x, 13.0, GABLE_PEAK - 0.08), rail)
-    section_beam(timber, (barge_x, GABLE_Z0 - 0.04, EAVE - 0.02), (barge_x, 13.0, GABLE_PEAK + 0.06), barge)
-    section_beam(timber, (barge_x, GABLE_Z1 + 0.04, EAVE - 0.02), (barge_x, 13.0, GABLE_PEAK + 0.06), barge)
-    section_beam(timber, (face_x, z_collar + 0.02, collar_y), (face_x, 26.0 - z_collar - 0.02, collar_y), chamfer_section(0.18, 0.24, 0.04))
-    section_beam(timber, (face_x, 13.0, collar_y + 0.08), (face_x - 0.04, 13.0, GABLE_PEAK - 0.05), stud)
-    for z_stud in (11.55, 14.45):
-        top = min(collar_y - 0.16, gable_height(z_stud) - 0.16)
-        section_beam(timber, (face_x, z_stud, EAVE + 0.2), (face_x, z_stud, top), stud)
-    # A bead under each barge, so the rake is a moulding and not a single board.
-    bead = chamfer_section(0.07, 0.06, 0.015)
-    section_beam(timber, (barge_x - 0.02, GABLE_Z0 + 0.08, EAVE - 0.16), (barge_x - 0.04, 13.0, GABLE_PEAK - 0.18), bead)
-    section_beam(timber, (barge_x - 0.02, GABLE_Z1 - 0.08, EAVE - 0.16), (barge_x - 0.04, 13.0, GABLE_PEAK - 0.18), bead)
+    section_beam(timber, (barge_x, GABLE_Z0, EAVE), (barge_x, GABLE_Z1, EAVE), chamfer_section(0.16, 0.20, 0.035))
+    section_beam(timber, (barge_x, GABLE_Z0, EAVE), (barge_x, 13.0, GABLE_PEAK), barge)
+    section_beam(timber, (barge_x, GABLE_Z1, EAVE), (barge_x, 13.0, GABLE_PEAK), barge)
+    section_beam(timber, (barge_x, z_collar, collar_y), (barge_x, 26.0 - z_collar, collar_y), chamfer_section(0.16, 0.22, 0.038))
+    section_beam(timber, (barge_x, 13.0, collar_y), (barge_x, 13.0, GABLE_PEAK), stud)
+    for z_stud in (11.7, 14.3):
+        section_beam(timber, (barge_x, z_stud, EAVE), (barge_x, z_stud, gable_height(z_stud)), stud)
 
     peak = (7.32, 13.0, GABLE_PEAK)
     join = (15.0, 13.0, RIDGE)
@@ -1428,12 +1410,12 @@ def tube_along(bm, pts, radius, sides=6):
 
 
 def string_lights(iron, brass, flame):
-    """A catenary of bulbs across the street face, sagging in front of the truss."""
-    z0, z1 = 7.6, 18.4
-    x = 7.08
-    y_end = 8.05
-    sag = 0.62
-    count = 18
+    """Bulbs hung under the porch beam. Both ends die in the posts."""
+    z0, z1 = 11.34, 14.66
+    x = 6.45
+    y_end = GROUND + 2.92
+    sag = 0.22
+    count = 9
     pts = []
     kink = 2.6
     for index in range(count + 1):
@@ -1594,14 +1576,17 @@ def entrance(timber, slate, brass, iron, plaster, glass, stone, flame):
     """Porch posts carry the plate. The door arch stands on the ground. No borrowed name."""
     z0, z1 = 11.2, 14.8
     post_x = 6.45
-    wall_x = 7.9
+    wall_x = X0 - 0.02
     eave_y = GROUND + 3.15
+    joist = chamfer_section(0.12, 0.14, 0.025)
+    brace = chamfer_section(0.10, 0.11, 0.022)
     for z in (z0, z1):
         octagon_post(timber, post_x, z, GROUND + 1.6, 0.24, 3.25)
-        porch_knee(timber, post_x, z, GROUND + 1.7, wall_x, eave_y)
+        # The beam is tied back into the jetty, and the brace lands on that joist.
+        section_beam(timber, (post_x, z, eave_y), (wall_x, z, eave_y), joist)
+        section_beam(timber, (post_x + 0.10, z, GROUND + 1.25), (wall_x - 0.28, z, eave_y - 0.02), brace)
     section_beam(timber, (post_x, z0, eave_y), (post_x, z1, eave_y), chamfer_section(0.2, 0.16, 0.035))
     street_gable(plaster, timber, slate)
-    grounded_arch(timber, stone)
     string_lights(iron, brass, flame)
     # The oriel stays off. A thin deck still reads as a yellow box from the street.
     return bmesh.new()
@@ -1695,10 +1680,6 @@ def shell_walls(plaster, timber, stone, paint, soot):
     stone_base(stone)
     jetty_plate(timber)
     taproom(timber, soot)
-    arc_brace(timber, 8.02, 7.4, 6.4, 7.55, 7.7)
-    arc_brace(timber, 21.98, 7.4, 6.4, 22.45, 7.7)
-    arc_brace(timber, 8.02, 18.6, 6.4, 7.55, 7.7)
-    arc_brace(timber, 21.98, 18.6, 6.4, 22.45, 7.7)
 
 
 REG_BRICK, REG_OAK, REG_STONE, REG_SOOT, REG_IRON, REG_CREST, REG_END = range(1, 8)
@@ -3085,17 +3066,29 @@ def build_inn_assembly():
     flame = bmesh.new()
     oriel_glass = entrance(timber, roof_bm, brass, iron, plaster, glass, stone, flame)
     teal = bmesh.new()
-    # One continuous coat on each public wall, above the chair rail. Paint, not a stack of slabs.
-    def coat(x, z, y, sx, sz, sy):
-        game_box(teal, x, z, y, sx, sz, sy)
+    # Paint on the plaster between the chair rail and the loft, cut around every opening.
+    paint_y0, paint_y1 = GROUND + 1.08, LOFT - 0.08
 
-    y_paint = GROUND + 2.15
-    h_paint = 2.4
-    coat(15.0, SOUTH - 0.012, y_paint, 12.2, 0.012, h_paint)
-    coat(EAST - 0.012, 10.3, y_paint, 0.012, 2.4, h_paint)
-    coat(EAST - 0.012, 16.8, y_paint, 0.012, 4.6, h_paint)
-    coat(WEST + 0.012, 10.2, y_paint, 0.012, 2.2, h_paint)
-    coat(WEST + 0.012, 16.6, y_paint, 0.012, 5.2, h_paint)
+    def paint_span(axis, fixed, a0, a1, holes, thick_sign):
+        for s0, s1, b0, b1 in cut_rects((a0, a1, paint_y0, paint_y1), holes):
+            if s1 - s0 < 0.4 or b1 - b0 < 0.28:
+                continue
+            if axis == "z":
+                game_box(teal, fixed, (s0 + s1) / 2, (b0 + b1) / 2, 0.012, s1 - s0, b1 - b0)
+            else:
+                game_box(teal, (s0 + s1) / 2, fixed, (b0 + b1) / 2, s1 - s0, 0.012, b1 - b0)
+        return thick_sign
+
+    win = lambda at: (at - WIN_HALF, at + WIN_HALF, GROUND + 1.02, GROUND + WIN_CROWN)
+    door = lambda at: (at - DOOR_HALF, at + DOOR_HALF, GROUND, GROUND + DOOR_CROWN)
+    paint_span("z", WEST + 0.014, 8.6, 19.4, [win(8), win(17), door(13)], 1)
+    paint_span(
+        "z", EAST - 0.014, 8.6, 19.4,
+        [door(YARD_DOOR), (BREACH_Z - 1.05, BREACH_Z + 0.7, GROUND + 0.9, GROUND + 1.95), (11.7, 14.3, GROUND, LOFT)],
+        1,
+    )
+    paint_span("x", SOUTH - 0.014, 8.6, 21.4, [win(12), win(18)], 1)
+    paint_span("x", KITCHEN_Z + 0.08, 11.6, 17.9, [door(15.65), (12.5, 13.5, GROUND + 0.95, GROUND + 1.8)], 1)
     extras = gallery_dress(timber, iron)
     frontage({
         "bay_oak": timber,
