@@ -110,7 +110,9 @@ def wall_along_z(plaster, timber, x, z0, z1, y0, y1, holes, outward=0):
     for z in posts:
         if z0 - 0.02 <= z <= z1 + 0.02:
             game_box(timber, x + nudge, z, (y0 + y1) / 2, post, 0.14, y1 - y0)
-    proud_rails(timber, "z", x, z0, z1, y0, y1, holes, outward)
+    # Ground storey is masonry. Rails stay on the jettied upper floor.
+    if outward and y0 >= LOFT - 0.2:
+        proud_rails(timber, "z", x, z0, z1, y0, y1, holes, outward)
 
 
 def wall_along_x(plaster, timber, z, x0, x1, y0, y1, holes, outward=0):
@@ -129,7 +131,8 @@ def wall_along_x(plaster, timber, z, x0, x1, y0, y1, holes, outward=0):
     for x in posts:
         if x0 - 0.02 <= x <= x1 + 0.02:
             game_box(timber, x, z + nudge, (y0 + y1) / 2, 0.14, post, y1 - y0)
-    proud_rails(timber, "x", z, x0, x1, y0, y1, holes, outward)
+    if outward and y0 >= LOFT - 0.2:
+        proud_rails(timber, "x", z, x0, x1, y0, y1, holes, outward)
 
 
 def transplant(src_name, bm, mapping):
@@ -458,9 +461,8 @@ def gable_ends(plaster):
 
 
 def stone_base(stone):
-    """Ground storey reads as masonry. The skin sits on the plaster's outer face."""
+    """Coursed rubble on the ground storey. Joints stay open so the wall is not one slab."""
     y0, y1 = GROUND, LOFT - 0.16
-    thick = 0.09
 
     def holes_for(kind):
         half = WIN_HALF
@@ -473,42 +475,127 @@ def stone_base(stone):
             wins.append((14.35, 15.65, GROUND + 1.0, GROUND + 1.85))
         return wins
 
-    def skin(axis, fixed, a0, a1, outward, kind):
+    def lay(axis, fixed, a0, a1, outward, kind):
+        holes = holes_for(kind)
         wall_thick = THICK - 0.05
         outer = fixed - outward * 0.025 + outward * (wall_thick / 2)
-        center = outer + outward * (thick / 2 - 0.012)
-        for s0, s1, b0, b1 in cut_rects((a0, a1, y0, y1), holes_for(kind)):
-            if s1 - s0 < 0.18 or b1 - b0 < 0.12:
-                continue
-            if axis == "z":
-                game_box(stone, center, (s0 + s1) / 2, (b0 + b1) / 2, thick, s1 - s0, b1 - b0)
-            else:
-                game_box(stone, (s0 + s1) / 2, center, (b0 + b1) / 2, s1 - s0, thick, b1 - b0)
+        run0, run1 = a0 + 0.48, a1 - 0.48
+        seed = {"w": 3, "e": 11, "n": 17, "s": 23}[kind]
+        y = y0
+        course = 0
+        while y < y1 - 0.05:
+            height = 0.16 + ((seed + course * 3) % 5) * 0.028
+            if y + height > y1:
+                height = y1 - y
+            cursor = run0 + (0.18 if course % 2 else 0.0)
+            index = 0
+            while cursor < run1 - 0.12:
+                width = 0.32 + ((seed + course * 5 + index * 3) % 7) * 0.08
+                if cursor + width > run1:
+                    width = run1 - cursor
+                proud = 0.03 if (index + course) % 6 == 0 else 0.0
+                thick = 0.075 + proud
+                center = outer + outward * (thick / 2 - 0.01)
+                for s0, s1, b0, b1 in cut_rects((cursor, cursor + width, y, y + height), holes):
+                    if s1 - s0 < 0.14 or b1 - b0 < 0.08:
+                        continue
+                    if axis == "z":
+                        game_box(stone, center, (s0 + s1) / 2, (b0 + b1) / 2, thick, s1 - s0 - 0.015, b1 - b0)
+                    else:
+                        game_box(stone, (s0 + s1) / 2, center, (b0 + b1) / 2, s1 - s0 - 0.015, thick, b1 - b0)
+                cursor += width + 0.028
+                index += 1
+            y += height + 0.016
+            course += 1
 
-    skin("z", X0 + THICK / 2, Z0, Z1, -1, "w")
-    skin("z", X1 - THICK / 2, Z0, Z1, 1, "e")
-    skin("x", Z0 + THICK / 2, X0, X1, -1, "n")
-    skin("x", Z1 - THICK / 2, X0, X1, 1, "s")
+    def quoin(x, z):
+        y = y0
+        course = 0
+        while y < y1 - 0.04:
+            height = 0.22 + (course % 3) * 0.04
+            if y + height > y1:
+                height = y1 - y
+            long = course % 2 == 0
+            sx = 0.46 if long else 0.28
+            sz = 0.28 if long else 0.46
+            game_box(stone, x, z, y + height / 2, sx, sz, height - 0.012)
+            y += height + 0.012
+            course += 1
+
+    lay("z", X0 + THICK / 2, Z0, Z1, -1, "w")
+    lay("z", X1 - THICK / 2, Z0, Z1, 1, "e")
+    lay("x", Z0 + THICK / 2, X0, X1, -1, "n")
+    lay("x", Z1 - THICK / 2, X0, X1, 1, "s")
+    quoin(X0 - 0.06, Z0 - 0.02)
+    quoin(X0 - 0.06, Z1 + 0.02)
+    quoin(X1 + 0.06, Z0 - 0.02)
+    quoin(X1 + 0.06, Z1 + 0.02)
+    # A shallow arch of stones over the street door.
+    for index in range(-5, 6):
+        ang = index / 5 * 0.85
+        game_box(
+            stone,
+            X0 - 0.08,
+            13 + math.sin(ang) * 1.05,
+            GROUND + DOOR_CROWN - 0.02 + math.cos(ang) * 0.28,
+            0.16,
+            0.2,
+            0.13,
+        )
 
 
 def jetty_plate(timber):
-    """The storey line. A plate proud of the stone, the way the street front is built."""
+    """The storey line, broken into lengths that step in and out."""
     y = LOFT - 0.02
-    depth = 0.18
-    proud = 0.16
-    game_box(timber, X0 - proud, (Z0 + Z1) / 2, y, depth, Z1 - Z0 + 0.3, 0.26)
-    game_box(timber, X1 + proud, (Z0 + Z1) / 2, y, depth, Z1 - Z0 + 0.3, 0.26)
-    game_box(timber, (X0 + X1) / 2, Z0 - proud, y, X1 - X0 + 0.3, depth, 0.26)
-    game_box(timber, (X0 + X1) / 2, Z1 + proud, y, X1 - X0 + 0.3, depth, 0.26)
+
+    def run(axis, fixed, a0, a1, outward):
+        cursor = a0
+        index = 0
+        while cursor < a1 - 0.35:
+            width = 0.9 + (index % 4) * 0.38
+            if cursor + width > a1:
+                width = a1 - cursor
+            proud = 0.1 + (index % 3) * 0.045
+            lift = ((index % 2) - 0.5) * 0.035
+            face = fixed + outward * proud
+            if axis == "z":
+                game_box(timber, face, cursor + width / 2, y + lift, 0.16, width - 0.04, 0.2 + (index % 3) * 0.02)
+            else:
+                game_box(timber, cursor + width / 2, face, y + lift, width - 0.04, 0.16, 0.2 + (index % 3) * 0.02)
+            cursor += width
+            index += 1
+
+    run("z", X0, Z0, Z1, -1)
+    run("z", X1, Z0, Z1, 1)
+    run("x", Z0, X0, X1, -1)
+    run("x", Z1, X0, X1, 1)
+
+
+def sag(timber, a, b, width, depth, drop):
+    """Two boards that meet lower than their ends, so the line is not dead straight."""
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 - drop)
+    # Kick the middle sideways a few centimetres. Each span picks its own side.
+    kick = 0.06 if (int(a[0] * 10 + a[1] * 3) % 2) else -0.06
+    if abs(b[0] - a[0]) >= abs(b[1] - a[1]):
+        mid = (mid[0], mid[1] + kick, mid[2])
+    else:
+        mid = (mid[0] + kick, mid[1], mid[2])
+    beam(timber, a, mid, width, depth)
+    beam(timber, mid, b, width, depth)
 
 
 def taproom(timber):
-    """Beams under the public-room ceiling, a dado, and the rail the tankards hang from."""
-    beam_y = LOFT - 0.2
-    for z in (11.5, 13.7, 15.9, 18.05):
-        game_box(timber, (WEST + EAST) / 2, z, beam_y, EAST - WEST - 0.3, 0.18, 0.24)
-    for x in (10.8, 16.2):
-        game_box(timber, x, (11.3 + 19.2) / 2, beam_y, 0.16, 19.2 - 11.3, 0.2)
+    """Sagging ceiling timbers, a dado, and the rail the tankards hang from."""
+    beam_y = LOFT - 0.18
+    for index, z in enumerate((11.35, 13.85, 16.05, 18.15)):
+        sag(timber, (WEST + 0.15, z, beam_y), (EAST - 0.15, z, beam_y + (0.04 if index % 2 else -0.03)), 0.16, 0.2, 0.1)
+    for x in (10.7, 16.35):
+        sag(timber, (x, 11.15, beam_y + 0.02), (x, 19.15, beam_y - 0.02), 0.14, 0.16, 0.08)
+    # Ties under the roof, above head height, with the same sag.
+    tie = WALL_TOP - 0.55
+    for z in (8.15, 11.05, 16.4):
+        sag(timber, (WEST + 0.2, z, tie), (EAST - 0.35, z, tie), 0.14, 0.16, 0.12)
+    sag(timber, (12.1, NORTH + 0.3, tie), (12.1, SOUTH - 0.4, tie - 0.05), 0.12, 0.14, 0.1)
     # Dado on the inside of the public room, stopped under the window sills and around the hearth.
     dado_y = GROUND + 0.62
     game_box(timber, WEST + 0.05, (9.4 + 12.15) / 2, dado_y, 0.06, 12.15 - 9.4, 1.05)
@@ -519,6 +606,51 @@ def taproom(timber):
     game_box(timber, EAST - 0.05, (13.85 + 14.2) / 2, dado_y, 0.06, 14.2 - 13.85, 1.05)
     game_box(timber, EAST - 0.05, (15.8 + 19.15) / 2, dado_y, 0.06, 19.15 - 15.8, 1.05)
     game_box(timber, 11.45, 11.2, GROUND + 2.42, 4.6, 0.14, 0.16)
+
+
+def crooked_openings(timber):
+    """Lintels and jambs that lean, outside the straight opening the glass sits in."""
+
+    def lintel(face_axis, face, at, y, half, lean):
+        if face_axis == "z":
+            beam(timber, (face, at - half, y), (face, at + half, y + lean), 0.07, 0.09)
+        else:
+            beam(timber, (at - half, face, y), (at + half, face, y + lean), 0.07, 0.09)
+
+    def jamb(face_axis, face, at, y0, y1, lean):
+        if face_axis == "z":
+            beam(timber, (face, at, y0), (face, at + lean, y1), 0.055, 0.07)
+        else:
+            beam(timber, (at, face, y0), (at + lean, face, y1), 0.055, 0.07)
+
+    west = X0 - 0.05
+    for at, lean in ((8, 0.07), (17, -0.06)):
+        lintel("z", west, at, GROUND + WIN_CROWN + 0.08, WIN_HALF + 0.18, lean)
+        jamb("z", west, at - WIN_HALF - 0.1, GROUND + 0.95, GROUND + WIN_CROWN, 0.05 if lean > 0 else -0.04)
+        jamb("z", west, at + WIN_HALF + 0.1, GROUND + 0.95, GROUND + WIN_CROWN, -0.04 if lean > 0 else 0.05)
+        lintel("z", west, at, LOFT + WIN_CROWN_LOW + 0.06, WIN_HALF_LOW + 0.16, -lean)
+    south = Z1 + 0.05
+    for at, lean in ((12, -0.06), (18, 0.08)):
+        lintel("x", south, at, GROUND + WIN_CROWN + 0.08, WIN_HALF + 0.16, lean)
+        jamb("x", south, at - WIN_HALF - 0.08, GROUND + 1.0, GROUND + WIN_CROWN, 0.045)
+        lintel("x", south, at, LOFT + WIN_CROWN_LOW + 0.05, WIN_HALF_LOW + 0.14, -lean * 0.8)
+
+
+def street_braces(timber):
+    """Diagonal braces on the upper floor, none of them at the same angle."""
+    y0, y1 = LOFT + 0.35, WALL_TOP - 0.28
+    west = X0 - 0.06
+    for z0, z1, up in ((9.05, 12.15, True), (14.05, 16.35, False), (17.95, 19.45, True)):
+        if up:
+            beam(timber, (west, z0, y0), (west, z1, y1), 0.065, 0.08)
+        else:
+            beam(timber, (west, z0, y1), (west, z1, y0), 0.065, 0.08)
+    south = Z1 + 0.06
+    for x0, x1, up in ((8.7, 11.15, False), (13.15, 16.7, True), (18.95, 21.15, False)):
+        if up:
+            beam(timber, (x0, south, y0), (x1, south, y1), 0.065, 0.08)
+        else:
+            beam(timber, (x0, south, y1), (x1, south, y0), 0.065, 0.08)
 
 
 def entrance(timber, paint):
@@ -587,6 +719,8 @@ def shell_walls(plaster, timber, stone, paint):
     stone_base(stone)
     jetty_plate(timber)
     taproom(timber)
+    crooked_openings(timber)
+    street_braces(timber)
     entrance(timber, paint)
     arc_brace(timber, 8.02, 7.4, 6.4, 7.55, 7.7)
     arc_brace(timber, 21.98, 7.4, 6.4, 22.45, 7.7)

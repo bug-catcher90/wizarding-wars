@@ -448,7 +448,41 @@ export function ValleyMesh() {
         const glassy = part.material === 'glass' || part.material === 'glow' || part.material === 'bottle' || material.transparent
         const leafy = material.alphaTest > 0.01
         if (leafy) windLeaf(material)
-        kits.push({ key: `${key}:${part.node}`, geometry: source.geometry, material, items, shadow: !glassy && !leafy })
+        const houseWood =
+          !part.node.startsWith('bay_inn__') &&
+          (/__(wood|top|panel)$/.test(part.node) ||
+            part.node === 'table' ||
+            part.node === 'chair' ||
+            part.node === 'bench' ||
+            part.node === 'stool' ||
+            part.node === 'plank')
+        const pushKit = (kitItems: Instance[], kitMaterial: MeshStandardMaterial, suffix: string) => {
+          if (kitItems.length === 0) return
+          kits.push({
+            key: `${key}:${part.node}${suffix}`,
+            geometry: source.geometry,
+            material: kitMaterial,
+            items: kitItems,
+            shadow: !glassy && !leafy,
+          })
+        }
+        if (houseWood) {
+          const inside: Instance[] = []
+          const outside: Instance[] = []
+          for (const item of items) {
+            if (item.x > 7.6 && item.x < 22.4 && item.z > 5.6 && item.z < 20.4) inside.push(item)
+            else outside.push(item)
+          }
+          if (inside.length > 0) {
+            const stained = material.clone()
+            stained.color.set('#3d2414')
+            stained.roughness = Math.min(1, Math.max(stained.roughness, 0.72))
+            pushKit(inside, stained, ':oak')
+          }
+          pushKit(outside, material, '')
+        } else {
+          pushKit(items, material, '')
+        }
       }
     }
     return { materials, meshes, kits }
