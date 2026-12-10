@@ -429,6 +429,19 @@ export function ValleyMesh() {
           material.side = DoubleSide
           if (material.alphaTest > 0) material.transparent = false
         }
+        const innTint: Record<string, string> = {
+          'bay_inn__stone': '#8e8a84',
+          'bay_inn__plaster': '#f4e7d2',
+          'bay_inn__timber': '#3d2414',
+          'bay_inn__slate': '#3c4652',
+          'bay_inn__paint': '#7a1e28',
+        }
+        const tint = innTint[part.node]
+        if (tint && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.color.set(tint)
+          material.needsUpdate = true
+        }
         if ((part.node.endsWith('__flame') || part.node.endsWith('__ember')) && material.isMeshStandardMaterial) {
           material = dressFlame(material, part.node.endsWith('__ember') ? 'ember' : 'flame')
         }
