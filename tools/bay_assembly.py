@@ -11,6 +11,7 @@ and the loft, stair treads on the dogleg solids.
 import math
 import os
 
+import bmesh
 import bpy
 import mathutils
 
@@ -1548,20 +1549,763 @@ def shell_walls(plaster, timber, stone, paint, soot):
     arc_brace(timber, 21.98, 18.6, 6.4, 22.45, 7.7)
 
 
-def fireplace(stone, timber, iron, soot):
-    """East-wall bay. The mouth at x 18.2, z 13 stays empty. The breast is on the inner face."""
-    z = 13.0
-    breast_x = EAST - 0.38
-    game_box(stone, breast_x, z, GROUND + 0.72, 0.72, 1.7, 1.45)
-    game_box(soot, breast_x + 0.06, z, GROUND + 0.55, 0.28, 1.05, 0.7)
+REG_BRICK, REG_OAK, REG_STONE, REG_SOOT, REG_IRON, REG_CREST, REG_END = range(1, 8)
+
+# Atlas rects (u0, v0, u1, v1) and the world metres one repeat covers.
+# The crest and the log ends are unique islands, not repeats.
+HEARTH_ATLAS = {
+    REG_BRICK: ((0.00, 0.00, 0.50, 0.50), 0.48),
+    REG_OAK: ((0.50, 0.00, 0.86, 0.42), 0.42),
+    REG_STONE: ((0.00, 0.50, 0.50, 0.75), 0.62),
+    REG_SOOT: ((0.50, 0.50, 0.75, 0.75), 0.30),
+    REG_IRON: ((0.75, 0.50, 1.00, 0.75), 0.16),
+    REG_CREST: ((0.00, 0.75, 0.50, 1.00), None),
+    REG_END: ((0.88, 0.30, 0.99, 0.48), None),
+}
+
+
+def _qface(bm, layer, pts, region):
+    try:
+        face = bm.faces.new([bm.verts.new((x, -z, y)) for x, z, y in pts])
+    except ValueError:
+        return None
+    face[layer] = region
+    return face
+
+
+def _solid(bm, layer, front, back, region):
+    """A prism. front and back are matching rings of game (x, z, y)."""
+    _qface(bm, layer, front, region)
+    _qface(bm, layer, list(reversed(back)), region)
+    count = len(front)
+    for index in range(count):
+        nxt = (index + 1) % count
+        _qface(bm, layer, [front[index], front[nxt], back[nxt], back[index]], region)
+
+
+def _extrude(bm, layer, front, depth, region):
+    back = [(x + depth, z, y) for x, z, y in front]
+    _solid(bm, layer, front, back, region)
+
+
+def _hash2(a, b):
+    n = (int(a) * 374761393 + int(b) * 668265263) & 0xFFFFFFFF
+    n = (n ^ (n >> 13)) * 1274126177 & 0xFFFFFFFF
+    return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
+
+
+def _paint_hearth_maps():
+    """Albedo is sRGB and unlit. Roughness and the OpenGL normal are non-color."""
+    size = 1024
+    count = size * size
+    albedo = [0.0] * (count * 4)
+    rough = [0.0] * (count * 4)
+    metal = [0.0] * (count * 4)
+    height = [0.55] * count
+
+    def put(buf, x, y, r, g, b, a=1.0):
+        if x < 0 or y < 0 or x >= size or y >= size:
+            return
+        i = (y * size + x) * 4
+        buf[i] = r
+        buf[i + 1] = g
+        buf[i + 2] = b
+        buf[i + 3] = a
+
+    def brick_pixel(u, v):
+        course_h = 0.075 / 0.48
+        mortar = 0.009 / 0.48
+        cy = int(v / course_h)
+        fy = (v % course_h) / course_h
+        shift = 0.5 if cy % 2 else 0.0
+        brick_w = 0.23 / 0.48
+        mort_w = 0.012 / 0.48
+        period = brick_w + mort_w
+        fx = ((u + shift * brick_w) % period) / period
+        joint = fy < (mortar / course_h) or fx > (brick_w / period)
+        if joint:
+            return (0.33, 0.30, 0.27), 0.94, 0.22
+        tone = 0.55 + 0.45 * _hash2(cy + 3, int((u + shift) / period) + 11)
+        if (cy + int(u / period)) % 5 == 0:
+            tone *= 0.82
+        red = 0.42 + 0.28 * tone
+        return (red, red * 0.42, red * 0.32), 0.78 + 0.08 * (1.0 - tone), 0.92
+
+    def oak_pixel(u, v):
+        grain = math.sin(v * 46.0 + math.sin(u * 2.2) * 1.4)
+        grain += 0.45 * math.sin(v * 17.0 + u * 0.7)
+        grain += (_hash2(int(u * 30), int(v * 80)) - 0.5) * 0.35
+        late = 1.0 if math.sin(v * 9.0 + u * 0.4) > 0.82 else 0.0
+        base = 0.46 + 0.08 * grain - 0.12 * late
+        return (base * 0.72, base * 0.46, base * 0.26), 0.58 + 0.12 * late, 0.62 + 0.2 * late
+
+    def stone_pixel(u, v):
+        course_h = 0.16 / 0.62
+        cy = int(v / course_h)
+        fy = (v % course_h) / course_h
+        shift = 0.37 if cy % 2 else 0.0
+        block = 0.34 / 0.62
+        period = block + 0.018 / 0.62
+        fx = ((u + shift) % period) / period
+        joint = fy < 0.07 or fx > 0.94
+        if joint:
+            return (0.28, 0.27, 0.25), 0.93, 0.28
+        tone = 0.62 + 0.28 * _hash2(cy + 2, int((u + shift) / period) + 4)
+        grey = 0.48 + 0.18 * tone
+        return (grey, grey * 0.98, grey * 0.94), 0.86, 0.78
+
+    def soot_pixel(u, v):
+        n = _hash2(int(u * 40), int(v * 40))
+        g = 0.10 + 0.05 * n
+        return (g, g * 0.92, g * 0.82), 0.92, 0.4
+
+    def iron_pixel(u, v):
+        n = _hash2(int(u * 24), int(v * 24))
+        g = 0.16 + 0.05 * n
+        return (g, g, g * 1.02), 0.34, 0.55
+
+    def end_pixel(u, v):
+        du, dv = u - 0.5, v - 0.5
+        radius = math.hypot(du, dv) * 2.0
+        ring = 0.5 + 0.5 * math.sin(radius * 28.0)
+        bark = radius > 0.86
+        base = 0.28 if bark else 0.42 + 0.1 * ring
+        return (base * 0.7, base * 0.46, base * 0.28), 0.7, 0.7 if not bark else 0.4
+
+    def crest_pixel(u, v):
+        def shield(pu, pv):
+            if pv < 0.10 or pv > 0.80:
+                return False
+            if pv > 0.52:
+                half = 0.30
+            else:
+                half = 0.03 + 0.27 * ((pv - 0.10) / 0.42)
+            return abs(pu - 0.5) < half
+
+        def shield_edge(pu, pv):
+            return shield(pu, pv) and not shield(pu * 0.92 + 0.04, (pv - 0.06) * 0.90 + 0.08)
+
+        def broom(pu, pv, lean):
+            x0, y0 = 0.50 + lean * 0.15, 0.70
+            x1, y1 = 0.50 + lean, 0.30
+            dx, dy = x1 - x0, y1 - y0
+            length = math.hypot(dx, dy) or 1.0
+            t = ((pu - x0) * dx + (pv - y0) * dy) / (length * length)
+            if 0.0 <= t <= 1.0:
+                px, py = x0 + dx * t, y0 + dy * t
+                if math.hypot(pu - px, pv - py) < 0.012:
+                    return True
+            if pv < 0.34 and pv > 0.20:
+                spread = (0.34 - pv) / 0.14
+                if abs((pu - x1) - lean * spread * 0.15) < 0.055 * spread + 0.01 and abs(pu - x1) < 0.09:
+                    return True
+            return False
+
+        field = (0.11, 0.24, 0.18)
+        if shield_edge(u, v):
+            return (0.42, 0.10, 0.12), 0.48, 0.7
+        if shield(u, v):
+            if 0.66 < v < 0.76 and abs(u - 0.5) < 0.24:
+                return (0.72, 0.54, 0.20), 0.42, 0.75
+            for lean in (-0.16, 0.0, 0.16):
+                if broom(u, v, lean):
+                    return (0.28, 0.16, 0.08), 0.66, 0.55
+            return (0.93, 0.88, 0.76), 0.40, 0.85
+        return field, 0.56, 0.72
+
+    painters = {
+        REG_BRICK: brick_pixel,
+        REG_OAK: oak_pixel,
+        REG_STONE: stone_pixel,
+        REG_SOOT: soot_pixel,
+        REG_IRON: iron_pixel,
+        REG_END: end_pixel,
+        REG_CREST: crest_pixel,
+    }
+    for region, painter in painters.items():
+        u0, v0, u1, v1 = HEARTH_ATLAS[region][0]
+        x0, x1 = int(u0 * size), int(u1 * size)
+        y0, y1 = int(v0 * size), int(v1 * size)
+        for y in range(y0, y1):
+            v = (y - y0) / max(1, y1 - y0)
+            for x in range(x0, x1):
+                u = (x - x0) / max(1, x1 - x0)
+                color, rough_v, high = painter(u, v)
+                put(albedo, x, y, *color)
+                put(rough, x, y, rough_v, rough_v, rough_v)
+                metal_v = 1.0 if region == REG_IRON else 0.0
+                put(metal, x, y, metal_v, metal_v, metal_v)
+                height[y * size + x] = high
+
+    def image(name, buf, data):
+        img = bpy.data.images.new(name, size, size, alpha=False)
+        # Colorspace has to be set before the pixels. Setting it afterwards clears the buffer.
+        if data:
+            img.colorspace_settings.is_data = True
+        img.pixels.foreach_set(buf)
+        img.pack()
+        return img
+
+    normal = [0.0] * (count * 4)
+    strength = 2.6
+    for y in range(size):
+        for x in range(size):
+            xm = x - 1 if x else x
+            xp = x + 1 if x + 1 < size else x
+            ym = y - 1 if y else y
+            yp = y + 1 if y + 1 < size else y
+            dx = (height[y * size + xp] - height[y * size + xm]) * strength
+            dy = (height[yp * size + x] - height[ym * size + x]) * strength
+            nx, ny, nz = -dx, -dy, 1.0
+            length = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            put(normal, x, y, nx / length * 0.5 + 0.5, ny / length * 0.5 + 0.5, nz / length * 0.5 + 0.5)
+    return image("hearth_albedo", albedo, False), image("hearth_rough", rough, True), image("hearth_metal", metal, True), image("hearth_normal", normal, True)
+
+
+def _hearth_material():
+    albedo, rough, metal, normal = _paint_hearth_maps()
+    mat = bpy.data.materials.new("bay_hearth")
+    mat.use_nodes = True
+    tree = mat.node_tree
+    bsdf = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+    for node in list(tree.nodes):
+        if node != bsdf and node.type != "OUTPUT_MATERIAL":
+            tree.nodes.remove(node)
+
+    def tex(img):
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.image = img
+        node.interpolation = "Linear"
+        return node
+
+    alb = tex(albedo)
+    tree.links.new(alb.outputs["Color"], bsdf.inputs["Base Color"])
+    rough_tex = tex(rough)
+    metal_tex = tex(metal)
+    split_r = tree.nodes.new("ShaderNodeSeparateColor")
+    split_m = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(rough_tex.outputs["Color"], split_r.inputs["Color"])
+    tree.links.new(metal_tex.outputs["Color"], split_m.inputs["Color"])
+    tree.links.new(split_r.outputs["Red"], bsdf.inputs["Roughness"])
+    tree.links.new(split_m.outputs["Red"], bsdf.inputs["Metallic"])
+    normal_tex = tex(normal)
+    normal_node = tree.nodes.new("ShaderNodeNormalMap")
+    normal_node.space = "TANGENT"
+    normal_node.inputs["Strength"].default_value = 1.0
+    tree.links.new(normal_tex.outputs["Color"], normal_node.inputs["Color"])
+    tree.links.new(normal_node.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
+def _assign_hearth_uvs(bm, layer, crest_field):
+    uv_layer = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
+    z0, z1, y0, y1 = crest_field
+    for face in bm.faces:
+        region = face[layer]
+        rect, tile = HEARTH_ATLAS.get(region, HEARTH_ATLAS[REG_OAK])
+        if region == REG_CREST:
+            for loop in face.loops:
+                game_z = -loop.vert.co.y
+                game_y = loop.vert.co.z
+                u = (game_z - z0) / max(1e-6, z1 - z0)
+                v = (game_y - y0) / max(1e-6, y1 - y0)
+                loop[uv_layer].uv = (rect[0] + u * (rect[2] - rect[0]), rect[1] + v * (rect[3] - rect[1]))
+            continue
+        if region == REG_END:
+            coords_y = [vert.co.y for vert in face.verts]
+            coords_z = [vert.co.z for vert in face.verts]
+            span_y = max(coords_y) - min(coords_y) or 1.0
+            span_z = max(coords_z) - min(coords_z) or 1.0
+            for loop in face.loops:
+                u = (loop.vert.co.y - min(coords_y)) / span_y
+                v = (loop.vert.co.z - min(coords_z)) / span_z
+                loop[uv_layer].uv = (rect[0] + u * (rect[2] - rect[0]), rect[1] + v * (rect[3] - rect[1]))
+            continue
+        longest = max(face.edges, key=lambda edge: (edge.verts[0].co - edge.verts[1].co).length)
+        tangent = (longest.verts[1].co - longest.verts[0].co)
+        if tangent.length < 1e-8:
+            tangent = mathutils.Vector((1.0, 0.0, 0.0))
+        tangent.normalize()
+        bitangent = face.normal.cross(tangent)
+        if bitangent.length < 1e-8:
+            bitangent = mathutils.Vector((0.0, 0.0, 1.0))
+        bitangent.normalize()
+        u0, v0, u1, v1 = rect
+        for loop in face.loops:
+            u = (loop.vert.co.dot(tangent) / tile) % 1.0
+            v = (loop.vert.co.dot(bitangent) / tile) % 1.0
+            loop[uv_layer].uv = (u0 + u * (u1 - u0), v0 + v * (v1 - v0))
+
+
+def _orient_west(bm):
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    if not bm.faces:
+        return
+    front = min(bm.faces, key=lambda face: sum(vert.co.x for vert in face.verts) / len(face.verts))
+    if front.normal.x > 0.0:
+        bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+
+
+def _finish_hearth_part(bm, layer, crest_field, mat, name):
+    if not bm.faces:
+        bm.free()
+        return None
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0004)
+    _orient_west(bm)
+    _assign_hearth_uvs(bm, layer, crest_field)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    for poly in me.polygons:
+        poly.use_smooth = True
+    ob = bpy.data.objects.new(name, me)
+    ob.data.materials.append(mat)
+    bpy.context.scene.collection.objects.link(ob)
+    bevel = ob.modifiers.new("Bevel", "BEVEL")
+    bevel.width = 0.0035
+    bevel.segments = 2
+    bevel.affect = "EDGES"
+    bevel.limit_method = "ANGLE"
+    bevel.angle_limit = math.radians(32.0)
+    bevel.use_clamp_overlap = True
+    bevel.harden_normals = True
+    bevel.miter_outer = "MITER_ARC"
+    bevel.mark_sharp = False
+    bevel.profile = 0.5
+    weighted = ob.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
+    weighted.mode = "FACE_AREA"
+    weighted.keep_sharp = True
+    weighted.weight = 50
+    with bpy.context.temp_override(active_object=ob, object=ob, selected_objects=[ob]):
+        for mod in list(ob.modifiers):
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+    return ob
+
+
+def _sweep_profile(bm, layer, path, y, profile, region):
+    cx = sum(point[0] for point in path) / len(path)
+    cz = sum(point[1] for point in path) / len(path)
+    dirs = []
+    for index in range(len(path) - 1):
+        dx = path[index + 1][0] - path[index][0]
+        dz = path[index + 1][1] - path[index][1]
+        length = math.hypot(dx, dz) or 1.0
+        dirs.append((dx / length, dz / length))
+    rings = []
+    for index, (x, z) in enumerate(path):
+        if index == 0:
+            dx, dz = dirs[0]
+        elif index == len(path) - 1:
+            dx, dz = dirs[-1]
+        else:
+            dx = dirs[index - 1][0] + dirs[index][0]
+            dz = dirs[index - 1][1] + dirs[index][1]
+            length = math.hypot(dx, dz) or 1.0
+            dx, dz = dx / length, dz / length
+        ox, oz = -dz, dx
+        if ox * (x - cx) + oz * (z - cz) < 0.0:
+            ox, oz = -ox, -oz
+        rings.append([(x + ox * u, z + oz * u, y + v) for u, v in profile])
+    count = len(profile)
+    for index in range(len(rings) - 1):
+        a, b = rings[index], rings[index + 1]
+        for step in range(count):
+            nxt = (step + 1) % count
+            _qface(bm, layer, [a[step], a[nxt], b[nxt], b[step]], region)
+    _qface(bm, layer, rings[0], region)
+    _qface(bm, layer, list(reversed(rings[-1])), region)
+
+
+def _arch_point(t, x, half, rise, z_c, y_spring):
+    ang = math.pi * (1.0 - t)
+    return (x, z_c + math.cos(ang) * half, y_spring + math.sin(ang) * rise)
+
+
+def build_hearth():
+    """East-wall bay as one shaped mesh. The mouth at x 18.2 stays empty of solids.
+
+    Collision is the posts, the lintel and the breast already in valley.ts.
+    This node is bay_inn__hearth so the inn tint does not repaint the brick or the crest.
+    """
+    mat = _hearth_material()
+    z_c = 13.0
+    x_front = 20.90
+    x_back = 21.50
+    x_wall = 21.62
+    half_i = 0.46
+    half_o = 0.64
+    half_breast = 0.84
+    y_base = GROUND + 0.02
+    y_hearth = GROUND + 0.20
+    y_spring = GROUND + 0.72
+    rise_i = 0.26
+    rise_o = 0.40
+    y_top = GROUND + 1.40
+    z_l = z_c - half_breast
+    z_r = z_c + half_breast
+    crest_z0, crest_z1 = z_c - 0.25, z_c + 0.25
+    crest_y0 = y_top + 0.236
+    crest_y1 = crest_y0 + 0.46
+    crest_field = (crest_z0, crest_z1, crest_y0, crest_y1)
+
+    def part():
+        bm = bmesh.new()
+        layer = bm.faces.layers.int.new("region")
+        return bm, layer
+
+    brick, brick_layer = part()
+    # Hob, the raised sill of the firebox. It stops inside the jambs.
+    _extrude(
+        brick, brick_layer,
+        [
+            (x_front, z_c - half_i - 0.02, y_base),
+            (x_front, z_c + half_i + 0.02, y_base),
+            (x_front, z_c + half_i + 0.02, y_hearth),
+            (x_front, z_c - half_i - 0.02, y_hearth),
+        ],
+        x_back - x_front,
+        REG_BRICK,
+    )
+    # Jambs, splayed so the opening is wider at the room.
+    for sign in (-1, 1):
+        z_outer = z_l if sign < 0 else z_r
+        z_in = z_c + sign * half_i
+        z_in_back = z_c + sign * (half_i - 0.05)
+        front = [
+            (x_front, z_outer, y_base),
+            (x_front, z_in, y_base),
+            (x_front, z_in, y_spring),
+            (x_front, z_outer, y_spring),
+        ]
+        back = [
+            (x_wall, z_outer, y_base),
+            (x_wall, z_in_back, y_base),
+            (x_wall, z_in_back, y_spring),
+            (x_wall, z_outer, y_spring),
+        ]
+        if sign > 0:
+            front.reverse()
+            back.reverse()
+        _solid(brick, brick_layer, front, back, REG_BRICK)
+        # Haunch beside the arch, from the outer arch spring up to the shelf.
+        z_arch = z_c + sign * half_o
+        _extrude(
+            brick, brick_layer,
+            [
+                (x_front, z_outer, y_spring),
+                (x_front, z_arch, y_spring),
+                (x_front, z_arch, y_top),
+                (x_front, z_outer, y_top),
+            ] if sign < 0 else [
+                (x_front, z_arch, y_spring),
+                (x_front, z_outer, y_spring),
+                (x_front, z_outer, y_top),
+                (x_front, z_arch, y_top),
+            ],
+            x_wall - x_front,
+            REG_BRICK,
+        )
+    steps = 12
+    for index in range(steps):
+        t0 = index / steps
+        t1 = (index + 1) / steps
+        o0 = _arch_point(t0, x_front, half_o, rise_o, z_c, y_spring)
+        o1 = _arch_point(t1, x_front, half_o, rise_o, z_c, y_spring)
+        i0 = _arch_point(t0, x_front, half_i, rise_i, z_c, y_spring)
+        i1 = _arch_point(t1, x_front, half_i, rise_i, z_c, y_spring)
+        # Spandrel above the outer arch.
+        _extrude(
+            brick, brick_layer,
+            [o0, o1, (x_front, o1[1], y_top), (x_front, o0[1], y_top)],
+            x_wall - x_front,
+            REG_BRICK,
+        )
+        # Voussoir face, only as deep as the front ring. The vault continues it.
+        _extrude(brick, brick_layer, [o0, o1, i1, i0], 0.09, REG_BRICK)
+        b0 = _arch_point(t0, x_back, half_i - 0.05, rise_i - 0.04, z_c, y_spring)
+        b1 = _arch_point(t1, x_back, half_i - 0.05, rise_i - 0.04, z_c, y_spring)
+        f0 = _arch_point(t0, x_front + 0.09, half_i, rise_i, z_c, y_spring)
+        f1 = _arch_point(t1, x_front + 0.09, half_i, rise_i, z_c, y_spring)
+        # Brick vault. The outer skin is the radial thickness; the inner skin is the soffit.
+        radial = 0.07
+
+        def thicken(point, t):
+            ang = math.pi * (1.0 - t)
+            return (
+                point[0],
+                point[1] + math.cos(ang) * radial,
+                point[2] + math.sin(ang) * radial,
+            )
+
+        _solid(
+            brick, brick_layer,
+            [f0, f1, b1, b0],
+            [thicken(f0, t0), thicken(f1, t1), thicken(b1, t1), thicken(b0, t0)],
+            REG_BRICK,
+        )
+    # Fireback, brick, with a soot recess.
+    back_half = half_i - 0.05
+    _extrude(
+        brick, brick_layer,
+        [
+            (x_back, z_c - back_half, y_hearth),
+            (x_back, z_c + back_half, y_hearth),
+            (x_back, z_c + back_half, y_spring),
+            (x_back, z_c - back_half, y_spring),
+        ],
+        0.06,
+        REG_BRICK,
+    )
+    for index in range(steps):
+        t0 = index / steps
+        t1 = (index + 1) / steps
+        b0 = _arch_point(t0, x_back, back_half, rise_i - 0.04, z_c, y_spring)
+        b1 = _arch_point(t1, x_back, back_half, rise_i - 0.04, z_c, y_spring)
+        _extrude(
+            brick, brick_layer,
+            [b0, b1, (x_back, b1[1], y_spring), (x_back, b0[1], y_spring)],
+            0.06,
+            REG_BRICK,
+        )
+
+    soot, soot_layer = part()
+    _extrude(
+        soot, soot_layer,
+        [
+            (x_back - 0.018, z_c - 0.28, y_hearth + 0.04),
+            (x_back - 0.018, z_c + 0.28, y_hearth + 0.04),
+            (x_back - 0.018, z_c + 0.28, y_spring + 0.08),
+            (x_back - 0.018, z_c - 0.28, y_spring + 0.08),
+        ],
+        0.012,
+        REG_SOOT,
+    )
+
+    oak, oak_layer = part()
+    # Mantel. Outward is into the room. The profile is a cove, an ovolo, a fascia and a shelf.
+    mantel = (
+        (0.000, 0.000),
+        (0.016, 0.000),
+        (0.028, 0.014),
+        (0.024, 0.036),
+        (0.046, 0.058),
+        (0.058, 0.086),
+        (0.084, 0.108),
+        (0.076, 0.128),
+        (0.108, 0.146),
+        (0.132, 0.176),
+        (0.168, 0.198),
+        (0.164, 0.222),
+        (0.000, 0.222),
+    )
+    _sweep_profile(
+        oak, oak_layer,
+        [(x_wall - 0.02, z_l - 0.02), (x_front, z_l - 0.02), (x_front, z_r + 0.02), (x_wall - 0.02, z_r + 0.02)],
+        y_top + 0.004,
+        mantel,
+        REG_OAK,
+    )
+    # Posts at the mouth, the same centres the solids use, and a lintel across them.
+    post_top = GROUND + 2.55
     for pz in (11.85, 14.15):
-        game_box(timber, 18.2, pz, GROUND + 1.35, 0.28, 0.28, 2.7)
-    game_box(timber, 18.2, z, GROUND + 2.7, 0.22, 2.58, 0.3)
-    game_box(stone, (18.55 + EAST) / 2, z, WALK - 0.01, EAST - 18.55, 2.45, 0.05)
-    shaft_top = RIDGE + 0.4
-    game_box(stone, EAST - 0.15, z, (GROUND + 1.5 + shaft_top) / 2, 0.55, 0.9, shaft_top - (GROUND + 1.5))
-    for bar in (-0.28, 0.28):
-        game_box(iron, breast_x - 0.2, z + bar, GROUND + 0.42, 0.04, 0.04, 0.55)
+        radius = 0.125
+        rings = []
+        for y in (y_base, post_top - 0.10):
+            ring = []
+            for index in range(8):
+                ang = (index + 0.5) * math.tau / 8
+                ring.append((18.2 + math.cos(ang) * radius, pz + math.sin(ang) * radius, y))
+            rings.append(ring)
+        for index in range(8):
+            nxt = (index + 1) % 8
+            _qface(oak, oak_layer, [rings[0][index], rings[0][nxt], rings[1][nxt], rings[1][index]], REG_OAK)
+        _qface(oak, oak_layer, rings[0], REG_OAK)
+        _qface(oak, oak_layer, list(reversed(rings[1])), REG_OAK)
+        cap_r = 0.155
+        cap = []
+        for y, rad in ((post_top - 0.10, radius), (post_top - 0.04, cap_r), (post_top, cap_r * 0.92)):
+            ring = []
+            for index in range(8):
+                ang = (index + 0.5) * math.tau / 8
+                ring.append((18.2 + math.cos(ang) * rad, pz + math.sin(ang) * rad, y))
+            cap.append(ring)
+        for step in range(len(cap) - 1):
+            for index in range(8):
+                nxt = (index + 1) % 8
+                _qface(oak, oak_layer, [cap[step][index], cap[step][nxt], cap[step + 1][nxt], cap[step + 1][index]], REG_OAK)
+        _qface(oak, oak_layer, list(reversed(cap[-1])), REG_OAK)
+    lintel = chamfer_section(0.24, 0.30, 0.028)
+    section_beam(oak, (18.2, 11.72, GROUND + 2.70), (18.2, 14.28, GROUND + 2.70), lintel)
+    for face in list(oak.faces):
+        if face[oak_layer] == 0:
+            face[oak_layer] = REG_OAK
+    bead = chamfer_section(0.07, 0.055, 0.012)
+    section_beam(oak, (18.08, 11.78, GROUND + 2.50), (18.08, 14.22, GROUND + 2.50), bead)
+    for face in oak.faces:
+        if face[oak_layer] == 0:
+            face[oak_layer] = REG_OAK
+    # Crest frame. The painted field is its own island so the shield stays put.
+    frame = 0.055
+    x_crest = 20.85
+    z0p, z1p = z_c - 0.33, z_c + 0.33
+    y0p, y1p = crest_y0 - 0.02, crest_y1 + 0.02
+    borders = (
+        [(x_crest, z0p, y0p), (x_crest, z1p, y0p), (x_crest, z1p, y0p + frame), (x_crest, z0p, y0p + frame)],
+        [(x_crest, z0p, y1p - frame), (x_crest, z1p, y1p - frame), (x_crest, z1p, y1p), (x_crest, z0p, y1p)],
+        [(x_crest, z0p, y0p + frame), (x_crest, z0p + frame, y0p + frame), (x_crest, z0p + frame, y1p - frame), (x_crest, z0p, y1p - frame)],
+        [(x_crest, z1p - frame, y0p + frame), (x_crest, z1p, y0p + frame), (x_crest, z1p, y1p - frame), (x_crest, z1p - frame, y1p - frame)],
+    )
+    for border in borders:
+        _extrude(oak, oak_layer, border, 0.10, REG_OAK)
+    # Log stacks just outside the posts. The mouth between z 11.99 and 14.01 stays clear.
+    def add_log(x0, x1, z, y, radius):
+        rings = []
+        for x in (x0, x1):
+            ring = []
+            for index in range(10):
+                ang = (index + 0.5) * math.tau / 10
+                ring.append((x, z + math.sin(ang) * radius, y + math.cos(ang) * radius))
+            rings.append(ring)
+        for index in range(10):
+            nxt = (index + 1) % 10
+            _qface(oak, oak_layer, [rings[0][index], rings[0][nxt], rings[1][nxt], rings[1][index]], REG_OAK)
+        _qface(oak, oak_layer, rings[0], REG_END)
+        _qface(oak, oak_layer, list(reversed(rings[1])), REG_END)
+
+    for side in (-1, 1):
+        base_z = 11.42 if side < 0 else 14.58
+        add_log(18.22, 18.82, base_z - 0.09, 2.37 + 0.082, 0.082)
+        add_log(18.24, 18.80, base_z + 0.09, 2.37 + 0.082, 0.082)
+        add_log(18.28, 18.76, base_z, 2.37 + 0.082 + 0.145, 0.078)
+
+    crest, crest_layer = part()
+    _extrude(
+        crest, crest_layer,
+        [
+            (x_crest + 0.016, crest_z0, crest_y0),
+            (x_crest + 0.016, crest_z1, crest_y0),
+            (x_crest + 0.016, crest_z1, crest_y1),
+            (x_crest + 0.016, crest_z0, crest_y1),
+        ],
+        0.02,
+        REG_CREST,
+    )
+
+    stone, stone_layer = part()
+    # Flags only inside the bay, east of the posts, with a worn top and a bullnose toward the room.
+    x0f, x1f = 18.50, x_front - 0.02
+    z0f, z1f = 12.08, 13.92
+    nx, nz = 8, 6
+
+    def flag_top(x, z):
+        u = (x - x0f) / (x1f - x0f)
+        v = (z - z0f) / (z1f - z0f)
+        dish = math.sin(u * math.pi) * math.sin(v * math.pi) * 0.008
+        nose = (1.0 - math.sin(min(1.0, u / 0.07) * math.pi * 0.5)) * 0.04 if u < 0.07 else 0.0
+        return 2.405 - dish - nose
+
+    grid = []
+    for k in range(nz + 1):
+        row = []
+        for i in range(nx + 1):
+            x = x0f + (x1f - x0f) * i / nx
+            z = z0f + (z1f - z0f) * k / nz
+            row.append((x, z, flag_top(x, z)))
+        grid.append(row)
+    for k in range(nz):
+        for i in range(nx):
+            _qface(stone, stone_layer, [grid[k][i], grid[k][i + 1], grid[k + 1][i + 1], grid[k + 1][i]], REG_STONE)
+    skirt = 2.345
+    for k in range(nz):
+        a, b = grid[k][0], grid[k + 1][0]
+        _qface(stone, stone_layer, [a, b, (b[0], b[1], skirt), (a[0], a[1], skirt)], REG_STONE)
+    for i in range(nx):
+        a, b = grid[0][i], grid[0][i + 1]
+        _qface(stone, stone_layer, [(b[0], b[1], skirt), (a[0], a[1], skirt), a, b], REG_STONE)
+        a, b = grid[nz][i], grid[nz][i + 1]
+        _qface(stone, stone_layer, [a, b, (b[0], b[1], skirt), (a[0], a[1], skirt)], REG_STONE)
+    for k in range(nz):
+        a, b = grid[k][nx], grid[k + 1][nx]
+        _qface(stone, stone_layer, [b, a, (a[0], a[1], skirt), (b[0], b[1], skirt)], REG_STONE)
+
+    # Chimney breast behind the crest, tapering to a cap above the ridge line.
+    def pier_ring(y, x_west, x_east, half_z, chamfer):
+        hw = (x_east - x_west) * 0.5
+        cx = (x_east + x_west) * 0.5
+        c = min(chamfer, hw * 0.4, half_z * 0.4)
+        section = (
+            (-hw + c, -half_z),
+            (hw - c, -half_z),
+            (hw, -half_z + c),
+            (hw, half_z - c),
+            (hw - c, half_z),
+            (-hw + c, half_z),
+            (-hw, half_z - c),
+            (-hw, -half_z + c),
+        )
+        return [(cx + u, z_c + v, y) for u, v in section]
+
+    y_cap = RIDGE + 0.28
+    rings = [
+        pier_ring(y_top + 0.01, 20.93, 21.68, 0.50, 0.06),
+        pier_ring(crest_y1 + 0.08, 21.05, 21.66, 0.46, 0.05),
+        pier_ring(y_cap, 21.22, 21.64, 0.36, 0.04),
+    ]
+    for a, b in zip(rings, rings[1:]):
+        for index in range(8):
+            nxt = (index + 1) % 8
+            _qface(stone, stone_layer, [a[index], a[nxt], b[nxt], b[index]], REG_STONE)
+    _qface(stone, stone_layer, list(reversed(rings[0])), REG_STONE)
+    cap = pier_ring(y_cap + 0.07, 21.16, 21.70, 0.42, 0.045)
+    for index in range(8):
+        nxt = (index + 1) % 8
+        _qface(stone, stone_layer, [rings[-1][index], rings[-1][nxt], cap[nxt], cap[index]], REG_STONE)
+    _qface(stone, stone_layer, cap, REG_STONE)
+
+    iron, iron_layer = part()
+    dog = chamfer_section(0.028, 0.028, 0.006)
+    for bar in (-0.30, 0.30):
+        section_beam(iron, (21.02, z_c + bar, y_hearth + 0.04), (21.38, z_c + bar, y_hearth + 0.04), dog)
+        section_beam(iron, (21.08, z_c + bar, y_hearth + 0.04), (21.08, z_c + bar, y_hearth + 0.18), dog)
+    for face in iron.faces:
+        if face[iron_layer] == 0:
+            face[iron_layer] = REG_IRON
+
+    pieces = []
+    for bm, layer, name in (
+        (brick, brick_layer, "hearth_brick"),
+        (soot, soot_layer, "hearth_soot"),
+        (oak, oak_layer, "hearth_oak"),
+        (crest, crest_layer, "hearth_crest"),
+        (stone, stone_layer, "hearth_stone"),
+        (iron, iron_layer, "hearth_iron"),
+    ):
+        ob = _finish_hearth_part(bm, layer, crest_field, mat, name)
+        if ob is not None:
+            pieces.append(ob)
+    bpy.ops.object.select_all(action="DESELECT")
+    for ob in pieces:
+        ob.select_set(True)
+    with bpy.context.temp_override(active_object=pieces[0], selected_editable_objects=pieces, object=pieces[0]):
+        bpy.ops.object.join()
+    joined = pieces[0]
+    joined.name = "bay_inn__hearth"
+    joined.data.name = "bay_inn__hearth"
+    custom = bool(getattr(joined.data, "has_custom_normals", False))
+    print(
+        "hearth",
+        joined.name,
+        "verts",
+        len(joined.data.vertices),
+        "faces",
+        len(joined.data.polygons),
+        "normals",
+        custom,
+    )
+    if bpy.context.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.select_all(action="DESELECT")
+    return joined
 
 
 def foundation(stone, timber):
@@ -1779,7 +2523,7 @@ def build_inn_assembly():
     stairs(timber)
     roof(roof_bm, timber)
     foundation(stone, timber)
-    fireplace(stone, timber, iron, soot)
+    hearth = build_hearth()
     windows(timber, glass, iron)
     doors(timber, iron)
     flame = bmesh.new()
@@ -1811,6 +2555,7 @@ def build_inn_assembly():
         mesh_of("bay_inn__heron", heron, bpy.data.materials["bay_heron"], grain=0.0, seed=10),
         mesh_of("bay_inn__brass", brass, bpy.data.materials["bay_brass"], grain=0.0, seed=11),
         mesh_of("bay_inn__teal", teal, plaster_m, grain=0.02, seed=12),
+        hearth,
     ]
     if flame.faces:
         parts.append(mesh_of("bay_inn__flame", flame, bpy.data.materials["bay_flame"], grain=0.0, seed=13))
