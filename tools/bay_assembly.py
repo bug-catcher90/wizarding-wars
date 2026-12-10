@@ -806,6 +806,70 @@ def octagon_post(bm, x, z, y, across, height):
     bm.faces.new(tuple(reversed(rings[1])))
 
 
+def porch_knee(bm, post_x, z, y0, wall_x, y1):
+    """One octagonal timber from the post face up to the wall plate.
+
+    The centreline leaves the chord by 38 cm at midspan, on the upward side,
+    so the brace is an arch. Vertices sit on a 14 cm circle, flats inboard,
+    the same chamfer as octagon_post. A centreline on post_x would run through
+    the post, so the springing is held a few millimetres clear of its east flat.
+    """
+    sag = 0.38
+    radius = 0.07
+    steps = 12
+    count = 8
+    post_face = post_x + 0.12 * math.cos(math.pi / count)
+    apothem = radius * math.cos(math.pi / count)
+    gap = 0.004
+
+    def sample(x0, t):
+        dx = wall_x - x0
+        dy = y1 - y0
+        length = math.hypot(dx, dy)
+        px, py = -dy / length, dx / length
+        if py < 0:
+            px, py = -px, -py
+        bulge = math.sin(t * math.pi) * sag
+        db = math.cos(t * math.pi) * sag * math.pi
+        return (
+            x0 + dx * t + px * bulge,
+            y0 + dy * t + py * bulge,
+            dx + px * db,
+            dy + py * db,
+        )
+
+    x0 = post_face + apothem
+    for _ in range(4):
+        _x, _y, tx, ty = sample(x0, 0.0)
+        reach = (ty / math.hypot(tx, ty)) * apothem
+        x0 = post_face + reach + gap
+
+    binormal = mathutils.Vector((0.0, -1.0, 0.0))
+    rings = []
+    for step in range(steps + 1):
+        x, y, tx, ty = sample(x0, step / steps)
+        tangent = mathutils.Vector((tx, 0.0, ty)).normalized()
+        normal = binormal.cross(tangent)
+        centre = mathutils.Vector((x, -z, y))
+        ring = []
+        for index in range(count):
+            ang = (index + 0.5) * math.tau / count
+            co = centre + normal * (math.cos(ang) * radius) + binormal * (math.sin(ang) * radius)
+            ring.append(bm.verts.new(co))
+        rings.append(ring)
+    for step in range(steps):
+        for index in range(count):
+            nxt = (index + 1) % count
+            bm.faces.new((
+                rings[step][index],
+                rings[step][nxt],
+                rings[step + 1][nxt],
+                rings[step + 1][index],
+            ))
+    bm.faces.new(tuple(rings[0]))
+    bm.faces.new(tuple(reversed(rings[-1])))
+
+
 def entrance(timber, paint, slate):
     """A porch with its own steep gable, the way the street front of the tavern is built."""
     z0, z1 = 11.2, 14.8
@@ -815,7 +879,7 @@ def entrance(timber, paint, slate):
     ridge_y = GROUND + 5.05
     for z in (z0, z1):
         octagon_post(timber, post_x, z, GROUND + 1.6, 0.24, 3.25)
-        beam(timber, (post_x, z, GROUND + 1.7), (wall_x, z, eave_y), 0.14, 0.16)
+        porch_knee(timber, post_x, z, GROUND + 1.7, wall_x, eave_y)
     game_box(timber, post_x, 13, eave_y, 0.26, z1 - z0 + 0.2, 0.22)
     game_box(timber, (post_x + wall_x) / 2, z0, eave_y - 0.02, wall_x - post_x, 0.18, 0.16)
     game_box(timber, (post_x + wall_x) / 2, z1, eave_y - 0.02, wall_x - post_x, 0.18, 0.16)
