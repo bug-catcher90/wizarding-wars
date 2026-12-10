@@ -2,7 +2,7 @@
 
 Judge at about 4 m. A hero is a mid-poly profile: a bevel, then weighted normals, with albedo (sRGB, no baked light), roughness (non-color, varied across the surface), and an OpenGL normal (non-color, Y+). A box, a flat skin, and a grayscale atlas tint are blockout. Metallic stays 0 on stone and oak. Iron is 0 or 1, not a fraction. Bloom stays at 0.86 until a surface is actually bright.
 
-Footprint x 8–22, z 6–20. North is −Z. GROUND=2.35, STOREY=3.125. Spawn (5.8, 13.2), yaw π. Combat lane x 8.90–21.20, z 12.55–13.45 stays empty.
+The rooms, the stair, and the doors are `THREE-BROOMSTICKS.md`. This file is the hero method only. Footprint x 8–22, z 6–20. North is −Z. GROUND=2.35, STOREY=3.125. Spawn (5.8, 13.2), yaw π. The fight lane stops in front of the east hearth, as that plan says.
 
 The porch knees shipped in `porch_knee`. Each is one octagon sweep, 14 cm across, from the octagon post at (6.45, 11.2) and (6.45, 14.8) to the wall at x 7.9. The bow is 0.38 m. A 0.14 m bow still read as a straight stick at the door. Posts stay those octagons. No second post. Copy this sweep, not a box, when a later brace uses the same family.
 

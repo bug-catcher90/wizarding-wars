@@ -24,7 +24,7 @@ Load `level-design` first, then `blender-hardsurface-modeling`, `blender-pbr-mat
 Measure first. Model one hero. Dress the family only after that hero passes at 4 m.
 
 1. Measure the body from the game, not from memory. Radius 0.3, eye 1.62, standing height 1.8. The jump and the passage are already tested. Do not resize a gap from a formula.
-2. The blockout is the solids in `src/data/valley.ts` and the frozen table in the floor plan. Doors, windows, the combat lane (x 8.90–21.20, z 12.55–13.45), the staff aisle, the kitchen door, the hatch, the bedroom doors, the stair, and the sandbox spawn (5.8, 13.2, yaw π) do not move.
+2. The blockout is `docs/bellhollow/inn/THREE-BROOMSTICKS.md`. That plan replaces the two-storey loft. Spawn stays (5.8, 13.2), yaw π. The hearth is on the east wall. The yard door, the fight lane, the stair, and the upper floors move as that plan says. Rewrite the tests to those routes. Do not loosen an assertion to hide a broken walk.
 3. One hero is a mid-poly profile: bevels and weighted normals, or a high mesh baked to a low mesh. It ships with albedo, roughness, and an OpenGL normal. Judge it in `#sandbox` at about 4 m before copying it. A grayscale atlas tint is a blockout material. A box with a normal map is not a finished silhouette.
 4. Light with the existing sun and hemisphere. Indoors, `InnFill` is the fill and the practicals are the pools. Do not add an unattached amber fill. Fit the sun's shadow camera to the inn while the player is there. Point lights do not cast shadows.
 5. Export glTF from Blender, cache-bust `BAY_FILE`, and screenshot the hero in `#sandbox` before calling it done. Collision stays on the solids, not on the render mesh. Run `blender-asset-qa` on the export copy.
@@ -33,7 +33,7 @@ Measure first. Model one hero. Dress the family only after that hero passes at 4
 
 Street: Hog's Head. Grey coursed rubble whose stones meet, mortar in the stone tile, a few stones proud, pale plaster above, an arched oak door, two leaded sashes, a slate roof, oxblood only on the fascia and the sign. The ground storey stays coursed rubble. A single flat stone skin was tried and failed at 4 m: it read as plaster. The next change to that wall is a beveled stone profile with a normal map, not another skin and not another field of loose blocks. Porch posts are the octagons at (6.45, 11.2) and (6.45, 14.8). No second post on top of them. The porch knees are still square timbers. They are the next hero: one curved brace, or they come off.
 
-Taproom: Three Broomsticks downstairs. One joined counter with a nosing and recessed panels, bottles with necks on the dresser, beams that sag, warm pools from the hearth, the bar, and the candle-rings. No innkeeper. The lane stays empty.
+The building is the Three Broomsticks in `THREE-BROOMSTICKS.md`: three walkable floors, the bar and the public stair on the left as you enter, the hearth straight ahead, an open gallery, and a landing under the roof. No innkeeper. The lane stays empty in front of the hearth.
 
 North is −Z. Footprint x 8–22, z 6–20. Ground y 2.35, storey 3.125.
 
