@@ -60,7 +60,7 @@ Rewrite the inn assertions to the numbers above. A route that the new building b
 ## Build order
 
 1. **Shell.** This plan as boxes: three floors, the well, both flights, the hearth bay, the moved yard door, the gallery void and rails. Walk it in `#sandbox` from the street door to the fire, up to the gallery, up to the attic door, and look down through both rails. Cache-bust `BAY_FILE`. Heroes wait.
-2. **Facade.** Pointed truss, carved name beam, broom, oriel on the upper street face, string lights. Shaped meshes.
+2. **Facade.** The gable, the porch that the posts actually carry, and an oriel that has a floor. This inn is not named the Three Broomsticks. No lettering on the door. No truss that stops in mid-air.
 3. **Hearth.** Brick opening, molded mantel, crest panel. One mesh, judged at about 4 m.
 4. **Gallery and stair.** Stained-glass run, turned balusters, rugs on the rail.
 5. **Dressing.** Bar stock, tables, round barrels, the stone apron. No people.

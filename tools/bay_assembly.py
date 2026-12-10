@@ -1514,6 +1514,15 @@ def oriel(timber, glass, iron, slate):
         (front_x - 0.02, (z_front_n + z_front_s) * 0.5, glass_y1),
         chamfer_section(0.055, 0.07, 0.015),
     )
+    # A deck, not a floating cage. The soffit is what the street sees under the bay.
+    deck = [
+        (wall_x, z_back_n, sill_y + 0.02),
+        (front_x, z_front_n, sill_y + 0.02),
+        (front_x, z_front_s, sill_y + 0.02),
+        (wall_x, z_back_s, sill_y + 0.02),
+    ]
+    sheet(timber, deck)
+    sheet(timber, [(x, z, y - 0.1) for x, z, y in deck])
     sheet(slate, [
         (wall_x + 0.02, z_back_n - 0.06, head_y + 0.42),
         (wall_x + 0.02, z_back_s + 0.06, head_y + 0.42),
@@ -1527,23 +1536,24 @@ def oriel(timber, glass, iron, slate):
         chamfer_section(0.08, 0.1, 0.02),
     )
     for z_foot, z_head in ((z_back_n + 0.15, z_front_n + 0.08), (z_back_s - 0.15, z_front_s - 0.08)):
-        steps = 4
+        steps = 5
         points = []
+        spring = sill_y - 1.15
         for index in range(steps + 1):
             t = index / steps
-            bulge = math.sin(t * math.pi) * 0.16
+            bulge = math.sin(t * math.pi) * 0.22
             points.append((
                 wall_x + (front_x - wall_x) * t,
                 z_foot + (z_head - z_foot) * t,
-                (sill_y - 0.55) + (sill_y - (sill_y - 0.55)) * t - bulge,
+                spring + (sill_y - spring) * t - bulge,
             ))
         bracket = chamfer_section(0.07, 0.08, 0.018)
         for start, end in zip(points, points[1:]):
             section_beam(timber, start, end, bracket)
 
 
-def entrance(timber, letters, slate, brass, iron, plaster, glass, flame):
-    """Porch posts stay. The street face is the gable, the truss, the oriel and the lights."""
+def entrance(timber, slate, brass, iron, plaster, glass, flame):
+    """Porch posts carry the plate. No loose truss, no borrowed name on the door."""
     z0, z1 = 11.2, 14.8
     post_x = 6.45
     wall_x = 7.9
@@ -1553,10 +1563,7 @@ def entrance(timber, letters, slate, brass, iron, plaster, glass, flame):
         porch_knee(timber, post_x, z, GROUND + 1.7, wall_x, eave_y)
     section_beam(timber, (post_x, z0, eave_y), (post_x, z1, eave_y), chamfer_section(0.2, 0.16, 0.035))
     street_gable(plaster, timber, slate)
-    door_truss(timber, letters)
-    hanging_broom(timber, iron)
     string_lights(iron, brass, flame)
-    oriel(timber, glass, iron, slate)
 
 
 def leaded(iron, x, z, y0, y1, half):
@@ -1647,7 +1654,6 @@ def shell_walls(plaster, timber, stone, paint, soot):
     stone_base(stone)
     jetty_plate(timber)
     taproom(timber, soot)
-    crooked_openings(timber)
     arc_brace(timber, 8.02, 7.4, 6.4, 7.55, 7.7)
     arc_brace(timber, 21.98, 7.4, 6.4, 22.45, 7.7)
     arc_brace(timber, 8.02, 18.6, 6.4, 7.55, 7.7)
@@ -2753,12 +2759,12 @@ def _came():
 
 
 QUARRY_COLORS = (
-    ("amber", (0.95, 0.58, 0.14)),
-    ("ruby", (0.70, 0.08, 0.10)),
-    ("emerald", (0.10, 0.46, 0.26)),
-    ("cobalt", (0.12, 0.24, 0.58)),
-    ("gold", (0.86, 0.68, 0.22)),
-    ("cream", (0.93, 0.86, 0.68)),
+    ("amber", (0.55, 0.36, 0.16)),
+    ("ruby", (0.42, 0.16, 0.14)),
+    ("emerald", (0.22, 0.32, 0.24)),
+    ("cobalt", (0.22, 0.28, 0.36)),
+    ("gold", (0.48, 0.38, 0.20)),
+    ("cream", (0.62, 0.54, 0.40)),
 )
 
 
@@ -3029,10 +3035,8 @@ def build_inn_assembly():
     windows(timber, glass, iron)
     doors(timber, iron)
     flame = bmesh.new()
-    letters = bmesh.new()
-    entrance(timber, letters, roof_bm, brass, iron, plaster, glass, flame)
+    entrance(timber, roof_bm, brass, iron, plaster, glass, flame)
     teal = bmesh.new()
-    taproom_wash(teal, timber)
     extras = gallery_dress(timber, iron)
     frontage({
         "bay_oak": timber,
@@ -3054,12 +3058,14 @@ def build_inn_assembly():
         mesh_of("bay_inn__iron", iron, bpy.data.materials["bay_iron"], grain=0.02, seed=5),
         mesh_of("bay_inn__soot", soot, bpy.data.materials["bay_soot"], grain=0.02, seed=6),
         mesh_of("bay_inn__paint", paint, bpy.data.materials["bay_oxblood"], grain=0.04, seed=9),
-        mesh_of("bay_inn__letter", letters, bpy.data.materials["bay_paper"], grain=0.02, seed=15),
         mesh_of("bay_inn__heron", heron, bpy.data.materials["bay_heron"], grain=0.0, seed=10),
         mesh_of("bay_inn__brass", brass, bpy.data.materials["bay_brass"], grain=0.0, seed=11),
-        mesh_of("bay_inn__teal", teal, plaster_m, grain=0.02, seed=12),
         hearth,
     ]
+    if teal.faces:
+        parts.append(mesh_of("bay_inn__teal", teal, plaster_m, grain=0.02, seed=12))
+    else:
+        teal.free()
     parts.extend(extras)
     if flame.faces:
         parts.append(mesh_of("bay_inn__flame", flame, bpy.data.materials["bay_flame"], grain=0.0, seed=13))
