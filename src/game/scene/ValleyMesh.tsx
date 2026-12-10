@@ -436,6 +436,7 @@ export function ValleyMesh() {
           'bay_inn__slate': '#3c4652',
           'bay_inn__paint': '#7a1e28',
           'bay_inn__soot': '#24160f',
+          'bay_inn__teal': '#3e5c66',
         }
         const tint = innTint[part.node]
         if (tint && material.isMeshStandardMaterial) {

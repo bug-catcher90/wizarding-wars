@@ -730,6 +730,59 @@ def taproom(timber, soot):
     panels_x(KITCHEN_Z + 0.12, 14.15, 14.95, 1)
 
 
+def taproom_wash(teal, timber):
+    """Teal above the chair rail, on the room side only. The street face stays limewash."""
+    y0, y1 = GROUND + 1.62, LOFT - 0.18
+    mid, height = (y0 + y1) / 2, y1 - y0
+
+    def band_z(x, z0, z1):
+        if z1 - z0 > 0.25:
+            game_box(teal, x, (z0 + z1) / 2, mid, 0.045, z1 - z0, height)
+
+    def band_x(z, x0, x1):
+        if x1 - x0 > 0.25:
+            game_box(teal, (x0 + x1) / 2, z, mid, x1 - x0, 0.045, height)
+
+    band_z(WEST + 0.08, 9.4, 12.05)
+    band_z(WEST + 0.08, 13.95, 16.05)
+    band_z(WEST + 0.08, 17.95, 19.25)
+    band_x(SOUTH - 0.08, 8.75, 11.05)
+    band_x(SOUTH - 0.08, 12.95, 13.55)
+    band_x(SOUTH - 0.08, 16.75, 17.05)
+    band_x(SOUTH - 0.08, 18.95, 21.15)
+    band_z(EAST - 0.08, 9.45, 13.9)
+    band_z(EAST - 0.08, 16.15, 19.2)
+    band_x(KITCHEN_Z + 0.18, 8.75, 14.85)
+    band_x(KITCHEN_Z + 0.18, 16.95, 21.15)
+
+    def frame(x, z, y, w, h, along):
+        t, d = 0.04, 0.028
+        if along == "x":
+            game_box(timber, x, z, y + h / 2 - t / 2, w, d, t)
+            game_box(timber, x, z, y - h / 2 + t / 2, w, d, t)
+            game_box(timber, x - w / 2 + t / 2, z, y, t, d, h - t)
+            game_box(timber, x + w / 2 - t / 2, z, y, t, d, h - t)
+        else:
+            game_box(timber, x, z, y + h / 2 - t / 2, d, w, t)
+            game_box(timber, x, z, y - h / 2 + t / 2, d, w, t)
+            game_box(timber, x, z - w / 2 + t / 2, y, d, t, h - t)
+            game_box(timber, x, z + w / 2 - t / 2, y, d, t, h - t)
+
+    for x, y, w, h in (
+        (9.7, GROUND + 2.35, 0.38, 0.5),
+        (10.55, GROUND + 2.15, 0.46, 0.34),
+        (19.55, GROUND + 2.4, 0.4, 0.52),
+        (20.45, GROUND + 2.15, 0.34, 0.42),
+    ):
+        frame(x, SOUTH - 0.1, y, w, h, "x")
+    for z, y, w, h in (
+        (11.2, GROUND + 2.3, 0.36, 0.48),
+        (15.0, GROUND + 2.2, 0.42, 0.36),
+        (18.2, GROUND + 2.45, 0.34, 0.5),
+    ):
+        frame(WEST + 0.1, z, y, w, h, "z")
+
+
 def crooked_openings(timber):
     """Lintels and jambs that lean, outside the straight opening the glass sits in."""
 
@@ -1097,7 +1150,7 @@ def fireplace(stone, timber, iron, soot):
     game_box(stone, cx, face - 0.08, 3.95, 1.15, 0.28, 0.55)
     for x in (cx - 0.55, cx + 0.55):
         game_box(stone, x, face - 0.48, 3.58, 0.16, 0.22, 0.16)
-    game_box(timber, cx, face - 0.5, 3.78, 1.85, 0.34, 0.08)
+    game_box(timber, cx, face - 0.55, 3.82, 2.35, 0.46, 0.16)
     game_box(soot, cx, face - 0.18, 3.05, 0.86, 0.28, 0.85)
     game_box(timber, cx, face - 0.28, 2.64, 0.58, 0.13, 0.13)
     game_box(timber, cx + 0.04, face - 0.26, 2.76, 0.46, 0.11, 0.11)
@@ -1342,6 +1395,8 @@ def build_inn_assembly():
     windows(timber, glass, iron)
     doors(timber, iron)
     entrance(timber, paint, roof_bm, brass)
+    teal = bmesh.new()
+    taproom_wash(teal, timber)
     frontage({
         "bay_oak": timber,
         "bay_timber": timber,
@@ -1364,6 +1419,7 @@ def build_inn_assembly():
         mesh_of("bay_inn__paint", paint, bpy.data.materials["bay_oxblood"], grain=0.04, seed=9),
         mesh_of("bay_inn__heron", heron, bpy.data.materials["bay_heron"], grain=0.0, seed=10),
         mesh_of("bay_inn__brass", brass, bpy.data.materials["bay_brass"], grain=0.0, seed=11),
+        mesh_of("bay_inn__teal", teal, plaster_m, grain=0.02, seed=12),
     ]
     for obj in bpy.data.objects:
         obj.hide_render = obj not in parts

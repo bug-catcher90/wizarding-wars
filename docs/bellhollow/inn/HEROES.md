@@ -50,7 +50,7 @@ Do not move the footprint, the 0.406 m wall, or the opening cuts. The voussoir r
 
 **Hold.** The longbar already has one nosing (flat top, quarter-round, return) and recessed panels on `__recess`. The four cross beams are already one swept timber each: chamfered section, deeper at the wall, lower at mid-span. The south wall already has a stone breast, firebox, mantel, and shaft. Leave all three. Do not restack boxes on them.
 
-Wainscot is the soot panel and the chair rail. No vertical stile every 0.42 m. The kettle sits beside the breast at (16.45, 18.55), not in the mouth. The fireside settle sits west of the mouth at (13.05, 18.45), so the fire reads from the room.
+Wainscot is the soot panel and the chair rail. Above that rail the public room is `bay_inn__teal` (`#3e5c66`), on the room face only. The street plaster stays limewash. No vertical stile every 0.42 m. The kettle sits beside the breast at (16.45, 18.55), not in the mouth. The fireside settle sits west of the mouth at (13.05, 18.45), so the fire reads from the room.
 
 Do not move the longbar at (11.45, 10.973), the beam lines z 11.2, 13.55, 15.7, 17.85, or the hearth at x 15.15. Clearance under the beam at z 13.55 stays above 2.2 m. The staff aisle stays.
 
