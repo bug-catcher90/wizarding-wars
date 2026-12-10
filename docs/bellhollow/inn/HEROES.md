@@ -10,6 +10,8 @@ The porch knees shipped in `porch_knee`. Each is one octagon sweep, 14 cm across
 
 **Hold** the arch and the leaf. The head is one shell from the spring into the crown, the voussoir ring is one piece against that head, and the leaf follows the inner arch as four boards. Hinge lumps stay on one jamb, the latch on the other. Door center stays (8.203, 13). The opening under the arch stays clear: no rail across the spring.
 
+The street frame is the pointed truss in `entrance`: rafters from z 11.15 and 14.85 up to a peak at (6.12, 13), a collar above the crown, and a broom in that opening. Feet stay outside the door. Do not lay those timbers back across the plaster.
+
 The threshold still fails. `bay_step` is two boxes, not a dish, and `foundation()` adds a timber pad through the opening. If it is touched: one worn stone, hollowed in the middle, on the existing step at (7.55, 13), with a small bevel on the nosing and the same three maps as the wall stone. No plinths in front. No second pad. Spawn stays where it is.
 
 ## 2. Street windows, z = 8 and z = 17

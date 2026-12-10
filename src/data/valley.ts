@@ -1669,6 +1669,11 @@ function furnishInn(b: Building, y: number, up: number) {
   const hearthFlame = sized('bay_hearthflame')
   if (hearthFlame) place('bay_hearthflame', 15.15, y + 0.2 + hearthFlame[1] / 2, south - 0.46, hearthFlame[0], hearthFlame[1], hearthFlame[2], {}, 'none')
   prop('kettle', 16.45, y + 0.16, 18.55, 0.6)
+  prop('bay_logs', 14.15, y, 18.72, 0.35, true)
+  prop('bay_logs', 16.2, y, 18.72, -0.4, true)
+  prop('rug', 15.15, y + 0.02, 17.55)
+  solid(13.9, 17.7, 0.28, 0.28, y, y + 2.7)
+  solid(16.4, 17.7, 0.28, 0.28, y, y + 2.7)
   lampAt(15.15, y + 1.05, south - 1.15, '#ff9448', 14, 14)
   prop('bay_settle', 21.34, y, 16.85, -Math.PI / 2, true)
   prop('bay_boots', east - 1.05, y, 16.55, 0.3)
@@ -1778,6 +1783,19 @@ function furnishInn(b: Building, y: number, up: number) {
   }
   bench(6.7, gy, 16.15, Math.PI / 2)
   solid(6.7, 16.15, 0.45, 1.1, gy, gy + 0.5)
+  // Barrels beside the door, off the opening, and a pair under the south window.
+  prop('bay_cask', 7.2, groundY(7.2, 10.35), 10.35, 0.4, true)
+  prop('bay_cask', 7.4, groundY(7.4, 10.95), 10.95, 1.1, true)
+  prop('bay_cask', 7.25, groundY(7.25, 17.4), 17.4, 0.25, true)
+  prop('bay_cask', 7.45, groundY(7.45, 18.0), 18.0, 0.8, true)
+  prop('bay_cask', 9.15, y, 11.85, 0.6, true)
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6
+    const lx = 5.55 + t * 1.7
+    const lz = 10.5 + t * 5.0
+    const sag = Math.sin(Math.PI * t) * 0.42
+    lampAt(lx, y + 5.2 - sag, lz, '#ffd2a0', 1.4, 3.2)
+  }
 
   if (rubble) place('bay_rubble', 22.32, y + rubble[1], 15.12, rubble[0] * 2.2, rubble[1] * 2.2, rubble[2] * 2.2, { ry: 0.7 }, 'none')
   prop('bay_logs', 24.7, groundY(24.7, 7.7), 7.7, 0.3, true)

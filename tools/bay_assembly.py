@@ -919,8 +919,28 @@ def porch_knee(bm, post_x, z, y0, wall_x, y1):
     bm.faces.new(tuple(reversed(rings[-1])))
 
 
-def entrance(timber, paint, slate):
-    """A porch with its own steep gable, the way the street front of the tavern is built."""
+def porch_lamps(brass):
+    """A sagging run of bulbs across the street, the way the tavern front is lit."""
+    for index in range(7):
+        t = index / 6
+        x = 5.55 + t * 1.7
+        z = 10.5 + t * 5.0
+        sag = math.sin(math.pi * t) * 0.42
+        y = GROUND + 5.2 - sag
+        game_box(brass, x, z, y, 0.08, 0.08, 0.1)
+        if index < 6:
+            t2 = (index + 1) / 6
+            beam(
+                brass,
+                (x, z, y),
+                (5.55 + t2 * 1.7, 10.5 + t2 * 5.0, GROUND + 5.2 - math.sin(math.pi * t2) * 0.42),
+                0.015,
+                0.015,
+            )
+
+
+def entrance(timber, paint, slate, brass):
+    """A porch with its own steep gable, and a pointed timber frame over the door."""
     z0, z1 = 11.2, 14.8
     post_x = 6.45
     wall_x = 7.9
@@ -950,6 +970,19 @@ def entrance(timber, paint, slate):
     beam(timber, (post_x - 0.15, 13, ridge_y), (post_x - 0.15, z0 - 0.2, eave_y), 0.1, 0.2)
     beam(timber, (post_x - 0.15, 13, ridge_y), (post_x - 0.15, z1 + 0.2, eave_y), 0.1, 0.2)
     game_box(timber, post_x - 0.05, 13, (ridge_y + eave_y) / 2 + 0.15, 0.08, 0.16, 0.7)
+    # The street reads this frame first: two rafters, a collar, a broom in the opening.
+    # Feet sit outside the door (z 12.22–13.78) and the collar is above the crown.
+    foot_y = GROUND + 1.9
+    peak = (6.12, 13.0, GROUND + 5.85)
+    beam(timber, (6.32, 11.15, foot_y), peak, 0.18, 0.26)
+    beam(timber, (6.32, 14.85, foot_y), peak, 0.18, 0.26)
+    collar_y = GROUND + 4.05
+    beam(timber, (6.22, 11.85, collar_y), (6.22, 14.15, collar_y), 0.22, 0.16)
+    beam(timber, (6.18, 13.0, collar_y + 0.04), peak, 0.12, 0.16)
+    beam(timber, (6.02, 13.0, collar_y - 0.06), (6.02, 13.0, GROUND + 3.15), 0.045, 0.045)
+    for side in (-1, 1):
+        beam(timber, (6.02, 13.0, GROUND + 3.22), (6.02, 13.0 + side * 0.32, GROUND + 2.92), 0.03, 0.09)
+    porch_lamps(brass)
 
 
 def leaded(iron, x, z, y0, y1, half):
@@ -1085,6 +1118,10 @@ def fireplace(stone, timber, iron, soot):
     ):
         game_box(stone, cx, face - 0.14, (y0 + y1) / 2, width, depth, y1 - y0)
     game_box(stone, cx, face + 0.02, 10.35, 0.7, 0.52, 3.7)
+    # Two posts and a lintel, so the fire sits in a bay the way the taproom is framed.
+    for hx in (13.9, 16.4):
+        game_box(timber, hx, 17.7, GROUND + 1.45, 0.28, 0.28, 2.9)
+    game_box(timber, cx, 17.7, GROUND + 2.78, 2.78, 0.22, 0.2)
 
 
 def foundation(stone, timber):
@@ -1304,7 +1341,7 @@ def build_inn_assembly():
     fireplace(stone, timber, iron, soot)
     windows(timber, glass, iron)
     doors(timber, iron)
-    entrance(timber, paint, roof_bm)
+    entrance(timber, paint, roof_bm, brass)
     frontage({
         "bay_oak": timber,
         "bay_timber": timber,
