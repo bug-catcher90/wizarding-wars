@@ -69,32 +69,67 @@ def cut_rects(rect, holes):
     return rects
 
 
-def wall_along_z(plaster, timber, x, z0, z1, y0, y1, holes):
+WALK = GROUND + 0.02
+DOOR_HALF = 0.78
+DOOR_CROWN = 2.64
+WIN_HALF = 0.78
+WIN_HALF_LOW = 0.80
+WIN_CROWN = 2.86
+WIN_CROWN_LOW = 2.72
+
+
+def proud_rails(timber, axis, fixed, a0, a1, y0, y1, holes, outward):
+    """Horizontal members on the street face, broken where an opening passes."""
+    if outward == 0:
+        return
+    for y in (y0 + 0.14, y0 + 1.08, y0 + 2.52, y1 - 0.07):
+        blocked = [(h0, h1, y - 0.25, y + 0.25) for h0, h1, b0, b1 in holes if b0 < y < b1]
+        for s0, s1, _r0, _r1 in cut_rects((a0, a1, y - 0.01, y + 0.01), blocked):
+            if s1 - s0 < 0.25:
+                continue
+            face = fixed + outward * (THICK * 0.5 + 0.02)
+            if axis == "z":
+                game_box(timber, face, (s0 + s1) / 2, y, 0.06, s1 - s0, 0.09)
+            else:
+                game_box(timber, (s0 + s1) / 2, face, y, s1 - s0, 0.06, 0.09)
+
+
+def wall_along_z(plaster, timber, x, z0, z1, y0, y1, holes, outward=0):
+    thick = THICK - (0.05 if outward else 0)
+    shift = -outward * 0.025 if outward else 0
     for a0, a1, b0, b1 in cut_rects((z0, z1, y0, y1), holes):
-        inset0, inset1 = a0 + 0.04, a1 - 0.04
+        inset0, inset1 = a0 + 0.07, a1 - 0.07
         if inset1 - inset0 > 0.05:
-            game_box(plaster, x, (inset0 + inset1) / 2, (b0 + b1) / 2, THICK, inset1 - inset0, b1 - b0)
+            game_box(plaster, x + shift, (inset0 + inset1) / 2, (b0 + b1) / 2, thick, inset1 - inset0, b1 - b0)
     posts = {z0, z1}
     for a0, a1, _b0, _b1 in holes:
         posts.add(a0)
         posts.add(a1)
+    post = THICK + (0.03 if outward else 0)
+    nudge = outward * 0.012
     for z in posts:
         if z0 - 0.02 <= z <= z1 + 0.02:
-            game_box(timber, x, z, (y0 + y1) / 2, THICK, 0.12, y1 - y0)
+            game_box(timber, x + nudge, z, (y0 + y1) / 2, post, 0.14, y1 - y0)
+    proud_rails(timber, "z", x, z0, z1, y0, y1, holes, outward)
 
 
-def wall_along_x(plaster, timber, z, x0, x1, y0, y1, holes):
+def wall_along_x(plaster, timber, z, x0, x1, y0, y1, holes, outward=0):
+    thick = THICK - (0.05 if outward else 0)
+    shift = -outward * 0.025 if outward else 0
     for a0, a1, b0, b1 in cut_rects((x0, x1, y0, y1), holes):
-        inset0, inset1 = a0 + 0.04, a1 - 0.04
+        inset0, inset1 = a0 + 0.07, a1 - 0.07
         if inset1 - inset0 > 0.05:
-            game_box(plaster, (inset0 + inset1) / 2, z, (b0 + b1) / 2, inset1 - inset0, THICK, b1 - b0)
+            game_box(plaster, (inset0 + inset1) / 2, z + shift, (b0 + b1) / 2, inset1 - inset0, thick, b1 - b0)
     posts = {x0, x1}
     for a0, a1, _b0, _b1 in holes:
         posts.add(a0)
         posts.add(a1)
+    post = THICK + (0.03 if outward else 0)
+    nudge = outward * 0.012
     for x in posts:
         if x0 - 0.02 <= x <= x1 + 0.02:
-            game_box(timber, x, z, (y0 + y1) / 2, 0.12, THICK, y1 - y0)
+            game_box(timber, x, z + nudge, (y0 + y1) / 2, 0.14, post, y1 - y0)
+    proud_rails(timber, "x", z, x0, x1, y0, y1, holes, outward)
 
 
 def transplant(src_name, bm, mapping):
@@ -175,19 +210,73 @@ def doors(timber, iron):
     put("s", 17.11, GALLERY_Z, LOFT)
 
 
+def beam(bm, start, end, width, depth):
+    """A board from start to end. start and end are game (x, z, y)."""
+    pa = mathutils.Vector((start[0], -start[1], start[2]))
+    pb = mathutils.Vector((end[0], -end[1], end[2]))
+    delta = pb - pa
+    length = delta.length
+    if length < 0.05:
+        return
+    along = delta.normalized()
+    hint = mathutils.Vector((0.0, 0.0, 1.0))
+    if abs(along.dot(hint)) > 0.92:
+        hint = mathutils.Vector((1.0, 0.0, 0.0))
+    side = along.cross(hint).normalized()
+    up = side.cross(along).normalized()
+    mid = (pa + pb) * 0.5
+    basis = mathutils.Matrix((
+        (side.x, up.x, along.x, mid.x),
+        (side.y, up.y, along.y, mid.y),
+        (side.z, up.z, along.z, mid.z),
+        (0.0, 0.0, 0.0, 1.0),
+    ))
+    tmp = bmesh.new()
+    add_box(tmp, (0, 0, 0), (width, depth, length))
+    tmp.transform(basis)
+    copied = {vert: bm.verts.new(vert.co) for vert in tmp.verts}
+    for face in tmp.faces:
+        bm.faces.new([copied[vert] for vert in face.verts])
+    tmp.free()
+
+
+def balustrade(timber, points):
+    """Newels on the tread, a sloping rail at the collision rail, balusters between."""
+    if len(points) < 2:
+        return
+    rail = 0.90
+    for point in (points[0], points[-1]):
+        game_box(timber, point[0], point[1], point[2] + 0.52, 0.1, 0.1, 1.04)
+    lifted = [(point[0], point[1], point[2] + rail) for point in points]
+    for start, end in zip(lifted, lifted[1:]):
+        beam(timber, start, end, 0.05, 0.046)
+    for start, end in zip(points, points[1:]):
+        span = math.hypot(end[0] - start[0], end[1] - start[1])
+        count = max(1, int(span / 0.16))
+        for index in range(count):
+            t = (index + 0.5) / count
+            x = start[0] + (end[0] - start[0]) * t
+            z = start[1] + (end[1] - start[1]) * t
+            y = start[2] + (end[2] - start[2]) * t
+            game_box(timber, x, z, y + rail * 0.5, 0.032, 0.032, rail - 0.04)
+
+
 def stairs(timber):
-    """Boards whose tops are the dogleg solids. dir is -1, the east-wall well."""
+    """The same dogleg as valley.ts. Tread tops sit on the solids. dir is -1."""
     mouth = WELL_Z1
     direction = -1
     mid_x = (WELL_X0 + WELL_X1) / 2
+    width = (WELL_X1 - WELL_X0) / 2
     skirt = INSET - THICK
     wall_inner_x = WELL_X1 + skirt
     wall_inner_z = WELL_Z0 - skirt
     lower_inner = mid_x + 0.04
     upper_inner = mid_x - 0.04
-    open_x = WELL_X1
+    open_x = WELL_X0
+    upper_x = WELL_X0 + width * 0.5
     land_near = mouth + direction * COUNT * GOING
     land_top = GROUND + COUNT * RISE
+    far_z = WELL_Z0
 
     def tread(x0, x1, z0, z1, top):
         xa, xb = min(x0, x1), max(x0, x1)
@@ -196,6 +285,13 @@ def stairs(timber):
             return
         game_box(timber, (xa + xb) / 2, (za + zb) / 2, top - 0.03, xb - xa, zb - za, 0.06)
 
+    def riser(x0, x1, z, y0, y1):
+        if y1 - y0 < 0.02:
+            return
+        xa, xb = min(x0, x1), max(x0, x1)
+        game_box(timber, (xa + xb) / 2, z, (y0 + y1) / 2, xb - xa, 0.028, y1 - y0)
+
+    lower_points = []
     for i in range(COUNT):
         top = GROUND + (i + 1) * RISE
         z0 = mouth + direction * i * GOING
@@ -203,25 +299,54 @@ def stairs(timber):
         z_back = z0 - direction * (0.16 if i == 0 else 0.03)
         z_front = z1 + direction * 0.03
         tread(lower_inner, wall_inner_x, z_back, z_front, top)
-    land_a = land_near - direction * 0.04
-    tread(open_x, wall_inner_x, land_a, wall_inner_z, land_top)
+        prev = WALK if i == 0 else GROUND + i * RISE
+        riser(lower_inner, wall_inner_x, z1, prev, top)
+        lower_points.append((lower_inner, mouth + direction * (i + 0.5) * GOING, top))
+    lower_points.append((lower_inner, land_near, land_top))
+    # The last lower nosing is the landing's near edge, so the two boards meet on a line.
+    last_front = land_near + direction * 0.03
+    tread(open_x, wall_inner_x, wall_inner_z, last_front, land_top)
+    riser(open_x, wall_inner_x, land_near, land_top - RISE, land_top)
+
+    upper_inner_points = [(upper_inner, land_near, land_top)]
+    upper_outer_points = [(open_x, far_z, land_top), (open_x, land_near, land_top)]
+    gap = 1.05
     for i in range(COUNT):
         top = GROUND + (COUNT + 1 + i) * RISE
         z0 = land_near - direction * i * GOING
         z1 = land_near - direction * (i + 1) * GOING
         z_back = z0 + direction * 0.03
         z_front = z1 - direction * 0.03
-        outer = open_x - 0.28 if i >= COUNT - 4 else open_x
+        outer = open_x + ( -0.28 if i >= COUNT - 4 else 0.0)
         tread(upper_inner, outer, z_back, z_front, top)
-    # Rail on the open side of the lower flight, and the loft mouth.
-    game_box(timber, lower_inner, (mouth + land_near) / 2, (GROUND + land_top) / 2 + 0.45, 0.06, abs(mouth - land_near), 0.08)
-    game_box(timber, (WELL_X0 + open_x) / 2, WELL_Z1, LOFT + 0.5, open_x - WELL_X0, 0.06, 0.08)
-    for x, z in ((lower_inner, mouth), (lower_inner, land_near), (WELL_X0, WELL_Z1), (open_x, WELL_Z1)):
-        game_box(timber, x, z, LOFT * 0.5 + GROUND * 0.15, 0.08, 0.08, 1.05)
+        riser(upper_inner, outer, z0, top - RISE, top)
+        z = land_near - direction * (i + 0.5) * GOING
+        upper_inner_points.append((upper_inner, z, top))
+        if abs(z - mouth) >= gap - GOING:
+            upper_outer_points.append((open_x, z, top))
+
+    drop = 0.14
+    first_top = GROUND + RISE
+    first_z = mouth + direction * GOING * 0.5
+    beam(timber, (wall_inner_x - 0.08, first_z, first_top - drop), (wall_inner_x - 0.08, land_near, land_top - drop), 0.06, 0.12)
+    beam(timber, (lower_inner + 0.06, first_z, first_top - drop), (lower_inner + 0.06, land_near, land_top - drop), 0.06, 0.12)
+    last = upper_inner_points[-1]
+    beam(timber, (upper_x - width / 2 + 0.05, land_near, land_top - drop), (upper_x - width / 2 + 0.05, last[1], last[2] - drop), 0.06, 0.12)
+    beam(timber, (upper_x + width / 2 - 0.05, land_near, land_top - drop), (upper_x + width / 2 - 0.05, last[1], last[2] - drop), 0.06, 0.12)
+
+    balustrade(timber, lower_points)
+    balustrade(timber, upper_inner_points)
+    balustrade(timber, upper_outer_points)
+    balustrade(timber, [(mid_x, mouth, LOFT), (WELL_X1, mouth, LOFT)])
+    balustrade(timber, [(WELL_X0, far_z, LOFT), (WELL_X1, far_z, LOFT)])
+    balustrade(timber, [(WELL_X1, mouth, LOFT), (WELL_X1, far_z, LOFT)])
+    balustrade(timber, [(open_x, mouth + direction * gap, LOFT), (open_x, far_z, LOFT)])
 
 
 def floors(timber):
     def boards(x0, x1, z0, z1, top):
+        if x1 - x0 < 0.08 or z1 - z0 < 0.08:
+            return
         z = z0
         band = 0.42
         while z < z1 - 0.02:
@@ -229,45 +354,130 @@ def floors(timber):
             game_box(timber, (x0 + x1) / 2, z + depth / 2, top - 0.04, x1 - x0, depth, 0.08)
             z += depth
 
-    boards(WEST, EAST, NORTH, SOUTH, GROUND + 0.02)
-    # Loft stops at the stair well. The well is the hole dogleg() returns.
-    boards(WEST, EAST, 10.75, SOUTH, LOFT)
-    boards(WEST, 18.55, NORTH, 10.75, LOFT)
+    boards(WEST, EAST, NORTH, SOUTH, WALK)
+    # The loft hole is the one dogleg() returns, plus the flue through the south breast.
+    hole_x0 = 18.66
+    hole_z1 = 10.68
+    flue_x0, flue_x1 = 14.5, 15.8
+    boards(WEST, EAST, hole_z1, 19.15, LOFT)
+    boards(WEST, flue_x0, 19.15, SOUTH, LOFT)
+    boards(flue_x1, EAST, 19.15, SOUTH, LOFT)
+    boards(WEST, hole_x0, NORTH, hole_z1, LOFT)
 
 
-def roof(slate, timber, stone):
+def roof(slate, timber):
     ridge = 11.75
     eave_y = 8.42
     west_x, east_x = 7.55, 22.5
     z0, z1 = 5.55, 20.55
 
-    def quad(bm, pts):
-        bm.faces.new([bm.verts.new((x, -z, y)) for x, z, y in pts])
+    def quad(bm, pts, flip=False):
+        order = list(reversed(pts)) if flip else pts
+        bm.faces.new([bm.verts.new((x, -z, y)) for x, z, y in order])
 
-    quad(slate, [(15, z0, ridge), (15, z1, ridge), (west_x, z1, eave_y), (west_x, z0, eave_y)])
+    def slope(bm, x_eave, drop, flip=False):
+        quad(bm, [
+            (15, z0, ridge - drop),
+            (15, z1, ridge - drop),
+            (x_eave, z1, eave_y - drop),
+            (x_eave, z0, eave_y - drop),
+        ], flip)
+
+    # Outer slate faces the sky. The inner sheet is timber and wound the other way so the loft sees a soffit.
+    slope(slate, west_x, 0.0)
     quad(slate, [(15, z0, ridge), (east_x, z0, eave_y), (east_x, z1, eave_y), (15, z1, ridge)])
-    game_box(timber, 15, (z0 + z1) / 2, ridge + 0.04, 0.16, z1 - z0, 0.08)
-    game_box(stone, 15, 20.25, 10.15, 0.7, 0.55, 3.1)
+    slope(timber, west_x, 0.06, flip=True)
+    quad(timber, [(15, z0, ridge - 0.06), (east_x, z0, eave_y - 0.06), (east_x, z1, eave_y - 0.06), (15, z1, ridge - 0.06)], flip=True)
+    game_box(timber, 15, (z0 + z1) / 2, ridge + 0.05, 0.18, z1 - z0 + 0.12, 0.1)
+    for x_eave in (west_x, east_x):
+        game_box(timber, x_eave, (z0 + z1) / 2, eave_y - 0.08, 0.07, z1 - z0, 0.16)
+    for verge in (z0, z1):
+        beam(timber, (15, verge, ridge), (west_x, verge, eave_y), 0.035, 0.14)
+        beam(timber, (15, verge, ridge), (east_x, verge, eave_y), 0.035, 0.14)
+
+
+def arc_brace(timber, x0, z, y0, x1, y1):
+    steps = 6
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        bulge = math.sin(t * math.pi) * 0.16
+        pts.append((x0 + (x1 - x0) * t - bulge, z, y0 + (y1 - y0) * t))
+    for start, end in zip(pts, pts[1:]):
+        beam(timber, start, end, 0.07, 0.08)
+
+
+def gable_ends(plaster):
+    """Close the triangle above the plate. The top edge follows the roof soffit."""
+    ridge_x, ridge, eave_y = 15.0, 11.75, 8.42
+    west_x, east_x = 7.55, 22.5
+
+    def roof_y(x):
+        if x <= ridge_x:
+            t = (ridge_x - x) / (ridge_x - west_x)
+        else:
+            t = (x - ridge_x) / (east_x - ridge_x)
+        return ridge + (eave_y - ridge) * t
+
+    xs = [8.05]
+    x = 8.05
+    while x < 21.95 - 1e-6:
+        x = min(21.95, x + 0.45)
+        xs.append(round(x, 4))
+    if ridge_x not in xs:
+        xs.append(ridge_x)
+        xs.sort()
+    depth = THICK + 0.08
+    bot = WALL_TOP - 0.04
+    for zc in (Z0 + THICK / 2, Z1 - THICK / 2):
+        za, zb = zc - depth / 2, zc + depth / 2
+        for x0, x1 in zip(xs, xs[1:]):
+            # The plate is already at WALL_TOP. Only the triangle above it is open.
+            raw0, raw1 = roof_y(x0) - 0.02, roof_y(x1) - 0.02
+            if raw0 <= WALL_TOP and raw1 <= WALL_TOP:
+                continue
+            y0 = max(raw0, WALL_TOP)
+            y1 = max(raw1, WALL_TOP)
+            n0 = plaster.verts.new((x0, -za, bot))
+            n1 = plaster.verts.new((x1, -za, bot))
+            n2 = plaster.verts.new((x1, -za, y1))
+            n3 = plaster.verts.new((x0, -za, y0))
+            s0 = plaster.verts.new((x0, -zb, bot))
+            s1 = plaster.verts.new((x1, -zb, bot))
+            s2 = plaster.verts.new((x1, -zb, y1))
+            s3 = plaster.verts.new((x0, -zb, y0))
+            for loop in (
+                (n0, n3, n2, n1),
+                (s0, s1, s2, s3),
+                (n0, n1, s1, s0),
+                (n3, s3, s2, n2),
+                (n0, s0, s3, n3),
+                (n1, n2, s2, s1),
+            ):
+                plaster.faces.new(loop)
 
 
 def shell_walls(plaster, timber):
-    win = lambda centers, floor: [
-        (at - 1.0, at + 1.0, GROUND + floor * STOREY + 1.25, GROUND + floor * STOREY + 2.35) for at in centers
-    ]
+    def wins(centers, floor, half, crown):
+        y0 = GROUND + floor * STOREY
+        return [(at - half, at + half, y0 + 1.02, y0 + crown) for at in centers]
+
     for floor in (0, 1):
         y0 = GROUND + floor * STOREY
         y1 = y0 + STOREY
-        west_holes = win((8, 17), floor)
+        half = WIN_HALF if floor == 0 else WIN_HALF_LOW
+        crown = WIN_CROWN if floor == 0 else WIN_CROWN_LOW
+        west_holes = wins((8, 17), floor, half, crown)
         east_holes = []
         if floor == 0:
-            west_holes.append((12.0, 14.0, y0, y0 + 2.2))
-            east_holes.append((12.0, 14.0, y0, y0 + 2.2))
+            west_holes.append((13 - DOOR_HALF, 13 + DOOR_HALF, y0, y0 + DOOR_CROWN))
+            east_holes.append((13 - DOOR_HALF, 13 + DOOR_HALF, y0, y0 + DOOR_CROWN))
             east_holes.append((14.35, 15.65, y0 + 1.0, y0 + 1.85))
-        wall_along_z(plaster, timber, X0 + THICK / 2, Z0, Z1, y0, y1, west_holes)
-        wall_along_z(plaster, timber, X1 - THICK / 2, Z0, Z1, y0, y1, east_holes)
-        wall_along_x(plaster, timber, Z0 + THICK / 2, X0, X1, y0, y1, win((12, 18), floor))
-        wall_along_x(plaster, timber, Z1 - THICK / 2, X0, X1, y0, y1, win((12, 18), floor))
-    # Kitchen, gallery, bedroom pier. Openings match the solids in furnishInn.
+        wall_along_z(plaster, timber, X0 + THICK / 2, Z0, Z1, y0, y1, west_holes, outward=-1)
+        wall_along_z(plaster, timber, X1 - THICK / 2, Z0, Z1, y0, y1, east_holes, outward=1)
+        wall_along_x(plaster, timber, Z0 + THICK / 2, X0, X1, y0, y1, wins((12, 18), floor, half, crown), outward=-1)
+        wall_along_x(plaster, timber, Z1 - THICK / 2, X0, X1, y0, y1, wins((12, 18), floor, half, crown), outward=1)
+    # Interior openings use the oak frame's outer arch, not the leaf gap.
     wall_along_x(
         plaster,
         timber,
@@ -278,7 +488,7 @@ def shell_walls(plaster, timber):
         LOFT,
         [
             (13.05, 13.97, GROUND + 1.02, GROUND + 1.72),
-            (15.12, 16.28, GROUND, GROUND + 2.32),
+            (15.7 - DOOR_HALF, 15.7 + DOOR_HALF, GROUND, GROUND + DOOR_CROWN),
         ],
     )
     wall_along_z(plaster, timber, KITCHEN_RETURN, NORTH, KITCHEN_Z, GROUND, LOFT, [])
@@ -290,14 +500,135 @@ def shell_walls(plaster, timber):
         EAST,
         LOFT,
         WALL_TOP,
-        [(10.55, 11.73, LOFT, LOFT + 2.32), (16.52, 17.7, LOFT, LOFT + 2.32)],
+        [
+            (11.14 - DOOR_HALF, 11.14 + DOOR_HALF, LOFT, LOFT + DOOR_CROWN),
+            (17.11 - DOOR_HALF, 17.11 + DOOR_HALF, LOFT, LOFT + DOOR_CROWN),
+        ],
     )
     wall_along_z(plaster, timber, PIER_X, GALLERY_Z + 0.2, SOUTH, LOFT, WALL_TOP, [])
-    game_box(plaster, PIER_X, SOUTH - 0.12, (LOFT + WALL_TOP) / 2, 0.36, 0.28, WALL_TOP - LOFT)
+    # Walls stop flat at the plate. Fill each gable with a sloped prism that bites the soffit.
+    gable_ends(plaster)
+    # The porch plate dies into a head that belongs to the door, not a loose band.
+    game_box(timber, X0 + 0.02, 13, GROUND + 2.78, 0.16, 2.5, 0.12)
+    arc_brace(timber, 8.02, 11.55, 6.55, 7.35, 8.15)
+    arc_brace(timber, 8.02, 14.45, 6.55, 7.35, 8.15)
+    arc_brace(timber, 8.02, 7.4, 6.4, 7.55, 7.7)
+    arc_brace(timber, 21.98, 7.4, 6.4, 22.45, 7.7)
+    arc_brace(timber, 8.02, 18.6, 6.4, 7.55, 7.7)
+    arc_brace(timber, 21.98, 18.6, 6.4, 22.45, 7.7)
 
 
-def foundation(stone):
-    game_box(stone, (X0 + X1) / 2, (Z0 + Z1) / 2, GROUND - 0.22, (X1 - X0) + 0.3, (Z1 - Z0) + 0.3, 0.48)
+def fireplace(stone, timber, iron, soot):
+    """South breast. The hearth sits on the floor; the shaft uses the loft hole."""
+    cx = 15.15
+    face = SOUTH
+    game_box(stone, cx, face - 0.36, 2.415, 1.7, 0.78, 0.23)
+    game_box(stone, cx - 0.62, face - 0.28, 3.15, 0.32, 0.62, 1.35)
+    game_box(stone, cx + 0.62, face - 0.28, 3.15, 0.32, 0.62, 1.35)
+    game_box(stone, cx, face - 0.22, 3.72, 1.7, 0.5, 0.22)
+    game_box(stone, cx, face - 0.08, 3.95, 1.15, 0.28, 0.55)
+    for x in (cx - 0.55, cx + 0.55):
+        game_box(stone, x, face - 0.48, 3.58, 0.16, 0.22, 0.16)
+    game_box(timber, cx, face - 0.5, 3.78, 1.85, 0.34, 0.08)
+    game_box(soot, cx, face - 0.18, 3.05, 0.86, 0.28, 0.85)
+    game_box(timber, cx, face - 0.28, 2.64, 0.58, 0.13, 0.13)
+    game_box(timber, cx + 0.04, face - 0.26, 2.76, 0.46, 0.11, 0.11)
+    game_box(timber, cx - 0.08, face - 0.3, 2.7, 0.12, 0.34, 0.11)
+    for x in (-0.2, 0.2):
+        game_box(iron, cx + x, face - 0.28, 2.6, 0.025, 0.3, 0.18)
+        game_box(iron, cx + x, face - 0.4, 2.54, 0.025, 0.1, 0.06)
+    for x in (-0.12, -0.02, 0.08, 0.16):
+        game_box(iron, cx + x, face - 0.28, 2.56, 0.016, 0.26, 0.016)
+    game_box(soot, cx, face - 0.28, 2.54, 0.72, 0.34, 0.045)
+    # The breast overlaps the mantel in both depth and height, then runs up through the plate.
+    game_box(stone, cx, face - 0.15, (3.68 + WALL_TOP) / 2, 1.18, 0.54, WALL_TOP - 3.68)
+    game_box(stone, cx, face + 0.02, 10.35, 0.7, 0.52, 3.7)
+
+
+def foundation(stone, timber):
+    """A base course outside the boards. The walking surface stays the floor at 2.37."""
+    top = 2.36
+    height = 0.18
+    cy = top - height / 2
+    skirt = 0.22
+    door0, door1 = 13 - DOOR_HALF, 13 + DOOR_HALF
+
+    def course(x0, x1, z0, z1):
+        if x1 - x0 < 0.05 or z1 - z0 < 0.05:
+            return
+        game_box(stone, (x0 + x1) / 2, (z0 + z1) / 2, cy, x1 - x0, z1 - z0, height)
+
+    course(X0 - skirt, WEST - 0.01, Z0 - skirt, door0)
+    course(X0 - skirt, WEST - 0.01, door1, Z1 + skirt)
+    course(EAST + 0.01, X1 + skirt, Z0 - skirt, door0)
+    course(EAST + 0.01, X1 + skirt, door1, Z1 + skirt)
+    course(WEST, EAST, Z0 - skirt, NORTH - 0.01)
+    course(WEST, EAST, SOUTH + 0.01, Z1 + skirt)
+    # Thresholds through the two street doors, flush with the interior floor.
+    for x0, x1 in ((X0 - 0.28, WEST), (EAST, X1 + 0.28)):
+        game_box(timber, (x0 + x1) / 2, 13, WALK - 0.03, x1 - x0, DOOR_HALF * 2, 0.06)
+
+
+def group_span(prefix):
+    xs, ys, zs = [], [], []
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or not obj.name.startswith(prefix):
+            continue
+        for vert in obj.data.vertices:
+            xs.append(vert.co.x)
+            ys.append(vert.co.y)
+            zs.append(vert.co.z)
+    if not xs:
+        return None
+    return (max(xs) - min(xs), max(zs) - min(zs), max(ys) - min(ys))
+
+
+def embed_parts(prefix, gx, gy, gz, targets):
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or not obj.name.startswith(prefix):
+            continue
+        mat_name = obj.data.materials[0].name if obj.data.materials else "bay_timber"
+        bm = targets.get(mat_name) or targets.get("bay_timber")
+        if bm is None:
+            continue
+        for poly in obj.data.polygons:
+            verts = []
+            for li in poly.loop_indices:
+                co = obj.data.vertices[obj.data.loops[li].vertex_index].co
+                verts.append((gx + co.x, -gz + co.y, gy + co.z))
+            try:
+                bm.faces.new([bm.verts.new(vert) for vert in verts])
+            except ValueError:
+                pass
+
+
+def frontage(targets):
+    porch = group_span("bay_porch__")
+    gable = group_span("bay_gable__")
+    sign = group_span("bay_sign__")
+    if porch:
+        embed_parts("bay_porch__", 8.02 - porch[0] / 2, GROUND + porch[1] / 2, 13, targets)
+    if gable:
+        # Seat the crooked gable on the west plate so the peak projects from the eave.
+        embed_parts("bay_gable__", 8.05 - gable[0] / 2, 8.05 + gable[1] / 2, 13, targets)
+    if sign:
+        embed_parts("bay_sign__", 8.02 - sign[0] / 2, GROUND + 3.05, 10.45, targets)
+
+
+def hearth_flame():
+    flame_mat = bpy.data.materials.get("bay_flame")
+    ember_mat = bpy.data.materials.get("bay_ember")
+    if flame_mat is None or ember_mat is None:
+        return
+    bm = bmesh.new()
+    add_box(bm, (0.0, 0.0, 0.16), (0.1, 0.06, 0.28))
+    add_box(bm, (-0.12, 0.02, 0.1), (0.06, 0.04, 0.16))
+    add_box(bm, (0.11, -0.015, 0.09), (0.05, 0.035, 0.14))
+    flame = mesh_of("bay_hearthflame__flame", bm, flame_mat, grain=0.0, seed=7)
+    bm = bmesh.new()
+    add_box(bm, (0.0, 0.0, 0.02), (0.42, 0.22, 0.03))
+    ember = mesh_of("bay_hearthflame__ember", bm, ember_mat, grain=0.0, seed=8)
+    keep("bay_hearthflame", [flame, ember], "furniture")
 
 
 def look(camera, target):
@@ -383,19 +714,37 @@ def build_inn_assembly():
     timber_m = bpy.data.materials["bay_timber"]
     stone_m = bpy.data.materials["bay_stone"]
     slate = bpy.data.materials["bay_slate"]
+    for mat in (plaster_m, timber_m, slate):
+        mat.use_backface_culling = False
     plaster = bmesh.new()
     timber = bmesh.new()
     stone = bmesh.new()
     roof_bm = bmesh.new()
     glass = bmesh.new()
     iron = bmesh.new()
+    soot = bmesh.new()
+    paint = bmesh.new()
+    heron = bmesh.new()
+    brass = bmesh.new()
     shell_walls(plaster, timber)
     floors(timber)
     stairs(timber)
-    roof(roof_bm, timber, stone)
-    foundation(stone)
+    roof(roof_bm, timber)
+    foundation(stone, timber)
+    fireplace(stone, timber, iron, soot)
     windows(timber, glass, iron)
     doors(timber, iron)
+    frontage({
+        "bay_oak": timber,
+        "bay_timber": timber,
+        "bay_lime": plaster,
+        "bay_oxblood": paint,
+        "bay_heron": heron,
+        "bay_brass": brass,
+        "bay_iron": iron,
+        "bay_stone": stone,
+    })
+    hearth_flame()
     parts = [
         mesh_of("bay_inn__plaster", plaster, plaster_m, grain=0.04, seed=1),
         mesh_of("bay_inn__timber", timber, timber_m, grain=0.06, seed=2),
@@ -403,6 +752,10 @@ def build_inn_assembly():
         mesh_of("bay_inn__slate", roof_bm, slate, grain=0.03, seed=4),
         mesh_of("bay_inn__glass", glass, bpy.data.materials["bay_glass"], grain=0),
         mesh_of("bay_inn__iron", iron, bpy.data.materials["bay_iron"], grain=0.02, seed=5),
+        mesh_of("bay_inn__soot", soot, bpy.data.materials["bay_soot"], grain=0.02, seed=6),
+        mesh_of("bay_inn__paint", paint, bpy.data.materials["bay_oxblood"], grain=0.04, seed=9),
+        mesh_of("bay_inn__heron", heron, bpy.data.materials["bay_heron"], grain=0.0, seed=10),
+        mesh_of("bay_inn__brass", brass, bpy.data.materials["bay_brass"], grain=0.0, seed=11),
     ]
     for obj in bpy.data.objects:
         obj.hide_render = obj not in parts
@@ -417,6 +770,9 @@ def build_inn_assembly():
     bpy.context.scene.collection.objects.link(fill_obj)
     # Public room, ground floor, looking north toward the kitchen wall.
     render_still("shell-room", mathutils.Vector((13, -17.2, 3.5)), (14.5, -10.5, 3.8), 24)
+    render_still("shell-stair", mathutils.Vector((16.2, -12.4, 3.6)), (20.2, -8.2, 4.4), 28)
+    render_still("shell-hearth", mathutils.Vector((15.1, -16.4, 3.3)), (15.15, -19.4, 3.2), 32)
+    render_still("shell-door", mathutils.Vector((2.4, -16.5, 2.6)), (8.1, -13.0, 4.2), 32)
     bpy.data.objects.remove(fill_obj, do_unlink=True)
     for obj in bpy.data.objects:
         obj.hide_render = False

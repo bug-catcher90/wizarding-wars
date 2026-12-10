@@ -279,12 +279,12 @@ def build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxb
     add_box(bm, (0.58, 0, 0.2), (0.05, 0.16, 0.24))
     add_box(bm, (0.58, 0.05, 0.28), (0.02, 0.02, 0.02))
     add_box(bm, (0.58, -0.05, 0.12), (0.02, 0.02, 0.02))
-    for i in range(8):
-        t = i / 7
+    for i in range(16):
+        t = i / 15
         ang = 0.15 + t * 1.25
         x = 0.42 - math.sin(ang) * 1.25
         z = 0.62 - (1.0 - math.cos(ang)) * 0.48
-        add_box(bm, (x, 0, z), (0.09, 0.038, 0.04))
+        add_box(bm, (x, 0, z), (0.16, 0.04, 0.07))
     bracket = mesh_of("bay_sign__iron", bm, iron, grain=0.02, seed=101)
     keep("bay_sign", [board, heron, bell, bracket], "architecture")
 

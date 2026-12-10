@@ -4,12 +4,14 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   BoxGeometry,
   BufferGeometry,
+  Color,
   DoubleSide,
   Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  PointLight,
   NoColorSpace,
   RepeatWrapping,
   SRGBColorSpace,
@@ -24,6 +26,7 @@ import { buildTerrainChunks } from '../../data/terrainSeal'
 import { INSTANCES, LIGHTS, PROPS, RIVER, type Instance, type Prop } from '../../data/valley'
 import { assetRecord, composeInstance } from './instanceFit'
 import { useCanvasQuality } from '../graphics'
+import { useGame } from '../../state/store'
 
 function stamp(tex: Texture, color = true) {
   tex.wrapS = tex.wrapT = RepeatWrapping
@@ -208,6 +211,37 @@ function keepPlant(item: Instance, foliage: number) {
 
 const SOLID = new Set(['stone', 'plaster', 'timber', 'clay', 'slate', 'wood', 'dirt', 'cobble'])
 const windTime = { value: 0 }
+const flameTime = { value: 0 }
+const flameAmp = { value: 1 }
+const flameMats = new Map<string, MeshStandardMaterial>()
+
+function dressFlame(source: MeshStandardMaterial, kind: 'flame' | 'ember') {
+  const key = `${source.uuid}:${kind}`
+  const cached = flameMats.get(key)
+  if (cached) return cached
+  const mat = source.clone()
+  mat.emissive = new Color(kind === 'flame' ? '#ff7a28' : '#ff4d14')
+  mat.emissiveIntensity = kind === 'flame' ? 3.8 : 2.6
+  mat.toneMapped = false
+  mat.side = DoubleSide
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFlame = flameTime
+    shader.uniforms.uAmp = flameAmp
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uFlame;\nuniform float uAmp;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float flick = sin(uFlame * 8.4 + position.x * 19.0 + position.y * 13.0);
+         float sway = cos(uFlame * 6.1 + position.z * 15.0);
+         transformed.x += flick * 0.011 * uAmp;
+         transformed.z += sway * 0.008 * uAmp;`,
+      )
+  }
+  mat.customProgramCacheKey = () => `flame-${kind}`
+  flameMats.set(key, mat)
+  return mat
+}
 
 function windLeaf(material: MeshStandardMaterial) {
   if (material.userData.wind) return
@@ -253,10 +287,45 @@ function KitBatch({ geometry, material, items, shadow }: { geometry: BufferGeome
   return <instancedMesh ref={ref} args={[geometry, material, items.length]} castShadow={shadow} receiveShadow />
 }
 
+function ValleyLights({ calm }: { calm: boolean }) {
+  const refs = useRef<Array<PointLight | null>>([])
+  useFrame(() => {
+    const t = flameTime.value
+    LIGHTS.forEach((lamp, i) => {
+      const light = refs.current[i]
+      if (!light) return
+      const base = lamp.intensity ?? 7
+      const warm = (lamp.color ?? '#ffc48a').toLowerCase().startsWith('#ff')
+      const wobble = !calm && warm ? Math.sin(t * 7.2 + i * 1.7) * 0.055 + Math.sin(t * 12.6 + i * 0.6) * 0.028 : 0
+      light.intensity = base * (1 + wobble)
+    })
+  })
+  return (
+    <>
+      {LIGHTS.map((lamp, i) => (
+        <pointLight
+          key={`lamp-${i}`}
+          ref={(node) => {
+            refs.current[i] = node
+          }}
+          position={[lamp.x, lamp.y, lamp.z]}
+          color={lamp.color ?? '#ffc48a'}
+          intensity={lamp.intensity ?? 7}
+          distance={lamp.distance ?? 14}
+          decay={2}
+        />
+      ))}
+    </>
+  )
+}
+
 export function ValleyMesh() {
   const foliage = useCanvasQuality().foliage
+  const reduced = useGame((s) => s.settings.reducedMotion)
   useFrame(({ clock }) => {
     windTime.value = clock.elapsedTime
+    flameTime.value = clock.elapsedTime
+    flameAmp.value = reduced ? 0 : 1
   })
   const gltf = useGLTF(KIT_FILE)
   const dress = useGLTF(DRESS_FILE)
@@ -355,10 +424,13 @@ export function ValleyMesh() {
         if (!source) continue
         const embedded = source.material
         const embeddedMat = (Array.isArray(embedded) ? embedded[0] : embedded) as MeshStandardMaterial | undefined
-        const material = part.material === 'source' && embeddedMat?.isMeshStandardMaterial ? embeddedMat : (materials[part.material] ?? materials.wood)
+        let material = part.material === 'source' && embeddedMat?.isMeshStandardMaterial ? embeddedMat : (materials[part.material] ?? materials.wood)
         if (part.material === 'source' && material) {
           material.side = DoubleSide
           if (material.alphaTest > 0) material.transparent = false
+        }
+        if ((part.node.endsWith('__flame') || part.node.endsWith('__ember')) && material.isMeshStandardMaterial) {
+          material = dressFlame(material, part.node.endsWith('__ember') ? 'ember' : 'flame')
         }
         const glassy = part.material === 'glass' || part.material === 'glow' || part.material === 'bottle' || material.transparent
         const leafy = material.alphaTest > 0.01
@@ -381,16 +453,7 @@ export function ValleyMesh() {
         if (items.length === 0) return null
         return <KitBatch key={`${batch.key}:${items.length}`} geometry={batch.geometry} material={batch.material} items={items} shadow={batch.shadow} />
       })}
-      {LIGHTS.map((lamp, i) => (
-        <pointLight
-          key={`lamp-${i}`}
-          position={[lamp.x, lamp.y, lamp.z]}
-          color={lamp.color ?? '#ffc48a'}
-          intensity={lamp.intensity ?? 7}
-          distance={lamp.distance ?? 14}
-          decay={2}
-        />
-      ))}
+      <ValleyLights calm={reduced} />
     </group>
   )
 }

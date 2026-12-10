@@ -43,15 +43,17 @@ DOOR_INNER_HALF = 0.44
 DOOR_INNER_RISE = 0.24
 DOOR_OUTER_HALF = 0.78
 DOOR_OUTER_RISE = 0.62
+# The village leaf is 1.12 m wide. 1.16 m clear is about 2 cm once the hinge is seated.
+DOOR_BODY = 0.58
 
 
 def door_inner_half(z):
     if z <= DOOR_SPRING:
-        return 0.50
+        return DOOR_BODY
     t = (z - DOOR_SPRING) / DOOR_INNER_RISE
     if t >= 1.0:
         return 0.0
-    return DOOR_INNER_HALF * math.sqrt(max(0.0, 1.0 - t * t))
+    return DOOR_BODY * math.sqrt(max(0.0, 1.0 - t * t))
 
 
 def door_outer_half(z):
@@ -297,8 +299,8 @@ def _shell(bm, samples, depth):
 def door_frame(prefix, trim, iron, depth=0.48):
     """Straight jambs and a smooth arched head. The head stays outside the plaster hole and inside the leaf."""
     bm = bmesh.new()
-    jamb = DOOR_OUTER_HALF - 0.50
-    cx = 0.50 + jamb * 0.5
+    jamb = DOOR_OUTER_HALF - DOOR_BODY
+    cx = DOOR_BODY + jamb * 0.5
     add_box(bm, (-cx, 0, DOOR_SPRING * 0.5), (jamb, depth, DOOR_SPRING))
     add_box(bm, (cx, 0, DOOR_SPRING * 0.5), (jamb, depth, DOOR_SPRING))
     samples = []
@@ -309,9 +311,10 @@ def door_frame(prefix, trim, iron, depth=0.48):
         z = min(crown, z + 0.035)
     samples.append((crown, 0.02, 0.0))
     _shell(bm, samples, depth)
-    add_box(bm, (-0.51, -0.10, 1.00), (0.035, 0.055, 1.96))
-    add_box(bm, (0.51, -0.10, 1.00), (0.035, 0.055, 1.96))
-    add_box(bm, (0, -0.10, 2.00), (1.02, 0.055, 0.045))
+    stop = DOOR_BODY - 0.03
+    add_box(bm, (-stop, -0.10, 1.00), (0.028, 0.045, 1.96))
+    add_box(bm, (stop, -0.10, 1.00), (0.028, 0.045, 1.96))
+    add_box(bm, (0, -0.10, 2.00), (DOOR_BODY * 2 - 0.08, 0.055, 0.045))
     add_box(bm, (0, 0.0, 0.03), (1.40, depth + 0.02, 0.06))
     frame = mesh_of(f"{prefix}__frame", bm, trim, grain=0.08, seed=1)
     bm = bmesh.new()
@@ -342,6 +345,12 @@ def window_bay(prefix, trim, sill_mat, iron, depth=0.46, crown=2.86, flat=False,
     add_box(bm, (0, 0, 1.26), (WIN_CLEAR, depth, 0.08))
     add_box(bm, (0, 0, 2.10), (WIN_CLEAR + 0.06, depth, 0.12))
     add_box(bm, (0, 0, 1.68), (0.055, depth * 0.72, 0.78))
+    # Each sash is its own frame, seated in the jamb, so the light reads as two casements.
+    for x in (-0.29, 0.29):
+        add_box(bm, (x, -0.015, 1.35), (0.52, 0.028, 0.035))
+        add_box(bm, (x, -0.015, 2.11), (0.52, 0.028, 0.035))
+        add_box(bm, (x - 0.25, -0.015, 1.73), (0.03, 0.028, 0.74))
+        add_box(bm, (x + 0.25, -0.015, 1.73), (0.03, 0.028, 0.74))
     samples = []
     z = spring - 0.02
     while z < spring + rise - 1e-6:
@@ -365,6 +374,9 @@ def window_bay(prefix, trim, sill_mat, iron, depth=0.46, crown=2.86, flat=False,
     add_box(bm, (0, -0.032, 1.73), (0.018, 0.012, 0.78))
     for x0 in (-0.55, 0.03):
         diamond_leads(bm, x0, x0 + 0.52, 1.35, 2.11, -0.034)
+    add_box(bm, (0.08, -0.048, 1.5), (0.05, 0.018, 0.07))
+    add_box(bm, (-0.5, -0.04, 1.42), (0.02, 0.016, 0.05))
+    add_box(bm, (0.5, -0.04, 1.42), (0.02, 0.016, 0.05))
     lead = mesh_of(f"{prefix}__lead", bm, iron, grain=0.02, seed=4)
     bm = bmesh.new()
     add_box(bm, (0, 0.06, 1.14), (1.62, 0.50, 0.08))
@@ -963,7 +975,7 @@ def write_manifest():
         "  collision: 'none'",
         "  parts: BayPart[]",
         "}",
-        "/** Clear widths the frame leaves at each height. The shut leaf is wider at the same height. */",
+        "/** Clear widths the frame leaves at each height. The shut leaf fits with a few centimetres of clearance. */",
         "export const BAY_DOOR = {",
         f"  opening: {DOOR_OPENING},",
         f"  leaf: {DOOR_LEAF},",

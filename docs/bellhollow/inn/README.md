@@ -62,7 +62,7 @@ A later sample, same viewport and 16 local actors, drew these full-frame counts.
 
 ## Sources
 
-Editable geometry is `tools/bay_kit.py`, `tools/bay_tavern.py`, `tools/bay_dressing.py`, `tools/bay_joinery.py`, and `tools/sources/bellhollow-inn.blend`. The measured shell is `tools/bay_shell.py` and `tools/sources/bellhollow-inn-shell.blend`. Rebuild the kit with `blender --background --python tools/bay_kit.py`. Rebuild the shell with `blender --background --python tools/bay_shell.py`. The dress set in `tools/dress_kit.py` still supplies the beds, hearth, stools, and washstand. Tests: `npx tsx --test src/game/*.test.ts src/data/*.test.ts src/rules/*.test.ts` (80 passed on this export, including the breach shot).
+Editable geometry is `tools/bay_kit.py`, `tools/bay_assembly.py`, `tools/bay_tavern.py`, `tools/bay_dressing.py`, `tools/bay_joinery.py`, and `tools/sources/bellhollow-inn.blend`. Rebuild the kit and the shell together with `blender --background --python tools/bay_kit.py`. The dress set in `tools/dress_kit.py` still supplies the beds, stools, and washstand. The inn hearth is the shell breast plus `bay_hearthflame`.
 
 ## Dressing pass
 
@@ -113,6 +113,6 @@ The sheet is the target. The shell record and the four elevations are `shell/`. 
 - The east bedroom window keeps the single mended curtain, so that casement is not the paired bay.
 - Cupboard and counter grain is a set of parallel bands. It follows the piece, and it is coarser than the trestle top.
 - The chair crest is faceted where the spindles meet it. One joint at the upper right of the crest is still a small step.
-- The shell frontage is a massing model. Its gable is a block in front of the door, and its chimney is a shaft on the south slope. The playable building still uses the crooked gable, the sign, and the village roof.
+- The street frame is posts and recessed panels. The market gable is the crooked profile seated on the west plate, and it still reads as its own triangle. The chimney breast is the south shaft in the shell, seated on the mantel.
 - A dark blue cloth still hangs to the right of the ferrymaster portrait. Low and high presets were not rechecked. Hardware 60 fps was not measured.
 - Walk frame 14, east bedroom: the lens is against the open door and a dark hanging. The casement is only a sliver at the right. `joinery/upstairs-window.jpg` is the clearer view of that window.

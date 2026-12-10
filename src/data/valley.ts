@@ -1634,12 +1634,12 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_cloth', 10.4, y + (sized('bay_cupboard')?.[1] ?? 0.9), south - 0.48, 0.3)
   prop('bay_splinters', 11.15, y, 18.55, 0.4)
   place('bowl', 11.35, y + 0.12, 18.35, 0.24, 0.08, 0.24, { rx: 1.2, ry: 0.4 }, 'none')
-  prop('hearth', 15.15, y, south - 0.28, Math.PI, true)
-  const bress = sized('bay_bress')
-  if (bress) place('bay_bress', 15.15, y + 1.42, south - 0.62, bress[0], bress[1], bress[2], { ry: Math.PI }, 'none')
+  // The breast, mantel and firebox are in the shell. This solid is the stone you can't walk through.
+  solid(15.15, south - 0.34, 1.45, 0.66, y, y + 1.25)
+  const hearthFlame = sized('bay_hearthflame')
+  if (hearthFlame) place('bay_hearthflame', 15.15, y + 0.2 + hearthFlame[1] / 2, south - 0.46, hearthFlame[0], hearthFlame[1], hearthFlame[2], {}, 'none')
   prop('kettle', 15.15, y + 0.16, south - 0.85, 0.6)
-  lampAt(15.15, y + 0.38, south - 0.72, '#ff9448', 4.6, 8.2)
-  chimney(b, 15.15, south + 0.15)
+  lampAt(15.15, y + 0.55, south - 0.5, '#ff9448', 4.6, 8.2)
   prop('bay_settle', east - 0.42, y, 16.2, -Math.PI / 2, true)
   prop('bay_boots', east - 1.05, y, 16.55, 0.3)
   hang('pegs', east - 0.02, y + 1.72, 17.55, -Math.PI / 2)
@@ -1654,10 +1654,13 @@ function furnishInn(b: Building, y: number, up: number) {
     place('bay_sconce', west + 0.1, y + 1.62, 14.2, sconce[0], sconce[1], sconce[2], { ry: Math.PI / 2 }, 'none')
     lampAt(west + 0.16, y + 1.75, 14.2, '#ffc27a', 2.6, 4.4)
   }
-  hang('bay_drape_teal', west + 0.18, y + 2.55, 16.65, Math.PI / 2)
-  hang('bay_drape_teal', 12.05, y + 2.55, south - 0.16, Math.PI)
-  hang('bay_drape_teal', 18.35, y + 2.55, south - 0.16, Math.PI)
-  hang('bay_drape_half', 12.1, y + 2.15, north + 0.1, 0)
+  const curtain = (floorY: number, x: number, z: number, yaw: number) => hang('bay_drape_teal', x, floorY + 2.48, z, yaw)
+  curtain(y, west + 0.2, 8, Math.PI / 2)
+  curtain(y, west + 0.2, 17, Math.PI / 2)
+  curtain(y, 12, south - 0.2, Math.PI)
+  curtain(y, 18, south - 0.2, Math.PI)
+  curtain(y, 12, north + 0.22, 0)
+  curtain(y, 18, north + 0.22, 0)
   hang('bay_drape_torn', east - 0.22, y + 2.4, 15.62, -Math.PI / 2)
   lampAt(21.55, y + 1.45, 15, '#9eb4c8', 1.4, 4.2)
   const rubble = sized('bay_rubble')
@@ -1682,8 +1685,12 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_jug', 13.08, stand, 14.12, 0.4)
   hang('bay_towel', 13.38, stand + 0.02, 14.08, 0.3)
   hang('bay_mirror', 13.2, up + 1.72, 13.7, 0)
-  hang('bay_drape_teal', 11.55, up + 2.4, south - 0.16, Math.PI)
-  hang('bay_drape_teal', 12.5, up + 2.4, south - 0.16, Math.PI)
+  curtain(up, west + 0.2, 8, Math.PI / 2)
+  curtain(up, west + 0.2, 17, Math.PI / 2)
+  curtain(up, 12, south - 0.2, Math.PI)
+  curtain(up, 18, south - 0.2, Math.PI)
+  curtain(up, 12, north + 0.22, 0)
+  curtain(up, 18, north + 0.22, 0)
 
   prop('bed_slept', 18.15, up, 17.15, 0.15, true)
   const quilt = sized('bay_quilt')
@@ -1696,7 +1703,6 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_token', 16.5, stand, 18.5, 0.3)
   prop('bay_pot', 18.55, up, 17.85, 1.1)
   prop('bay_spent', 16.48, stand, 18.52, 0.6)
-  hang('bay_drape_short', 18.15, up + 2.05, south - 0.1, Math.PI)
 
   prop('chest', 12.05, up, 8.05, 0.15, true)
   prop('bay_cloth', 12.05, up + 0.72, 7.95, 0.2)
@@ -1717,27 +1723,10 @@ function furnishInn(b: Building, y: number, up: number) {
   for (const [cx, cz] of [[6.9, 12.3], [6.55, 13.0], [6.9, 13.7], [6.4, 13.4]] as const) {
     place('bay_plinth', cx, groundY(cx, cz) + 0.03, cz, 0.55, 0.05, 0.38, { ry: cx }, 'none')
   }
-  const sign = sized('bay_sign')
-  if (sign) {
-    // The bracket's east end is the wall plate. Faces look north and south along the market.
-    place('bay_sign', 8.02 - sign[0] / 2, y + 3.05, 10.45, sign[0], sign[1], sign[2], {}, 'none')
-  }
-  const porch = sized('bay_porch')
-  if (porch) {
-    const px = 8.02 - porch[0] / 2
-    place('bay_porch', px, gy + porch[1] / 2, 13, porch[0], porch[1], porch[2], {}, 'none')
-    // The posts are thin dressing. A solid here pinches the market sprint
-    // that runs along the west wall, so the canopy stays walk-through.
-  }
   const cresset = sized('bay_cresset')
   if (cresset) {
     place('bay_cresset', 8.02 - cresset[0] / 2, y + 1.55, 14.45, cresset[0], cresset[1], cresset[2], {}, 'none')
     lampAt(8.02 - cresset[0] / 2 - 0.24, y + 1.72, 14.45, '#ffb060', 5.5, 8.5)
-  }
-  const gable = sized('bay_gable')
-  if (gable) {
-    const wallTop = y + b.floors * b.storey
-    place('bay_gable', 8.05 - gable[0] / 2, wallTop + gable[1] / 2 - 0.15, 13, gable[0], gable[1], gable[2], {}, 'none')
   }
   const dado = sized('bay_dado')
   if (dado) {

@@ -279,12 +279,15 @@ def build_inn_joinery(oak, timber, iron, oxblood):
     rod = mesh_of("bay_drape_teal__rod", bm, iron, grain=0.02, seed=130)
     bm = bmesh.new()
     # Negative width mirrors the gather so the pair ties back to either jamb.
-    _gathered(bm, -0.50, 1.05, 0.06, -0.46)
-    _gathered(bm, 0.50, 1.05, 0.06, 0.46)
+    _gathered(bm, -0.55, 1.18, 0.12, -0.50)
+    _gathered(bm, 0.55, 1.18, 0.12, 0.50)
     cloth = mesh_of("bay_drape_teal__cloth", bm, teal, grain=0.04, seed=131)
     bm = bmesh.new()
-    add_box(bm, (-0.42, -0.04, 0.55), (0.10, 0.016, 0.022))
-    add_box(bm, (0.42, -0.04, 0.55), (0.10, 0.016, 0.022))
+    # A held band and the jamb peg it ties to, one each side.
+    add_box(bm, (-0.46, -0.05, 0.52), (0.14, 0.02, 0.028))
+    add_box(bm, (0.46, -0.05, 0.52), (0.14, 0.02, 0.028))
+    add_box(bm, (-0.62, 0.02, 0.52), (0.04, 0.04, 0.08))
+    add_box(bm, (0.62, 0.02, 0.52), (0.04, 0.04, 0.08))
     ties = mesh_of("bay_drape_teal__tie", bm, teal, grain=0.02, seed=132)
     keep("bay_drape_teal", [rod, cloth, ties], "cloth")
 
