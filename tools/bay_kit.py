@@ -482,7 +482,7 @@ def build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, 
         add_box(bm, (leg, 0.3, 0.48), (0.08, 0.08, 0.92))
     add_box(bm, (0, 0.3, 0.14), (4.5, 0.045, 0.045))
     add_box(bm, (0, -0.46, 0.18), (4.9, 0.04, 0.04))
-    wood = mesh_of("bay_longbar__wood", bm, oak, grain=0.08, seed=40)
+    wood = mesh_of("bay_longbar__wood", bm, bpy.data.materials["bay_oxblood"], grain=0.08, seed=40)
     dark = bpy.data.materials["bay_oak_dark"]
     recess = mesh_of("bay_longbar__recess", panels, dark, grain=0.06, seed=40.5)
     bm = bmesh.new()
@@ -884,6 +884,10 @@ def build():
     with open(dress_path, encoding="utf-8") as handle:
         exec(compile(handle.read(), dress_path, "exec"), globals())
     build_inn_dressing(oak, timber, stone, iron, linen, clay, pewter, brass, oxblood)
+    join_path = os.path.join(os.path.dirname(__file__), "bay_joinery.py")
+    with open(join_path, encoding="utf-8") as handle:
+        exec(compile(handle.read(), join_path, "exec"), globals())
+    build_inn_joinery(oak, timber, iron, oxblood)
     del crust
 
 
@@ -962,6 +966,7 @@ def collision_proxies():
 def main():
     build()
     bind_bay_atlas()
+    aim_joinery_grain()
     collision_proxies()
     source = os.path.join(ROOT, "tools", "sources")
     os.makedirs(source, exist_ok=True)

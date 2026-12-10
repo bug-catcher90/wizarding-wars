@@ -60,7 +60,7 @@ A later sample, same viewport and 16 local actors, drew these full-frame counts.
 
 ## Sources
 
-Editable geometry is `tools/bay_kit.py`, `tools/bay_tavern.py`, `tools/bay_dressing.py`, and `tools/sources/bellhollow-inn.blend`. Rebuild with `blender --background --python tools/bay_kit.py`. The dress set in `tools/dress_kit.py` still supplies the beds, hearth, stools, and washstand. Tests: `npx tsx --test src/game/*.test.ts src/data/*.test.ts src/rules/*.test.ts` (80 passed on this export, including the breach shot).
+Editable geometry is `tools/bay_kit.py`, `tools/bay_tavern.py`, `tools/bay_dressing.py`, `tools/bay_joinery.py`, and `tools/sources/bellhollow-inn.blend`. The measured shell is `tools/bay_shell.py` and `tools/sources/bellhollow-inn-shell.blend`. Rebuild the kit with `blender --background --python tools/bay_kit.py`. Rebuild the shell with `blender --background --python tools/bay_shell.py`. The dress set in `tools/dress_kit.py` still supplies the beds, hearth, stools, and washstand. Tests: `npx tsx --test src/game/*.test.ts src/data/*.test.ts src/rules/*.test.ts` (80 passed on this export, including the breach shot).
 
 ## Dressing pass
 
@@ -97,3 +97,20 @@ The yard looks through the hole into the public room, so that view draws both si
 - West bedroom mirror close-up: the lens is inside the red bed hanging. The mirror is the small framed panel beyond it.
 - Supper camera: a dark blue rectangle hangs in the air to the right of the ferrymaster portrait.
 - Low and high graphics presets were not rechecked on this export.
+
+## Joinery pass
+
+The sheet is the target. The shell record and the four elevations are `shell/`. In-game stills of the pieces that set the quality are `joinery/chair.jpg`, `joinery/trestle.jpg`, `joinery/cupboard.jpg`, and `joinery/window.jpg`, with the Blender isolates beside them. `joinery/upstairs-window.jpg` is the east bedroom casement. `joinery/kitchen-window.jpg` is the north window the kitchen return used to cross. HUD on, medium, FOV 45, SwiftShader, 1280×720.
+
+`inn-joinery-walk.webm` walks both floors. 15 frames, 960×540, playback 3 fps. Doors are opened with the interact key, not by teleporting the leaf. Production bundle from this export is `dist/assets/index-vVNKmD3Y.js`. Tests: 80 passed. `npx tsc -b` passed.
+
+### Defects still visible after the joinery pass
+
+- The teal curtains read as striped panels at room distance. The rod and the tie to each side are there. The folds are shallow, and the cloth is blue-grey rather than the sheet’s softer teal.
+- The torn curtain beside the breach is still the pale panel from the dressing pass.
+- The east bedroom window keeps the single mended curtain, so that casement is not the paired bay.
+- Cupboard and counter grain is a set of parallel bands. It follows the piece, and it is coarser than the trestle top.
+- The chair crest is faceted where the spindles meet it. One joint at the upper right of the crest is still a small step.
+- The shell frontage is a massing model. Its gable is a block in front of the door, and its chimney is a shaft on the south slope. The playable building still uses the crooked gable, the sign, and the village roof.
+- A dark blue cloth still hangs to the right of the ferrymaster portrait. Low and high presets were not rechecked. Hardware 60 fps was not measured.
+- Walk frame 14, east bedroom: the lens is against the open door and a dark hanging. The casement is only a sliver at the right. `joinery/upstairs-window.jpg` is the clearer view of that window.

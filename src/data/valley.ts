@@ -812,7 +812,7 @@ function assembleSide(
   const blocks: Block[] = []
   const posted = new Set<string>()
   const doorFrame = finish === 'stone' ? 'bay_door_stone' : finish === 'timber' ? 'bay_door_timber' : 'bay_door_oak'
-  const winFrame = finish === 'stone' ? 'bay_win_stone' : finish === 'timber' ? 'bay_win_timber' : 'bay_win_oak'
+  const winFrame = facade === 'inn' ? 'bay_win_inn' : finish === 'stone' ? 'bay_win_stone' : finish === 'timber' ? 'bay_win_timber' : 'bay_win_oak'
   const slots: Slot[] = []
   for (const opening of openings) {
     if (!opening.floors || opening.kind === 'window' || opening.kind === 'breach') continue
@@ -1521,18 +1521,21 @@ function furnishInn(b: Building, y: number, up: number) {
   const groundTop = up - 0.06
   fillRun(8.5, 13.05, wallZ, y, 'x')
   fillRun(13.97, 15.12, wallZ, y, 'x')
-  fillRun(16.28, 17.22, wallZ, y, 'x')
-  fillRun(6.5, wallZ, 17.22, y, 'z')
+  // The north windows occupy x 11–13 and 17–19. This return used to sit at
+  // x 17.22, inside the eastern opening. It now dies into the pier at x 16.62.
+  const kitchenReturn = 16.62
+  fillRun(16.28, kitchenReturn, wallZ, y, 'x')
+  fillRun(north, wallZ, kitchenReturn, y, 'z')
   spanSolid(8.5, 13.05, wallZ, y, groundTop, 'x')
   spanSolid(13.97, 15.12, wallZ, y, groundTop, 'x')
-  spanSolid(16.28, 17.22, wallZ, y, groundTop, 'x')
-  spanSolid(6.5, wallZ, 17.22, y, groundTop, 'z')
+  spanSolid(16.28, kitchenReturn, wallZ, y, groundTop, 'x')
+  spanSolid(north, wallZ, kitchenReturn, y, groundTop, 'z')
   spanSolid(13.05, 13.97, wallZ, y, y + 1.02, 'x')
   spanSolid(13.05, 13.97, wallZ, y + 1.72, groundTop, 'x')
   trimRun(8.5, 13.05, wallZ, y, groundTop, 'x')
   trimRun(13.97, 15.12, wallZ, y, groundTop, 'x')
-  trimRun(16.28, 17.22, wallZ, y, groundTop, 'x')
-  trimRun(6.5, wallZ, 17.22, y, groundTop, 'z')
+  trimRun(16.28, kitchenReturn, wallZ, y, groundTop, 'x')
+  trimRun(north, wallZ, kitchenReturn, y, groundTop, 'z')
   leafDoor('inn:kitchen:0', 0, 15.12, 16.28, wallZ, y, up, 1)
   const hatch = 13.51
   place('plank', hatch, y + 1.0, wallZ, 0.92, 0.08, 0.42, {}, 'none')
@@ -1604,8 +1607,8 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bread', 12.45, y + TABLE_TOP, 7.35, 0.3)
   hang('herb_bundle', 12.35, y + 2.15, north + 0.08, 0.2)
   prop('bay_flour', 8.95, y, 7.85, 0.3, true)
-  prop('bay_tub', 16.55, y, 7.25, 0.4, true)
-  kitProp('barrel', 16.15, y, 7.85, 0.5, true)
+  prop('bay_tub', 15.75, y, 7.25, 0.4, true)
+  kitProp('barrel', 15.95, y, 8.05, 0.5, true)
   hang('bay_towel', 16.7, y + 1.45, 6.85, 0.4)
   prop('bay_larder', 14.35, y, 7.15, 0, true)
   const rack = sized('bay_rack')
@@ -1622,24 +1625,25 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('kettle', 10.7, y + 0.9, 7.15, 0.8)
 
   const loftZ = 13.42
-  fillRun(8.5, 10.55, loftZ, up, 'x')
+  // South windows occupy x 11–13 and 17–19. The bedroom wall is the pier between them.
+  const pierX = 15
+  fillRun(west, 10.55, loftZ, up, 'x')
   fillRun(11.73, 16.52, loftZ, up, 'x')
-  fillRun(17.7, 21.55, loftZ, up, 'x')
-  fillRun(loftZ + 0.2, 19.45, 14.9, up, 'z')
-  spanSolid(8.5, 10.55, loftZ, up, ceil, 'x')
+  fillRun(17.7, east, loftZ, up, 'x')
+  fillRun(loftZ + 0.2, south, pierX, up, 'z')
+  spanSolid(west, 10.55, loftZ, up, ceil, 'x')
   spanSolid(11.73, 16.52, loftZ, up, ceil, 'x')
-  spanSolid(17.7, 21.55, loftZ, up, ceil, 'x')
-  spanSolid(loftZ + 0.2, 19.45, 14.9, up, ceil, 'z')
-  trimRun(8.5, 10.55, loftZ, up, ceil, 'x')
+  spanSolid(17.7, east, loftZ, up, ceil, 'x')
+  spanSolid(loftZ + 0.2, south, pierX, up, ceil, 'z')
+  trimRun(west, 10.55, loftZ, up, ceil, 'x')
   trimRun(11.73, 16.52, loftZ, up, ceil, 'x')
-  trimRun(17.7, 21.55, loftZ, up, ceil, 'x')
-  trimRun(loftZ + 0.2, 19.45, 14.9, up, ceil, 'z')
+  trimRun(17.7, east, loftZ, up, ceil, 'x')
+  trimRun(loftZ + 0.2, south, pierX, up, ceil, 'z')
   leafDoor('inn:bed-west:1', 1, 10.55, 11.73, loftZ, up, ceil, -1)
   leafDoor('inn:bed-east:1', 1, 16.52, 17.7, loftZ, up, ceil, -1)
-  solid(15.15, 19.38, 0.55, 0.42, up, ceil)
-  place('wall_plaster_c059', 15.15, up + 1.56, 19.38, 0.55, 3.08, 0.4, {}, 'none')
-  place('plank', 15.15, up + 1.56, 19.2, 0.12, 3.05, 0.08, {}, 'none')
-  place('plank', 15.15, up + 1.56, 19.56, 0.12, 3.05, 0.08, {}, 'none')
+  // The flue is the same junction: thicker than the partition, still inside the pier.
+  solid(pierX, south - 0.12, 0.36, 0.28, up, ceil)
+  place('wall_plaster_c059', pierX, up + 1.56, south - 0.14, 0.36, 3.08, 0.24, {}, 'none')
 
   const trestleTop = y + (sized('bay_trestle')?.[1] ?? 0.76)
   prop('bay_trestle', 13.15, y, 17.45, 0, false)
@@ -1689,9 +1693,9 @@ function furnishInn(b: Building, y: number, up: number) {
     place('bay_sconce', west + 0.1, y + 1.62, 14.2, sconce[0], sconce[1], sconce[2], { ry: Math.PI / 2 }, 'none')
     lampAt(west + 0.16, y + 1.75, 14.2, '#ffc27a', 2.6, 4.4)
   }
-  hang('bay_drape', west + 0.14, y + 2.48, 16.65, Math.PI / 2)
-  hang('bay_drape', 12.05, y + 2.48, south - 0.1, Math.PI)
-  hang('bay_drape', 18.35, y + 2.48, south - 0.1, Math.PI)
+  hang('bay_drape_teal', west + 0.18, y + 2.55, 16.65, Math.PI / 2)
+  hang('bay_drape_teal', 12.05, y + 2.55, south - 0.16, Math.PI)
+  hang('bay_drape_teal', 18.35, y + 2.55, south - 0.16, Math.PI)
   hang('bay_drape_half', 12.1, y + 2.15, north + 0.1, 0)
   hang('bay_drape_torn', east - 0.22, y + 2.4, 15.62, -Math.PI / 2)
   lampAt(21.55, y + 1.45, 15, '#9eb4c8', 1.4, 4.2)
@@ -1717,8 +1721,8 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_jug', 13.08, stand, 14.12, 0.4)
   hang('bay_towel', 13.38, stand + 0.02, 14.08, 0.3)
   hang('bay_mirror', 13.2, up + 1.72, 13.7, 0)
-  hang('bay_drape', 11.55, up + 2.32, south - 0.1, Math.PI)
-  hang('bay_drape', 12.5, up + 2.32, south - 0.1, Math.PI)
+  hang('bay_drape_teal', 11.55, up + 2.4, south - 0.16, Math.PI)
+  hang('bay_drape_teal', 12.5, up + 2.4, south - 0.16, Math.PI)
 
   prop('bed_slept', 18.15, up, 17.15, 0.15, true)
   const quilt = sized('bay_quilt')
