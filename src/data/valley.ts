@@ -1539,33 +1539,43 @@ function furnishInn(b: Building, y: number, up: number) {
   const retZ = barZ + barSize[2] / 2 + ret[2] / 2 - 0.06
   prop('bay_return', retX, y, retZ, 0, false)
   solid(retX, retZ, ret[0] * 0.92, ret[2] * 0.88, y, y + ret[1] * 0.92)
-  const cask = sized('bay_cask') ?? [0.63, 0.67, 0.54]
-  for (const cx of [barX - 0.15, barX + 0.72]) {
-    prop('bay_cask', cx, y, barNorth + cask[0] / 2 - 0.02, -Math.PI / 2, true)
+  const cask = sized('bay_cask') ?? [0.513, 0.66, 0.513]
+  // Standing kegs under the nosing. Their solids stay inside the bar, off the aisle.
+  for (const cx of [barX - 1.35, barX + 0.35]) {
+    prop('bay_cask', cx, y, barNorth + cask[0] / 2 - 0.02, 0.4, true)
   }
+  // Lying keg, still under the counter. rz seats the bilge on the floor and the axis along the bar.
+  place('bay_cask', barX + 1.35, y + cask[0] / 2, barNorth + cask[0] / 2 + 0.02, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
   prop('bay_ledger_open', barX - 2.15, top, barZ + 0.08, 0.2)
-  scaled('crate', barX - 1.55, top, barZ - 0.08, 0.22)
   prop('bay_key', barX - 2.35, top, barZ + 0.22, 0.6)
   hang('bay_key', west + 0.06, y + 1.55, wallZ + 0.55, Math.PI / 2)
-  prop('bay_pitcher', barX - 0.35, top, barZ + 0.12, 0.4)
-  prop('bay_tankard', barX - 0.05, top, barZ + 0.22, 0.2)
-  prop('bay_tankard', barX + 0.22, top, barZ + 0.16, 1.1)
-  prop('bay_tankard', barX + 0.42, top, barZ + 0.24, 0.5)
-  prop('bay_board', barX + 1.55, top, barZ + 0.05, 0.3)
-  prop('bread', barX + 1.95, top, barZ + 0.12, 0.4)
-  prop('bay_towel', barX + 1.15, top + 0.02, barZ - 0.05, 0.8)
-  prop('bowl', barX + 2.15, top, barZ - 0.12, 0.5)
-  prop('bay_jug', barX + 2.4, top, barZ + 0.16, 0.3)
+  prop('bay_pitcher', barX - 1.7, top, barZ + 0.1, 0.4)
+  prop('bay_towel', barX + 0.95, top + 0.02, barZ - 0.08, 0.8)
+  for (let i = 0; i < 5; i++) prop('bay_tankard', barX - 0.55 + i * 0.32, top, barZ + 0.22, 0.25 * i)
+  prop('bay_bottle_tall', barX + 1.15, top, barZ + 0.02, 0.4)
+  prop('bay_bottle_mid', barX + 1.38, top, barZ + 0.16, 1.1)
+  prop('bay_bottle_short', barX + 1.58, top, barZ - 0.02, 0.6)
+  prop('bay_jug', barX + 1.82, top, barZ + 0.08, 0.3)
+  // One standing, one lying, both on the top and inside the counter footprint.
+  prop('bay_cask', barX - 1.35, top, barZ - 0.04, 0.2)
+  place('bay_cask', barX + 2.15, top + cask[0] / 2, barZ - 0.02, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
+  // East end, customer side. North of the fight lane, east of the stools.
+  prop('bay_cask', 17.15, y, 11.32, 0.5)
+  place('bay_cask', 17.22, y + cask[0] / 2, 11.82, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
   for (const [sx, sz] of [[-1.3, 0.34], [0.2, 0.36], [1.5, 0.32]] as const) {
     prop('stool', barX + sx, y, barZ + barSize[2] / 2 + sz, 0.2)
   }
   const backbar = sized('bay_backbar')
   if (backbar) {
-    const bx = 17.15
-    const bz = north + backbar[2] / 2 + 0.02
-    place('bay_backbar', bx, y + backbar[1] / 2, bz, backbar[0], backbar[1], backbar[2], {}, 'none')
-    solid(bx, bz, backbar[0] * 0.96, backbar[2], y, y + Math.min(backbar[1], 2.75))
-    const shelfZ = bz + backbar[2] / 2 - 0.04
+    // Service side of the partition, centred on the hatch, clear of the door and the stair well.
+    // The south face stops north of the hatch shot, which ends at z 8.1.
+    const bx = 13.2
+    const bw = 3.15
+    const southFace = 7.9
+    const bz = southFace - backbar[2] / 2
+    place('bay_backbar', bx, y + backbar[1] / 2, bz, bw, backbar[1], backbar[2], {}, 'none')
+    solid(bx, bz, bw * 0.96, backbar[2] * 0.92, y, y + Math.min(backbar[1], 2.55))
+    const shelfZ = bz + backbar[2] / 2 - 0.05
     const bottleKinds = ['bay_bottle_tall', 'bay_bottle_mid', 'bay_bottle_short'] as const
     const lineBottles = (x: number, sy: number, z: number, n: number, span: number) => {
       for (let i = 0; i < n; i++) {
@@ -1574,18 +1584,37 @@ function furnishInn(b: Building, y: number, up: number) {
         prop(bottleKinds[i % 3], x + o, sy, z, i * 0.35)
       }
     }
-    lineBottles(bx - 0.1, y + 2.4, shelfZ, 9, 2.6)
-    lineBottles(bx + 0.55, y + 1.88, shelfZ, 7, 1.8)
-    lineBottles(bx - 0.2, y + 1.35, shelfZ, 6, 2.2)
-    prop('bay_jug', bx - 1.45, y + 1.88, shelfZ, 0.3)
-    prop('bay_pitcher', bx - 1.05, y + 1.88, shelfZ, 0.5)
-    prop('bay_jug', bx + 1.35, y + 2.4, shelfZ, 0.4)
+    lineBottles(bx, y + 2.4, shelfZ, 8, 2.4)
+    lineBottles(bx + 0.1, y + 1.88, shelfZ, 7, 2.2)
+    lineBottles(bx - 0.05, y + 1.35, shelfZ, 6, 2.1)
+    prop('bay_jug', bx - 1.25, y + 1.88, shelfZ, 0.3)
+    prop('bay_pitcher', bx - 0.85, y + 1.88, shelfZ, 0.5)
+    prop('bay_jug', bx + 1.2, y + 2.4, shelfZ, 0.4)
     prop('bay_tankard', bx + 0.15, y + 1.35, shelfZ, 0.2)
-    prop('bay_tankard', bx + 0.48, y + 1.35, shelfZ, 1.0)
-    prop('bay_bowl', bx + 1.35, y + 1.35, shelfZ, 0.4)
-    prop('bay_bowl', bx - 0.7, y + 1.35, shelfZ, 0.8)
+    prop('bay_tankard', bx + 0.42, y + 1.35, shelfZ, 1.0)
+    prop('bay_bowl', bx + 1.15, y + 1.35, shelfZ, 0.4)
     prop('bay_pitcher', bx - 0.15, y + 1.35, shelfZ, 0.2)
+    // Standing and lying kegs in front of the dresser, beside the hatch, not in the shot's last centimetre.
+    prop('bay_cask', 12.35, y, 8.42, 0.4)
+    place('bay_cask', 14.2, y + cask[0] / 2, 8.42, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
   }
+  // Taproom face of the two piers. Shelves stay off the hatch and the door, and out of the aisle walk.
+  const pierShelf = sized('bay_shelf')
+  if (pierShelf) {
+    const lip = wallSouth + pierShelf[2] * 0.35
+    for (const px of [14.22, 17.05]) {
+      place('bay_shelf', px, y + 1.49, wallSouth + 0.02, pierShelf[0], pierShelf[1], pierShelf[2], {}, 'none')
+      const kinds = ['bay_bottle_tall', 'bay_bottle_mid', 'bay_bottle_short', 'bay_bottle_mid'] as const
+      for (let i = 0; i < kinds.length; i++) prop(kinds[i], px - 0.36 + i * 0.24, y + 1.13, lip, i * 0.45)
+      prop('bay_tankard', px - 0.2, y + 1.37, lip, 0.3)
+      prop('bay_tankard', px + 0.08, y + 1.37, lip, 0.9)
+      prop('bay_tankard', px + 0.32, y + 1.37, lip, 0.15)
+    }
+  }
+  prop('bay_bottle_mid', 12.72, y + 1.06, wallZ + 0.3, 0.2)
+  prop('bay_bottle_tall', 13.02, y + 1.06, wallZ + 0.32, 0.6)
+  prop('bay_bottle_short', 13.28, y + 1.06, wallZ + 0.28, 1.0)
+  prop('bay_tankard', 12.86, y + 1.06, wallZ + 0.38, 0.4)
   const taper = sized('bay_taper')
   if (taper) {
     prop('bay_taper', barX - 2.05, top, barZ + 0.04, 0.3)
@@ -1605,12 +1634,10 @@ function furnishInn(b: Building, y: number, up: number) {
   }
   // Under the south beams, above a standing head, so the sag is not a black ceiling.
   lampAt(15.1, y + 2.35, 17.4, '#ffb060', 5, 6.5)
-  for (let i = 0; i < 6; i++) prop('bay_tankard', barX - 2 + i * 0.7, top, barZ, 0.15 * i)
-
-  table(12.0, y, 7.4, 1.35, 0.62)
-  prop('bay_board', 12.15, y + TABLE_TOP, 7.15, 0.2)
-  prop('bay_jug', 12.7, y + TABLE_TOP, 7.28, 0.5)
-  prop('bread', 12.45, y + TABLE_TOP, 7.35, 0.3)
+  table(12.0, y, 6.95, 1.35, 0.62)
+  prop('bay_board', 12.15, y + TABLE_TOP, 6.7, 0.2)
+  prop('bay_jug', 12.7, y + TABLE_TOP, 6.83, 0.5)
+  prop('bread', 12.45, y + TABLE_TOP, 6.9, 0.3)
   hang('herb_bundle', 12.35, y + 2.15, north + 0.08, 0.2)
   prop('bay_tub', 15.85, y, 6.9, 0.4, true)
   prop('bay_cask', 16.05, y, 7.3, 0.5, true)
@@ -1642,6 +1669,12 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_chair', 11.05, y, 16.06, 0, true)
   prop('bay_tankard', 11.0, supperTop2, 15.15, 0.3)
   prop('bay_bowl', 11.2, supperTop2, 15.28, 0.2)
+  // South of the lane, west of the hearth posts, north of the market chest.
+  prop('bay_suppers', 14.15, y, 14.42, 0, true)
+  prop('stool', 14.15, y, 13.95, 0.2)
+  prop('stool', 14.72, y, 14.42, -Math.PI / 2)
+  prop('bay_tankard', 14.0, y + 0.74, 14.38, 0.4)
+  prop('bay_jug', 14.35, y + 0.74, 14.48, 0.2)
   prop('bay_trestle', 16.3, y, 15.55, 0, false)
   solid(16.3, 15.55, 2.35, 0.72, y, y + 0.74)
   prop('bay_bench', 16.3, y, 16.15, 0, true)
@@ -1720,6 +1753,17 @@ function furnishInn(b: Building, y: number, up: number) {
   }
   railAround(gallery, 12.2, 11.2, 18.2, 16.2)
   railAround(attic, 12.2, 11.2, 18.2, 16.2)
+  // Two tables on the gallery walk along the stained glass. The void starts at x 12.2.
+  const alongGlass = (z: number) => {
+    prop('bay_suppers', 9.7, gallery, z, Math.PI / 2, false)
+    solid(9.7, z, 0.48, 1.02, gallery, gallery + 0.68)
+    prop('stool', 10.32, gallery, z - 0.4, 0.3)
+    prop('stool', 10.32, gallery, z + 0.4, 0.7)
+    prop('bay_tankard', 9.7, gallery + 0.74, z - 0.18, 0.4)
+    prop('bay_bottle_short', 9.7, gallery + 0.74, z + 0.22, 0.5)
+  }
+  alongGlass(12.15)
+  alongGlass(13.85)
     leafDoor('inn:attic:2', 2, 10.15, 11.45, 10.95, attic, ceil, 1, false)
     spanSolid(10.05, 11.55, 11.22, attic, ceil - 0.08, 'x', 0.28)
 
@@ -1741,9 +1785,10 @@ function furnishInn(b: Building, y: number, up: number) {
   }
   bench(6.7, gy, 16.15, Math.PI / 2)
   solid(6.7, 16.15, 0.45, 1.1, gy, gy + 0.5)
-  // Barrels beside the door, off the opening, and a pair under the south window.
+  // Round barrels beside the steps, outside the door span (z 12.22–13.78). One lies on its side.
   prop('bay_cask', 7.2, groundY(7.2, 10.35), 10.35, 0.4, true)
   prop('bay_cask', 7.4, groundY(7.4, 10.95), 10.95, 1.1, true)
+  place('bay_cask', 6.72, groundY(6.72, 10.62) + cask[0] / 2, 10.62, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
   prop('bay_cask', 7.25, groundY(7.25, 17.4), 17.4, 0.25, true)
   prop('bay_cask', 7.45, groundY(7.45, 18.0), 18.0, 0.8, true)
   for (let i = 0; i < 7; i++) {
