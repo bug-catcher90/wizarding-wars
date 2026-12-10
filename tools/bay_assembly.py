@@ -48,6 +48,12 @@ WELL_X0 = X0 + INSET
 WELL_Z0 = Z0 + INSET
 WELL_X1 = WELL_X0 + 2.4
 WELL_Z1 = WELL_Z0 + COUNT * GOING + 1.22
+# Long lights on the gallery's street wall, between the north window and the oriel.
+GALLERY_GLASS_Z0 = 9.02
+GALLERY_GLASS_Z1 = 14.48
+GALLERY_GLASS_Y0 = LOFT + 0.52
+GALLERY_GLASS_Y1 = LOFT + 2.50
+GALLERY_GLASS_X = 8.20
 
 
 def game_box(bm, x, z, y, sx, sz, sy):
@@ -275,25 +281,112 @@ def beam(bm, start, end, width, depth):
     tmp.free()
 
 
+def lathe(bm, x, z, stations, sides=8):
+    """A turned solid. stations are (game y, radius). Eight sides, several radii."""
+    if len(stations) < 2:
+        return
+    rings = []
+    for y, radius in stations:
+        radius = max(radius, 0.004)
+        ring = []
+        for index in range(sides):
+            ang = (index + 0.5) * math.tau / sides
+            ring.append(bm.verts.new((x + math.cos(ang) * radius, -(z + math.sin(ang) * radius), y)))
+        rings.append(ring)
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(sides):
+            nxt = (index + 1) % sides
+            bm.faces.new((lower[index], lower[nxt], upper[nxt], upper[index]))
+    bm.faces.new(tuple(reversed(rings[0])))
+    bm.faces.new(tuple(rings[-1]))
+
+
+def _stations(y0, y1, profile):
+    span = y1 - y0
+    if span < 0.04:
+        return []
+    return [(y0 + t * span, radius) for t, radius in profile]
+
+
+SPINDLE_PROFILE = (
+    (0.00, 0.020),
+    (0.05, 0.030),
+    (0.11, 0.012),
+    (0.20, 0.026),
+    (0.30, 0.011),
+    (0.66, 0.012),
+    (0.78, 0.025),
+    (0.88, 0.010),
+    (0.95, 0.016),
+    (1.00, 0.014),
+)
+NEWEL_PROFILE = (
+    (0.00, 0.044),
+    (0.05, 0.052),
+    (0.12, 0.036),
+    (0.18, 0.048),
+    (0.72, 0.040),
+    (0.84, 0.048),
+    (0.91, 0.028),
+    (0.945, 0.020),
+    (0.975, 0.038),
+    (1.00, 0.008),
+)
+
+
+def handrail_section():
+    """Mushroom rail. Not a rectangular board. u is across, v is up."""
+    return (
+        (0.000, 0.022),
+        (0.016, 0.016),
+        (0.027, 0.004),
+        (0.020, -0.008),
+        (0.010, -0.016),
+        (-0.010, -0.016),
+        (-0.020, -0.008),
+        (-0.027, 0.004),
+        (-0.016, 0.016),
+    )
+
+
+_NEWEL_KEYS = set()
+
+
+def turned_newel(bm, x, z, y0, y1):
+    key = (round(x, 2), round(z, 2), round(y0, 2))
+    if key in _NEWEL_KEYS:
+        return
+    _NEWEL_KEYS.add(key)
+    stations = _stations(y0, y1, NEWEL_PROFILE)
+    if stations:
+        lathe(bm, x, z, stations)
+
+
 def balustrade(timber, points):
-    """Newels on the tread, a sloping rail at the collision rail, balusters between."""
+    """Turned newels on the tread, a molded rail at the collision rail, spindles between."""
     if len(points) < 2:
         return
     rail = 0.90
     for point in (points[0], points[-1]):
-        game_box(timber, point[0], point[1], point[2] + 0.52, 0.1, 0.1, 1.04)
+        turned_newel(timber, point[0], point[1], point[2], point[2] + 1.06)
     lifted = [(point[0], point[1], point[2] + rail) for point in points]
     for start, end in zip(lifted, lifted[1:]):
-        beam(timber, start, end, 0.05, 0.046)
+        section_beam(timber, start, end, handrail_section())
     for start, end in zip(points, points[1:]):
         span = math.hypot(end[0] - start[0], end[1] - start[1])
-        count = max(1, int(span / 0.16))
+        margin = 0.11
+        usable = span - margin * 2
+        if usable < 0.06:
+            continue
+        count = max(1, int(usable / 0.14))
         for index in range(count):
-            t = (index + 0.5) / count
+            t = (margin + (index + 0.5) * (usable / count)) / span
             x = start[0] + (end[0] - start[0]) * t
             z = start[1] + (end[1] - start[1]) * t
             y = start[2] + (end[2] - start[2]) * t
-            game_box(timber, x, z, y + rail * 0.5, 0.032, 0.032, rail - 0.04)
+            stations = _stations(y + 0.015, y + rail - 0.02, SPINDLE_PROFILE)
+            if stations:
+                lathe(timber, x, z, stations)
 
 
 def stairs(timber):
@@ -384,15 +477,20 @@ def stairs(timber):
 
 
 def void_rails(timber):
-    """A box rail around the gallery void, on the gallery and the attic."""
+    """Spindles around the gallery void. The attic landing keeps its boarded rail."""
+    _NEWEL_KEYS.clear()
     x0, x1, z0, z1 = 12.2, 18.2, 11.2, 16.2
     thick, height = 0.08, 0.9
-    for floor in (LOFT, ATTIC):
-        y = floor + height / 2
-        game_box(timber, (x0 + x1) / 2, z0, y, x1 - x0, thick, height)
-        game_box(timber, (x0 + x1) / 2, z1, y, x1 - x0, thick, height)
-        game_box(timber, x0, (z0 + z1) / 2, y, thick, z1 - z0, height)
-        game_box(timber, x1, (z0 + z1) / 2, y, thick, z1 - z0, height)
+    y = ATTIC + height / 2
+    game_box(timber, (x0 + x1) / 2, z0, y, x1 - x0, thick, height)
+    game_box(timber, (x0 + x1) / 2, z1, y, x1 - x0, thick, height)
+    game_box(timber, x0, (z0 + z1) / 2, y, thick, z1 - z0, height)
+    game_box(timber, x1, (z0 + z1) / 2, y, thick, z1 - z0, height)
+    corners = ((x0, z0), (x1, z0), (x1, z1), (x0, z1), (x0, z0))
+    for x, z in corners[:-1]:
+        turned_newel(timber, x, z, LOFT, LOFT + 1.08)
+    for (ax, az), (bx, bz) in zip(corners, corners[1:]):
+        balustrade(timber, [(ax, az, LOFT), (bx, bz, LOFT)])
 
 
 def floors(timber):
@@ -1513,6 +1611,13 @@ def shell_walls(plaster, timber, stone, paint, soot):
         crown = WIN_CROWN if floor == 0 else WIN_CROWN_LOW
         west_holes = wins((8, 17), floor, half, crown)
         east_holes = []
+        if floor == 1:
+            west_holes.append((
+                GALLERY_GLASS_Z0 - 0.06,
+                GALLERY_GLASS_Z1 + 0.06,
+                GALLERY_GLASS_Y0 - 0.08,
+                GALLERY_GLASS_Y1 + 0.08,
+            ))
         if floor == 0:
             west_holes.extend(frame_hole(13, y0, DOOR_HALF, DOOR_SPRING, DOOR_CROWN, 0.0))
             east_holes.extend(frame_hole(YARD_DOOR, y0, DOOR_HALF, DOOR_SPRING, DOOR_CROWN, 0.0))
@@ -2499,6 +2604,403 @@ def write_center(objects):
     print("inn center", center)
 
 
+def _clip_poly(poly, z0, z1, y0, y1):
+    def lerp(a, b, t):
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+    def clip_edge(pts, inside, cross):
+        if not pts:
+            return []
+        out = []
+        prev = pts[-1]
+        prev_in = inside(prev)
+        for cur in pts:
+            cur_in = inside(cur)
+            if cur_in:
+                if not prev_in:
+                    out.append(cross(prev, cur))
+                out.append(cur)
+            elif prev_in:
+                out.append(cross(prev, cur))
+            prev, prev_in = cur, cur_in
+        return out
+
+    def edge(a, b, value, index):
+        den = b[index] - a[index]
+        t = 0.0 if abs(den) < 1e-9 else (value - a[index]) / den
+        return lerp(a, b, max(0.0, min(1.0, t)))
+
+    pts = poly
+    pts = clip_edge(pts, lambda p: p[0] >= z0 - 1e-6, lambda a, b: edge(a, b, z0, 0))
+    pts = clip_edge(pts, lambda p: p[0] <= z1 + 1e-6, lambda a, b: edge(a, b, z1, 0))
+    pts = clip_edge(pts, lambda p: p[1] >= y0 - 1e-6, lambda a, b: edge(a, b, y0, 1))
+    pts = clip_edge(pts, lambda p: p[1] <= y1 + 1e-6, lambda a, b: edge(a, b, y1, 1))
+    return pts
+
+
+def _poly_area(pts):
+    area = 0.0
+    for index in range(len(pts)):
+        z0, y0 = pts[index]
+        z1, y1 = pts[(index + 1) % len(pts)]
+        area += z0 * y1 - z1 * y0
+    return abs(area) * 0.5
+
+
+def _shrink(pts, amount):
+    if len(pts) < 3:
+        return pts
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    out = []
+    for z, y in pts:
+        dz, dy = z - cx, y - cy
+        dist = math.hypot(dz, dy)
+        if dist < 1e-6:
+            continue
+        scale = max(0.0, dist - amount) / dist
+        out.append((cx + dz * scale, cy + dy * scale))
+    return out
+
+
+def _pane(bm, x, pts):
+    if len(pts) < 3:
+        return
+    orders = []
+    if len(pts) == 3:
+        orders = [pts, list(reversed(pts))]
+    else:
+        for index in range(1, len(pts) - 1):
+            orders.append((pts[0], pts[index], pts[index + 1]))
+            orders.append((pts[index + 1], pts[index], pts[0]))
+    for order in orders:
+        try:
+            bm.faces.new([bm.verts.new((x, -z, y)) for z, y in order])
+        except ValueError:
+            pass
+
+
+def _clip_segment(width, height, hw, hh, k, family):
+    hits = []
+    for z in (0.0, width):
+        y = hh * (z / hw - k) if family == "A" else hh * (k - z / hw)
+        if -1e-5 <= y <= height + 1e-5:
+            hits.append((z, min(height, max(0.0, y))))
+    for y in (0.0, height):
+        z = hw * (k + y / hh) if family == "A" else hw * (k - y / hh)
+        if -1e-5 <= z <= width + 1e-5:
+            hits.append((min(width, max(0.0, z)), y))
+    unique = []
+    for hit in hits:
+        if all(math.hypot(hit[0] - other[0], hit[1] - other[1]) > 0.01 for other in unique):
+            unique.append(hit)
+    if len(unique) < 2:
+        return None
+    unique.sort()
+    return unique[0], unique[-1]
+
+
+def _outside_circle(p, q, center, radius):
+    """Parts of segment pq that stay outside the circle."""
+    cx, cy = center
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    fx, fy = p[0] - cx, p[1] - cy
+    a = dx * dx + dy * dy
+    if a < 1e-8:
+        return []
+    b = 2 * (fx * dx + fy * fy)
+    c = fx * fx + fy * fy - radius * radius
+    disc = b * b - 4 * a * c
+    if disc <= 0:
+        if c > 0:
+            return [(p, q)]
+        return []
+    root = math.sqrt(disc)
+    t0 = max(0.0, min(1.0, (-b - root) / (2 * a)))
+    t1 = max(0.0, min(1.0, (-b + root) / (2 * a)))
+    if t0 > t1:
+        t0, t1 = t1, t0
+
+    def at(t):
+        return (p[0] + dx * t, p[1] + dy * t)
+
+    parts = []
+    if t0 > 0.02:
+        parts.append((p, at(t0)))
+    if t1 < 0.98:
+        parts.append((at(t1), q))
+    if not parts and c > 0:
+        parts.append((p, q))
+    return [(a, b) for a, b in parts if math.hypot(b[0] - a[0], b[1] - a[1]) > 0.025]
+
+
+def _sill_section():
+    """Room nosing is -u. section_beam maps +u toward the street on a +z sweep."""
+    return (
+        (0.11, 0.040),
+        (0.02, 0.040),
+        (-0.04, 0.024),
+        (-0.10, 0.004),
+        (-0.06, -0.020),
+        (0.04, -0.028),
+        (0.11, -0.008),
+    )
+
+
+def _came():
+    w, d = 0.007, 0.009
+    return ((-w, d), (w, d), (w, -d), (-w, -d))
+
+
+QUARRY_COLORS = (
+    ("amber", (0.95, 0.58, 0.14)),
+    ("ruby", (0.70, 0.08, 0.10)),
+    ("emerald", (0.10, 0.46, 0.26)),
+    ("cobalt", (0.12, 0.24, 0.58)),
+    ("gold", (0.86, 0.68, 0.22)),
+    ("cream", (0.93, 0.86, 0.68)),
+)
+
+
+def gallery_dress(timber, iron):
+    """Stained-glass lights on the gallery street wall, and two rugs over the void rail."""
+    meshes = {name: bmesh.new() for name, _color in QUARRY_COLORS}
+    x = GALLERY_GLASS_X
+    z0, z1 = GALLERY_GLASS_Z0, GALLERY_GLASS_Z1
+    y0, y1 = GALLERY_GLASS_Y0, GALLERY_GLASS_Y1
+    count = 8
+    mullion = 0.07
+    light_w = (z1 - z0 - mullion * (count - 1)) / count
+    post = chamfer_section(0.066, 0.16, 0.014)
+    for index in range(count + 1):
+        z = z0 + index * (light_w + mullion)
+        if index == count:
+            z = z1
+        section_beam(timber, (x, z, y0 + 0.02), (x, z, y1 - 0.02), post)
+    section_beam(timber, (x, z0, y0), (x, z1, y0), _sill_section())
+    section_beam(timber, (x, z0, y1), (x, z1, y1), _sill_section())
+    came = _came()
+    roundels = {2, 5}
+
+    def color_of(key):
+        return meshes[QUARRY_COLORS[key % len(QUARRY_COLORS)][0]]
+
+    for light in range(count):
+        z_mull = z0 + light * (light_w + mullion)
+        z_next = z1 if light == count - 1 else z0 + (light + 1) * (light_w + mullion)
+        za, zb = z_mull + 0.02, z_next - 0.02
+        ya, yb = y0 + 0.07, y1 - 0.06
+        width, height = zb - za, yb - ya
+        cols, rows = 3, 8
+        hw, hh = width / cols, height / rows
+        center = (width * 0.5, height * 0.52)
+        roundel = light in roundels
+        radius = 0.26 if roundel else 0.0
+
+        def world(p):
+            return (za + p[0], ya + p[1])
+
+        k0 = math.floor(-height / hh) - 1
+        k1 = math.ceil(width / hw) + 1
+        m1 = math.ceil(width / hw + height / hh) + 1
+        for family, start, stop in (("A", k0, k1), ("B", k0, m1)):
+            for key in range(start, stop + 1):
+                seg = _clip_segment(width, height, hw, hh, key, family)
+                if seg is None:
+                    continue
+                parts = _outside_circle(seg[0], seg[1], center, radius) if roundel else [seg]
+                for a, b in parts:
+                    wa, wb = world(a), world(b)
+                    section_beam(iron, (x, wa[0], wa[1]), (x, wb[0], wb[1]), came)
+        for k in range(k0, k1 + 1):
+            for m in range(k0, m1 + 1):
+                quad = []
+                for dk, dm in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                    kk, mm = k + dk, m + dm
+                    quad.append((hw * (kk + mm) / 2, hh * (mm - kk) / 2))
+                clipped = _clip_poly(quad, 0.0, width, 0.0, height)
+                if _poly_area(clipped) < 0.0035:
+                    continue
+                cz = sum(p[0] for p in clipped) / len(clipped)
+                cy = sum(p[1] for p in clipped) / len(clipped)
+                if roundel and math.hypot(cz - center[0], cy - center[1]) < radius - 0.01:
+                    continue
+                shrunk = _shrink(clipped, 0.008)
+                if _poly_area(shrunk) < 0.002:
+                    continue
+                _pane(color_of(k * 3 + m * 2 + light), x, [world(p) for p in shrunk])
+        if not roundel:
+            continue
+        _roundel(meshes, iron, x, za + center[0], ya + center[1], came)
+
+    extras = []
+    for name, color in QUARRY_COLORS:
+        bm = meshes[name]
+        if not bm.faces:
+            bm.free()
+            continue
+        mat = new_mat(f"bay_quarry_{name}", color, 0.2, 0.0, 0.38, 0.72)
+        if hasattr(mat, "use_backface_culling"):
+            mat.use_backface_culling = False
+        extras.append(mesh_of(f"bay_inn__quarry_{name}", bm, mat, grain=0))
+    extras.extend(_gallery_rugs())
+    return extras
+
+
+def _roundel(meshes, iron, x, zc, yc, came):
+    """A butterbeer mug in a ring of quarries. Geometry, not a pasted picture."""
+
+    def disc(name, radius, z_shift, y_shift, scale_z, scale_y, nx, lift):
+        pts = []
+        for index in range(nx):
+            ang = index * math.tau / nx
+            pts.append((zc + z_shift + math.cos(ang) * radius * scale_z, yc + y_shift + math.sin(ang) * radius * scale_y))
+        _pane(meshes[name], x + lift, pts)
+
+    def ring(r0, r1, nx, names):
+        for index in range(nx):
+            a0 = index * math.tau / nx
+            a1 = (index + 1) * math.tau / nx
+            pts = []
+            for radius, ang in ((r0, a0), (r0, a1), (r1, a1), (r1, a0)):
+                pts.append((zc + math.cos(ang) * radius, yc + math.sin(ang) * radius))
+            _pane(meshes[names[index % len(names)]], x, pts)
+
+    disc("cobalt", 0.172, 0.0, 0.0, 1.0, 1.0, 14, 0.0)
+    ring(0.176, 0.255, 16, ("ruby", "gold"))
+    body = [(-0.078, 0.072), (-0.084, 0.012), (-0.078, -0.034)]
+    for index in range(1, 8):
+        ang = math.pi + index * math.pi / 8
+        body.append((math.cos(ang) * 0.078, -0.034 + math.sin(ang) * 0.062))
+    body.extend(((0.078, -0.034), (0.084, 0.012), (0.078, 0.072)))
+    _pane(meshes["amber"], x + 0.004, [(zc + dz, yc + dy) for dz, dy in body])
+    _pane(meshes["gold"], x + 0.006, [
+        (zc - 0.080, yc + 0.052),
+        (zc + 0.080, yc + 0.052),
+        (zc + 0.082, yc + 0.078),
+        (zc - 0.082, yc + 0.078),
+    ])
+    disc("cream", 0.100, 0.0, 0.100, 1.05, 0.40, 12, 0.008)
+    handle = []
+    for index in range(7):
+        ang = -1.15 + index * 2.3 / 6
+        handle.append((0.070 + (math.cos(ang) - 0.41) * 0.11, math.sin(ang) * 0.068))
+    for a, b in zip(handle, handle[1:]):
+        section_beam(iron, (x + 0.006, zc + a[0], yc + a[1]), (x + 0.006, zc + b[0], yc + b[1]), came)
+    for step in range(18):
+        a0 = step * math.tau / 18
+        a1 = (step + 1) * math.tau / 18
+        section_beam(
+            iron,
+            (x, zc + math.cos(a0) * 0.255, yc + math.sin(a0) * 0.255),
+            (x, zc + math.cos(a1) * 0.255, yc + math.sin(a1) * 0.255),
+            came,
+        )
+
+
+def _rug_prism(bm, corners, thick=0.014):
+    def blender(p):
+        return mathutils.Vector((p[0], -p[1], p[2]))
+
+    va, vb, vc, vd = (blender(p) for p in corners)
+    normal = (vb - va).cross(vd - va)
+    if normal.length < 1e-8:
+        return
+    normal.normalize()
+    normal *= thick
+    front = [bm.verts.new(p) for p in (va, vb, vc, vd)]
+    back = [bm.verts.new(p - normal) for p in (va, vb, vc, vd)]
+    try:
+        bm.faces.new(front)
+        bm.faces.new(tuple(reversed(back)))
+        for index in range(4):
+            nxt = (index + 1) % 4
+            bm.faces.new((front[index], back[index], back[nxt], front[nxt]))
+    except ValueError:
+        pass
+
+
+def _gallery_rugs():
+    """Two cloths over the gallery's west void rail, the long tail hanging into the taproom."""
+    field_mats = {
+        "crimson": new_mat("bay_rug_crimson", (0.50, 0.12, 0.10), 0.86),
+        "moss": new_mat("bay_rug_moss", (0.22, 0.34, 0.22), 0.88),
+    }
+    border_mats = {
+        "crimson": new_mat("bay_rug_gold", (0.62, 0.46, 0.16), 0.8),
+        "moss": new_mat("bay_rug_cream", (0.76, 0.68, 0.48), 0.84),
+    }
+    fields = {name: bmesh.new() for name in field_mats}
+    borders = {name: bmesh.new() for name in border_mats}
+    rail_x = 12.2
+    rail_top = LOFT + 0.93
+    # across is +x, into the void. Keys are (across, dy).
+    keys = (
+        (-0.46, -0.90),
+        (-0.24, -0.86),
+        (-0.10, -0.32),
+        (-0.03, -0.04),
+        (0.00, 0.04),
+        (0.06, 0.01),
+        (0.10, -0.28),
+        (0.14, -0.70),
+        (0.11, -1.05),
+        (0.18, -1.32),
+    )
+
+    def sample(v, hang):
+        scaled = [(across, dy * hang) for across, dy in keys]
+        pos = v * (len(scaled) - 1)
+        index = min(int(pos), len(scaled) - 2)
+        t = pos - index
+        a, b = scaled[index], scaled[index + 1]
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+    def lay(name, z0, z1, hang):
+        along = 12
+        drop = 18
+        grid = []
+        for i in range(along):
+            u = i / (along - 1)
+            z = z0 + (z1 - z0) * u
+            row = []
+            for j in range(drop):
+                v = j / (drop - 1)
+                across, dy = sample(v, hang)
+                sway = math.sin(u * math.pi) * (0.02 + 0.05 * v)
+                fold = math.sin((u * 2 + v) * math.pi) * 0.018 * math.sin(v * math.pi)
+                row.append((rail_x + across + sway, z + fold, rail_top + dy))
+            grid.append(row)
+        for i in range(along - 1):
+            for j in range(drop - 1):
+                corners = (grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1])
+                edge = i == 0 or i == along - 2 or j >= drop - 3
+                _rug_prism(borders[name] if edge else fields[name], corners)
+        hem = grid[0][-1][2]
+        for i in range(1, along - 1, 2):
+            x, z, y = grid[i][-1]
+            lathe(borders[name], x, z, _stations(y - 0.09, hem, (
+                (0.00, 0.012),
+                (0.35, 0.016),
+                (0.7, 0.010),
+                (1.00, 0.004),
+            )))
+
+    lay("crimson", 12.55, 13.45, 1.0)
+    lay("moss", 14.05, 14.85, 1.08)
+    extras = []
+    for name in field_mats:
+        if fields[name].faces:
+            extras.append(mesh_of(f"bay_inn__rug_{name}", fields[name], field_mats[name], grain=0.05, seed=21))
+        else:
+            fields[name].free()
+        if borders[name].faces:
+            extras.append(mesh_of(f"bay_inn__rug_{name}_edge", borders[name], border_mats[name], grain=0.04, seed=22))
+        else:
+            borders[name].free()
+    return extras
+
+
 def build_inn_assembly():
     render_isolates()
     plaster_m = bpy.data.materials["bay_lime"]
@@ -2531,6 +3033,7 @@ def build_inn_assembly():
     entrance(timber, letters, roof_bm, brass, iron, plaster, glass, flame)
     teal = bmesh.new()
     taproom_wash(teal, timber)
+    extras = gallery_dress(timber, iron)
     frontage({
         "bay_oak": timber,
         "bay_timber": timber,
@@ -2557,6 +3060,7 @@ def build_inn_assembly():
         mesh_of("bay_inn__teal", teal, plaster_m, grain=0.02, seed=12),
         hearth,
     ]
+    parts.extend(extras)
     if flame.faces:
         parts.append(mesh_of("bay_inn__flame", flame, bpy.data.materials["bay_flame"], grain=0.0, seed=13))
     else:
