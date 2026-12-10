@@ -86,28 +86,19 @@ test('the inn camera stays out of the walls on both doglegs', () => {
   }
 })
 
-test('the inn shell is one mesh and the service wall is the north room', () => {
+test('the inn graybox keeps the service wall and the north window', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
-  const shells = INSTANCES.filter((item) => item.asset === 'bay_inn')
-  assert.equal(shells.length, 1)
+  assert.equal(INSTANCES.filter((item) => item.asset === 'bay_inn').length, 0)
   assert.equal(inn.floors, 3)
-  const boards = INSTANCES.filter((item) => item.asset === 'plank' && Math.abs(item.x - 16.62) < 0.35 && Math.abs(item.z - 7.76) < 0.4)
-  assert.equal(boards.length, 0)
-  assert.equal(shotBlocked(14, 9.02, inn.y + 1.2), true, 'service wall')
+  assert.equal(shotBlocked(14, 9.35, inn.y + 1.2), true, 'service wall')
   assert.equal(shotBlocked(18, 6.2, inn.y + 1.65), false, 'north window')
 })
 
 test('the inn counter leaves a staff aisle and the passage stays open', () => {
-  const bar = INSTANCES.find((item) => item.asset === 'bay_longbar')
-  assert.ok(bar, 'counter')
-  const back = bar.z - bar.sz / 2
-  const wallSouth = 9.02 + 0.203
-  const aisle = back - wallSouth
-  assert.ok(aisle > 1.0 && aisle < 1.45, `staff space ${aisle.toFixed(2)}`)
-  assert.ok(bar.x - bar.sx / 2 > 11.4, 'bar stays east of the stair apron')
-  assert.equal(shotBlocked(12.6, wallSouth + 0.5, 3.4), false)
-  assert.equal(shotBlocked(bar.x, bar.z, 3.1), true)
-  assert.equal(shotBlocked(14, 13, 3.4), false)
+  const inn = BUILDINGS.find((item) => item.id === 'inn')!
+  assert.equal(shotBlocked(13.2, 10.85, inn.y + 0.6), true, 'bar')
+  assert.equal(shotBlocked(13.2, 10.05, inn.y + 0.8), false, 'aisle')
+  assert.equal(shotBlocked(14, 13, inn.y + 1.2), false, 'lane')
 })
 
 test('sandbox starts at the inn door and the fight lane stops at the hearth', () => {

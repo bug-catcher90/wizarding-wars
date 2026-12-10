@@ -86,50 +86,49 @@ test('the keeper reaches the service room from the counter without the fight lan
   assert.ok(entered.player.z < door.hz - 0.3, `service door ${leaf?.angle.toFixed(2)} stopped at ${entered.player.x.toFixed(2)},${entered.player.z.toFixed(2)}`)
 })
 
-test('the gallery rail stops a body and a chest shot crosses the void', () => {
+test('the gallery rail stops a body and a chest shot crosses the well', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
   const gallery = inn.y + inn.storey
   assert.ok(Math.abs(gallery - 5.475) < 0.02)
-  assert.equal(sweepBlocked(11.4, gallery + 1.3, 13.7, 19.2, gallery + 1.3, 13.7), null, 'chest shot across the void')
-  assert.equal(shotBlocked(15.2, 13.7, gallery + 0.2), false, 'no floor in the void')
+  assert.equal(sweepBlocked(10.4, gallery + 1.3, 14.5, 14.6, gallery + 1.3, 14.5), null, 'chest shot across the well')
+  assert.equal(shotBlocked(13.3, 14.5, gallery + 0.2), false, 'no floor in the well')
   const engine = sandbox()
-  place(engine, 11.05, 13.7, gallery + 0.02, Math.PI / 2)
+  place(engine, 10.4, 14.5, gallery + 0.02, Math.PI / 2)
   hold(engine, 'KeyW', 80)
-  assert.ok(engine.player.x < 12.55, `body crossed the gallery rail at ${engine.player.x.toFixed(2)}`)
-  assert.ok(engine.player.airY > gallery - 0.2, `fell through the void to ${engine.player.airY.toFixed(2)}`)
+  assert.ok(engine.player.x < 11.85, `body crossed the gallery rail at ${engine.player.x.toFixed(2)}`)
+  assert.ok(engine.player.airY > gallery - 0.2, `fell through the well to ${engine.player.airY.toFixed(2)}`)
 })
 
-test('the attic landing has headroom, a rail, and a shut door with nothing behind it', () => {
+test('the attic landing is floored north of the well and the well runs to the south wall', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
   const attic = inn.y + 2 * inn.storey
   assert.ok(Math.abs(attic - 8.6) < 0.02)
-  const door = DOOR_SPECS.find((item) => item.id === 'inn:attic:2')
-  assert.ok(door, 'attic door')
-  const stood = standOn(11.2, 10.5, attic + 0.4)
-  assert.ok(Math.abs(stood - attic) < 0.2, `attic landing ${stood.toFixed(2)}`)
-  assert.ok(headClearance(11.2, 10.5, BALANCE.body.radius, stood) >= 2.2, 'attic headroom')
-  assert.equal(sweepBlocked(11.5, attic + 1.3, 13.7, 19.0, attic + 1.3, 13.7), null, 'chest shot across the attic void')
+  const stood = standOn(13.6, 8.2, attic + 0.4)
+  assert.ok(Math.abs(stood - attic) < 0.2, `landing ${stood.toFixed(2)}`)
+  assert.ok(headClearance(13.6, 8.2, BALANCE.body.radius, stood) >= 2.2, 'attic headroom')
+  const southOfWell = standOn(13.3, 18.2, attic + 0.4)
+  assert.ok(southOfWell < attic - 1, `floor south of the well at ${southOfWell.toFixed(2)}`)
+  assert.equal(sweepBlocked(10.4, attic + 1.3, 14.5, 14.6, attic + 1.3, 14.5), null, 'chest shot across the attic well')
   const rail = sandbox()
-  place(rail, 11.05, 13.7, attic + 0.02, Math.PI / 2)
+  place(rail, 10.4, 14.5, attic + 0.02, Math.PI / 2)
   hold(rail, 'KeyW', 80)
-  assert.ok(rail.player.x < 12.55, `body crossed the attic rail at ${rail.player.x.toFixed(2)}`)
+  assert.ok(rail.player.x < 11.85, `body crossed the attic rail at ${rail.player.x.toFixed(2)}`)
   assert.ok(rail.player.airY > attic - 0.25, `fell from the attic to ${rail.player.airY.toFixed(2)}`)
+  assert.equal(shotBlocked(18.4, 6.55, attic + 1.2), true, 'shut door on the north room')
   const stopped = sandbox()
-  place(stopped, 10.8, 10.45, attic + 0.02, 0)
+  place(stopped, 18.4, 8.2, attic + 0.02, Math.PI)
   hold(stopped, 'KeyW', 90)
-  assert.ok(stopped.player.z < 11.2, `walked past the attic door to ${stopped.player.z.toFixed(2)}`)
-  assert.equal(shotBlocked(10.8, 11.2, attic + 1.2), true, 'solid behind the attic door')
-  assert.equal(shotBlocked(11.3, 11.22, attic + 1.2), true, 'the door opens onto a wall')
+  assert.ok(stopped.player.z > 6.7, `walked through the shut door to ${stopped.player.z.toFixed(2)}`)
 })
 
-test('the hatch passes a shot and stops a body', () => {
+test('the service wall stops a body beside the door', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
-  assert.equal(sweepBlocked(13.0, inn.y + 1.35, 10.3, 13.0, inn.y + 1.35, 8.1), null)
-  assert.ok(sweepBlocked(13.0, inn.y + 0.45, 10.3, 13.0, inn.y + 0.45, 8.1))
+  assert.equal(shotBlocked(14.2, 9.35, inn.y + 1.2), true, 'service wall')
+  assert.equal(shotBlocked(13.1, 9.35, inn.y + 1.2), true, 'shut service door')
   const engine = sandbox()
-  place(engine, 13.0, 10.4, inn.y + 0.02, Math.PI)
+  place(engine, 14.2, 10.15, inn.y + 0.02, Math.PI)
   hold(engine, 'KeyW', 90)
-  assert.ok(engine.player.z > 8.95, `body crossed the hatch to ${engine.player.z.toFixed(2)}`)
+  assert.ok(engine.player.z > 9.5, `body crossed the service wall to ${engine.player.z.toFixed(2)}`)
 })
 
 test('the privy door opens off the road and off the inn', () => {

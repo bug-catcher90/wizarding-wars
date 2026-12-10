@@ -7,7 +7,6 @@ import { Euler, Quaternion, Vector3 } from 'three'
 import type { Collider, LootSpot } from './map'
 import { bindTerrain, bindWorld, shotBlocked } from './map'
 import { BAY as BAY_MESH } from './bayManifest'
-import { INN_SHELL } from './innAssembly'
 import { DRESS } from './dressManifest'
 import { KIT } from './kitManifest'
 import type { DoorSpec } from '../game/doors'
@@ -990,7 +989,7 @@ function dogleg(well: StairWell, base: number, building: string, opts?: { mouthR
     if (xb - xa < 0.05 || zb - za < 0.05) return
     solid((xa + xb) / 2, (za + zb) / 2, xb - xa, zb - za, top - 0.16, top, { stair: true })
   }
-  const showMesh = building !== 'inn'
+  const showMesh = true
   const stepMesh = (x: number, top: number, z: number, w: number, d: number) => {
     if (!showMesh) return
     place('plank', x, top - board / 2, z, w, board, d, {}, 'none')
@@ -1188,6 +1187,21 @@ function subtractHole(rect: { x0: number; z0: number; x1: number; z1: number }, 
   return out
 }
 
+function paintFloor(x0: number, z0: number, x1: number, z1: number, top: number, holes: Hole[]) {
+  for (const rect of clippedRects(x0, z0, x1, z1, holes)) {
+    PROPS.push({
+      k: 'plaster',
+      x: (rect.x0 + rect.x1) / 2,
+      y: top - 0.05,
+      z: (rect.z0 + rect.z1) / 2,
+      sx: rect.x1 - rect.x0,
+      sy: 0.08,
+      sz: rect.z1 - rect.z0,
+      draw: true,
+    })
+  }
+}
+
 function floorSolids(x0: number, z0: number, x1: number, z1: number, top: number, holes: Hole[]) {
   for (const rect of clippedRects(x0, z0, x1, z1, holes)) {
     const w = rect.x1 - rect.x0
@@ -1301,20 +1315,23 @@ function house(
   if (id !== 'inn') placeCorners(b, wallK, blocks, openUpper)
   if (!open) {
     // The inn well is the north-west corner. A second dogleg in that shaft reaches the attic.
-    // The gallery void is open on every floor above the taproom, including the attic.
+    // The taproom well runs to the south wall on both upper floors. The doglegs stay in the north-west shaft.
+    const innWell: Hole = { cx: 13.3, cz: 16.2, hw: 1.7, hd: 3.8 }
     const holes: Hole[] =
       id === 'inn'
         ? [
             dogleg(wellAgainst({ x0, z0, x1, z1 }, 'w', 'n'), y, id, { mouthRail: false }),
             dogleg(wellAgainst({ x0, z0, x1, z1 }, 'w', 'n'), y + STOREY, id),
-            { cx: 15.2, cz: 13.7, hw: 3, hd: 2.5 },
+            { cx: 9.9, cz: 10.9, hw: 1.6, hd: 0.45 },
+            innWell,
           ]
         : stairs.map((stair) => dogleg(stair, y, id))
-    if (id !== 'inn') layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
+    if (id === 'inn') layFloor(x0, z0, x1, z1, y + 0.02, [])
+    else layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
     floorSolids(x0, z0, x1, z1, y + 0.02, [])
     for (let level = 1; level < floors; level++) {
       const top = y + level * STOREY
-      if (id !== 'inn') layFloor(x0, z0, x1, z1, top, holes)
+      layFloor(x0, z0, x1, z1, top, holes)
       floorSolids(x0, z0, x1, z1, top, holes)
     }
     if (id === 'inn') {
@@ -1322,8 +1339,7 @@ function house(
       const w = Math.round(x1 - x0)
       const d = Math.round(z1 - z0)
       solid((x0 + x1) / 2, (z0 + z1) / 2, w - THICK * 2, d - THICK * 2, wallTop - 0.18, wallTop + 0.04)
-      const shell = sized('bay_inn')
-      if (shell) place('bay_inn', INN_SHELL.x, INN_SHELL.y, INN_SHELL.z, shell[0], shell[1], shell[2], {}, 'none')
+      paintFloor(x0, z0, x1, z1, wallTop, [])
     } else placeRoof(b)
   }
   return b
@@ -1488,331 +1504,144 @@ function scaled(asset: string, x: number, y: number, z: number, scale: number, y
   place(asset, x, y + (size[1] * scale) / 2, z, size[0] * scale, size[1] * scale, size[2] * scale, { ry: yaw }, 'none')
 }
 
+function cutRuns(a0: number, a1: number, gaps: Array<[number, number]>) {
+  const spans: Array<[number, number]> = []
+  let cursor = Math.min(a0, a1)
+  const end = Math.max(a0, a1)
+  const ordered = gaps
+    .map(([g0, g1]) => [Math.min(g0, g1), Math.max(g0, g1)] as [number, number])
+    .filter(([g0, g1]) => g1 > cursor && g0 < end)
+    .sort((left, right) => left[0] - right[0])
+  for (const [g0, g1] of ordered) {
+    const left = Math.max(cursor, Math.min(g0, end))
+    if (left - cursor > 0.08) spans.push([cursor, left])
+    cursor = Math.max(cursor, Math.min(g1, end))
+  }
+  if (end - cursor > 0.08) spans.push([cursor, end])
+  return spans
+}
+
+/** Untextured partition. Gaps are doorways: open to 2.15 m, solid above. */
+function grayWall(
+  axis: 'x' | 'z',
+  fixed: number,
+  a0: number,
+  a1: number,
+  base: number,
+  top: number,
+  gaps: Array<[number, number]> = [],
+  collide = true,
+) {
+  const thick = 0.22
+  const head = base + 2.15
+  const put = (mid: number, len: number, y0: number, y1: number) => {
+    if (y1 - y0 < 0.08 || len < 0.08) return
+    const y = (y0 + y1) / 2
+    const sy = y1 - y0
+    if (axis === 'x') PROPS.push({ k: 'plaster', x: mid, y, z: fixed, sx: len, sy, sz: thick, draw: true })
+    else PROPS.push({ k: 'plaster', x: fixed, y, z: mid, sx: thick, sy, sz: len, draw: true })
+    if (!collide) return
+    if (axis === 'x') solid(mid, fixed, len, thick, y0, y1)
+    else solid(fixed, mid, thick, len, y0, y1)
+  }
+  for (const [s0, s1] of cutRuns(a0, a1, gaps)) put((s0 + s1) / 2, s1 - s0, base, top)
+  if (top <= head) return
+  for (const [g0, g1] of gaps) {
+    const lo = Math.max(Math.min(a0, a1), Math.min(g0, g1))
+    const hi = Math.min(Math.max(a0, a1), Math.max(g0, g1))
+    if (hi - lo < 0.2) continue
+    put((lo + hi) / 2, hi - lo, head, top)
+  }
+}
+
+function shellStorey(
+  axis: 'x' | 'z',
+  fixed: number,
+  a0: number,
+  a1: number,
+  base: number,
+  storey: number,
+  floors: number,
+  doors: number[],
+  windows: number[],
+) {
+  for (let floor = 0; floor < floors; floor++) {
+    const bottom = base + floor * storey
+    const top = bottom + storey
+    const doorGaps = floor === 0 ? doors.map((at) => [at - 0.72, at + 0.72] as [number, number]) : []
+    const winGaps = windows.map((at) => [at - 0.62, at + 0.62] as [number, number])
+    grayWall(axis, fixed, a0, a1, bottom, top, [...doorGaps, ...winGaps], false)
+    for (const at of windows) grayWall(axis, fixed, at - 0.62, at + 0.62, bottom, bottom + 0.95, [], false)
+  }
+}
+
+function wellRail(floorY: number, x0: number, z0: number, x1: number, z1: number) {
+  const top = floorY + 0.9
+  const t = 0.08
+  const y = (floorY + top) / 2
+  const sy = top - floorY
+  const mark = (x: number, z: number, w: number, d: number) => {
+    PROPS.push({ k: 'timber', x, y, z, sx: w, sy, sz: d, draw: true })
+    solid(x, z, w, d, floorY + 0.02, top)
+  }
+  mark((x0 + x1) / 2, z0, x1 - x0, t)
+  mark(x0, (z0 + z1) / 2, t, z1 - z0)
+  mark(x1, (z0 + z1) / 2, t, z1 - z0)
+}
+
 /**
- * Three-floor shell. The service room is north of the bar and east of the stair.
- * The gallery is an open well. The attic landing ends at a shut door. The privy is in the east yard.
+ * Plan B as a gray box. Ground is the taproom, the hearth room, and the side room.
+ * Gallery and attic are rooms around a well that runs to the south wall.
+ * The dressed inn mesh stays out until a later gate.
  */
 function furnishInn(b: Building, y: number, up: number) {
-  const east = b.x1 - THICK
-  const west = b.x0 + THICK
-  const south = b.z1 - THICK
-  const north = b.z0 + THICK
   const gallery = up
   const attic = y + 2 * b.storey
   const ceil = y + b.floors * b.storey
-  const wallZ = 9.02
-  const wallSouth = wallZ + THICK / 2
-  const barSize = sized('bay_longbar') ?? [5.4, 1.043, 0.86]
-  const barWest = 11.55
-  const barX = barWest + barSize[0] / 2
-  const barNorth = wallSouth + 1.22
-  const barZ = barNorth + barSize[2] / 2
-  const top = y + barSize[1]
+  const west = b.x0 + THICK
+  const east = b.x1 - THICK
+  const north = b.z0 + THICK
+  const south = b.z1 - THICK
 
-  const lampAt = (x: number, ly: number, z: number, color: string, intensity: number, distance: number) =>
-    glow(x, ly, z, { color, intensity, distance })
-  const groundTop = up - 0.06
-  // Service wall east of the stair. One door from the aisle, and a hatch that a chest shot clears.
-  const service0 = 11.48
-  const service1 = 18.0
-  const hatch0 = 12.55
-  const hatch1 = 13.45
-  const door0 = 15.05
-  const door1 = 16.25
-  spanSolid(service0, hatch0, wallZ, y, groundTop, 'x')
-  spanSolid(hatch1, door0, wallZ, y, groundTop, 'x')
-  spanSolid(door1, service1, wallZ, y, groundTop, 'x')
-  spanSolid(hatch0, hatch1, wallZ, y, y + 1.02, 'x')
-  spanSolid(hatch0, hatch1, wallZ, y + 1.72, groundTop, 'x')
-  leafDoor('inn:service:0', 0, door0, door1, wallZ, y, up, 1, false)
-  const hatch = (hatch0 + hatch1) / 2
-  place('plank', hatch, y + 1.0, wallZ, 0.92, 0.08, 0.42, {}, 'none')
-  place('plank', hatch, y + 1.78, wallZ, 0.92, 0.1, 0.42, {}, 'none')
-  place('post', 13.08, y + 1.55, wallZ, 0.1, 3.05, 0.12, {}, 'none')
-  place('post', 13.94, y + 1.55, wallZ, 0.1, 3.05, 0.12, {}, 'none')
-  place('plank', hatch, y + 1.04, wallZ + 0.34, 0.78, 0.05, 0.26, {}, 'none')
+  shellStorey('z', b.x0 + THICK / 2, b.z0, b.z1, y, b.storey, b.floors, [13], [8, 17])
+  shellStorey('z', b.x1 - THICK / 2, b.z0, b.z1, y, b.storey, b.floors, [17.6], [])
+  shellStorey('x', b.z0 + THICK / 2, b.x0, b.x1, y, b.storey, b.floors, [], [12, 18])
+  shellStorey('x', b.z1 - THICK / 2, b.x0, b.x1, y, b.storey, b.floors, [], [12, 18])
 
-  prop('bay_longbar', barX, y, barZ, 0, false)
-  solid(barX, barZ, barSize[0] * 0.98, barSize[2] * 0.9, y, y + barSize[1] * 0.94)
-  const ret = sized('bay_return') ?? [0.7, 1.015, 0.79]
-  const retX = barX - barSize[0] / 2 + ret[0] / 2
-  const retZ = barZ + barSize[2] / 2 + ret[2] / 2 - 0.06
-  prop('bay_return', retX, y, retZ, 0, false)
-  solid(retX, retZ, ret[0] * 0.92, ret[2] * 0.88, y, y + ret[1] * 0.92)
-  const cask = sized('bay_cask') ?? [0.513, 0.66, 0.513]
-  // Standing kegs under the nosing. Their solids stay inside the bar, off the aisle.
-  for (const cx of [barX - 1.35, barX + 0.35]) {
-    prop('bay_cask', cx, y, barNorth + cask[0] / 2 - 0.02, 0.4, true)
-  }
-  // Lying keg, still under the counter. rz seats the bilge on the floor and the axis along the bar.
-  place('bay_cask', barX + 1.35, y + cask[0] / 2, barNorth + cask[0] / 2 + 0.02, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
-  prop('bay_ledger_open', barX - 2.15, top, barZ + 0.08, 0.2)
-  prop('bay_key', barX - 2.35, top, barZ + 0.22, 0.6)
-  hang('bay_key', west + 0.06, y + 1.55, wallZ + 0.55, Math.PI / 2)
-  prop('bay_pitcher', barX - 1.7, top, barZ + 0.1, 0.4)
-  prop('bay_towel', barX + 0.95, top + 0.02, barZ - 0.08, 0.8)
-  for (let i = 0; i < 5; i++) prop('bay_tankard', barX - 0.55 + i * 0.32, top, barZ + 0.22, 0.25 * i)
-  prop('bay_bottle_tall', barX + 1.15, top, barZ + 0.02, 0.4)
-  prop('bay_bottle_mid', barX + 1.38, top, barZ + 0.16, 1.1)
-  prop('bay_bottle_short', barX + 1.58, top, barZ - 0.02, 0.6)
-  prop('bay_jug', barX + 1.82, top, barZ + 0.08, 0.3)
-  // One standing, one lying, both on the top and inside the counter footprint.
-  prop('bay_cask', barX - 1.35, top, barZ - 0.04, 0.2)
-  place('bay_cask', barX + 2.15, top + cask[0] / 2, barZ - 0.02, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
-  // East end, customer side. North of the fight lane, east of the stools.
-  prop('bay_cask', 17.15, y, 11.32, 0.5)
-  place('bay_cask', 17.22, y + cask[0] / 2, 11.82, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
-  for (const [sx, sz] of [[-1.3, 0.34], [0.2, 0.36], [1.5, 0.32]] as const) {
-    prop('stool', barX + sx, y, barZ + barSize[2] / 2 + sz, 0.2)
-  }
-  const backbar = sized('bay_backbar')
-  if (backbar) {
-    // Service side of the partition, centred on the hatch, clear of the door and the stair well.
-    // The south face stops north of the hatch shot, which ends at z 8.1.
-    const bx = 13.2
-    const bw = 3.15
-    const southFace = 7.9
-    const bz = southFace - backbar[2] / 2
-    place('bay_backbar', bx, y + backbar[1] / 2, bz, bw, backbar[1], backbar[2], {}, 'none')
-    solid(bx, bz, bw * 0.96, backbar[2] * 0.92, y, y + Math.min(backbar[1], 2.55))
-    const shelfZ = bz + backbar[2] / 2 - 0.05
-    const bottleKinds = ['bay_bottle_tall', 'bay_bottle_mid', 'bay_bottle_short'] as const
-    const lineBottles = (x: number, sy: number, z: number, n: number, span: number) => {
-      for (let i = 0; i < n; i++) {
-        const t = n === 1 ? 0.5 : i / (n - 1)
-        const o = -span / 2 + t * span
-        prop(bottleKinds[i % 3], x + o, sy, z, i * 0.35)
-      }
-    }
-    lineBottles(bx, y + 2.4, shelfZ, 8, 2.4)
-    lineBottles(bx + 0.1, y + 1.88, shelfZ, 7, 2.2)
-    lineBottles(bx - 0.05, y + 1.35, shelfZ, 6, 2.1)
-    prop('bay_jug', bx - 1.25, y + 1.88, shelfZ, 0.3)
-    prop('bay_pitcher', bx - 0.85, y + 1.88, shelfZ, 0.5)
-    prop('bay_jug', bx + 1.2, y + 2.4, shelfZ, 0.4)
-    prop('bay_tankard', bx + 0.15, y + 1.35, shelfZ, 0.2)
-    prop('bay_tankard', bx + 0.42, y + 1.35, shelfZ, 1.0)
-    prop('bay_bowl', bx + 1.15, y + 1.35, shelfZ, 0.4)
-    prop('bay_pitcher', bx - 0.15, y + 1.35, shelfZ, 0.2)
-    // Standing and lying kegs in front of the dresser, beside the hatch, not in the shot's last centimetre.
-    prop('bay_cask', 12.35, y, 8.42, 0.4)
-    place('bay_cask', 14.2, y + cask[0] / 2, 8.42, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
-  }
-  // Taproom face of the two piers. Shelves stay off the hatch and the door, and out of the aisle walk.
-  const pierShelf = sized('bay_shelf')
-  if (pierShelf) {
-    const lip = wallSouth + pierShelf[2] * 0.35
-    for (const px of [14.22, 17.05]) {
-      place('bay_shelf', px, y + 1.49, wallSouth + 0.02, pierShelf[0], pierShelf[1], pierShelf[2], {}, 'none')
-      const kinds = ['bay_bottle_tall', 'bay_bottle_mid', 'bay_bottle_short', 'bay_bottle_mid'] as const
-      for (let i = 0; i < kinds.length; i++) prop(kinds[i], px - 0.36 + i * 0.24, y + 1.13, lip, i * 0.45)
-      prop('bay_tankard', px - 0.2, y + 1.37, lip, 0.3)
-      prop('bay_tankard', px + 0.08, y + 1.37, lip, 0.9)
-      prop('bay_tankard', px + 0.32, y + 1.37, lip, 0.15)
-    }
-  }
-  prop('bay_bottle_mid', 12.72, y + 1.06, wallZ + 0.3, 0.2)
-  prop('bay_bottle_tall', 13.02, y + 1.06, wallZ + 0.32, 0.6)
-  prop('bay_bottle_short', 13.28, y + 1.06, wallZ + 0.28, 1.0)
-  prop('bay_tankard', 12.86, y + 1.06, wallZ + 0.38, 0.4)
-  const taper = sized('bay_taper')
-  if (taper) {
-    prop('bay_taper', barX - 2.05, top, barZ + 0.04, 0.3)
-    place('bay_taper', barX - 1.58, top + (taper[1] * 0.78) / 2, barZ - 0.06, taper[0] * 0.9, taper[1] * 0.78, taper[2] * 0.9, { ry: 0.6 }, 'none')
-    lampAt(barX - 1.82, top + 0.21, barZ, '#ffc27a', 2.8, 4.2)
-  }
-  // Rakes the customer face so the recessed panels read. North of the combat lane.
-  lampAt(barX, y + 0.62, barZ + 0.95, '#ffc27a', 4.5, 3.6)
-  glow(7.2, y + 1.85, 8.0, { color: '#d7c4a4', intensity: 2.2, distance: 5 })
-  glow(7.2, y + 1.85, 17.0, { color: '#d7c4a4', intensity: 2.2, distance: 5 })
-  const wheel = sized('bay_chandelier')
-  if (wheel) {
-    for (const [wx, wz] of [[12.2, 11.55], [16.6, 16.4]] as const) {
-      place('bay_chandelier', wx, y + 2.13 + wheel[1] / 2, wz, wheel[0], wheel[1], wheel[2], {}, 'none')
-      lampAt(wx, y + 2.13 + wheel[1] * 0.45, wz, '#ffb060', 6, 8)
-    }
-  }
-  // Under the south beams, above a standing head, so the sag is not a black ceiling.
-  lampAt(15.1, y + 2.35, 17.4, '#ffb060', 5, 6.5)
-  table(12.0, y, 6.95, 1.35, 0.62)
-  prop('bay_board', 12.15, y + TABLE_TOP, 6.7, 0.2)
-  prop('bay_jug', 12.7, y + TABLE_TOP, 6.83, 0.5)
-  prop('bread', 12.45, y + TABLE_TOP, 6.9, 0.3)
-  hang('herb_bundle', 12.35, y + 2.15, north + 0.08, 0.2)
-  prop('bay_tub', 15.85, y, 6.9, 0.4, true)
-  prop('bay_cask', 16.05, y, 7.3, 0.5, true)
-  hang('bay_towel', 16.7, y + 1.45, 6.85, 0.4)
-  prop('bay_larder', 14.55, y, 7.1, 0, true)
-  const rack = sized('bay_rack')
-  if (rack) place('bay_rack', 15.55, y + 1.35, north + rack[2] / 2, rack[0], rack[1], rack[2], {}, 'none')
-  const trestleTop = y + (sized('bay_trestle')?.[1] ?? 0.76)
-  prop('bay_trestle', 9.8, y, 17.85, 0, false)
-  solid(9.8, 17.85, 2.35, 0.72, y, y + 0.74)
-  prop('bay_chair', 11.45, y, 17.85, -Math.PI / 2, true)
-  prop('bay_runner', 9.8, trestleTop, 17.85, 0.05)
-  prop('bay_board', 9.4, trestleTop, 17.9, 0.3)
-  prop('bread', 9.7, trestleTop, 17.75, 0.2)
-  prop('bay_bowl', 10.2, trestleTop, 17.8, 0.4)
-  prop('bay_spill', 10.4, y, 17.2)
-  const supperTop = y + (sized('bay_suppers')?.[1] ?? 0.74)
-  prop('bay_suppers', 18.7, y, 18.0, 0, true)
-  prop('bay_chair', 18.7, y, 17.2, Math.PI, true)
-  prop('bay_chair', 17.95, y, 18.0, Math.PI / 2, true)
-  prop('bay_tankard', 18.55, supperTop, 18.05, 0.4)
-  prop('bay_settle', 8.66, y, 15.15, Math.PI / 2, true)
-  // Beside the hearth mouth. A settle on x 15.15 sat across the fire.
-  prop('bay_settle', 13.05, y, 18.45, Math.PI, true)
-  const supperTop2 = y + (sized('bay_suppers')?.[1] ?? 0.74)
-  prop('bay_suppers', 11.05, y, 15.2, 0, true)
-  prop('bay_chair', 11.05, y, 14.34, Math.PI, true)
-  prop('bay_chair', 11.9, y, 15.2, -Math.PI / 2, true)
-  prop('bay_chair', 11.05, y, 16.06, 0, true)
-  prop('bay_tankard', 11.0, supperTop2, 15.15, 0.3)
-  prop('bay_bowl', 11.2, supperTop2, 15.28, 0.2)
-  // South of the lane, west of the hearth posts, north of the market chest.
-  prop('bay_suppers', 14.15, y, 14.42, 0, true)
-  prop('stool', 14.15, y, 13.95, 0.2)
-  prop('stool', 14.72, y, 14.42, -Math.PI / 2)
-  prop('bay_tankard', 14.0, y + 0.74, 14.38, 0.4)
-  prop('bay_jug', 14.35, y + 0.74, 14.48, 0.2)
-  prop('bay_trestle', 16.3, y, 15.55, 0, false)
-  solid(16.3, 15.55, 2.35, 0.72, y, y + 0.74)
-  prop('bay_bench', 16.3, y, 16.15, 0, true)
-  prop('bay_chair', 14.65, y, 15.55, Math.PI / 2, true)
-  prop('bay_chair', 17.95, y, 15.55, -Math.PI / 2, true)
-  prop('bay_tankard', 16.1, y + 0.74, 15.5, 0.4)
-  prop('bay_board', 16.55, y + 0.74, 15.6, 0.25)
-  prop('bread', 16.35, y + 0.74, 15.55, 0.5)
-  const fallen = sized('bay_bowl')
-  if (fallen) place('bay_bowl', 10.6, y + 0.04, 16.9, fallen[0], fallen[1], fallen[2], { rx: 1.35, ry: 0.4 }, 'none')
-  const cupboardTop = y + (sized('bay_cupboard')?.[1] ?? 0.9)
-  prop('bay_cupboard', 9.4, y, 19.35, Math.PI, true)
-  prop('bay_bowl', 9.15, cupboardTop, 19.35, 0.2)
-  prop('bay_bowl', 9.55, cupboardTop, 19.38, 0.6)
-  prop('bay_cloth', 9.75, cupboardTop, 19.3, 0.3)
-  prop('bay_splinters', 10.2, y, 16.7, 0.4)
-  place('bowl', 10.5, y + 0.12, 16.55, 0.24, 0.08, 0.24, { rx: 1.2, ry: 0.4 }, 'none')
-  // Hearth bay. The mouth is the opening at x 18.2. The breast is the stone on the inner east face.
-  const hearthZ = 13
-  const mouthX = 18.2
-  const postZ0 = 11.85
-  const postZ1 = 14.15
-  solid(mouthX, postZ0, 0.28, 0.28, y, y + 2.7)
-  solid(mouthX, postZ1, 0.28, 0.28, y, y + 2.7)
-  solid(mouthX, hearthZ, 0.22, postZ1 - postZ0 + 0.28, y + 2.55, y + 2.85)
-  const breastX = east - 0.38
-  solid(breastX, hearthZ, 0.72, 1.7, y, y + 1.45)
-  chimney(b, breastX, hearthZ)
-  const hearthFlame = sized('bay_hearthflame')
-  if (hearthFlame) place('bay_hearthflame', breastX - 0.08, y + 0.2 + hearthFlame[1] / 2, hearthZ, hearthFlame[0], hearthFlame[1], hearthFlame[2], { ry: -Math.PI / 2 }, 'none')
-  prop('kettle', 16.45, y + 0.16, 18.55, 0.6)
-  prop('bay_logs', 14.15, y, 18.72, 0.35, true)
-  prop('bay_logs', 16.2, y, 18.72, -0.4, true)
-  prop('rug', 15.15, y + 0.02, 17.55)
-  lampAt(mouthX + 0.9, y + 1.05, hearthZ, '#ff9448', 14, 14)
-  prop('bay_settle', east - 0.45, y, 19.25, -Math.PI / 2, true)
-  prop('bay_boots', east - 1.05, y, 16.55, 0.3)
-  hang('pegs', east - 0.02, y + 1.72, 17.55, -Math.PI / 2)
-  hang('bay_wetcloak', east - 0.04, y + 1.7, 17.55, -Math.PI / 2)
-  prop('bay_bag', east - 0.35, y, 18.35, 0.8)
-  prop('rug', 12.2, y + 0.02, 16.85)
-  hang('bay_portrait', east - 0.05, y + 2.2, 16.45, -Math.PI / 2)
-  hang('bay_river', west + 0.05, y + 2.05, 15.2, Math.PI / 2)
-  hang('bay_bridge', east - 0.05, y + 1.9, 11.2, -Math.PI / 2)
-  const sconce = sized('bay_sconce')
-  if (sconce) {
-    place('bay_sconce', west + 0.1, y + 1.62, 14.2, sconce[0], sconce[1], sconce[2], { ry: Math.PI / 2 }, 'none')
-    lampAt(west + 0.16, y + 1.75, 14.2, '#ffc27a', 2.6, 4.4)
-  }
-  const curtain = (floorY: number, x: number, z: number, yaw: number, crown = 2.82) =>
-    hang('bay_drape_teal', x, floorY + crown, z, yaw)
-  curtain(y, west + 0.16, 8, Math.PI / 2)
-  curtain(y, west + 0.16, 17, Math.PI / 2)
-  curtain(y, 12, south - 0.16, Math.PI)
-  curtain(y, 18, south - 0.16, Math.PI)
-  curtain(y, 12, north + 0.16, 0)
-  curtain(y, 17.8, north + 0.16, 0)
-  hang('bay_drape_torn', 21.45, y + 2.4, 16.05, -Math.PI / 2)
-  lampAt(21.55, y + 1.45, 15.4, '#9eb4c8', 1.4, 4.2)
-  const rubble = sized('bay_rubble')
-  if (rubble) {
-    for (const [rx, rz, yaw] of [[20.55, 15.95, 0.3], [20.35, 16.15, 1.1], [20.7, 16.0, 2.1]] as const) {
-      place('bay_rubble', rx, y + rubble[1], rz, rubble[0] * 2.4, rubble[1] * 2.4, rubble[2] * 2.4, { ry: yaw }, 'none')
-    }
-  }
-  const plateShelf = sized('bay_shelf')
-  if (plateShelf) place('bay_shelf', 17.2, y + 0.72 + plateShelf[1] / 2, north + 0.2, plateShelf[0], plateShelf[1], plateShelf[2], {}, 'none')
+  // Ground. The stair shaft owns the north-west. Service is east of it.
+  grayWall('x', 9.35, 11.45, 15.15, y, gallery, [[12.55, 13.75]])
+  leafDoor('inn:service:0', 0, 12.55, 13.75, 9.35, y, gallery, 1, false)
+  grayWall('z', 15.15, north, 10.35, y, gallery, [[7.5, 8.7]])
+  grayWall('x', 10.35, 15.15, east, y, gallery)
+  grayWall('z', 15.15, 10.35, 15.55, y, gallery, [[12.15, 14.25]])
+  grayWall('x', 15.55, 15.15, east, y, gallery, [[17.7, 18.9]])
+  PROPS.push({ k: 'timber', x: 13.2, y: y + 0.52, z: 10.85, sx: 3.2, sy: 1.04, sz: 0.8, draw: true })
+  solid(13.2, 10.85, 3.2, 0.8, y, y + 1.04)
+  PROPS.push({ k: 'stone', x: 21.15, y: y + 0.72, z: 13.1, sx: 0.7, sy: 1.44, sz: 1.6, draw: true })
+  solid(21.15, 13.1, 0.7, 1.6, y, y + 1.44)
 
-  const railAround = (floorY: number, x0: number, z0: number, x1: number, z1: number) => {
-    const top = floorY + 0.95
-    const t = 0.08
-    solid((x0 + x1) / 2, z0, x1 - x0, t, floorY + 0.02, top)
-    solid((x0 + x1) / 2, z1, x1 - x0, t, floorY + 0.02, top)
-    solid(x0, (z0 + z1) / 2, t, z1 - z0, floorY + 0.02, top)
-    solid(x1, (z0 + z1) / 2, t, z1 - z0, floorY + 0.02, top)
-  }
-  railAround(gallery, 12.2, 11.2, 18.2, 16.2)
-  railAround(attic, 12.2, 11.2, 18.2, 16.2)
-  // Two tables on the gallery walk along the stained glass. The void starts at x 12.2.
-  const alongGlass = (z: number) => {
-    prop('bay_suppers', 9.7, gallery, z, Math.PI / 2, false)
-    solid(9.7, z, 0.48, 1.02, gallery, gallery + 0.68)
-    prop('stool', 10.32, gallery, z - 0.4, 0.3)
-    prop('stool', 10.32, gallery, z + 0.4, 0.7)
-    prop('bay_tankard', 9.7, gallery + 0.74, z - 0.18, 0.4)
-    prop('bay_bottle_short', 9.7, gallery + 0.74, z + 0.22, 0.5)
-  }
-  alongGlass(12.15)
-  alongGlass(13.85)
-    leafDoor('inn:attic:2', 2, 10.15, 11.45, 10.95, attic, ceil, 1, false)
-    spanSolid(10.05, 11.55, 11.22, attic, ceil - 0.08, 'x', 0.28)
+  // Gallery rooms. The well's east and west edges are rails, so the rooms look down.
+  grayWall('x', 12.35, west, 11.55, gallery, attic, [[9.2, 10.4]])
+  grayWall('x', 16.15, west, 11.55, gallery, attic, [[9.2, 10.4]])
+  grayWall('z', 15.15, north, 12.3, gallery, attic, [[7.7, 8.9], [10.9, 12.1]])
+  grayWall('x', 10.25, 15.15, east, gallery, attic)
+  grayWall('x', 15.55, 15.15, east, gallery, attic, [[17.7, 18.9]])
+  wellRail(gallery, 11.6, 12.4, 15.0, south)
 
-  solid(6.45, 11.2, 0.28, 0.28, y, y + 2.7)
-  solid(6.45, 14.8, 0.28, 0.28, y, y + 2.7)
-  const gy = groundY(7.2, 13)
-  const step = sized('bay_step')
-  if (step) place('bay_step', 7.55, gy + step[1] / 2, 13, step[0], step[1], step[2], { ry: Math.PI / 2 }, 'none')
-  else place('bay_plinth', 7.72, gy + 0.05, 13, 1.35, 0.08, 0.55, {}, 'none')
-  const cresset = sized('bay_cresset')
-  if (cresset) {
-    place('bay_cresset', 8.02 - cresset[0] / 2, y + 1.55, 14.45, cresset[0], cresset[1], cresset[2], {}, 'none')
-    lampAt(8.02 - cresset[0] / 2 - 0.24, y + 1.72, 14.45, '#ffb060', 4, 6)
-  }
-  const dado = sized('bay_dado')
-  if (dado) {
-    place('bay_dado', 12.35, y + dado[1] / 2, south - 0.08, dado[0], dado[1], dado[2], { ry: Math.PI }, 'none')
-    place('bay_dado', 18.7, y + dado[1] / 2, south - 0.08, dado[0], dado[1], dado[2], { ry: Math.PI }, 'none')
-  }
-  bench(6.7, gy, 16.15, Math.PI / 2)
-  solid(6.7, 16.15, 0.45, 1.1, gy, gy + 0.5)
-  // Round barrels beside the steps, outside the door span (z 12.22–13.78). One lies on its side.
-  prop('bay_cask', 7.2, groundY(7.2, 10.35), 10.35, 0.4, true)
-  prop('bay_cask', 7.4, groundY(7.4, 10.95), 10.95, 1.1, true)
-  place('bay_cask', 6.72, groundY(6.72, 10.62) + cask[0] / 2, 10.62, cask[0], cask[1], cask[2], { rz: Math.PI / 2 }, 'none')
-  prop('bay_cask', 7.25, groundY(7.25, 17.4), 17.4, 0.25, true)
-  prop('bay_cask', 7.45, groundY(7.45, 18.0), 18.0, 0.8, true)
-  for (let i = 0; i < 7; i++) {
-    const t = i / 6
-    const lx = 5.55 + t * 1.7
-    const lz = 10.5 + t * 5.0
-    const sag = Math.sin(Math.PI * t) * 0.42
-    lampAt(lx, y + 5.2 - sag, lz, '#ffd2a0', 1.4, 3.2)
-  }
+  // Attic rooms, stacked on the gallery. The landing fills everything north of the well.
+  grayWall('x', 12.25, west, 11.55, attic, ceil, [[9.2, 10.4]])
+  grayWall('x', 16.15, west, 11.55, attic, ceil, [[9.2, 10.4]])
+  grayWall('z', 15.15, north, 12.2, attic, ceil, [[8.6, 9.8], [11.0, 12.2]])
+  grayWall('x', 10.3, 15.15, east, attic, ceil)
+  grayWall('x', 15.35, 15.15, east, attic, ceil, [[17.7, 18.9]])
+  wellRail(attic, 11.6, 12.4, 15.0, south)
+  // Shut door on the north wall of the north room. The shell is behind it.
+  PROPS.push({ k: 'timber', x: 18.4, y: attic + 1.15, z: north + 0.16, sx: 1.2, sy: 2.2, sz: 0.08, draw: true })
+  solid(18.4, north + 0.16, 1.2, 0.12, attic, ceil)
 
-  if (rubble) place('bay_rubble', 22.32, y + rubble[1], 15.12, rubble[0] * 2.2, rubble[1] * 2.2, rubble[2] * 2.2, { ry: 0.7 }, 'none')
-  prop('bay_logs', 24.7, groundY(24.7, 7.7), 7.7, 0.3, true)
-  prop('bay_cask', 25.7, groundY(25.7, 7.55), 7.55, 0.8, true)
-  for (const [sx, sz] of [[23.3, 12.4], [23.3, 11.1], [24.4, 10.45], [25.6, 10.45], [26.5, 10.45]] as const) {
-    place('bay_plinth', sx, groundY(sx, sz) + 0.04, sz, 0.62, 0.06, 0.4, { ry: sx * 0.2 }, 'none')
-  }
-  sprout('grass', 28.6, 7.6, 0.8, 0.4)
-  sprout('grass', 24.2, 7.15, 0.7, 1.1)
-  sprout('grass', 28.2, 10.8, 0.75, 0.2)
-  const screenY = groundY(26.5, 11.45)
-  place('plank', 26.7, screenY + 0.7, 11.45, 4.8, 0.9, 0.08, {}, 'none')
-  place('post', 24.35, screenY + 0.75, 11.45, 0.14, 1.5, 0.14, {}, 'none')
-  place('post', 29.05, screenY + 0.75, 11.45, 0.14, 1.5, 0.14, {}, 'none')
-  solid(26.7, 11.45, 4.8, 0.14, screenY, screenY + 1.15)
+  glow(12.4, y + 2.2, 14.6)
+  glow(18.4, y + 1.5, 13.1, { color: '#ff9448', intensity: 4, distance: 8 })
+  glow(21.55, y + 1.45, 15.4, { color: '#9eb4c8', intensity: 1.4, distance: 4.2 })
 
   const privy = sized('bay_privy')
   if (privy) {
