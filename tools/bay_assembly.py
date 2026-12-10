@@ -76,6 +76,27 @@ WIN_HALF = 0.78
 WIN_HALF_LOW = 0.80
 WIN_CROWN = 2.86
 WIN_CROWN_LOW = 2.72
+WIN_SPRING = 2.16
+DOOR_SPRING = 2.02
+
+
+def frame_hole(at, y0, outer, spring, crown, sill):
+    """The wall stops on the frame. Above the spring the cut follows the arch."""
+    rise = max(crown - spring, 0.05)
+    # The plaster face is pulled 7 cm back from every cut, so the hole has to
+    # sit well inside the frame or the street shows as a slot down the jamb.
+    tuck = 0.12
+    holes = [(at - outer + tuck, at + outer - tuck, y0 + sill, y0 + spring)]
+    z = spring
+    while z < crown - 0.015:
+        z1 = min(crown, z + 0.06)
+        mid = (z + z1) * 0.5
+        t = (mid - spring) / rise
+        half = outer * math.sqrt(max(0.0, 1.0 - t * t)) - tuck
+        if half > 0.05:
+            holes.append((at - half, at + half, y0 + z - 0.012, y0 + z1 + 0.012))
+        z = z1
+    return holes
 
 
 def proud_rails(timber, axis, fixed, a0, a1, y0, y1, holes, outward):
@@ -102,9 +123,12 @@ def wall_along_z(plaster, timber, x, z0, z1, y0, y1, holes, outward=0):
         if inset1 - inset0 > 0.05:
             game_box(plaster, x + shift, (inset0 + inset1) / 2, (b0 + b1) / 2, thick, inset1 - inset0, b1 - b0)
     posts = {z0, z1}
-    for a0, a1, _b0, _b1 in holes:
-        posts.add(a0)
-        posts.add(a1)
+    for a0, a1, b0, b1 in holes:
+        # Arch bands are a few centimetres tall. A post on each of them
+        # would run the full storey through the glass.
+        if b1 - b0 > 0.35:
+            posts.add(a0)
+            posts.add(a1)
     post = THICK + (0.03 if outward else 0)
     nudge = outward * 0.012
     for z in posts:
@@ -123,9 +147,10 @@ def wall_along_x(plaster, timber, z, x0, x1, y0, y1, holes, outward=0):
         if inset1 - inset0 > 0.05:
             game_box(plaster, (inset0 + inset1) / 2, z + shift, (b0 + b1) / 2, inset1 - inset0, thick, b1 - b0)
     posts = {x0, x1}
-    for a0, a1, _b0, _b1 in holes:
-        posts.add(a0)
-        posts.add(a1)
+    for a0, a1, b0, b1 in holes:
+        if b1 - b0 > 0.35:
+            posts.add(a0)
+            posts.add(a1)
     post = THICK + (0.03 if outward else 0)
     nudge = outward * 0.012
     for x in posts:
@@ -468,9 +493,11 @@ def stone_base(stone):
         half = WIN_HALF
         crown = WIN_CROWN
         centers = {"w": (8, 17), "n": (12, 18), "s": (12, 18)}.get(kind, ())
-        wins = [(at - half, at + half, GROUND + 1.02, GROUND + crown) for at in centers]
+        wins = []
+        for at in centers:
+            wins.extend(frame_hole(at, GROUND, half, WIN_SPRING, crown, 1.08))
         if kind in ("w", "e"):
-            wins.append((13 - DOOR_HALF, 13 + DOOR_HALF, GROUND, GROUND + DOOR_CROWN))
+            wins.extend(frame_hole(13, GROUND, DOOR_HALF, DOOR_SPRING, DOOR_CROWN, 0.0))
         if kind == "e":
             wins.append((14.35, 15.65, GROUND + 1.0, GROUND + 1.85))
         return wins
@@ -497,7 +524,7 @@ def stone_base(stone):
                 thick = 0.075 + proud
                 center = outer + outward * (thick / 2 - 0.01)
                 for s0, s1, b0, b1 in cut_rects((cursor, cursor + width, y, y + height), holes):
-                    if s1 - s0 < 0.14 or b1 - b0 < 0.08:
+                    if s1 - s0 < 0.05 or b1 - b0 < 0.05:
                         continue
                     if axis == "z":
                         game_box(stone, center, (s0 + s1) / 2, (b0 + b1) / 2, thick, s1 - s0 - 0.015, b1 - b0)
@@ -755,7 +782,10 @@ def bay_windows(timber, glass, iron, slate):
 def shell_walls(plaster, timber, stone, paint, soot):
     def wins(centers, floor, half, crown):
         y0 = GROUND + floor * STOREY
-        return [(at - half, at + half, y0 + 1.02, y0 + crown) for at in centers]
+        holes = []
+        for at in centers:
+            holes.extend(frame_hole(at, y0, half, WIN_SPRING, crown, 1.08))
+        return holes
 
     for floor in (0, 1):
         y0 = GROUND + floor * STOREY
@@ -765,8 +795,8 @@ def shell_walls(plaster, timber, stone, paint, soot):
         west_holes = wins((8, 17), floor, half, crown)
         east_holes = []
         if floor == 0:
-            west_holes.append((13 - DOOR_HALF, 13 + DOOR_HALF, y0, y0 + DOOR_CROWN))
-            east_holes.append((13 - DOOR_HALF, 13 + DOOR_HALF, y0, y0 + DOOR_CROWN))
+            west_holes.extend(frame_hole(13, y0, DOOR_HALF, DOOR_SPRING, DOOR_CROWN, 0.0))
+            east_holes.extend(frame_hole(13, y0, DOOR_HALF, DOOR_SPRING, DOOR_CROWN, 0.0))
             east_holes.append((14.35, 15.65, y0 + 1.0, y0 + 1.85))
         wall_along_z(plaster, timber, X0 + THICK / 2, Z0, Z1, y0, y1, west_holes, outward=-1)
         wall_along_z(plaster, timber, X1 - THICK / 2, Z0, Z1, y0, y1, east_holes, outward=1)
@@ -783,7 +813,7 @@ def shell_walls(plaster, timber, stone, paint, soot):
         LOFT,
         [
             (13.05, 13.97, GROUND + 1.02, GROUND + 1.72),
-            (15.7 - DOOR_HALF, 15.7 + DOOR_HALF, GROUND, GROUND + DOOR_CROWN),
+            *frame_hole(15.7, GROUND, DOOR_HALF, DOOR_SPRING, DOOR_CROWN, 0.0),
         ],
     )
     wall_along_z(plaster, timber, KITCHEN_RETURN, NORTH, KITCHEN_Z, GROUND, LOFT, [])
@@ -796,8 +826,8 @@ def shell_walls(plaster, timber, stone, paint, soot):
         LOFT,
         WALL_TOP,
         [
-            (11.14 - DOOR_HALF, 11.14 + DOOR_HALF, LOFT, LOFT + DOOR_CROWN),
-            (17.11 - DOOR_HALF, 17.11 + DOOR_HALF, LOFT, LOFT + DOOR_CROWN),
+            *frame_hole(11.14, LOFT, DOOR_HALF, DOOR_SPRING, DOOR_CROWN, 0.0),
+            *frame_hole(17.11, LOFT, DOOR_HALF, DOOR_SPRING, DOOR_CROWN, 0.0),
         ],
     )
     wall_along_z(plaster, timber, PIER_X, GALLERY_Z + 0.2, SOUTH, LOFT, WALL_TOP, [])
@@ -1061,7 +1091,6 @@ def build_inn_assembly():
     windows(timber, glass, iron)
     doors(timber, iron)
     entrance(timber, paint, roof_bm)
-    bay_windows(timber, glass, iron, roof_bm)
     frontage({
         "bay_oak": timber,
         "bay_timber": timber,

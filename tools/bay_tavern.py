@@ -321,29 +321,75 @@ def bind_bay_atlas():
 
     tau = math.tau
 
+    def hash2(ix, iy):
+        n = (ix * 374761393 + iy * 668265263) & 0x7FFFFFFF
+        n = (n ^ (n >> 13)) * 1274126177 & 0x7FFFFFFF
+        return (n & 1023) / 1023.0
+
+    def vnoise(s, t, freq):
+        """Value noise that wraps `freq` times across the tile."""
+        x = s * freq
+        y = t * freq
+        ix = int(math.floor(x))
+        iy = int(math.floor(y))
+        fx = x - ix
+        fy = y - iy
+        sx = fx * fx * (3.0 - 2.0 * fx)
+        sy = fy * fy * (3.0 - 2.0 * fy)
+        ix %= freq
+        iy %= freq
+
+        def h(a, b):
+            return hash2(a % freq, b % freq)
+
+        return (
+            h(ix, iy) * (1.0 - sx) * (1.0 - sy)
+            + h(ix + 1, iy) * sx * (1.0 - sy)
+            + h(ix, iy + 1) * (1.0 - sx) * sy
+            + h(ix + 1, iy + 1) * sx * sy
+        )
+
     def oak(s, t):
-        # Lines follow U (the board). Integer cycles meet at the tile edge.
-        wave = 0.5 + 0.5 * math.sin(t * tau * 7 + math.sin(s * tau * 2) * 0.45)
-        fine = 0.5 + 0.5 * math.sin(t * tau * 21 + s * tau)
-        pore = 0.5 + 0.5 * math.sin(s * tau * 4 + t * tau * 2)
-        return 0.84 + 0.08 * wave + 0.04 * fine + 0.03 * pore
+        # Growth rings across the board, wandering along it. Latewood is a dark band.
+        wander = 0.55 * vnoise(s, t, 3) + 0.18 * math.sin(s * tau * 2.0)
+        ring = t * 11.0 + wander
+        frac = ring - math.floor(ring)
+        late = max(0.0, (frac - 0.58) / 0.28)
+        pore = vnoise(s, t, 16) - 0.5
+        ray = math.sin(s * tau * 8.0 + t * 3.0)
+        return 0.78 - 0.28 * min(1.0, late) + 0.07 * pore + 0.03 * ray
 
     def paint(s, t):
-        # Limewash. One soft mottling per tile, not a course of stripes.
-        mottling = math.sin(s * tau) * math.sin(t * tau)
+        # Limewash. Soft mottling, not a course of stripes.
+        mottling = vnoise(s, t, 4) - 0.5
         brush = math.sin((s * 2 + t) * tau)
-        return 0.94 + 0.02 * mottling + 0.012 * brush
+        return 0.9 + 0.08 * mottling + 0.02 * brush
 
     def cloth(s, t):
         warp = math.sin(s * tau * 16)
         weft = math.sin(t * tau * 16)
-        return 0.86 + 0.06 * warp * weft + 0.03 * math.sin((s + t) * tau * 4)
+        return 0.78 + 0.1 * warp * weft + 0.06 * (vnoise(s, t, 8) - 0.5)
 
     def stone(s, t):
-        return 0.8 + 0.08 * math.sin(s * tau * 3) * math.sin(t * tau * 2) + 0.04 * math.sin((s - t) * tau * 5)
+        # Coursed rubble. Mortar is the dark joint. Each block has its own face.
+        courses = 6.0
+        course = t * courses
+        cy = math.floor(course)
+        fy = course - cy
+        shift = 0.5 if int(cy) % 2 else 0.0
+        blocks = 4.0
+        bx = (s + shift) * blocks
+        cx = math.floor(bx)
+        fx = bx - cx
+        mortar = fy < 0.1 or fx < 0.08
+        face = hash2(int(cx) % 17, int(cy) % 13)
+        mott = vnoise(s, t, 10)
+        if mortar:
+            return 0.28 + 0.08 * mott
+        return 0.55 + 0.28 * face + 0.1 * (mott - 0.5)
 
     def metal(s, t):
-        return 0.9 + 0.05 * math.sin(s * tau * 28) + 0.03 * math.sin(t * tau * 11)
+        return 0.72 + 0.16 * vnoise(s, t, 12) + 0.06 * math.sin(s * tau * 28)
 
     tile(0.02, 0.02, 0.48, 0.48, oak)
     tile(0.52, 0.02, 0.98, 0.48, paint)
