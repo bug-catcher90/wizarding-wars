@@ -11,16 +11,59 @@ import bmesh
 import bpy
 
 
+def _frustum(bm, z0, r0, z1, r1, segs=8):
+    ring0 = []
+    ring1 = []
+    for index in range(segs):
+        ang = index * math.tau / segs
+        c, s = math.cos(ang), math.sin(ang)
+        ring0.append(bm.verts.new((c * r0, s * r0, z0)))
+        ring1.append(bm.verts.new((c * r1, s * r1, z1)))
+    for index in range(segs):
+        nxt = (index + 1) % segs
+        bm.faces.new((ring0[index], ring0[nxt], ring1[nxt], ring1[index]))
+    return ring0, ring1
+
+
+def _fan(bm, ring, z):
+    center = bm.verts.new((0.0, 0.0, z))
+    count = len(ring)
+    for index in range(count):
+        nxt = (index + 1) % count
+        bm.faces.new((center, ring[index], ring[nxt]))
+
+
+def turned_bottle(name, belly, shoulder, neck, height):
+    """A belly, a shoulder, and a neck narrower than the belly. Not a glowing box."""
+    bm = bmesh.new()
+    glass = bpy.data.materials["bay_bottle_glass"]
+    stations = (
+        (0.0, belly * 0.62),
+        (0.08 * height, belly),
+        (0.56 * height, belly * 0.96),
+        (0.72 * height, shoulder),
+        (0.84 * height, neck),
+        (height, neck * 0.92),
+    )
+    rings = []
+    for z0, r0, z1, r1 in ((a, b, c, d) for (a, b), (c, d) in zip(stations, stations[1:])):
+        left, right = _frustum(bm, z0, r0, z1, r1, 8)
+        if not rings:
+            rings.append(left)
+        rings.append(right)
+    _fan(bm, rings[0], 0.0)
+    _fan(bm, list(reversed(rings[-1])), height)
+    keep(name, [mesh_of(f"{name}__body", bm, glass, grain=0.0, seed=70)], "furniture")
+
+
 def _panel_run(bm, x0, x1, z0, z1, y, door_w, door_h, pull=True):
-    """Closed doors between x0 and x1. Negative y is the public face."""
+    """Recessed fields that meet the stiles and rails. y is the panel center, behind the face."""
     span = x1 - x0
     n = max(1, int(round(span / 1.15)))
     step = span / n
     for i in range(n):
         cx = x0 + step * (i + 0.5)
-        add_box(bm, (cx, y, z0 + door_h * 0.5), (step - 0.06, 0.028, door_h))
-        if pull:
-            add_box(bm, (cx + step * 0.28, y - 0.02, z0 + door_h * 0.55), (0.02, 0.02, 0.12))
+        add_box(bm, (cx, y, z0 + door_h * 0.5), (step + 0.02, 0.012, door_h + 0.02))
 
 
 def _profile_prism(bm, x, thick, profile):
@@ -77,10 +120,10 @@ def build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxb
     add_box(bm, (0, depth * 0.32, height * 0.5), (width - 0.08, 0.03, height - 0.12))
     shadow = mesh_of("bay_backbar__back", bm, dark, grain=0.05, seed=80.4)
     bm = bmesh.new()
-    _panel_run(bm, -1.9, -0.8, 0.14, 1.0, -0.09, 0.86, 0.78)
-    _panel_run(bm, -0.64, 0.54, 0.14, 1.0, -0.09, 0.9, 0.78)
-    _panel_run(bm, 0.7, 1.9, 0.14, 1.0, -0.09, 0.9, 0.78)
-    panels = mesh_of("bay_backbar__panel", bm, timber, grain=0.08, seed=81)
+    _panel_run(bm, -1.9, -0.8, 0.08, 1.0, -0.100, 0.9, 0.90)
+    _panel_run(bm, -0.64, 0.54, 0.08, 1.0, -0.100, 0.9, 0.90)
+    _panel_run(bm, 0.7, 1.9, 0.08, 1.0, -0.100, 0.9, 0.90)
+    panels = mesh_of("bay_backbar__recess", bm, dark, grain=0.08, seed=81)
     bm = bmesh.new()
     for x in (-1.35, -0.15, 1.25):
         add_box(bm, (x, -0.07, 0.52), (0.02, 0.025, 0.12))
@@ -288,6 +331,12 @@ def build_tavern_front(oak, timber, stone, iron, linen, clay, pewter, brass, oxb
     bracket = mesh_of("bay_sign__iron", bm, iron, grain=0.02, seed=101)
     keep("bay_sign", [board, heron, bell, bracket], "architecture")
 
+    if bpy.data.materials.get("bay_bottle_glass") is None:
+        new_mat("bay_bottle_glass", (0.490, 0.871, 0.686), 0.12, 0.0, emit=0.0, alpha=0.72)
+    turned_bottle("bay_bottle_tall", 0.045, 0.028, 0.014, 0.34)
+    turned_bottle("bay_bottle_mid", 0.052, 0.032, 0.016, 0.26)
+    turned_bottle("bay_bottle_short", 0.040, 0.024, 0.012, 0.20)
+
 
 def bind_bay_atlas():
     """Shared grayscale atlas. Each material keeps the UVs authored on its mesh.
@@ -350,46 +399,83 @@ def bind_bay_atlas():
         )
 
     def oak(s, t):
-        # Growth rings across the board, wandering along it. Latewood is a dark band.
-        wander = 0.55 * vnoise(s, t, 3) + 0.18 * math.sin(s * tau * 2.0)
-        ring = t * 11.0 + wander
+        # Latewood is the last quarter of each ring. No sine.
+        wander = 0.33 * (vnoise(s, t, 3) - 0.5)
+        ring = t * 8.0 + wander
         frac = ring - math.floor(ring)
-        late = max(0.0, (frac - 0.58) / 0.28)
-        pore = vnoise(s, t, 16) - 0.5
-        ray = math.sin(s * tau * 8.0 + t * 3.0)
-        return 0.78 - 0.28 * min(1.0, late) + 0.07 * pore + 0.03 * ray
+        base = 0.45 if frac >= 0.75 else 0.82
+        pore = (vnoise(s, t, 18) - 0.5) * 0.10
+        cell = 7
+        cx = int(math.floor(s * cell))
+        cy = int(math.floor(t * cell))
+        fx = s * cell - cx
+        fy = t * cell - cy
+        ray = 0.0
+        if hash2(cx, cy) > 0.78 and abs(fx - 0.5) < 0.08 and abs(fy - 0.5) < 0.22:
+            ray = 0.07
+        return min(1.0, max(0.0, base + pore + ray))
 
     def paint(s, t):
-        # Limewash. Soft mottling, not a course of stripes.
+        # Limewash. Soft cloud, no stripes.
         mottling = vnoise(s, t, 4) - 0.5
-        brush = math.sin((s * 2 + t) * tau)
-        return 0.9 + 0.08 * mottling + 0.02 * brush
+        return 0.9 + 0.08 * mottling
 
     def cloth(s, t):
-        warp = math.sin(s * tau * 16)
-        weft = math.sin(t * tau * 16)
-        return 0.78 + 0.1 * warp * weft + 0.06 * (vnoise(s, t, 8) - 0.5)
+        warp = vnoise(s, t, 16) - 0.5
+        weft = vnoise(t, s, 16) - 0.5
+        return 0.78 + 0.08 * warp * weft + 0.05 * (vnoise(s, t, 8) - 0.5)
+
+    course_edges = [0.0]
+    course_i = 0
+    while course_edges[-1] < 1.0 - 1e-6 and course_i < 24:
+        course_edges.append(course_edges[-1] + 0.07 + 0.10 * hash2(course_i, 19))
+        course_i += 1
+    course_scale = course_edges[-1]
+    course_edges = [edge / course_scale for edge in course_edges]
 
     def stone(s, t):
-        # Coursed rubble. Mortar is the dark joint. Each block has its own face.
-        courses = 6.0
-        course = t * courses
-        cy = math.floor(course)
-        fy = course - cy
-        shift = 0.5 if int(cy) % 2 else 0.0
-        blocks = 4.0
-        bx = (s + shift) * blocks
-        cx = math.floor(bx)
-        fx = bx - cx
-        mortar = fy < 0.1 or fx < 0.08
-        face = hash2(int(cx) % 17, int(cy) % 13)
-        mott = vnoise(s, t, 10)
+        # Variable rubble courses. Mortar is a dark line in the tile.
+        cy = 0
+        while cy < len(course_edges) - 2 and t >= course_edges[cy + 1]:
+            cy += 1
+        y0 = course_edges[cy]
+        y1 = course_edges[cy + 1]
+        fy = (t - y0) / max(1e-6, y1 - y0)
+        first = 0.16 + 0.22 * hash2(cy + 3, 5)
+        shift = first * 0.5 if cy % 2 else 0.0
+        pos = -shift
+        block = 0
+        x0, x1 = pos, pos + first
+        while block < 24 and x1 <= s:
+            block += 1
+            width = 0.16 + 0.22 * hash2(cy + 3, block + 5)
+            x0 = x1
+            x1 = x0 + width
+        fx = (s - x0) / max(1e-6, x1 - x0)
+        mortar = fy < 0.08 or fx < 0.06
+        mott = (vnoise(s, t, 8) - 0.5) * 0.05
         if mortar:
-            return 0.28 + 0.08 * mott
-        return 0.55 + 0.28 * face + 0.1 * (mott - 0.5)
+            return 0.48 + mott
+        face = 0.78 + 0.18 * hash2(block + 2, cy + 4)
+        if (block + cy) % 7 == 0:
+            face = 0.62 + 0.35 * (face - 0.62)
+        return min(1.0, max(0.0, face + mott))
+
+    def slate(s, t):
+        # Two courses per tile so the joints stagger. Each course is half the tile.
+        course = 0 if t < 0.5 else 1
+        fy = (t * 2.0) - course
+        shift = 0.5 if course else 0.0
+        block = (s + shift) * 2.0
+        fx = block - math.floor(block)
+        if fy < 0.12:
+            return 0.35 + 0.03 * (vnoise(s, t, 4) - 0.5)
+        if fx < 0.045:
+            return 0.40
+        return 0.65 + 0.25 * hash2(int(math.floor(block)) + course * 7, course + 3)
 
     def metal(s, t):
-        return 0.72 + 0.16 * vnoise(s, t, 12) + 0.06 * math.sin(s * tau * 28)
+        return 0.72 + 0.16 * vnoise(s, t, 12)
 
     tile(0.02, 0.02, 0.48, 0.48, oak)
     tile(0.52, 0.02, 0.98, 0.48, paint)
@@ -397,27 +483,29 @@ def bind_bay_atlas():
     tile(0.52, 0.52, 0.74, 0.73, cloth)
     tile(0.78, 0.52, 0.98, 0.73, metal)
     tile(0.02, 0.77, 0.48, 0.98, paint)
-    tile(0.52, 0.77, 0.98, 0.98, cloth)
+    tile(0.52, 0.77, 0.74, 0.98, slate)
+    tile(0.76, 0.77, 0.98, 0.98, cloth)
     img.pixels.foreach_set(px)
     img.pack()
 
     # (rect, along-metres, across-metres, roughness, metal)
     # Wood grain repeats slowly along the board and every few centimetres across it.
-    wood = ((0.02, 0.02, 0.48, 0.48), 0.9, 0.045, 0.58, 0.0)
+    wood = ((0.02, 0.02, 0.48, 0.48), 0.8, 0.12, 0.58, 0.0)
     painted = ((0.52, 0.02, 0.98, 0.48), 0.55, 0.55, 0.4, 0.02)
     wool = ((0.52, 0.52, 0.74, 0.73), 0.12, 0.12, 0.9, 0.0)
-    weave = ((0.52, 0.77, 0.98, 0.98), 0.1, 0.1, 0.86, 0.0)
-    rock = ((0.02, 0.52, 0.48, 0.73), 0.4, 0.4, 0.86, 0.0)
+    weave = ((0.76, 0.77, 0.98, 0.98), 0.1, 0.1, 0.86, 0.0)
+    rock = ((0.02, 0.52, 0.48, 0.73), 1.1, 1.0, 0.86, 0.0)
     iron = ((0.78, 0.52, 0.98, 0.73), 0.06, 0.06, 0.38, 0.84)
     clay = ((0.02, 0.77, 0.48, 0.98), 0.18, 0.18, 0.62, 0.0)
     specs = {
         "bay_oak": wood,
-        "bay_oak_dark": ((0.02, 0.02, 0.48, 0.48), 0.7, 0.04, 0.64, 0.0),
-        "bay_timber": ((0.02, 0.02, 0.48, 0.48), 0.85, 0.05, 0.68, 0.0),
+        "bay_oak_dark": ((0.02, 0.02, 0.48, 0.48), 0.8, 0.12, 0.64, 0.0),
+        "bay_timber": ((0.02, 0.02, 0.48, 0.48), 0.8, 0.12, 0.68, 0.0),
         "bay_pale": wood,
+        "bay_leaf": wood,
         "bay_crumb": wood,
         "bay_lime": ((0.52, 0.02, 0.98, 0.48), 2.6, 2.6, 0.84, 0.0),
-        "bay_slate": ((0.02, 0.52, 0.48, 0.73), 0.55, 0.22, 0.78, 0.0),
+        "bay_slate": ((0.52, 0.77, 0.74, 0.98), 0.55, 0.44, 0.78, 0.0),
         "bay_heron": painted,
         "bay_oxblood": painted,
         "bay_dye": painted,

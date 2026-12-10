@@ -67,6 +67,39 @@ def _cap(bm, ring, center, segs, flip):
             _tri(bm, center, ring[i], ring[j])
 
 
+def _profile_rod(bm, a, b, stations, segs=8):
+    """Turned stock. stations are (t, radius) from the first point toward the second."""
+    ax = _norm((b[0] - a[0], b[1] - a[1], b[2] - a[2]))
+    length = math.dist(a, b)
+    rings = []
+    for t, radius in stations:
+        origin = (a[0] + ax[0] * length * t, a[1] + ax[1] * length * t, a[2] + ax[2] * length * t)
+        rings.append(_ring_at(origin, ax, radius, segs))
+    for ring_a, ring_b in zip(rings, rings[1:]):
+        _join(bm, ring_a, ring_b, segs)
+    _cap(bm, rings[0], a, segs, True)
+    _cap(bm, rings[-1], b, segs, False)
+
+
+def _bow(bm, points, segs=8):
+    """A crest, thicker through the middle."""
+    rings = []
+    count = len(points)
+    for index, point in enumerate(points):
+        if index == 0:
+            axis = _norm(tuple(points[1][k] - point[k] for k in range(3)))
+        elif index == count - 1:
+            axis = _norm(tuple(point[k] - points[index - 1][k] for k in range(3)))
+        else:
+            axis = _norm(tuple(points[index + 1][k] - points[index - 1][k] for k in range(3)))
+        radius = 0.010 + 0.012 * math.sin((index / max(1, count - 1)) * math.pi)
+        rings.append(_ring_at(point, axis, radius, segs))
+    for ring_a, ring_b in zip(rings, rings[1:]):
+        _join(bm, ring_a, ring_b, segs)
+    _cap(bm, rings[0], points[0], segs, True)
+    _cap(bm, rings[-1], points[-1], segs, False)
+
+
 def _rod(bm, a, b, r0, r1, segs=10):
     """A gentle turning, not a cabriole. Shared direction keeps the silhouette straight."""
     ax = _norm((b[0] - a[0], b[1] - a[1], b[2] - a[2]))
@@ -148,14 +181,14 @@ def build_inn_joinery(oak, timber, iron, oxblood):
     bm = bmesh.new()
     _disc(bm, 0.45, 0.22, 0.20, 0.035)
     feet = ((-0.15, -0.13), (0.15, -0.13), (-0.15, 0.14), (0.15, 0.14))
+    leg = ((0.00, 0.013), (0.22, 0.009), (0.55, 0.012), (0.78, 0.008), (1.00, 0.015))
     for x, y in feet:
-        _rod(
+        _profile_rod(
             bm,
             (x, y, 0.45),
             (x + math.copysign(0.02, x), y + math.copysign(0.015, y), 0.02),
-            0.02,
-            0.015,
-            10,
+            leg,
+            8,
         )
     def at_height(x, y, z):
         t = (0.45 - z) / (0.45 - 0.02)
@@ -173,15 +206,21 @@ def build_inn_joinery(oak, timber, iron, oxblood):
     for i in range(16):
         t = i / 15
         crest.append((-0.18 + t * 0.36, 0.155, 0.70 + math.sin(t * math.pi) * 0.22))
-    _sweep(bm, crest, 0.014, 8)
+    _bow(bm, crest, 8)
     def crest_z(x):
         t = min(1.0, max(0.0, (x + 0.18) / 0.36))
         return 0.70 + math.sin(t * math.pi) * 0.22
 
-    for i in range(7):
-        t = i / 6
-        x = -0.145 + t * 0.29
-        _rod(bm, (x * 0.9, 0.05, 0.485), (x, 0.15, crest_z(x) + 0.012), 0.007, 0.006, 6)
+    for i in range(5):
+        t = i / 4
+        x = -0.12 + t * 0.24
+        _profile_rod(
+            bm,
+            (x * 0.9, 0.05, 0.485),
+            (x, 0.15, crest_z(x) + 0.012),
+            ((0.0, 0.011), (0.45, 0.007), (1.0, 0.009)),
+            8,
+        )
     # The stile runs past the crest centre so the tube and the post share wood.
     def past(start, end):
         return (
@@ -218,17 +257,15 @@ def build_inn_joinery(oak, timber, iron, oxblood):
     top = mesh_of("bay_trestle__top", bm, timber, grain=0.08, seed=82)
     bm = bmesh.new()
     for x in (-0.82, 0.82):
-        # Shaped trestle: feet wider than the waist, an open arch between.
-        add_box(bm, (x, -0.24, 0.36), (0.055, 0.07, 0.64))
-        add_box(bm, (x, 0.24, 0.36), (0.055, 0.07, 0.64))
-        add_box(bm, (x, -0.24, 0.06), (0.06, 0.16, 0.07))
-        add_box(bm, (x, 0.24, 0.06), (0.06, 0.16, 0.07))
-        add_box(bm, (x, 0, 0.66), (0.06, 0.56, 0.055))
-        add_box(bm, (x, 0, 0.16), (0.045, 0.16, 0.04))
-    # The stretcher passes through both trestles. A cross tie at each end meets the feet.
-    add_box(bm, (0, 0, 0.28), (1.72, 0.05, 0.05))
-    for x in (-0.82, 0.82):
-        add_box(bm, (x, 0, 0.28), (0.055, 0.52, 0.05))
+        # A-frame: feet 55 cm apart, tops 40 cm apart, an open arch between.
+        _profile_rod(bm, (x, -0.20, 0.68), (x, -0.275, 0.02), ((0.0, 0.028), (1.0, 0.022)), 8)
+        _profile_rod(bm, (x, 0.20, 0.68), (x, 0.275, 0.02), ((0.0, 0.028), (1.0, 0.022)), 8)
+        arch = []
+        for index in range(9):
+            t = index / 8
+            arch.append((x, -0.18 + t * 0.36, 0.56 - math.sin(t * math.pi) * 0.20))
+        _sweep(bm, arch, 0.016, 8)
+    _sweep(bm, ((-0.82, 0.0, 0.24), (0.82, 0.0, 0.24)), 0.018, 8)
     frame = mesh_of("bay_trestle__wood", bm, oak, grain=0.1, seed=83)
     keep("bay_trestle", [top, frame], "furniture")
 
@@ -279,15 +316,15 @@ def build_inn_joinery(oak, timber, iron, oxblood):
     rod = mesh_of("bay_drape_teal__rod", bm, iron, grain=0.02, seed=130)
     bm = bmesh.new()
     # Negative width mirrors the gather so the pair ties back to either jamb.
-    _gathered(bm, -0.55, 1.18, 0.12, -0.50)
-    _gathered(bm, 0.55, 1.18, 0.12, 0.50)
+    _gathered(bm, -0.15, 1.18, 0.04, -0.62)
+    _gathered(bm, 0.15, 1.18, 0.04, 0.62)
     cloth = mesh_of("bay_drape_teal__cloth", bm, teal, grain=0.04, seed=131)
     bm = bmesh.new()
     # A held band and the jamb peg it ties to, one each side.
-    add_box(bm, (-0.46, -0.05, 0.52), (0.14, 0.02, 0.028))
-    add_box(bm, (0.46, -0.05, 0.52), (0.14, 0.02, 0.028))
-    add_box(bm, (-0.62, 0.02, 0.52), (0.04, 0.04, 0.08))
-    add_box(bm, (0.62, 0.02, 0.52), (0.04, 0.04, 0.08))
+    add_box(bm, (-0.64, -0.05, 0.52), (0.10, 0.02, 0.028))
+    add_box(bm, (0.64, -0.05, 0.52), (0.10, 0.02, 0.028))
+    add_box(bm, (-0.72, 0.02, 0.52), (0.04, 0.04, 0.08))
+    add_box(bm, (0.72, 0.02, 0.52), (0.04, 0.04, 0.08))
     ties = mesh_of("bay_drape_teal__tie", bm, teal, grain=0.02, seed=132)
     keep("bay_drape_teal", [rod, cloth, ties], "cloth")
 

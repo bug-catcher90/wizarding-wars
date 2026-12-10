@@ -340,17 +340,15 @@ def window_bay(prefix, trim, sill_mat, iron, depth=0.46, crown=2.86, flat=False,
     add_box(bm, (0, 0, 0.015), (0.03, 0.03, 0.03))
     jamb = outer_half - clear_half
     cx = clear_half + jamb * 0.5
-    add_box(bm, (-cx, 0, (1.18 + spring) * 0.5), (jamb, depth, spring - 1.18))
-    add_box(bm, (cx, 0, (1.18 + spring) * 0.5), (jamb, depth, spring - 1.18))
-    add_box(bm, (0, 0, 1.26), (WIN_CLEAR, depth, 0.08))
-    add_box(bm, (0, 0, 2.10), (WIN_CLEAR + 0.06, depth, 0.12))
-    add_box(bm, (0, 0, 1.68), (0.055, depth * 0.72, 0.78))
-    # Each sash is its own frame, seated in the jamb, so the light reads as two casements.
+    add_box(bm, (-cx, 0, (1.08 + spring) * 0.5), (jamb, depth, spring - 1.08))
+    add_box(bm, (cx, 0, (1.08 + spring) * 0.5), (jamb, depth, spring - 1.08))
+    add_box(bm, (0, -0.02, 1.72), (0.05, depth * 0.55, 0.86))
+    # Two sash frames, in front of the glass, with a mullion between them.
     for x in (-0.29, 0.29):
-        add_box(bm, (x, -0.015, 1.35), (0.52, 0.028, 0.035))
-        add_box(bm, (x, -0.015, 2.11), (0.52, 0.028, 0.035))
-        add_box(bm, (x - 0.25, -0.015, 1.73), (0.03, 0.028, 0.74))
-        add_box(bm, (x + 0.25, -0.015, 1.73), (0.03, 0.028, 0.74))
+        add_box(bm, (x, -0.03, 1.33), (0.50, 0.028, 0.035))
+        add_box(bm, (x, -0.03, 2.11), (0.50, 0.028, 0.035))
+        add_box(bm, (x - 0.23, -0.03, 1.72), (0.03, 0.028, 0.76))
+        add_box(bm, (x + 0.23, -0.03, 1.72), (0.03, 0.028, 0.76))
     samples = []
     z = spring - 0.02
     while z < spring + rise - 1e-6:
@@ -364,23 +362,22 @@ def window_bay(prefix, trim, sill_mat, iron, depth=0.46, crown=2.86, flat=False,
     samples.append((crown, 0.02, 0.0))
     _shell(bm, samples, depth)
     wood = mesh_of(f"{prefix}__frame", bm, trim, grain=0.08, seed=2)
-    # Two sashes seated into the jambs and the mullion. Diamonds sit on the glass.
+    # Two panes, each tucked behind the mullion so the opening reads as a pair.
     bm = bmesh.new()
     for x in (-0.29, 0.29):
-        add_box(bm, (x, -0.02, 1.73), (0.56, 0.012, 0.80))
+        add_box(bm, (x, -0.018, 1.72), (0.52, 0.012, 0.74))
     glass = mesh_of(f"{prefix}__glass", bm, trim, grain=0)
     glass.data.materials.clear()
     bm = bmesh.new()
-    add_box(bm, (0, -0.032, 1.73), (0.018, 0.012, 0.78))
-    for x0 in (-0.55, 0.03):
-        diamond_leads(bm, x0, x0 + 0.52, 1.35, 2.11, -0.034)
-    add_box(bm, (0.08, -0.048, 1.5), (0.05, 0.018, 0.07))
-    add_box(bm, (-0.5, -0.04, 1.42), (0.02, 0.016, 0.05))
-    add_box(bm, (0.5, -0.04, 1.42), (0.02, 0.016, 0.05))
+    add_box(bm, (0, -0.036, 1.72), (0.05, 0.014, 0.78))
+    for x0 in (-0.52, 0.02):
+        diamond_leads(bm, x0, x0 + 0.48, 1.37, 2.07, -0.034)
+    add_box(bm, (0.22, -0.046, 1.55), (0.045, 0.016, 0.06))
+    add_box(bm, (-0.22, -0.046, 1.55), (0.045, 0.016, 0.06))
     lead = mesh_of(f"{prefix}__lead", bm, iron, grain=0.02, seed=4)
     bm = bmesh.new()
-    add_box(bm, (0, 0.06, 1.14), (1.62, 0.50, 0.08))
-    add_box(bm, (0, 0.18, 1.08), (1.50, 0.22, 0.045))
+    outer = -depth * 0.5
+    add_box(bm, (0, outer - 0.05, 1.08), (outer_half * 2 + 0.24, 0.12, 0.08))
     sill = mesh_of(f"{prefix}__sill", bm, sill_mat, grain=0.08, seed=5)
     keep(prefix, [wood, glass, lead, sill], "window")
 
@@ -535,32 +532,47 @@ def build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, 
     wet = new_mat("bay_spill", (0.18, 0.10, 0.08), 0.15, 0.05)
     pit = new_mat("bay_pit", (0.02, 0.02, 0.018), 0.95)
 
-    # Long counter. Customer front is Blender -Y. West end is closed. East end is open.
+    # Long counter. One nosing on the top. Recessed fields stay on __recess.
+    # Customer front is Blender -Y. West end is closed. East end is open.
+    # Fields stay darker than the frame even before the inn recolors the stiles.
+    recess_mat = new_mat("bay_longbar_recess", (0.08, 0.05, 0.03), 0.74)
+    top_bm = bmesh.new()
+    profile = [(0.43, 1.043), (-0.41, 1.043)]
+    for step in range(1, 5):
+        ang = step * (math.pi / 2) / 4
+        profile.append((-0.41 - 0.02 * math.sin(ang), 1.023 + 0.02 * math.cos(ang)))
+    profile.extend([(-0.43, 1.013), (-0.40, 1.013), (-0.40, 0.998), (0.43, 0.998)])
+    count = len(profile)
+    west = [top_bm.verts.new((-2.70, y, z)) for y, z in profile]
+    east = [top_bm.verts.new((2.70, y, z)) for y, z in profile]
+    top_bm.faces.new(west)
+    top_bm.faces.new(list(reversed(east)))
+    for index in range(count):
+        nxt = (index + 1) % count
+        top_bm.faces.new((west[index], east[index], east[nxt], west[nxt]))
+    top = mesh_of("bay_longbar__top", top_bm, timber, grain=0.05, seed=41)
     bm = bmesh.new()
-    add_box(bm, (0, -0.02, 1.01), (5.4, 0.8, 0.07))
-    add_box(bm, (0, -0.42, 0.96), (5.4, 0.045, 0.06))
-    add_box(bm, (0, -0.46, 0.93), (5.28, 0.035, 0.045))
     panels = bmesh.new()
-    x = -2.4
-    while x < 2.45:
-        add_box(bm, (x, -0.36, 0.5), (0.055, 0.04, 0.9))
-        add_box(bm, (x + 0.35, -0.36, 0.90), (0.64, 0.04, 0.07))
-        add_box(bm, (x + 0.35, -0.36, 0.10), (0.64, 0.04, 0.07))
-        # The panel tucks behind the stiles and rails, and against the back board.
-        add_box(panels, (x + 0.35, -0.355, 0.50), (0.74, 0.012, 0.72))
-        x += 0.7
-    add_box(bm, (-2.66, 0.0, 0.5), (0.07, 0.7, 0.96))
+    bays = 8
+    step = (5.4 - 0.064) / bays
+    stile_xs = [-2.70 + 0.032 + index * step for index in range(bays + 1)]
+    for x in stile_xs:
+        add_box(bm, (x, -0.378, 0.525), (0.064, 0.044, 0.91))
+    add_box(bm, (0, -0.378, 0.93), (5.40, 0.044, 0.10))
+    add_box(bm, (0, -0.378, 0.12), (5.40, 0.044, 0.10))
+    for index in range(bays):
+        cx = (stile_xs[index] + stile_xs[index + 1]) * 0.5
+        opening = step - 0.064
+        # Stile front is y=-0.400. The panel face sits 40 mm behind it.
+        add_box(panels, (cx, -0.354, 0.525), (opening + 0.02, 0.012, 0.73))
+    add_box(bm, (-2.66, 0.0, 0.50), (0.07, 0.70, 0.96))
     for leg in (-2.2, -0.7, 0.7, 2.25):
-        add_box(bm, (leg, 0.3, 0.48), (0.08, 0.08, 0.92))
-    add_box(bm, (0, -0.335, 0.50), (5.05, 0.03, 0.88))
-    add_box(bm, (0, 0.3, 0.14), (4.5, 0.045, 0.045))
-    add_box(bm, (0, -0.46, 0.18), (4.9, 0.04, 0.04))
+        add_box(bm, (leg, 0.28, 0.48), (0.08, 0.08, 0.96))
+    add_box(bm, (0, -0.30, 0.50), (5.05, 0.04, 0.78))
+    add_box(bm, (0, 0.32, 0.14), (4.6, 0.045, 0.045))
+    add_box(bm, (0, -0.36, 0.18), (4.9, 0.035, 0.035))
     wood = mesh_of("bay_longbar__wood", bm, bpy.data.materials["bay_oxblood"], grain=0.08, seed=40)
-    dark = bpy.data.materials["bay_oak_dark"]
-    recess = mesh_of("bay_longbar__recess", panels, dark, grain=0.06, seed=40.5)
-    bm = bmesh.new()
-    add_box(bm, (0, -0.02, 1.05), (5.22, 0.7, 0.025))
-    top = mesh_of("bay_longbar__top", bm, timber, grain=0.05, seed=41)
+    recess = mesh_of("bay_longbar__recess", panels, recess_mat, grain=0.06, seed=40.5)
     keep("bay_longbar", [wood, recess, top], "furniture")
 
     bm = bmesh.new()
@@ -734,6 +746,64 @@ def build_inn_pieces(oak, timber, stone, stone_dark, iron, linen, clay, pewter, 
     keep("bay_bag_open", [mesh_of("bay_bag_open__cloth", bm, linen, grain=0.08, seed=68)], "cloth")
 
 
+def build_arch_leaf():
+    """Street leaf. Full width in the jambs, then the inner arch, as four boards."""
+    mat = bpy.data.materials.get("bay_leaf") or new_mat("bay_leaf", (0.239, 0.141, 0.078), 0.72)
+    bm = bmesh.new()
+    crown = DOOR_SPRING + DOOR_INNER_RISE * 0.96
+    fracs = (
+        (-1.00, 0.026),
+        (-0.56, 0.026),
+        (-0.50, 0.014),
+        (-0.44, 0.026),
+        (-0.06, 0.026),
+        (0.00, 0.014),
+        (0.06, 0.026),
+        (0.44, 0.026),
+        (0.50, 0.014),
+        (0.56, 0.026),
+        (1.00, 0.026),
+    )
+
+    def half_width(z):
+        return max(0.0, min(0.56, door_inner_half(z) - 0.02))
+
+    zs = [index * 0.07 for index in range(int(crown / 0.07) + 1)]
+    if not zs or zs[-1] < crown - 0.01:
+        zs.append(crown)
+    stations = []
+    for z in zs:
+        width = half_width(z)
+        if width < 0.03:
+            continue
+        front = []
+        back = []
+        for frac, thick in fracs:
+            x = frac * width
+            front.append(bm.verts.new((x, -thick, z)))
+            back.append(bm.verts.new((x, thick, z)))
+        stations.append(front + list(reversed(back)))
+    if len(stations) < 2:
+        bm.free()
+        return
+    count = len(stations[0])
+    for index in range(len(stations) - 1):
+        a = stations[index]
+        b = stations[index + 1]
+        for k in range(count):
+            nxt = (k + 1) % count
+            bm.faces.new((a[k], a[nxt], b[nxt], b[k]))
+    bm.faces.new(tuple(stations[0]))
+    bm.faces.new(tuple(reversed(stations[-1])))
+    leaf = mesh_of("bay_arch_leaf__wood", bm, mat, grain=0.08, seed=2)
+    keep("bay_arch_leaf", [leaf], "door")
+    zs = [vert.co.z for vert in leaf.data.vertices]
+    shift = -1.159 - min(zs)
+    for vert in leaf.data.vertices:
+        vert.co.z += shift
+    leaf.data.update()
+
+
 def build():
     reset()
     bpy.context.scene.unit_settings.system = "METRIC"
@@ -754,6 +824,7 @@ def build():
     door_frame("bay_door_oak", oak, iron)
     door_frame("bay_door_timber", timber, iron, depth=0.44)
     door_frame("bay_door_stone", stone, iron, depth=0.52)
+    build_arch_leaf()
     window_bay("bay_win_oak", oak, oak, iron)
     window_bay("bay_win_timber", timber, timber, iron, depth=0.40)
     window_bay("bay_win_stone", stone, stone_dark, iron, depth=0.52)
@@ -968,7 +1039,7 @@ def build():
 def write_manifest():
     lines = [
         "/** Generated by tools/bay_kit.py. Sizes are meters in Three.js (width, height, depth). */",
-        "export const BAY_FILE = '/models/bay.glb?v=grained'",
+        "export const BAY_FILE = '/models/bay.glb?v=studio2'",
         "export type BayPart = { node: string; material: 'source' | 'glass' }",
         "export type BayAsset = {",
         "  id: string",

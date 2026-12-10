@@ -2,6 +2,7 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { Group, Mesh, type Material, type Object3D } from 'three'
+import { BAY_FILE } from '../../data/bayManifest'
 import { KIT_FILE } from '../../data/kitManifest'
 import { doorStates } from '../doors'
 
@@ -18,14 +19,19 @@ function findMesh(root: Object3D, name: string) {
 
 /** Door leaves are not instanced. Each one pivots on its hinge. */
 export function DoorLeaves() {
-  const gltf = useGLTF(KIT_FILE)
+  const kit = useGLTF(KIT_FILE)
+  const bay = useGLTF(BAY_FILE)
   const root = useRef<Group>(null)
-  const parts = useMemo(() => {
+  const village = useMemo(() => {
     return ['door_leaf__wood', 'door_leaf__part'].flatMap((name) => {
-      const mesh = findMesh(gltf.scene, name)
+      const mesh = findMesh(kit.scene, name)
       return mesh ? [mesh] : []
     })
-  }, [gltf])
+  }, [kit])
+  const arched = useMemo(() => {
+    const mesh = findMesh(bay.scene, 'bay_arch_leaf__wood')
+    return mesh ? [mesh] : village
+  }, [bay, village])
   const count = useMemo(() => doorStates().length, [])
   useFrame(() => {
     const group = root.current
@@ -43,13 +49,18 @@ export function DoorLeaves() {
   })
   return (
     <group ref={root}>
-      {Array.from({ length: count }, (_, i) => (
-        <group key={i}>
-          {parts.map((mesh) => (
-            <mesh key={mesh.name} geometry={mesh.geometry} material={mesh.material as Material} castShadow receiveShadow />
-          ))}
-        </group>
-      ))}
+      {Array.from({ length: count }, (_, i) => {
+        const door = doorStates()[i]
+        const street = door?.spec.id.startsWith('inn:w:') || door?.spec.id.startsWith('inn:e:')
+        const parts = street ? arched : village
+        return (
+          <group key={i}>
+            {parts.map((mesh) => (
+              <mesh key={mesh.name} geometry={mesh.geometry} material={mesh.material as Material} castShadow receiveShadow />
+            ))}
+          </group>
+        )
+      })}
     </group>
   )
 }

@@ -445,10 +445,11 @@ export function ValleyMesh() {
         }
         if (part.node.endsWith('__glass') && material.isMeshStandardMaterial) {
           material = material.clone()
-          material.color.set('#ffe2a4')
+          material.color.set('#6e5438')
           material.emissive.set('#ffb45a')
-          material.emissiveIntensity = 0.9
-          material.opacity = Math.max(material.opacity, 0.62)
+          material.emissiveIntensity = 0.22
+          material.opacity = 0.55
+          material.transparent = true
           material.needsUpdate = true
         }
         if ((part.node.endsWith('__flame') || part.node.endsWith('__ember')) && material.isMeshStandardMaterial) {

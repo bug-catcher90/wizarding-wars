@@ -486,7 +486,7 @@ def gable_ends(plaster):
 
 
 def stone_base(stone):
-    """Coursed rubble on the ground storey. Joints stay open so the wall is not one slab."""
+    """One rubble skin. Neighbours share an edge. Mortar is in the atlas, not a slot."""
     y0, y1 = GROUND, LOFT - 0.16
 
     def holes_for(kind):
@@ -506,48 +506,82 @@ def stone_base(stone):
         holes = holes_for(kind)
         wall_thick = THICK - 0.05
         outer = fixed - outward * 0.025 + outward * (wall_thick / 2)
-        run0, run1 = a0 + 0.48, a1 - 0.48
+        # Meet the short quoin. The long quoin overlaps the first stone.
+        inset = 0.12 if axis == "z" else 0.08
+        run0, run1 = a0 + inset, a1 - inset
         seed = {"w": 3, "e": 11, "n": 17, "s": 23}[kind]
         y = y0
         course = 0
-        while y < y1 - 0.05:
+        while y < y1 - 0.02:
             height = 0.16 + ((seed + course * 3) % 5) * 0.028
             if y + height > y1:
                 height = y1 - y
             cursor = run0 + (0.18 if course % 2 else 0.0)
             index = 0
-            while cursor < run1 - 0.12:
+            while cursor < run1 - 0.04:
                 width = 0.32 + ((seed + course * 5 + index * 3) % 7) * 0.08
                 if cursor + width > run1:
                     width = run1 - cursor
-                proud = 0.03 if (index + course) % 6 == 0 else 0.0
-                thick = 0.075 + proud
+                proud = 0.025 if (index + course) % 7 == 0 else 0.0
+                thick = 0.08 + proud
                 center = outer + outward * (thick / 2 - 0.01)
                 for s0, s1, b0, b1 in cut_rects((cursor, cursor + width, y, y + height), holes):
-                    if s1 - s0 < 0.05 or b1 - b0 < 0.05:
+                    if s1 - s0 < 0.04 or b1 - b0 < 0.04:
                         continue
                     if axis == "z":
-                        game_box(stone, center, (s0 + s1) / 2, (b0 + b1) / 2, thick, s1 - s0 - 0.015, b1 - b0)
+                        game_box(stone, center, (s0 + s1) / 2, (b0 + b1) / 2, thick, s1 - s0, b1 - b0)
                     else:
-                        game_box(stone, (s0 + s1) / 2, center, (b0 + b1) / 2, s1 - s0 - 0.015, thick, b1 - b0)
-                cursor += width + 0.028
+                        game_box(stone, (s0 + s1) / 2, center, (b0 + b1) / 2, s1 - s0, thick, b1 - b0)
+                cursor += width
                 index += 1
-            y += height + 0.016
+            y += height
             course += 1
 
     def quoin(x, z):
         y = y0
         course = 0
-        while y < y1 - 0.04:
+        while y < y1 - 0.02:
             height = 0.22 + (course % 3) * 0.04
             if y + height > y1:
                 height = y1 - y
             long = course % 2 == 0
             sx = 0.46 if long else 0.28
             sz = 0.28 if long else 0.46
-            game_box(stone, x, z, y + height / 2, sx, sz, height - 0.012)
-            y += height + 0.012
+            game_box(stone, x, z, y + height / 2, sx, sz, height)
+            y += height
             course += 1
+
+    def voussoir_ring():
+        """One ring on the street door. Inner edge is the frame's outer arch."""
+        count = 11
+        radial = 0.16
+        x_in = X0 + THICK / 2 - 0.20
+        x_out = x_in - 0.15
+        spring_y = GROUND + DOOR_SPRING
+
+        def at(theta, outer, x):
+            z = 13.0 + math.sin(theta) * DOOR_HALF
+            y = spring_y + math.cos(theta) * DOOR_OUTER_RISE
+            if outer:
+                z += math.sin(theta) * radial
+                y += math.cos(theta) * radial
+            return (x, -z, y)
+
+        for index in range(count):
+            t0 = -math.pi / 2 + index * math.pi / count
+            t1 = -math.pi / 2 + (index + 1) * math.pi / count
+            ring0 = [at(t0, False, x_in), at(t0, False, x_out), at(t0, True, x_out), at(t0, True, x_in)]
+            ring1 = [at(t1, False, x_in), at(t1, False, x_out), at(t1, True, x_out), at(t1, True, x_in)]
+            v0 = [stone.verts.new(co) for co in ring0]
+            v1 = [stone.verts.new(co) for co in ring1]
+            stone.faces.new((v0[0], v1[0], v1[3], v0[3]))
+            stone.faces.new((v0[1], v0[2], v1[2], v1[1]))
+            stone.faces.new((v0[0], v0[1], v1[1], v1[0]))
+            stone.faces.new((v0[3], v1[3], v1[2], v0[2]))
+            if index == 0:
+                stone.faces.new((v0[0], v0[3], v0[2], v0[1]))
+            if index == count - 1:
+                stone.faces.new((v1[0], v1[1], v1[2], v1[3]))
 
     lay("z", X0 + THICK / 2, Z0, Z1, -1, "w")
     lay("z", X1 - THICK / 2, Z0, Z1, 1, "e")
@@ -557,18 +591,7 @@ def stone_base(stone):
     quoin(X0 - 0.06, Z1 + 0.02)
     quoin(X1 + 0.06, Z0 - 0.02)
     quoin(X1 + 0.06, Z1 + 0.02)
-    # A shallow arch of stones over the street door.
-    for index in range(-5, 6):
-        ang = index / 5 * 0.85
-        game_box(
-            stone,
-            X0 - 0.08,
-            13 + math.sin(ang) * 1.05,
-            GROUND + DOOR_CROWN - 0.02 + math.cos(ang) * 0.28,
-            0.16,
-            0.2,
-            0.13,
-        )
+    voussoir_ring()
 
 
 def jetty_plate(timber):
@@ -598,6 +621,57 @@ def jetty_plate(timber):
     run("x", Z1, X0, X1, 1)
 
 
+def swept_beam(bm, start, end, width, depth, drop, chamfer=0.04, haunch=0.08, steps=14):
+    """One chamfered timber. The underside dips in a single curve and deepens at the wall."""
+    pa = mathutils.Vector((start[0], -start[1], start[2]))
+    pb = mathutils.Vector((end[0], -end[1], end[2]))
+    delta = pb - pa
+    length = delta.length
+    if length < 0.05:
+        return
+    along = delta.normalized()
+    hint = mathutils.Vector((0.0, 0.0, 1.0))
+    if abs(along.dot(hint)) > 0.92:
+        hint = mathutils.Vector((1.0, 0.0, 0.0))
+    side = along.cross(hint).normalized()
+    up = side.cross(along).normalized()
+    hw = width * 0.5
+    hd = depth * 0.5
+    c = min(chamfer, hw * 0.45, hd * 0.45)
+    shape = (
+        (-hw, hd, False),
+        (hw, hd, False),
+        (hw, -hd + c, True),
+        (hw - c, -hd, True),
+        (-(hw - c), -hd, True),
+        (-hw, -hd + c, True),
+    )
+    rings = []
+    lowest = 1e9
+    for index in range(steps + 1):
+        t = index / steps
+        sag_drop = 4.0 * t * (1.0 - t) * drop
+        extra = (1.0 - math.sin(math.pi * t)) * haunch
+        origin = pa.lerp(pb, t) + mathutils.Vector((0.0, 0.0, -sag_drop))
+        ring = []
+        for sx, uy, lower in shape:
+            uy2 = uy - extra if lower else uy
+            co = origin + side * sx + up * uy2
+            lowest = min(lowest, co.z)
+            ring.append(bm.verts.new(co))
+        rings.append(ring)
+    count = len(shape)
+    for index in range(steps):
+        a = rings[index]
+        b = rings[index + 1]
+        for k in range(count):
+            j = (k + 1) % count
+            bm.faces.new((a[k], a[j], b[j], b[k]))
+    bm.faces.new(tuple(rings[0]))
+    bm.faces.new(tuple(reversed(rings[-1])))
+    return lowest - GROUND
+
+
 def sag(timber, a, b, width, depth, drop):
     """Two boards that meet lower than their ends, so the line is not dead straight."""
     mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 - drop)
@@ -617,11 +691,18 @@ def taproom(timber, soot):
     game_box(soot, (WEST + EAST) / 2, (9.55 + 19.35) / 2, soffit, EAST - WEST - 0.55, 19.35 - 9.55, 0.06)
     beam_y = soffit - 0.22
     for index, z in enumerate((11.2, 13.55, 15.7, 17.85)):
-        sag(soot, (WEST + 0.35, z, beam_y), (EAST - 0.35, z, beam_y + (0.05 if index % 2 else -0.04)), 0.28, 0.36, 0.12)
-        game_box(soot, WEST + 0.28, z, beam_y - 0.05, 0.34, 0.3, 0.42)
-        game_box(soot, EAST - 0.28, z, beam_y - 0.05, 0.34, 0.3, 0.42)
+        clearance = swept_beam(
+            timber,
+            (WEST + 0.35, z, beam_y),
+            (EAST - 0.35, z, beam_y + (0.05 if index % 2 else -0.04)),
+            0.28,
+            0.36,
+            0.18,
+        )
+        print("beam", z, "clearance", round(clearance, 3))
     for x in (10.6, 16.4):
-        sag(soot, (x, 10.0, beam_y + 0.04), (x, 19.2, beam_y - 0.02), 0.22, 0.28, 0.1)
+        clearance = swept_beam(timber, (x, 10.0, beam_y + 0.04), (x, 19.2, beam_y - 0.02), 0.28, 0.36, 0.18)
+        print("beam", x, "clearance", round(clearance, 3))
     # Ties under the roof, above head height, with the same sag.
     tie = WALL_TOP - 0.55
     for z in (8.15, 11.05, 16.4):
@@ -655,7 +736,6 @@ def taproom(timber, soot):
     panels_z(EAST - 0.06, 16.3, 19.2, -1)
     panels_x(KITCHEN_Z + 0.12, 8.7, 12.7, 1)
     panels_x(KITCHEN_Z + 0.12, 14.15, 14.95, 1)
-    game_box(timber, 11.45, 11.2, GROUND + 2.55, 4.8, 0.16, 0.18)
 
 
 def crooked_openings(timber):
@@ -708,6 +788,24 @@ def sheet(bm, pts):
     bm.faces.new([bm.verts.new((x, -z, y)) for x, z, y in reversed(pts)])
 
 
+def octagon_post(bm, x, z, y, across, height):
+    """Chamfered post. across is the width flat to flat, center stays put."""
+    radius = across * 0.5
+    count = 8
+    rings = []
+    for lift in (y - height * 0.5, y + height * 0.5):
+        ring = []
+        for index in range(count):
+            ang = (index + 0.5) * math.tau / count
+            ring.append(bm.verts.new((x + math.cos(ang) * radius, -(z + math.sin(ang) * radius), lift)))
+        rings.append(ring)
+    for index in range(count):
+        nxt = (index + 1) % count
+        bm.faces.new((rings[0][index], rings[0][nxt], rings[1][nxt], rings[1][index]))
+    bm.faces.new(tuple(rings[0]))
+    bm.faces.new(tuple(reversed(rings[1])))
+
+
 def entrance(timber, paint, slate):
     """A porch with its own steep gable, the way the street front of the tavern is built."""
     z0, z1 = 11.2, 14.8
@@ -716,9 +814,8 @@ def entrance(timber, paint, slate):
     eave_y = GROUND + 3.15
     ridge_y = GROUND + 5.05
     for z in (z0, z1):
-        game_box(timber, post_x, z, GROUND + 1.6, 0.32, 0.32, 3.25)
+        octagon_post(timber, post_x, z, GROUND + 1.6, 0.24, 3.25)
         beam(timber, (post_x, z, GROUND + 1.7), (wall_x, z, eave_y), 0.14, 0.16)
-        beam(timber, (post_x, z, eave_y - 0.15), (wall_x - 0.15, z, GROUND + 1.85), 0.1, 0.12)
     game_box(timber, post_x, 13, eave_y, 0.26, z1 - z0 + 0.2, 0.22)
     game_box(timber, (post_x + wall_x) / 2, z0, eave_y - 0.02, wall_x - post_x, 0.18, 0.16)
     game_box(timber, (post_x + wall_x) / 2, z1, eave_y - 0.02, wall_x - post_x, 0.18, 0.16)
@@ -959,30 +1056,35 @@ def hearth_flame():
 
 
 def chandelier():
-    """An iron ring of candles. Built at the origin and placed from the taproom."""
+    """An iron ring of candles. The wheel is about 0.84 tall so a center at +2.55 clears a head."""
     iron_m = bpy.data.materials["bay_iron"]
     wax_m = bpy.data.materials["bay_pale"]
     flame_m = bpy.data.materials.get("bay_flame")
     if flame_m is None:
         return
     bm = bmesh.new()
-    add_box(bm, (0.0, 0.0, 0.22), (0.05, 0.05, 0.4))
-    for index in range(10):
-        ang = index / 10 * math.tau
-        add_box(bm, (math.cos(ang) * 0.46, math.sin(ang) * 0.46, 0.0), (0.18, 0.05, 0.045))
-    for index in range(6):
-        ang = index / 6 * math.tau
-        add_box(bm, (math.cos(ang) * 0.4, math.sin(ang) * 0.4, -0.16), (0.03, 0.03, 0.22))
+    major, minor, segs, sides = 0.42, 0.018, 18, 8
+    rings = []
+    for index in range(segs):
+        ang = index * math.tau / segs
+        center = (math.cos(ang) * major, math.sin(ang) * major, 0.22)
+        axis = (-math.sin(ang), math.cos(ang), 0.0)
+        rings.append(_ring_at(center, axis, minor, sides))
+    for index in range(segs):
+        _join(bm, rings[index], rings[(index + 1) % segs], sides)
+    for link in range(4):
+        z0 = 0.28 + link * 0.13
+        ring_wall(bm, 0.035, 0.022, z0, z0 + 0.07, 8)
     iron = mesh_of("bay_chandelier__iron", bm, iron_m, grain=0.02, seed=40)
     bm = bmesh.new()
     for index in range(6):
         ang = index / 6 * math.tau
-        add_box(bm, (math.cos(ang) * 0.4, math.sin(ang) * 0.4, -0.28), (0.045, 0.045, 0.12))
+        ring_wall(bm, 0.016, 0.0, 0.24, 0.40, 8, ox=math.cos(ang) * 0.42, oy=math.sin(ang) * 0.42)
     wax = mesh_of("bay_chandelier__wax", bm, wax_m, grain=0.02, seed=41)
     bm = bmesh.new()
     for index in range(6):
         ang = index / 6 * math.tau
-        add_box(bm, (math.cos(ang) * 0.4, math.sin(ang) * 0.4, -0.38), (0.02, 0.02, 0.07))
+        add_box(bm, (math.cos(ang) * 0.42, math.sin(ang) * 0.42, 0.44), (0.018, 0.018, 0.07))
     flame = mesh_of("bay_chandelier__flame", bm, flame_m, grain=0.0, seed=42)
     keep("bay_chandelier", [iron, wax, flame], "furniture")
 
