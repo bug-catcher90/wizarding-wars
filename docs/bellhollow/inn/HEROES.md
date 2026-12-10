@@ -8,7 +8,7 @@ The porch knees shipped in `porch_knee`. Each is one octagon sweep, 14 cm across
 
 ## 1. Street door
 
-**Hold** the arch and the leaf. The head is one shell from the spring into the crown, the voussoir ring is one piece against that head, and the leaf follows the inner arch as four boards. Hinge lumps stay on one jamb, the latch on the other. Door center stays (8.203, 13).
+**Hold** the arch and the leaf. The head is one shell from the spring into the crown, the voussoir ring is one piece against that head, and the leaf follows the inner arch as four boards. Hinge lumps stay on one jamb, the latch on the other. Door center stays (8.203, 13). The opening under the arch stays clear: no rail across the spring.
 
 The threshold still fails. `bay_step` is two boxes, not a dish, and `foundation()` adds a timber pad through the opening. If it is touched: one worn stone, hollowed in the middle, on the existing step at (7.55, 13), with a small bevel on the nosing and the same three maps as the wall stone. No plinths in front. No second pad. Spawn stays where it is.
 
@@ -26,13 +26,11 @@ Do not move: centers (8.203, 8) and (8.203, 17), sill +1.08, spring +2.16, crown
 
 ## 3. Upper-floor street braces
 
-At 4 m a brace is one crooked timber, or it is absent. A straight bar fails.
+At 4 m a brace is one crooked timber, or it is absent. A straight bar across the plaster fails.
 
-`street_braces` is six octagon sweeps, 14 cm across, sagging 0.38 m in the plane of the wall. A bow toward the street did not change the outline. Do not put that bow back on the wall normal. Do not straighten the lintels, the gable, or the ceiling beams. No new posts.
+`street_braces` was taken off the walls. The six sweeps read as wooden bars laid over the limewash. The half-timber posts and plates stay. Do not call `street_braces` again. Do not straighten the lintels, the gable, or the ceiling beams. No new posts.
 
-Maps, if they stay: timber albedo, roughness, OpenGL normal.
-
-Do not move the end points, the wall, or the openings. Braces stay on the outside of the upper wall, off the combat lane.
+The porch knees stay. They are the curved timbers at the door, not bars on the wall.
 
 ## 4. Ground-storey stone
 
@@ -49,6 +47,8 @@ Do not move the footprint, the 0.406 m wall, or the opening cuts. The voussoir r
 ## 5. Taproom counter, beams, hearth
 
 **Hold.** The longbar already has one nosing (flat top, quarter-round, return) and recessed panels on `__recess`. The four cross beams are already one swept timber each: chamfered section, deeper at the wall, lower at mid-span. The south wall already has a stone breast, firebox, mantel, and shaft. Leave all three. Do not restack boxes on them.
+
+Wainscot is the soot panel and the chair rail. No vertical stile every 0.42 m. The kettle sits beside the breast at (16.45, 18.55), not in the mouth. The fireside settle sits west of the mouth at (13.05, 18.45), so the fire reads from the room.
 
 Do not move the longbar at (11.45, 10.973), the beam lines z 11.2, 13.55, 15.7, 17.85, or the hearth at x 15.15. Clearance under the beam at z 13.55 stays above 2.2 m. The staff aisle stays.
 

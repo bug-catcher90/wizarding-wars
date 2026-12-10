@@ -714,18 +714,10 @@ def taproom(timber, soot):
 
     def panels_z(x, z0, z1, outward):
         game_box(soot, x, (z0 + z1) / 2, panel_y, 0.06, z1 - z0, panel_h)
-        z = z0 + 0.12
-        while z < z1:
-            game_box(timber, x + outward * 0.025, z, panel_y, 0.03, 0.045, panel_h)
-            z += 0.42
         game_box(timber, x + outward * 0.02, (z0 + z1) / 2, GROUND + 1.48, 0.05, z1 - z0, 0.08)
 
     def panels_x(z, x0, x1, outward):
         game_box(soot, (x0 + x1) / 2, z, panel_y, x1 - x0, 0.06, panel_h)
-        x = x0 + 0.12
-        while x < x1:
-            game_box(timber, x, z + outward * 0.025, panel_y, 0.045, 0.03, panel_h)
-            x += 0.42
         game_box(timber, (x0 + x1) / 2, z + outward * 0.02, GROUND + 1.48, x1 - x0, 0.05, 0.08)
 
     panels_z(WEST + 0.06, 9.35, 12.15, 1)
@@ -1055,7 +1047,6 @@ def shell_walls(plaster, timber, stone, paint, soot):
     jetty_plate(timber)
     taproom(timber, soot)
     crooked_openings(timber)
-    street_braces(timber)
     arc_brace(timber, 8.02, 7.4, 6.4, 7.55, 7.7)
     arc_brace(timber, 21.98, 7.4, 6.4, 22.45, 7.7)
     arc_brace(timber, 8.02, 18.6, 6.4, 7.55, 7.7)

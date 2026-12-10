@@ -1,0 +1,9 @@
+Fantasy Props MegaKit by Quaternius
+https://quaternius.com/packs/fantasypropsmegakit.html
+
+Creative Commons Zero v1.0 Universal (CC0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The tankard, jar, and barrel in this folder are individual models from that pack.
+Credit is appreciated and not required.
+Textures were resized and stored as WebP so the inn model stays small.
