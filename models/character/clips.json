@@ -1,0 +1,84 @@
+{
+  "idle": {
+    "duration": 8.75,
+    "loop": true
+  },
+  "walk": {
+    "duration": 1.375,
+    "loop": true
+  },
+  "run": {
+    "duration": 0.7083,
+    "loop": true
+  },
+  "jump": {
+    "duration": 2.1667,
+    "loop": false
+  },
+  "crouch_idle": {
+    "duration": 6.6667,
+    "loop": true
+  },
+  "crouch_walk": {
+    "duration": 1.1667,
+    "loop": true
+  },
+  "roll": {
+    "duration": 3.9167,
+    "loop": false
+  },
+  "jump_takeoff": {
+    "duration": 0.65,
+    "loop": false
+  },
+  "jump_air": {
+    "duration": 0.6933,
+    "loop": true
+  },
+  "jump_land": {
+    "duration": 0.8233,
+    "loop": false
+  },
+  "roll_recover": {
+    "duration": 1.4883,
+    "loop": false
+  },
+  "crouch_enter": {
+    "duration": 0.3333,
+    "loop": false
+  },
+  "crouch_exit": {
+    "duration": 0.3333,
+    "loop": false
+  },
+  "spell1": {
+    "duration": 1.0,
+    "loop": false,
+    "release": 0.44,
+    "releaseTime": 0.44
+  },
+  "spell2": {
+    "duration": 1.0,
+    "loop": false,
+    "release": 0.44,
+    "releaseTime": 0.44
+  },
+  "spell3": {
+    "duration": 0.95,
+    "loop": false,
+    "release": 0.43,
+    "releaseTime": 0.4085
+  },
+  "levioso": {
+    "duration": 1.25,
+    "loop": false,
+    "release": 0.46,
+    "releaseTime": 0.575
+  },
+  "descendo": {
+    "duration": 1.2,
+    "loop": false,
+    "release": 0.48,
+    "releaseTime": 0.576
+  }
+}

@@ -1,0 +1,278 @@
+{
+ "slots": [
+  "outfit",
+  "shoes",
+  "handwear",
+  "robes",
+  "headwear",
+  "facewear"
+ ],
+ "meshes": {
+  "Body_p0": {
+   "slot": "body",
+   "hide": [],
+   "faces": 8555
+  },
+  "Body_p1": {
+   "slot": "body",
+   "hide": [
+    1
+   ],
+   "faces": 5229
+  },
+  "Body_p2": {
+   "slot": "body",
+   "hide": [
+    2
+   ],
+   "faces": 4277
+  },
+  "Body_p3": {
+   "slot": "body",
+   "hide": [
+    4
+   ],
+   "faces": 6223
+  },
+  "Body_p4": {
+   "slot": "body",
+   "hide": [
+    5
+   ],
+   "faces": 79
+  },
+  "Body_p5": {
+   "slot": "body",
+   "hide": [
+    1,
+    2
+   ],
+   "faces": 493
+  },
+  "Body_p6": {
+   "slot": "body",
+   "hide": [
+    1,
+    8
+   ],
+   "faces": 1759
+  },
+  "Body_p7": {
+   "slot": "body",
+   "hide": [
+    1,
+    12
+   ],
+   "faces": 49
+  },
+  "Body_p8": {
+   "slot": "body",
+   "hide": [
+    5,
+    12
+   ],
+   "faces": 92
+  },
+  "Shirt_p0": {
+   "slot": "outfit",
+   "hide": [],
+   "faces": 537
+  },
+  "Shirt_p1": {
+   "slot": "outfit",
+   "hide": [
+    8
+   ],
+   "faces": 606
+  },
+  "Vest_p0": {
+   "slot": "outfit",
+   "hide": [],
+   "faces": 1358
+  },
+  "Vest_p1": {
+   "slot": "outfit",
+   "hide": [
+    8
+   ],
+   "faces": 1892
+  },
+  "Trousers_p0": {
+   "slot": "outfit",
+   "hide": [],
+   "faces": 1063
+  },
+  "Trousers_p1": {
+   "slot": "outfit",
+   "hide": [
+    2
+   ],
+   "faces": 379
+  },
+  "Tie": {
+   "slot": "outfit",
+   "hide": [],
+   "faces": 72
+  },
+  "Gloves": {
+   "slot": "handwear",
+   "hide": [],
+   "faces": 2272
+  },
+  "Boots": {
+   "slot": "shoes",
+   "hide": [],
+   "faces": 15384
+  },
+  "GlassesFrame": {
+   "slot": "facewear",
+   "hide": [],
+   "faces": 1813
+  },
+  "GlassesLens": {
+   "slot": "facewear",
+   "hide": [],
+   "faces": 385
+  },
+  "Hat": {
+   "slot": "headwear",
+   "hide": [],
+   "faces": 880,
+   "tint": "robe"
+  },
+  "HatBand": {
+   "slot": "headwear",
+   "hide": [],
+   "faces": 80,
+   "tint": "accent"
+  },
+  "Robe": {
+   "slot": "robes",
+   "hide": [],
+   "faces": 5060,
+   "tint": "robe"
+  },
+  "RobeLining": {
+   "slot": "robes",
+   "hide": [],
+   "faces": 5320,
+   "tint": "accent"
+  },
+  "RobeTrim": {
+   "slot": "robes",
+   "hide": [],
+   "faces": 260
+  },
+  "RobeClasp": {
+   "slot": "robes",
+   "hide": [],
+   "faces": 3162
+  },
+  "Hood": {
+   "slot": "robes",
+   "hide": [],
+   "faces": 884,
+   "tint": "robe"
+  }
+ },
+ "lift": {
+  "shoes": 0.0087
+ },
+ "appearance": {
+  "genders": {
+   "male": {
+    "shape": "Male",
+    "scale": 1.03997
+   },
+   "female": {
+    "shape": "Female",
+    "scale": 0.94653
+   }
+  },
+  "hair": {
+   "bald": {},
+   "buzz": {
+    "Hair": []
+   },
+   "short01": {
+    "HairCap": [],
+    "Hair_short01_p0": [],
+    "Hair_short01_p1": [
+     16
+    ]
+   },
+   "short02": {
+    "HairCap": [],
+    "Hair_short02_p0": [],
+    "Hair_short02_p1": [
+     16
+    ]
+   },
+   "short03": {
+    "HairCap": [],
+    "Hair_short03_p0": [],
+    "Hair_short03_p1": [
+     16
+    ]
+   },
+   "short04": {
+    "HairCap": [],
+    "Hair_short04_p0": [],
+    "Hair_short04_p1": [
+     16
+    ]
+   },
+   "afro01": {
+    "HairCap": [],
+    "Hair_afro01_p0": [],
+    "Hair_afro01_p1": [
+     16
+    ]
+   },
+   "bob01": {
+    "HairCap": [],
+    "Hair_bob01_p0": [],
+    "Hair_bob01_p1": [
+     16
+    ]
+   },
+   "bob02": {
+    "HairCap": [],
+    "Hair_bob02_p0": [],
+    "Hair_bob02_p1": [
+     16
+    ]
+   },
+   "ponytail01": {
+    "HairCap": [],
+    "Hair_ponytail01_p0": [],
+    "Hair_ponytail01_p1": [
+     8
+    ],
+    "Hair_ponytail01_p2": [
+     16
+    ]
+   },
+   "braid01": {
+    "HairCap": [],
+    "Hair_braid01_p0": [],
+    "Hair_braid01_p1": [
+     8
+    ],
+    "Hair_braid01_p2": [
+     16
+    ]
+   },
+   "long01": {
+    "HairCap": [],
+    "Hair_long01_p0": [],
+    "Hair_long01_p1": [
+     8
+    ],
+    "Hair_long01_p2": [
+     16
+    ]
+   }
+  }
+ }
+}
