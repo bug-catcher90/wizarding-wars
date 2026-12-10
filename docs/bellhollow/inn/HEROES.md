@@ -28,7 +28,7 @@ Do not move: centers (8.203, 8) and (8.203, 17), sill +1.08, spring +2.16, crown
 
 At 4 m a brace is one crooked timber, or it is absent. A straight bar fails.
 
-`street_braces` is still six straight boxes. Build one swept brace, about 14 cm deep, bowed off the straight line between the ends it already has, lower arris chamfered, weighted normals. Copy it only after that one passes, each copy keeping its own ends and its own rise or fall. Or delete the six beams. Do not straighten them, and do not straighten the lintels, the gable, or the ceiling beams while doing it. No new posts.
+`street_braces` is six octagon sweeps, 14 cm across, sagging 0.38 m in the plane of the wall. A bow toward the street did not change the outline. Do not put that bow back on the wall normal. Do not straighten the lintels, the gable, or the ceiling beams. No new posts.
 
 Maps, if they stay: timber albedo, roughness, OpenGL normal.
 

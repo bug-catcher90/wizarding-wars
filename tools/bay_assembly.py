@@ -766,21 +766,78 @@ def crooked_openings(timber):
         lintel("x", south, at, LOFT + WIN_CROWN_LOW + 0.05, WIN_HALF_LOW + 0.14, -lean * 0.8)
 
 
+def swept_brace(bm, start, end, outward):
+    """One octagonal timber. The centreline sags 38 cm in the plane of the wall.
+
+    A bow toward the street does not change the outline the player sees, so the
+    sag is the in-plane direction, downward. start and end are game (x, z, y)
+    and stay put. outward is the wall normal in game (x, z, y): west is -X,
+    south is +Z. Vertices sit on a 14 cm circle, the same chamfer as porch_knee.
+    Blender is (x, -z, y).
+    """
+    sag = 0.38
+    radius = 0.07
+    steps = 12
+    count = 8
+
+    def game(x, z, y):
+        return mathutils.Vector((x, -z, y))
+
+    origin = game(*start)
+    chord = game(*end) - origin
+    if chord.length < 0.05:
+        return
+    wall = game(*outward).normalized()
+    bow = wall.cross(chord)
+    if bow.length < 1e-5:
+        return
+    bow.normalize()
+    # Game Y is Blender Z. A negative Z component is a sag, which reads at 4 m.
+    if bow.z > 0:
+        bow.negate()
+    binormal = chord.cross(bow).normalized()
+    rings = []
+    for step in range(steps + 1):
+        t = step / steps
+        bulge = math.sin(t * math.pi) * sag
+        db = math.cos(t * math.pi) * sag * math.pi
+        centre = origin + chord * t + bow * bulge
+        tangent = (chord + bow * db).normalized()
+        normal = binormal.cross(tangent).normalized()
+        ring = []
+        for index in range(count):
+            ang = (index + 0.5) * math.tau / count
+            co = centre + normal * (math.cos(ang) * radius) + binormal * (math.sin(ang) * radius)
+            ring.append(bm.verts.new(co))
+        rings.append(ring)
+    for step in range(steps):
+        for index in range(count):
+            nxt = (index + 1) % count
+            bm.faces.new((
+                rings[step][index],
+                rings[step][nxt],
+                rings[step + 1][nxt],
+                rings[step + 1][index],
+            ))
+    bm.faces.new(tuple(rings[0]))
+    bm.faces.new(tuple(reversed(rings[-1])))
+
+
 def street_braces(timber):
-    """Diagonal braces on the upper floor, none of them at the same angle."""
+    """Upper-floor braces, each one timber bowed out from the wall."""
     y0, y1 = LOFT + 0.35, WALL_TOP - 0.28
     west = X0 - 0.06
     for z0, z1, up in ((9.05, 12.15, True), (14.05, 16.35, False), (17.95, 19.45, True)):
         if up:
-            beam(timber, (west, z0, y0), (west, z1, y1), 0.12, 0.14)
+            swept_brace(timber, (west, z0, y0), (west, z1, y1), (-1.0, 0.0, 0.0))
         else:
-            beam(timber, (west, z0, y1), (west, z1, y0), 0.12, 0.14)
+            swept_brace(timber, (west, z0, y1), (west, z1, y0), (-1.0, 0.0, 0.0))
     south = Z1 + 0.06
     for x0, x1, up in ((8.7, 11.15, False), (13.15, 16.7, True), (18.95, 21.15, False)):
         if up:
-            beam(timber, (x0, south, y0), (x1, south, y1), 0.12, 0.14)
+            swept_brace(timber, (x0, south, y0), (x1, south, y1), (0.0, 1.0, 0.0))
         else:
-            beam(timber, (x0, south, y1), (x1, south, y0), 0.12, 0.14)
+            swept_brace(timber, (x0, south, y1), (x1, south, y0), (0.0, 1.0, 0.0))
 
 
 def sheet(bm, pts):
