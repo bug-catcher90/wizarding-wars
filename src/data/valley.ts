@@ -1564,8 +1564,13 @@ function furnishInn(b: Building, y: number, up: number) {
   if (taper) {
     prop('bay_taper', barX - 2.05, top, barZ + 0.04, 0.3)
     place('bay_taper', barX - 1.58, top + (taper[1] * 0.78) / 2, barZ - 0.06, taper[0] * 0.9, taper[1] * 0.78, taper[2] * 0.9, { ry: 0.6 }, 'none')
-    lampAt(barX - 1.82, top + 0.21, barZ, '#ffc27a', 2.1, 3.3)
+    lampAt(barX - 1.82, top + 0.21, barZ, '#ffc27a', 2.8, 4.2)
   }
+  // Warm fill so the taproom reads at the shoulder camera, not as a dark box.
+  glow(13.8, y + 2.45, 15.2, { color: '#ffb56a', intensity: 5.2, distance: 11 })
+  glow(11.3, y + 2.2, 12.6, { color: '#ffc27a', intensity: 3.6, distance: 7.5 })
+  glow(17.8, y + 2.25, 16.6, { color: '#ffb56a', intensity: 3.2, distance: 7 })
+  for (let i = 0; i < 6; i++) prop('bay_tankard', 9.5 + i * 0.7, y + 2.22, 11.05, 0.15 * i)
 
   prop('bay_cookfire', 10.05, y, north + 0.42, 0, true)
   lampAt(10.05, y + 0.32, north + 0.5, '#ff9a55', 3.2, 5.2)
@@ -1639,7 +1644,7 @@ function furnishInn(b: Building, y: number, up: number) {
   const hearthFlame = sized('bay_hearthflame')
   if (hearthFlame) place('bay_hearthflame', 15.15, y + 0.2 + hearthFlame[1] / 2, south - 0.46, hearthFlame[0], hearthFlame[1], hearthFlame[2], {}, 'none')
   prop('kettle', 15.15, y + 0.16, south - 0.85, 0.6)
-  lampAt(15.15, y + 0.55, south - 0.5, '#ff9448', 4.6, 8.2)
+  lampAt(15.15, y + 0.55, south - 0.5, '#ff9448', 5.4, 9.2)
   prop('bay_settle', east - 0.42, y, 16.2, -Math.PI / 2, true)
   prop('bay_boots', east - 1.05, y, 16.55, 0.3)
   hang('pegs', east - 0.02, y + 1.72, 17.55, -Math.PI / 2)

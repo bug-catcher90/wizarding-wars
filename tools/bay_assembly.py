@@ -283,7 +283,7 @@ def stairs(timber):
         za, zb = min(z0, z1), max(z0, z1)
         if xb - xa < 0.05 or zb - za < 0.05:
             return
-        game_box(timber, (xa + xb) / 2, (za + zb) / 2, top - 0.03, xb - xa, zb - za, 0.06)
+        game_box(timber, (xa + xb) / 2, (za + zb) / 2, top - 0.045, xb - xa, zb - za, 0.09)
 
     def riser(x0, x1, z, y0, y1):
         if y1 - y0 < 0.02:
@@ -328,11 +328,11 @@ def stairs(timber):
     drop = 0.14
     first_top = GROUND + RISE
     first_z = mouth + direction * GOING * 0.5
-    beam(timber, (wall_inner_x - 0.08, first_z, first_top - drop), (wall_inner_x - 0.08, land_near, land_top - drop), 0.06, 0.12)
-    beam(timber, (lower_inner + 0.06, first_z, first_top - drop), (lower_inner + 0.06, land_near, land_top - drop), 0.06, 0.12)
+    beam(timber, (wall_inner_x - 0.08, first_z, first_top - drop), (wall_inner_x - 0.08, land_near, land_top - drop), 0.1, 0.2)
+    beam(timber, (lower_inner + 0.06, first_z, first_top - drop), (lower_inner + 0.06, land_near, land_top - drop), 0.1, 0.2)
     last = upper_inner_points[-1]
-    beam(timber, (upper_x - width / 2 + 0.05, land_near, land_top - drop), (upper_x - width / 2 + 0.05, last[1], last[2] - drop), 0.06, 0.12)
-    beam(timber, (upper_x + width / 2 - 0.05, land_near, land_top - drop), (upper_x + width / 2 - 0.05, last[1], last[2] - drop), 0.06, 0.12)
+    beam(timber, (upper_x - width / 2 + 0.05, land_near, land_top - drop), (upper_x - width / 2 + 0.05, last[1], last[2] - drop), 0.1, 0.2)
+    beam(timber, (upper_x + width / 2 - 0.05, land_near, land_top - drop), (upper_x + width / 2 - 0.05, last[1], last[2] - drop), 0.1, 0.2)
 
     balustrade(timber, lower_points)
     balustrade(timber, upper_inner_points)
@@ -457,7 +457,83 @@ def gable_ends(plaster):
                 plaster.faces.new(loop)
 
 
-def shell_walls(plaster, timber):
+def stone_base(stone):
+    """Ground storey reads as masonry. The skin sits on the plaster's outer face."""
+    y0, y1 = GROUND, LOFT - 0.16
+    thick = 0.09
+
+    def holes_for(kind):
+        half = WIN_HALF
+        crown = WIN_CROWN
+        centers = {"w": (8, 17), "n": (12, 18), "s": (12, 18)}.get(kind, ())
+        wins = [(at - half, at + half, GROUND + 1.02, GROUND + crown) for at in centers]
+        if kind in ("w", "e"):
+            wins.append((13 - DOOR_HALF, 13 + DOOR_HALF, GROUND, GROUND + DOOR_CROWN))
+        if kind == "e":
+            wins.append((14.35, 15.65, GROUND + 1.0, GROUND + 1.85))
+        return wins
+
+    def skin(axis, fixed, a0, a1, outward, kind):
+        wall_thick = THICK - 0.05
+        outer = fixed - outward * 0.025 + outward * (wall_thick / 2)
+        center = outer + outward * (thick / 2 - 0.012)
+        for s0, s1, b0, b1 in cut_rects((a0, a1, y0, y1), holes_for(kind)):
+            if s1 - s0 < 0.18 or b1 - b0 < 0.12:
+                continue
+            if axis == "z":
+                game_box(stone, center, (s0 + s1) / 2, (b0 + b1) / 2, thick, s1 - s0, b1 - b0)
+            else:
+                game_box(stone, (s0 + s1) / 2, center, (b0 + b1) / 2, s1 - s0, thick, b1 - b0)
+
+    skin("z", X0 + THICK / 2, Z0, Z1, -1, "w")
+    skin("z", X1 - THICK / 2, Z0, Z1, 1, "e")
+    skin("x", Z0 + THICK / 2, X0, X1, -1, "n")
+    skin("x", Z1 - THICK / 2, X0, X1, 1, "s")
+
+
+def jetty_plate(timber):
+    """The storey line. A plate proud of the stone, the way the street front is built."""
+    y = LOFT - 0.02
+    depth = 0.18
+    proud = 0.16
+    game_box(timber, X0 - proud, (Z0 + Z1) / 2, y, depth, Z1 - Z0 + 0.3, 0.26)
+    game_box(timber, X1 + proud, (Z0 + Z1) / 2, y, depth, Z1 - Z0 + 0.3, 0.26)
+    game_box(timber, (X0 + X1) / 2, Z0 - proud, y, X1 - X0 + 0.3, depth, 0.26)
+    game_box(timber, (X0 + X1) / 2, Z1 + proud, y, X1 - X0 + 0.3, depth, 0.26)
+
+
+def taproom(timber):
+    """Beams under the public-room ceiling, a dado, and the rail the tankards hang from."""
+    beam_y = LOFT - 0.2
+    for z in (11.5, 13.7, 15.9, 18.05):
+        game_box(timber, (WEST + EAST) / 2, z, beam_y, EAST - WEST - 0.3, 0.18, 0.24)
+    for x in (10.8, 16.2):
+        game_box(timber, x, (11.3 + 19.2) / 2, beam_y, 0.16, 19.2 - 11.3, 0.2)
+    # Dado on the inside of the public room, stopped under the window sills and around the hearth.
+    dado_y = GROUND + 0.62
+    game_box(timber, WEST + 0.05, (9.4 + 12.15) / 2, dado_y, 0.06, 12.15 - 9.4, 1.05)
+    game_box(timber, WEST + 0.05, (13.85 + 19.15) / 2, dado_y, 0.06, 19.15 - 13.85, 1.05)
+    game_box(timber, (8.7 + 14.15) / 2, SOUTH - 0.05, dado_y, 14.15 - 8.7, 0.06, 1.05)
+    game_box(timber, (16.15 + 21.2) / 2, SOUTH - 0.05, dado_y, 21.2 - 16.15, 0.06, 1.05)
+    game_box(timber, EAST - 0.05, (9.4 + 12.15) / 2, dado_y, 0.06, 12.15 - 9.4, 1.05)
+    game_box(timber, EAST - 0.05, (13.85 + 14.2) / 2, dado_y, 0.06, 14.2 - 13.85, 1.05)
+    game_box(timber, EAST - 0.05, (15.8 + 19.15) / 2, dado_y, 0.06, 19.15 - 15.8, 1.05)
+    game_box(timber, 11.45, 11.2, GROUND + 2.42, 4.6, 0.14, 0.16)
+
+
+def entrance(timber, paint):
+    """A timber porch and gablet over the west door, in the scale of the street front."""
+    for z in (11.55, 14.45):
+        game_box(timber, 7.2, z, GROUND + 1.55, 0.2, 0.2, 3.15)
+        beam(timber, (7.2, z, GROUND + 2.95), (7.55, 13, GROUND + 3.55), 0.12, 0.14)
+    game_box(timber, 7.25, 13, GROUND + 3.05, 0.22, 3.15, 0.2)
+    game_box(paint, 7.05, 13, GROUND + 3.22, 0.05, 3.25, 0.16)
+    beam(timber, (7.35, 11.55, GROUND + 3.15), (6.85, 13, GROUND + 4.45), 0.1, 0.16)
+    beam(timber, (7.35, 14.45, GROUND + 3.15), (6.85, 13, GROUND + 4.45), 0.1, 0.16)
+    game_box(timber, 7.15, 13, GROUND + 3.7, 0.12, 0.14, 0.7)
+
+
+def shell_walls(plaster, timber, stone, paint):
     def wins(centers, floor, half, crown):
         y0 = GROUND + floor * STOREY
         return [(at - half, at + half, y0 + 1.02, y0 + crown) for at in centers]
@@ -508,10 +584,10 @@ def shell_walls(plaster, timber):
     wall_along_z(plaster, timber, PIER_X, GALLERY_Z + 0.2, SOUTH, LOFT, WALL_TOP, [])
     # Walls stop flat at the plate. Fill each gable with a sloped prism that bites the soffit.
     gable_ends(plaster)
-    # The porch plate dies into a head that belongs to the door, not a loose band.
-    game_box(timber, X0 + 0.02, 13, GROUND + 2.78, 0.16, 2.5, 0.12)
-    arc_brace(timber, 8.02, 11.55, 6.55, 7.35, 8.15)
-    arc_brace(timber, 8.02, 14.45, 6.55, 7.35, 8.15)
+    stone_base(stone)
+    jetty_plate(timber)
+    taproom(timber)
+    entrance(timber, paint)
     arc_brace(timber, 8.02, 7.4, 6.4, 7.55, 7.7)
     arc_brace(timber, 21.98, 7.4, 6.4, 22.45, 7.7)
     arc_brace(timber, 8.02, 18.6, 6.4, 7.55, 7.7)
@@ -540,8 +616,15 @@ def fireplace(stone, timber, iron, soot):
     for x in (-0.12, -0.02, 0.08, 0.16):
         game_box(iron, cx + x, face - 0.28, 2.56, 0.016, 0.26, 0.016)
     game_box(soot, cx, face - 0.28, 2.54, 0.72, 0.34, 0.045)
-    # The breast overlaps the mantel in both depth and height, then runs up through the plate.
-    game_box(stone, cx, face - 0.15, (3.68 + WALL_TOP) / 2, 1.18, 0.54, WALL_TOP - 3.68)
+    # Coursed breast. Each band steps so the shaft reads as built stone, seated on the mantel.
+    for y0, y1, width, depth in (
+        (3.68, 4.2, 1.28, 0.64),
+        (4.15, 5.15, 1.08, 0.5),
+        (5.1, 6.25, 1.18, 0.58),
+        (6.2, 7.4, 1.02, 0.48),
+        (7.35, WALL_TOP, 1.14, 0.56),
+    ):
+        game_box(stone, cx, face - 0.14, (y0 + y1) / 2, width, depth, y1 - y0)
     game_box(stone, cx, face + 0.02, 10.35, 0.7, 0.52, 3.7)
 
 
@@ -603,14 +686,8 @@ def embed_parts(prefix, gx, gy, gz, targets):
 
 
 def frontage(targets):
-    porch = group_span("bay_porch__")
-    gable = group_span("bay_gable__")
     sign = group_span("bay_sign__")
-    if porch:
-        embed_parts("bay_porch__", 8.02 - porch[0] / 2, GROUND + porch[1] / 2, 13, targets)
-    if gable:
-        # Seat the crooked gable on the west plate so the peak projects from the eave.
-        embed_parts("bay_gable__", 8.05 - gable[0] / 2, 8.05 + gable[1] / 2, 13, targets)
+    # The street porch and gablet are built with the shell. The hanging board stays.
     if sign:
         embed_parts("bay_sign__", 8.02 - sign[0] / 2, GROUND + 3.05, 10.45, targets)
 
@@ -726,7 +803,7 @@ def build_inn_assembly():
     paint = bmesh.new()
     heron = bmesh.new()
     brass = bmesh.new()
-    shell_walls(plaster, timber)
+    shell_walls(plaster, timber, stone, paint)
     floors(timber)
     stairs(timber)
     roof(roof_bm, timber)
