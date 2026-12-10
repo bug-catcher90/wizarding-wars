@@ -488,6 +488,46 @@ def bind_bay_atlas():
     img.pixels.foreach_set(px)
     img.pack()
 
+    # OpenGL normal from the same height field. Grooves in the tile become the normal.
+    normal_px = [0.5] * (size * size * 4)
+    tiles = (
+        (0.02, 0.02, 0.48, 0.48),
+        (0.52, 0.02, 0.98, 0.48),
+        (0.02, 0.52, 0.48, 0.73),
+        (0.52, 0.52, 0.74, 0.73),
+        (0.78, 0.52, 0.98, 0.73),
+        (0.02, 0.77, 0.48, 0.98),
+        (0.52, 0.77, 0.74, 0.98),
+        (0.76, 0.77, 0.98, 0.98),
+    )
+
+    def height_at(x, y):
+        return px[(y * size + x) * 4]
+
+    strength = 2.4
+    for u0, v0, u1, v1 in tiles:
+        x0, x1 = int(u0 * size), int(u1 * size) - 1
+        y0, y1 = int(v0 * size), int(v1 * size) - 1
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                xm = x - 1 if x > x0 else x
+                xp = x + 1 if x < x1 else x
+                ym = y - 1 if y > y0 else y
+                yp = y + 1 if y < y1 else y
+                dx = (height_at(xp, y) - height_at(xm, y)) * strength
+                dy = (height_at(x, yp) - height_at(x, ym)) * strength
+                nx, ny, nz = -dx, -dy, 1.0
+                length = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+                i = (y * size + x) * 4
+                normal_px[i] = nx / length * 0.5 + 0.5
+                normal_px[i + 1] = ny / length * 0.5 + 0.5
+                normal_px[i + 2] = nz / length * 0.5 + 0.5
+                normal_px[i + 3] = 1.0
+    normal_img = bpy.data.images.new("bay_normal", size, size, alpha=False)
+    normal_img.colorspace_settings.name = "Non-Color"
+    normal_img.pixels.foreach_set(normal_px)
+    normal_img.pack()
+
     # (rect, along-metres, across-metres, roughness, metal)
     # Wood grain repeats slowly along the board and every few centimetres across it.
     wood = ((0.02, 0.02, 0.48, 0.48), 0.8, 0.12, 0.58, 0.0)
@@ -558,6 +598,13 @@ def bind_bay_atlas():
         tree.links.new(tex.outputs["Color"], mix.inputs[6])
         tree.links.new(tint.outputs[0], mix.inputs[7])
         tree.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+        normal_tex = tree.nodes.new("ShaderNodeTexImage")
+        normal_tex.image = normal_img
+        normal_tex.interpolation = "Linear"
+        normal_node = tree.nodes.new("ShaderNodeNormalMap")
+        normal_node.inputs["Strength"].default_value = 0.85
+        tree.links.new(normal_tex.outputs["Color"], normal_node.inputs["Color"])
+        tree.links.new(normal_node.outputs["Normal"], bsdf.inputs["Normal"])
         bsdf.inputs["Roughness"].default_value = rough
         bsdf.inputs["Metallic"].default_value = metal
         mat["bay_uv"] = rect

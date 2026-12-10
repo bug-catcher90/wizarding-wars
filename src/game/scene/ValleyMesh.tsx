@@ -433,6 +433,7 @@ export function ValleyMesh() {
           'bay_inn__plaster': '#f4e7d2',
           'bay_inn__timber': '#3d2414',
           'bay_inn__paint': '#7a1e28',
+          'bay_inn__letter': '#f4efe2',
           'bay_inn__soot': '#24160f',
           'bay_inn__teal': '#3e5c66',
         }

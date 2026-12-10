@@ -27,6 +27,11 @@ ATTIC = GROUND + 2 * STOREY
 WALL_TOP = GROUND + 3 * STOREY
 RIDGE = 14.875
 EAVE = 11.545
+# Street gable, centred on the west door. Sixty degrees, peak above the main ridge.
+GABLE_Z0 = 10.30
+GABLE_Z1 = 15.70
+GABLE_HALF = (GABLE_Z1 - GABLE_Z0) * 0.5
+GABLE_PEAK = EAVE + GABLE_HALF * math.tan(math.radians(60.0))
 WEST, EAST = X0 + THICK, X1 - THICK
 NORTH, SOUTH = Z0 + THICK, Z1 - THICK
 KITCHEN_Z = 9.02
@@ -415,34 +420,50 @@ def floors(timber):
 
 
 def roof(slate, timber):
+    """Main roof, ridge running north-south. The street gable's footprint is left open."""
     ridge = RIDGE
     eave_y = EAVE
     west_x, east_x = 7.55, 22.5
+    ridge_x = 15.0
     z0, z1 = 5.55, 20.55
 
     def quad(bm, pts, flip=False):
         order = list(reversed(pts)) if flip else pts
         bm.faces.new([bm.verts.new((x, -z, y)) for x, z, y in order])
 
-    def slope(bm, x_eave, drop, flip=False):
-        quad(bm, [
-            (15, z0, ridge - drop),
-            (15, z1, ridge - drop),
-            (x_eave, z1, eave_y - drop),
-            (x_eave, z0, eave_y - drop),
-        ], flip)
+    def y_at(x, drop):
+        span = ridge_x - west_x
+        t = (ridge_x - x) / span
+        return ridge + (eave_y - ridge) * t - drop
 
-    # Outer slate faces the sky. The inner sheet is timber and wound the other way so the loft sees a soffit.
-    slope(slate, west_x, 0.0)
-    quad(slate, [(15, z0, ridge), (east_x, z0, eave_y), (east_x, z1, eave_y), (15, z1, ridge)])
-    slope(timber, west_x, 0.06, flip=True)
-    quad(timber, [(15, z0, ridge - 0.06), (east_x, z0, eave_y - 0.06), (east_x, z1, eave_y - 0.06), (15, z1, ridge - 0.06)], flip=True)
-    game_box(timber, 15, (z0 + z1) / 2, ridge + 0.05, 0.18, z1 - z0 + 0.12, 0.1)
-    for x_eave in (west_x, east_x):
-        game_box(timber, x_eave, (z0 + z1) / 2, eave_y - 0.08, 0.07, z1 - z0, 0.16)
+    def west_faces(drop):
+        y_r = y_at(ridge_x, drop)
+        y_w = y_at(west_x, drop)
+        # North of the gable, the sliver between the eave and the valley, south mirror, then the south run.
+        return [
+            [(ridge_x, z0, y_r), (ridge_x, GABLE_Z0, y_r), (west_x, GABLE_Z0, y_w), (west_x, z0, y_w)],
+            [(west_x, GABLE_Z0, y_w), (ridge_x, GABLE_Z0, y_r), (ridge_x, 13.0, y_r)],
+            [(west_x, GABLE_Z1, y_w), (ridge_x, 13.0, y_r), (ridge_x, GABLE_Z1, y_r)],
+            [(ridge_x, GABLE_Z1, y_r), (ridge_x, z1, y_r), (west_x, z1, y_w), (west_x, GABLE_Z1, y_w)],
+        ]
+
+    for face in west_faces(0.0):
+        quad(slate, face)
+    quad(slate, [(ridge_x, z0, ridge), (east_x, z0, eave_y), (east_x, z1, eave_y), (ridge_x, z1, ridge)])
+    for face in west_faces(0.06):
+        quad(timber, face, flip=True)
+    quad(
+        timber,
+        [(ridge_x, z0, ridge - 0.06), (east_x, z0, eave_y - 0.06), (east_x, z1, eave_y - 0.06), (ridge_x, z1, ridge - 0.06)],
+        flip=True,
+    )
+    game_box(timber, ridge_x, (z0 + z1) / 2, ridge + 0.05, 0.18, z1 - z0 + 0.12, 0.1)
+    game_box(timber, west_x, (z0 + GABLE_Z0) / 2, eave_y - 0.08, 0.07, GABLE_Z0 - z0, 0.16)
+    game_box(timber, west_x, (GABLE_Z1 + z1) / 2, eave_y - 0.08, 0.07, z1 - GABLE_Z1, 0.16)
+    game_box(timber, east_x, (z0 + z1) / 2, eave_y - 0.08, 0.07, z1 - z0, 0.16)
     for verge in (z0, z1):
-        beam(timber, (15, verge, ridge), (west_x, verge, eave_y), 0.035, 0.14)
-        beam(timber, (15, verge, ridge), (east_x, verge, eave_y), 0.035, 0.14)
+        beam(timber, (ridge_x, verge, ridge), (west_x, verge, eave_y), 0.035, 0.14)
+        beam(timber, (ridge_x, verge, ridge), (east_x, verge, eave_y), 0.035, 0.14)
 
 
 def arc_brace(timber, x0, z, y0, x1, y1):
@@ -1001,50 +1022,442 @@ def porch_lamps(brass):
             )
 
 
-def entrance(timber, paint, slate, brass):
-    """A porch with its own steep gable, and a pointed timber frame over the door."""
+def chamfer_section(width, depth, chamfer):
+    """Closed section. Across is the first axis, up the second. Corners are cut."""
+    hw = width * 0.5
+    hd = depth * 0.5
+    c = min(chamfer, hw * 0.45, hd * 0.45)
+    return (
+        (-hw + c, hd),
+        (hw - c, hd),
+        (hw, hd - c),
+        (hw, -hd + c),
+        (hw - c, -hd),
+        (-hw + c, -hd),
+        (-hw, -hd + c),
+        (-hw, hd - c),
+    )
+
+
+def section_beam(bm, start, end, section, steps=1):
+    """Sweep a closed profile from start to end. Both are game (x, z, y)."""
+    pa = mathutils.Vector((start[0], -start[1], start[2]))
+    pb = mathutils.Vector((end[0], -end[1], end[2]))
+    delta = pb - pa
+    if delta.length < 0.02:
+        return
+    along = delta.normalized()
+    hint = mathutils.Vector((0.0, 0.0, 1.0))
+    if abs(along.dot(hint)) > 0.92:
+        hint = mathutils.Vector((1.0, 0.0, 0.0))
+    side = along.cross(hint).normalized()
+    up = side.cross(along).normalized()
+    if up.z < 0.0:
+        up.negate()
+        side.negate()
+    rings = []
+    for step in range(steps + 1):
+        origin = pa.lerp(pb, step / steps)
+        ring = []
+        for u, v in section:
+            ring.append(bm.verts.new(origin + side * u + up * v))
+        rings.append(ring)
+    count = len(section)
+    for step in range(steps):
+        a = rings[step]
+        b = rings[step + 1]
+        for index in range(count):
+            nxt = (index + 1) % count
+            bm.faces.new((a[index], a[nxt], b[nxt], b[index]))
+    bm.faces.new(tuple(rings[0]))
+    bm.faces.new(tuple(reversed(rings[-1])))
+
+
+def thick_poly(bm, pts, depth):
+    """A panel. pts are game (x, z, y) on the street face. Thickness runs into the wall, +x."""
+    front = [bm.verts.new((x, -z, y)) for x, z, y in pts]
+    back = [bm.verts.new((x + depth, -z, y)) for x, z, y in pts]
+    count = len(pts)
+    bm.faces.new(tuple(front))
+    bm.faces.new(tuple(reversed(back)))
+    for index in range(count):
+        nxt = (index + 1) % count
+        bm.faces.new((front[index], front[nxt], back[nxt], back[index]))
+
+
+def polyline_sweep(bm, path, y, section):
+    """Sweep a closed profile along a plan polyline. Outward is away from the path's centroid."""
+    cx = sum(point[0] for point in path) / len(path)
+    cz = sum(point[1] for point in path) / len(path)
+    dirs = []
+    for index in range(len(path) - 1):
+        dx = path[index + 1][0] - path[index][0]
+        dz = path[index + 1][1] - path[index][1]
+        length = math.hypot(dx, dz) or 1.0
+        dirs.append((dx / length, dz / length))
+    rings = []
+    for index, (x, z) in enumerate(path):
+        if index == 0:
+            dx, dz = dirs[0]
+        elif index == len(path) - 1:
+            dx, dz = dirs[-1]
+        else:
+            dx = dirs[index - 1][0] + dirs[index][0]
+            dz = dirs[index - 1][1] + dirs[index][1]
+            length = math.hypot(dx, dz) or 1.0
+            dx, dz = dx / length, dz / length
+        ox, oz = -dz, dx
+        if ox * (x - cx) + oz * (z - cz) < 0.0:
+            ox, oz = -ox, -oz
+        origin = mathutils.Vector((x, -z, y))
+        side = mathutils.Vector((ox, -oz, 0.0))
+        up = mathutils.Vector((0.0, 0.0, 1.0))
+        ring = []
+        for u, v in section:
+            ring.append(bm.verts.new(origin + side * u + up * v))
+        rings.append(ring)
+    count = len(section)
+    for index in range(len(rings) - 1):
+        a = rings[index]
+        b = rings[index + 1]
+        for k in range(count):
+            nxt = (k + 1) % count
+            bm.faces.new((a[k], a[nxt], b[nxt], b[k]))
+    bm.faces.new(tuple(rings[0]))
+    bm.faces.new(tuple(reversed(rings[-1])))
+
+
+def gable_height(z):
+    return GABLE_PEAK - (GABLE_PEAK - EAVE) * abs(z - 13.0) / GABLE_HALF
+
+
+def street_gable(plaster, timber, slate):
+    """Steep half-timber gable on the west face. The peak clears the attic landing."""
+    face_x = 7.46
+    barge_x = 7.24
+    panel_x = 7.56
+    collar_y = EAVE + 0.42 * (GABLE_PEAK - EAVE)
+    print("street gable peak", round(GABLE_PEAK, 3), "collar", round(collar_y, 3))
+
+    def slope_z(y):
+        return 13.0 - GABLE_HALF * (GABLE_PEAK - y) / (GABLE_PEAK - EAVE)
+
+    z_collar = slope_z(collar_y)
+    # Recessed plaster in the four openings, each a thick panel rather than a sheet.
+    lower = [
+        (panel_x, 10.72, gable_height(10.72) - 0.14),
+        (panel_x, 12.72, EAVE + 0.22),
+        (panel_x, 12.72, collar_y - 0.14),
+        (panel_x, z_collar + 0.16, collar_y - 0.14),
+    ]
+    upper = [
+        (panel_x, z_collar + 0.18, collar_y + 0.14),
+        (panel_x, 12.78, collar_y + 0.14),
+        (panel_x, 12.78, GABLE_PEAK - 0.42),
+    ]
+    for poly in (lower, upper):
+        thick_poly(plaster, poly, 0.07)
+        thick_poly(plaster, [(x, 26.0 - z, y) for x, z, y in poly], 0.07)
+
+    rail = chamfer_section(0.16, 0.22, 0.035)
+    barge = chamfer_section(0.20, 0.34, 0.045)
+    stud = chamfer_section(0.12, 0.16, 0.028)
+    section_beam(timber, (face_x, GABLE_Z0 + 0.06, EAVE + 0.04), (face_x, 13.0, GABLE_PEAK - 0.08), rail)
+    section_beam(timber, (face_x, GABLE_Z1 - 0.06, EAVE + 0.04), (face_x, 13.0, GABLE_PEAK - 0.08), rail)
+    section_beam(timber, (barge_x, GABLE_Z0 - 0.04, EAVE - 0.02), (barge_x, 13.0, GABLE_PEAK + 0.06), barge)
+    section_beam(timber, (barge_x, GABLE_Z1 + 0.04, EAVE - 0.02), (barge_x, 13.0, GABLE_PEAK + 0.06), barge)
+    section_beam(timber, (face_x, z_collar + 0.02, collar_y), (face_x, 26.0 - z_collar - 0.02, collar_y), chamfer_section(0.18, 0.24, 0.04))
+    section_beam(timber, (face_x, 13.0, collar_y + 0.08), (face_x - 0.04, 13.0, GABLE_PEAK - 0.05), stud)
+    for z_stud in (11.55, 14.45):
+        top = min(collar_y - 0.16, gable_height(z_stud) - 0.16)
+        section_beam(timber, (face_x, z_stud, EAVE + 0.2), (face_x, z_stud, top), stud)
+    # A bead under each barge, so the rake is a moulding and not a single board.
+    bead = chamfer_section(0.07, 0.06, 0.015)
+    section_beam(timber, (barge_x - 0.02, GABLE_Z0 + 0.08, EAVE - 0.16), (barge_x - 0.04, 13.0, GABLE_PEAK - 0.18), bead)
+    section_beam(timber, (barge_x - 0.02, GABLE_Z1 - 0.08, EAVE - 0.16), (barge_x - 0.04, 13.0, GABLE_PEAK - 0.18), bead)
+
+    peak = (7.32, 13.0, GABLE_PEAK)
+    join = (15.0, 13.0, RIDGE)
+    sheet(slate, [(7.55, GABLE_Z0, EAVE), peak, join])
+    sheet(slate, [(7.55, GABLE_Z1, EAVE), join, peak])
+    sheet(timber, [(7.55, GABLE_Z0, EAVE - 0.06), (15.0, 13.0, RIDGE - 0.06), (7.32, 13.0, GABLE_PEAK - 0.06)])
+    sheet(timber, [(7.55, GABLE_Z1, EAVE - 0.06), (7.32, 13.0, GABLE_PEAK - 0.06), (15.0, 13.0, RIDGE - 0.06)])
+    section_beam(timber, (7.30, 13.0, GABLE_PEAK + 0.04), (14.55, 13.0, RIDGE + 0.1), chamfer_section(0.16, 0.10, 0.025))
+
+
+def carve_line(bm, text, face_x, z, y, scale):
+    """Extruded serif letters, seated just proud of a street face. The font is mesh, not a picture."""
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.ops.object.text_add()
+    ob = bpy.context.view_layer.objects.active
+    font = bpy.data.fonts.load("/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf")
+    ob.data.body = text
+    ob.data.size = 1.0
+    ob.data.extrude = 0.22
+    ob.data.bevel_depth = 0.018
+    ob.data.bevel_resolution = 1
+    ob.data.align_x = "CENTER"
+    ob.data.align_y = "CENTER"
+    ob.data.font = font
+    bpy.ops.object.convert(target="MESH")
+    me = ob.data
+    for vert in me.vertices:
+        vert.co = vert.co * scale
+    # +Z is the readable face. The matrix sends it toward the street (−X).
+    # Seat the back of the letters just clear of the collar's street face.
+    back = min(vert.co.z for vert in me.vertices)
+    origin = mathutils.Vector((face_x - 0.015 + back, -z, y))
+    placed = mathutils.Matrix((
+        (0.0, 0.0, -1.0, origin.x),
+        (-1.0, 0.0, 0.0, origin.y),
+        (0.0, 1.0, 0.0, origin.z),
+        (0.0, 0.0, 0.0, 1.0),
+    ))
+    for poly in me.polygons:
+        verts = [bm.verts.new(placed @ me.vertices[index].co) for index in poly.vertices]
+        try:
+            bm.faces.new(verts)
+        except ValueError:
+            pass
+    print("carved", text, "verts", len(me.vertices), "face", round(origin.x - back, 3))
+    bpy.data.objects.remove(ob, do_unlink=True)
+
+
+def door_truss(timber, letters):
+    """Pointed frame on the west door. Feet outside the opening, collar above the crown."""
+    foot_z = 1.68
+    foot_y = 3.18
+    peak_y = 8.48
+    collar_y = 5.42
+    x = 7.72
+    # Crown is GROUND + 2.64. The collar beam's underside stays above it.
+    crown = GROUND + DOOR_CROWN
+    if collar_y - 0.23 <= crown:
+        raise RuntimeError("truss collar crosses the door crown")
+    north = (x, 13.0 - foot_z, foot_y)
+    south = (x, 13.0 + foot_z, foot_y)
+    peak = (x - 0.06, 13.0, peak_y)
+    t = (collar_y - foot_y) / (peak_y - foot_y)
+    half = foot_z * (1.0 - t)
+    opening = 13.0 - DOOR_HALF
+    if 13.0 - half + 0.1 > opening:
+        raise RuntimeError("truss foot crosses the door opening")
+    member = chamfer_section(0.18, 0.24, 0.04)
+    section_beam(timber, north, peak, member)
+    section_beam(timber, south, peak, member)
+    section_beam(
+        timber,
+        (x, 13.0 - half, collar_y),
+        (x, 13.0 + half, collar_y),
+        chamfer_section(0.20, 0.46, 0.045),
+    )
+    # Letters share one scale so both lines are the same cap height. 0.318 fits the collar.
+    # The section's street face is half the 0.20 width west of the beam centre.
+    scale = 0.318
+    street_face = x - 0.10
+    carve_line(letters, "THE THREE", street_face, 13.0, collar_y + 0.11, scale)
+    carve_line(letters, "BROOMSTICKS", street_face, 13.0, collar_y - 0.11, scale)
+    print("truss collar", round(collar_y, 3), "half", round(half, 3), "crown", round(crown, 3))
+
+
+def hanging_broom(timber, iron):
+    """A turned handle and a flat brush, hung in the truss opening above the collar."""
+    x, z = 7.48, 13.0
+    y0, y1 = 6.42, 7.95
+    radii = ((0.0, 0.026), (0.16, 0.034), (0.55, 0.022), (1.0, 0.028))
+    rings = []
+    sides = 8
+    for t, radius in radii:
+        y = y0 + (y1 - y0) * t
+        ring = []
+        for index in range(sides):
+            ang = (index + 0.5) * math.tau / sides
+            ring.append(timber.verts.new((x + math.cos(ang) * radius, -(z + math.sin(ang) * radius), y)))
+        rings.append(ring)
+    for step in range(len(rings) - 1):
+        a = rings[step]
+        b = rings[step + 1]
+        for index in range(sides):
+            nxt = (index + 1) % sides
+            timber.faces.new((a[index], a[nxt], b[nxt], b[index]))
+    timber.faces.new(tuple(rings[0]))
+    timber.faces.new(tuple(reversed(rings[-1])))
+    section_beam(iron, (x, z, y0 - 0.02), (x, z, y0 + 0.12), chamfer_section(0.09, 0.09, 0.02))
+    twig = chamfer_section(0.014, 0.014, 0.003)
+    for index in range(11):
+        spread = (index - 5) / 5.0
+        section_beam(
+            timber,
+            (x, z + spread * 0.035, y0 - 0.02),
+            (x - 0.04, z + spread * 0.18, y0 - 0.46),
+            twig,
+        )
+
+
+def tube_along(bm, pts, radius, sides=6):
+    def frame(index):
+        if index == 0:
+            tangent = (pts[1] - pts[0]).normalized()
+        elif index == len(pts) - 1:
+            tangent = (pts[-1] - pts[-2]).normalized()
+        else:
+            tangent = (pts[index + 1] - pts[index - 1]).normalized()
+        hint = mathutils.Vector((0.0, 0.0, 1.0))
+        if abs(tangent.dot(hint)) > 0.92:
+            hint = mathutils.Vector((1.0, 0.0, 0.0))
+        side = tangent.cross(hint).normalized()
+        up = side.cross(tangent).normalized()
+        return side, up
+
+    rings = []
+    for index, point in enumerate(pts):
+        side, up = frame(index)
+        ring = []
+        for step in range(sides):
+            ang = (step + 0.5) * math.tau / sides
+            ring.append(bm.verts.new(point + side * (math.cos(ang) * radius) + up * (math.sin(ang) * radius)))
+        rings.append(ring)
+    count = sides
+    for index in range(len(rings) - 1):
+        a = rings[index]
+        b = rings[index + 1]
+        for step in range(count):
+            nxt = (step + 1) % count
+            bm.faces.new((a[step], a[nxt], b[nxt], b[step]))
+    bm.faces.new(tuple(rings[0]))
+    bm.faces.new(tuple(reversed(rings[-1])))
+
+
+def string_lights(iron, brass, flame):
+    """A catenary of bulbs across the street face, sagging in front of the truss."""
+    z0, z1 = 7.6, 18.4
+    x = 7.08
+    y_end = 8.05
+    sag = 0.62
+    count = 18
+    pts = []
+    kink = 2.6
+    for index in range(count + 1):
+        t = index / count
+        # cosh sag: 0 at the ends, `sag` at midspan.
+        ratio = (math.cosh(kink * (t - 0.5)) - math.cosh(kink * 0.5)) / (1.0 - math.cosh(kink * 0.5))
+        z = z0 + (z1 - z0) * t
+        y = y_end - sag * ratio
+        pts.append(mathutils.Vector((x, -z, y)))
+    tube_along(iron, pts, 0.011, 6)
+    for index in range(1, count):
+        point = pts[index]
+        for bm, radius in ((brass, 0.046), (flame, 0.026)):
+            geom = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=5, radius=radius)
+            for vert in geom["verts"]:
+                vert.co += point
+
+
+def oriel(timber, glass, iron, slate):
+    """Projecting bay on the gallery, south of the door. Right of the door from the street."""
+    wall_x, front_x = 7.96, 7.22
+    z_back_n, z_back_s = 14.72, 16.05
+    z_front_n, z_front_s = 14.58, 16.22
+    sill_y = LOFT + 0.58
+    head_y = LOFT + 2.18
+    path = [(wall_x, z_back_n), (front_x, z_front_n), (front_x, z_front_s), (wall_x, z_back_s)]
+    sill = (
+        (0.00, 0.00),
+        (0.05, 0.00),
+        (0.10, 0.035),
+        (0.15, 0.09),
+        (0.16, 0.14),
+        (0.11, 0.175),
+        (0.04, 0.20),
+        (0.00, 0.20),
+    )
+    cornice = (
+        (0.00, 0.00),
+        (0.18, 0.00),
+        (0.20, 0.045),
+        (0.14, 0.10),
+        (0.06, 0.135),
+        (0.00, 0.15),
+    )
+    polyline_sweep(timber, path, sill_y, sill)
+    polyline_sweep(timber, path, head_y, cornice)
+    post = chamfer_section(0.09, 0.09, 0.022)
+    for x, z in ((front_x, z_front_n), (front_x, z_front_s), (wall_x - 0.02, z_back_n), (wall_x - 0.02, z_back_s)):
+        section_beam(timber, (x, z, sill_y + 0.18), (x, z, head_y), post)
+    glass_y0, glass_y1 = sill_y + 0.24, head_y - 0.04
+
+    def pane(a, b):
+        ax, az = a
+        bx, bz = b
+        dx, dz = bx - ax, bz - az
+        length = math.hypot(dx, dz) or 1.0
+        ox, oz = -dz / length, dx / length
+        mid_x = (ax + bx) * 0.5
+        mid_z = (az + bz) * 0.5
+        if ox * (mid_x - 7.6) + oz * (mid_z - 15.4) < 0.0:
+            ox, oz = -ox, -oz
+        inset = 0.035
+        a2 = (ax + ox * inset, az + oz * inset)
+        b2 = (bx + ox * inset, bz + oz * inset)
+        sheet(glass, [(*a2, glass_y0), (*b2, glass_y0), (*b2, glass_y1), (*a2, glass_y1)])
+        lead = chamfer_section(0.018, 0.018, 0.004)
+        section_beam(iron, (*a2, (glass_y0 + glass_y1) * 0.5), (*b2, (glass_y0 + glass_y1) * 0.5), lead)
+        for step in (0.33, 0.66):
+            y = glass_y0 + (glass_y1 - glass_y0) * step
+            section_beam(iron, (*a2, y), (*b2, y), lead)
+
+    pane(path[0], path[1])
+    pane(path[1], path[2])
+    pane(path[2], path[3])
+    section_beam(
+        timber,
+        (front_x - 0.02, (z_front_n + z_front_s) * 0.5, glass_y0),
+        (front_x - 0.02, (z_front_n + z_front_s) * 0.5, glass_y1),
+        chamfer_section(0.055, 0.07, 0.015),
+    )
+    sheet(slate, [
+        (wall_x + 0.02, z_back_n - 0.06, head_y + 0.42),
+        (wall_x + 0.02, z_back_s + 0.06, head_y + 0.42),
+        (front_x - 0.12, z_front_s + 0.1, head_y + 0.16),
+        (front_x - 0.12, z_front_n - 0.1, head_y + 0.16),
+    ])
+    section_beam(
+        timber,
+        (front_x - 0.1, z_front_n - 0.06, head_y + 0.14),
+        (front_x - 0.1, z_front_s + 0.06, head_y + 0.14),
+        chamfer_section(0.08, 0.1, 0.02),
+    )
+    for z_foot, z_head in ((z_back_n + 0.15, z_front_n + 0.08), (z_back_s - 0.15, z_front_s - 0.08)):
+        steps = 4
+        points = []
+        for index in range(steps + 1):
+            t = index / steps
+            bulge = math.sin(t * math.pi) * 0.16
+            points.append((
+                wall_x + (front_x - wall_x) * t,
+                z_foot + (z_head - z_foot) * t,
+                (sill_y - 0.55) + (sill_y - (sill_y - 0.55)) * t - bulge,
+            ))
+        bracket = chamfer_section(0.07, 0.08, 0.018)
+        for start, end in zip(points, points[1:]):
+            section_beam(timber, start, end, bracket)
+
+
+def entrance(timber, letters, slate, brass, iron, plaster, glass, flame):
+    """Porch posts stay. The street face is the gable, the truss, the oriel and the lights."""
     z0, z1 = 11.2, 14.8
     post_x = 6.45
     wall_x = 7.9
     eave_y = GROUND + 3.15
-    ridge_y = GROUND + 5.05
     for z in (z0, z1):
         octagon_post(timber, post_x, z, GROUND + 1.6, 0.24, 3.25)
         porch_knee(timber, post_x, z, GROUND + 1.7, wall_x, eave_y)
-    game_box(timber, post_x, 13, eave_y, 0.26, z1 - z0 + 0.2, 0.22)
-    game_box(timber, (post_x + wall_x) / 2, z0, eave_y - 0.02, wall_x - post_x, 0.18, 0.16)
-    game_box(timber, (post_x + wall_x) / 2, z1, eave_y - 0.02, wall_x - post_x, 0.18, 0.16)
-    game_box(paint, post_x - 0.08, 13, eave_y + 0.16, 0.05, z1 - z0 + 0.35, 0.14)
-    north = [
-        (post_x - 0.15, 13, ridge_y),
-        (wall_x, 13, ridge_y - 0.15),
-        (wall_x, z0 - 0.25, eave_y),
-        (post_x - 0.15, z0 - 0.25, eave_y),
-    ]
-    south = [
-        (post_x - 0.15, 13, ridge_y),
-        (post_x - 0.15, z1 + 0.25, eave_y),
-        (wall_x, z1 + 0.25, eave_y),
-        (wall_x, 13, ridge_y - 0.15),
-    ]
-    sheet(slate, north)
-    sheet(slate, south)
-    beam(timber, (post_x - 0.15, 13, ridge_y), (post_x - 0.15, z0 - 0.2, eave_y), 0.1, 0.2)
-    beam(timber, (post_x - 0.15, 13, ridge_y), (post_x - 0.15, z1 + 0.2, eave_y), 0.1, 0.2)
-    game_box(timber, post_x - 0.05, 13, (ridge_y + eave_y) / 2 + 0.15, 0.08, 0.16, 0.7)
-    # The street reads this frame first: two rafters, a collar, a broom in the opening.
-    # Feet sit outside the door (z 12.22–13.78) and the collar is above the crown.
-    foot_y = GROUND + 1.9
-    peak = (6.12, 13.0, GROUND + 5.85)
-    beam(timber, (6.32, 11.15, foot_y), peak, 0.18, 0.26)
-    beam(timber, (6.32, 14.85, foot_y), peak, 0.18, 0.26)
-    collar_y = GROUND + 4.05
-    beam(timber, (6.22, 11.85, collar_y), (6.22, 14.15, collar_y), 0.22, 0.16)
-    beam(timber, (6.18, 13.0, collar_y + 0.04), peak, 0.12, 0.16)
-    beam(timber, (6.02, 13.0, collar_y - 0.06), (6.02, 13.0, GROUND + 3.15), 0.045, 0.045)
-    for side in (-1, 1):
-        beam(timber, (6.02, 13.0, GROUND + 3.22), (6.02, 13.0 + side * 0.32, GROUND + 2.92), 0.03, 0.09)
-    porch_lamps(brass)
+    section_beam(timber, (post_x, z0, eave_y), (post_x, z1, eave_y), chamfer_section(0.2, 0.16, 0.035))
+    street_gable(plaster, timber, slate)
+    door_truss(timber, letters)
+    hanging_broom(timber, iron)
+    string_lights(iron, brass, flame)
+    oriel(timber, glass, iron, slate)
 
 
 def leaded(iron, x, z, y0, y1, half):
@@ -1369,7 +1782,9 @@ def build_inn_assembly():
     fireplace(stone, timber, iron, soot)
     windows(timber, glass, iron)
     doors(timber, iron)
-    entrance(timber, paint, roof_bm, brass)
+    flame = bmesh.new()
+    letters = bmesh.new()
+    entrance(timber, letters, roof_bm, brass, iron, plaster, glass, flame)
     teal = bmesh.new()
     taproom_wash(teal, timber)
     frontage({
@@ -1392,10 +1807,15 @@ def build_inn_assembly():
         mesh_of("bay_inn__iron", iron, bpy.data.materials["bay_iron"], grain=0.02, seed=5),
         mesh_of("bay_inn__soot", soot, bpy.data.materials["bay_soot"], grain=0.02, seed=6),
         mesh_of("bay_inn__paint", paint, bpy.data.materials["bay_oxblood"], grain=0.04, seed=9),
+        mesh_of("bay_inn__letter", letters, bpy.data.materials["bay_paper"], grain=0.02, seed=15),
         mesh_of("bay_inn__heron", heron, bpy.data.materials["bay_heron"], grain=0.0, seed=10),
         mesh_of("bay_inn__brass", brass, bpy.data.materials["bay_brass"], grain=0.0, seed=11),
         mesh_of("bay_inn__teal", teal, plaster_m, grain=0.02, seed=12),
     ]
+    if flame.faces:
+        parts.append(mesh_of("bay_inn__flame", flame, bpy.data.materials["bay_flame"], grain=0.0, seed=13))
+    else:
+        flame.free()
     for obj in bpy.data.objects:
         obj.hide_render = obj not in parts
     # Street corner: west face and south face, roof included.
