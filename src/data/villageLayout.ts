@@ -32,6 +32,11 @@ export type VillageLot = {
    * Party-wall faces should omit doors and windows on the shared side.
    */
   wings?: Array<{ x0: number; z0: number; x1: number; z1: number }>
+  /**
+   * Yaw in radians around the footprint centre. 0 keeps the AABB axis-aligned;
+   * non-zero builds a twisted shell so the village is not a card-grid.
+   */
+  yaw?: number
 }
 
 /** Inn centre on the Three Broomsticks lot. */
@@ -109,21 +114,22 @@ export const VILLAGE_LOTS: VillageLot[] = [
     back: { side: 'w', at: 21 },
     windows: { e: [19, 23] },
   },
-  // --- Behind / north of the inn (alley, not attached) ---
+  // --- Behind / north of the inn (sideways E–W court shop) ---
   {
     id: 'zonkos',
     source: "Zonko's Joke Shop",
     kind: 'shop',
-    x0: 10,
+    x0: 8,
     z0: -6,
-    x1: 18,
-    z1: 2,
+    x1: 20,
+    z1: 0,
     floors: 1,
     wall: 'plaster',
     roof: 'clay',
-    door: { side: 's', at: 14 },
-    back: { side: 'n', at: 14 },
-    windows: { s: [12, 16], e: [-2, 0] },
+    door: { side: 's', at: 0 },
+    back: { side: 'n', at: 0 },
+    windows: { s: [-3, 3] },
+    yaw: 0.28,
   },
   // --- Riverbank terrace (party wall at x = -5), doors face the road south ---
   {
@@ -192,108 +198,150 @@ export const VILLAGE_LOTS: VillageLot[] = [
     id: 'steepley',
     source: 'Steepley and Sons',
     kind: 'shop',
-    // Narrow deep shop on the east shelf — not attached to Honeydukes.
-    x0: 42,
-    z0: -2,
-    x1: 50,
-    z1: 6,
+    // East of the plaza, twisted off the card grid.
+    x0: 50,
+    z0: -6,
+    x1: 58,
+    z1: 4,
     floors: 1,
     wall: 'plaster',
     roof: 'slate',
-    door: { side: 'w', at: 2 },
-    back: { side: 'e', at: 2 },
-    windows: { w: [0, 4] },
+    door: { side: 'w', at: 0 },
+    back: { side: 'e', at: 0 },
+    windows: { w: [-2, 2] },
+    yaw: 0.58,
   },
   {
     id: 'honeydukes',
     source: 'Honeydukes',
     kind: 'shop',
-    // Flatter NE shelf pad; west door free to the square; L-wing east for stock.
-    x0: 38,
-    z0: -16,
-    x1: 50,
-    z1: -7,
+    // North edge of the plaza — south doors open onto the square.
+    x0: 31,
+    z0: -34,
+    x1: 45,
+    z1: -26,
     floors: 2,
     wall: 'plaster',
     roof: 'clay',
-    door: { side: 'w', at: -11.5 },
-    back: { side: 'n', at: 44 },
-    windows: { w: [-14, -9], s: [40, 46] },
-    wings: [{ x0: 50, z0: -14, x1: 56, z1: -8 }],
+    door: { side: 's', at: 38 },
+    back: { side: 'n', at: 38 },
+    windows: { s: [34, 42], e: [-32, -28] },
+    wings: [{ x0: 45, z0: -32, x1: 51, z1: -26 }],
   },
   {
     id: 'square-house-a',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    // Party wall with Honeydukes' south (+Z) face — west door and north back stay clear.
-    x0: 40,
-    z0: -6.8,
-    x1: 50,
-    z1: 1,
+    // West of the plaza, door facing the fountain.
+    x0: 18,
+    z0: -16,
+    x1: 26,
+    z1: -6,
     floors: 1,
     wall: 'plaster',
     roof: 'clay',
-    door: { side: 'w', at: -3 },
-    back: { side: 'e', at: -3 },
+    door: { side: 'e', at: 0 },
+    back: { side: 'w', at: 0 },
+    yaw: 0.38,
   },
   {
     id: 'square-house-b',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    x0: 34,
-    z0: 14,
-    x1: 42,
-    z1: 22,
+    // South of the plaza.
+    x0: 30,
+    z0: 4,
+    x1: 40,
+    z1: 12,
     floors: 1,
     wall: 'plaster',
     roof: 'clay',
-    door: { side: 'w', at: 18 },
-    back: { side: 'e', at: 18 },
+    door: { side: 'n', at: 0 },
+    back: { side: 's', at: 0 },
+    yaw: -0.22,
+  },
+  {
+    id: 'square-house-c',
+    source: 'Hogsmeade Square cottage',
+    kind: 'house',
+    // East of the plaza.
+    x0: 50,
+    z0: -18,
+    x1: 58,
+    z1: -8,
+    floors: 1,
+    wall: 'timber',
+    roof: 'clay',
+    door: { side: 'w', at: 0 },
+    back: { side: 'e', at: 0 },
+    yaw: 0.42,
+  },
+  {
+    id: 'square-house-d',
+    source: 'Hogsmeade Square cottage',
+    kind: 'house',
+    // Southeast diagonal cottage closing the ring.
+    x0: 46,
+    z0: 8,
+    x1: 54,
+    z1: 16,
+    floors: 1,
+    wall: 'plaster',
+    roof: 'slate',
+    door: { side: 'w', at: 0 },
+    back: { side: 'e', at: 0 },
+    yaw: -0.72,
   },
   // --- South gate spine ---
   {
     id: 'spintwitches',
     source: 'Spintwitches Sporting Needs',
     kind: 'shop',
-    x0: 9,
-    z0: 26,
-    x1: 17,
+    // East of the south-gate road so the spine stays clear.
+    x0: 16,
+    z0: 28,
+    x1: 26,
     z1: 34,
     floors: 1,
     wall: 'timber',
     roof: 'slate',
-    door: { side: 'w', at: 30 },
-    back: { side: 'e', at: 30 },
-    windows: { w: [28, 32] },
+    door: { side: 'w', at: 0 },
+    back: { side: 'e', at: 0 },
+    windows: { w: [-2, 2] },
+    yaw: 0.45,
   },
   {
     id: 'south-cottage',
     source: 'South gate cottage',
     kind: 'house',
-    x0: -1,
-    z0: 36,
-    x1: 7,
-    z1: 44,
+    // West of the south-gate road.
+    x0: -12,
+    z0: 38,
+    x1: -2,
+    z1: 46,
     floors: 1,
     wall: 'plaster',
     roof: 'slate',
-    door: { side: 'e', at: 40 },
-    back: { side: 'w', at: 40 },
+    door: { side: 'e', at: 0 },
+    back: { side: 'w', at: 0 },
+    yaw: -0.35,
   },
   {
     id: 'tomes',
     source: 'Tomes and Scrolls',
     kind: 'shop',
-    x0: 7,
+    // East of the south spine, door facing the road.
+    x0: 18,
     z0: 50,
-    x1: 17,
+    x1: 30,
     z1: 58,
     floors: 1,
     wall: 'plaster',
     roof: 'slate',
-    door: { side: 'n', at: 12 },
-    back: { side: 's', at: 12 },
-    windows: { n: [9, 15] },
+    door: { side: 'w', at: 0 },
+    back: { side: 'e', at: 0 },
+    windows: { w: [-3, 3] },
+    yaw: 0.4,
   },
   // --- West lane + Hog's Head (detached pub with docks wing) ---
   {
@@ -307,8 +355,9 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 1,
     wall: 'timber',
     roof: 'clay',
-    door: { side: 'e', at: 13 },
-    back: { side: 'w', at: 13 },
+    door: { side: 'e', at: 0 },
+    back: { side: 'w', at: 0 },
+    yaw: 1.05,
   },
   {
     id: 'hogs-head',
@@ -326,36 +375,38 @@ export const VILLAGE_LOTS: VillageLot[] = [
     windows: { e: [12, 18], s: [-58, -54] },
     wings: [{ x0: -68, z0: 12, x1: -62, z1: 18 }],
   },
-  // --- North of the bridge (free-standing) ---
+  // --- North of the bridge: Brood sits east of the road, twisted sideways ---
   {
     id: 'brood',
     source: 'Brood and Peck',
     kind: 'shop',
-    x0: 8,
-    z0: -66,
-    x1: 16,
-    z1: -58,
+    x0: 20,
+    z0: -64,
+    x1: 32,
+    z1: -54,
     floors: 1,
     wall: 'timber',
     roof: 'slate',
-    door: { side: 's', at: 12 },
-    back: { side: 'n', at: 12 },
-    windows: { s: [10, 14] },
+    door: { side: 'w', at: 0 },
+    back: { side: 'e', at: 0 },
+    windows: { w: [-2, 2] },
+    yaw: 0.7,
   },
   {
     id: 'dogweed',
     source: 'Dogweed and Deathcap',
     kind: 'outskirt',
-    x0: 8,
-    z0: -90,
+    x0: 6,
+    z0: -92,
     x1: 18,
-    z1: -82,
+    z1: -84,
     floors: 1,
     wall: 'timber',
     roof: 'slate',
-    door: { side: 's', at: 13 },
-    back: { side: 'n', at: 13 },
-    windows: { s: [10, 16] },
+    door: { side: 's', at: 0 },
+    back: { side: 'n', at: 0 },
+    windows: { s: [-3, 3] },
+    yaw: -0.35,
   },
   // --- Northwest outskirts (detached from each other) ---
   {
@@ -369,9 +420,10 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 1,
     wall: 'timber',
     roof: 'clay',
-    door: { side: 'e', at: -56 },
-    back: { side: 's', at: -49 },
-    windows: { e: [-58, -54] },
+    door: { side: 'e', at: 0 },
+    back: { side: 's', at: 0 },
+    windows: { e: [-2, 2] },
+    yaw: -0.5,
   },
   {
     id: 'old-fool',
@@ -384,15 +436,16 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 1,
     wall: 'stone',
     roof: 'slate',
-    door: { side: 'e', at: -59.5 },
-    back: { side: 's', at: -67.5 },
-    windows: { e: [-62, -57] },
+    door: { side: 'e', at: 0 },
+    back: { side: 's', at: 0 },
+    windows: { e: [-2, 2] },
+    yaw: 0.35,
   },
 ]
 
 /**
  * River course: spring high in the NE mountains, through the village arc,
- * then out a SW gorge that merges into the rim cliffs.
+ * then downhill into a south rim lake (the water never climbs again).
  */
 export const VILLAGE_RIVER: Array<[number, number]> = [
   [108, -112],
@@ -400,24 +453,32 @@ export const VILLAGE_RIVER: Array<[number, number]> = [
   [90, -96],
   [78, -78],
   [62, -62],
-  [48, -48],
-  [20, -36],
-  [-10, -34],
-  [-40, -30],
-  [-62, -10],
+  [52, -54],
+  [28, -44],
+  [4, -40],
+  [-22, -36],
+  [-40, -28],
+  [-48, -18],
+  [-58, -2],
+  [-68, 10],
   [-70, 16],
-  [-74, 40],
-  [-88, 68],
-  [-100, 88],
-  [-110, 104],
+  // Swing west of the farm district, then south past the windmill into the lake.
+  [-80, 36],
+  [-74, 58],
+  [-52, 76],
+  [-22, 88],
+  [8, 92],
 ]
+
+/** Terminal lake where the river ends against the south rim. */
+export const VILLAGE_LAKE = { x: 12, z: 94, r: 17 }
 
 /** Quiet mill site on the west bank, south of the Magic Neep / away from the High Street. */
 export const VILLAGE_WINDMILL = { x: -52, z: 58, yaw: 0.35 }
 
 export const VILLAGE_FORD = { x: -70, z: 16, r: 8 }
 
-/** Streets that meet at the inn, matching the Hogsmeade Y. */
+/** Streets that hub at the fountain square and still hit the inn / bridges. */
 export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
   // South gate → inn west door
   [
@@ -437,12 +498,17 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [12, -28],
     [12, -38],
   ],
-  // Across the north bridge to Brood and Peck, then Dogweed
+  // Across the north bridge; spur east to Brood, then on to Dogweed
   [
     [12, -38],
     [12, -48],
-    [12, -62],
+    [12, -56],
     [13, -86],
+  ],
+  [
+    [12, -56],
+    [18, -58],
+    [22, -59],
   ],
   // West High Street past Ollivanders / Pippin's to the Hog's Head
   [
@@ -453,36 +519,57 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [-28, 14],
     [-48, 15],
   ],
-  // Northeast climb: post / quill → square → Honeydukes
+  // Inn → post/quill climb → fountain square (main spoke)
   [
-    [22, 11],
-    [23, 4],
-    [30, 0],
-    [34, -8],
-    [36, -12],
-    [40, -12],
+    [5.5, 13],
+    [16, 12],
+    [22, 8],
+    [26, 2],
+    [30, -4],
+    [36, -10],
   ],
-  // East spur to Steepley
+  // Square → Honeydukes north edge
   [
-    [30, 2],
-    [36, 2],
-    [41, 2],
+    [36, -10],
+    [36, -18],
+    [38, -28],
   ],
-  // West bridge to Magic Neep — ride the long deck west, then south on dry ground
+  // Square → east cottages / Steepley
+  [
+    [36, -10],
+    [44, -10],
+    [50, -8],
+    [54, -2],
+  ],
+  // Square → south cottage ring, then back toward High Street
+  [
+    [36, -10],
+    [36, -2],
+    [36, 6],
+    [42, 10],
+    [48, 12],
+  ],
+  [
+    [36, 6],
+    [28, 10],
+    [20, 12],
+    [5.5, 13],
+  ],
+  // Square → west cottage door
+  [
+    [36, -10],
+    [28, -10],
+    [22, -11],
+  ],
+  // West bridge to Magic Neep — cross on the deck, then south on the dry bank
   [
     [-22, 2],
     [-36, -12],
     [-48, -18],
     [-58, -18],
-    [-60, -32],
+    [-62, -32],
     [-55, -48],
     [-49, -56],
-  ],
-  // Square loop under Honeydukes / cottage-a
-  [
-    [36, -8],
-    [34, -12],
-    [32, -16],
   ],
 ]
 
@@ -500,15 +587,15 @@ export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
   [
     [22.5, 16],
     [22.5, 8],
-    [22.5, 2],
-    [23, -2],
+    [24, 2],
+    [28, -4],
+    [32, -8],
   ],
-  // East climb from Steepley up onto Honeydukes
+  // Plaza ring between Honeydukes and the east cottages
   [
-    [40, 2],
-    [42, -4],
-    [44, -8],
-    [40, -12],
+    [42, -22],
+    [48, -16],
+    [50, -10],
   ],
   // Between Gladrags terrace and the riverbank
   [
@@ -518,9 +605,10 @@ export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
   ],
   // South gate cottage lane
   [
-    [4, 38],
-    [0, 40],
-    [2, 48],
+    [6, 36],
+    [2, 40],
+    [4, 48],
+    [8, 54],
   ],
   // West lane behind Pippin's toward the west cottage
   [
@@ -531,8 +619,8 @@ export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
   // Inn north alley to Zonko
   [
     [14, 5.5],
-    [14, 2],
-    [14, -1],
+    [14, 3],
+    [14, 1],
   ],
 ]
 
@@ -623,7 +711,7 @@ export const VILLAGE_EDGE_SITES: Array<{
   { id: 'nw-shack', kind: 'shack', x: -82, z: -88, yaw: 1.0 },
   { id: 'w-shack', kind: 'shack', x: -96, z: -8, yaw: 1.4 },
   { id: 'sw-shack', kind: 'shack', x: -96, z: 48, yaw: -0.2 },
-  { id: 's-shack', kind: 'shack', x: 48, z: 92, yaw: -1.1 },
+  { id: 's-shack', kind: 'shack', x: 62, z: 102, yaw: -1.1 },
   { id: 'se-shack', kind: 'shack', x: 88, z: 78, yaw: 2.2 },
   // Caves — mouths face inward; builders nest them into the ridge rock.
   { id: 'nw-cave', kind: 'cave', x: -90, z: -70, yaw: 0.9 },
@@ -638,11 +726,12 @@ export const VILLAGE_EDGE_SITES: Array<{
   // Fringe wells.
   { id: 'ne-well', kind: 'well', x: 78, z: -48, yaw: 0 },
   { id: 'nw-well', kind: 'well', x: -72, z: -78, yaw: 0 },
-  { id: 's-well', kind: 'well', x: 28, z: 88, yaw: 0 },
+  { id: 's-well', kind: 'well', x: 68, z: 100, yaw: 0 },
   { id: 'w-well', kind: 'well', x: -92, z: 48, yaw: 0 },
 ]
 
-export const VILLAGE_SQUARE = { x: 34, z: -11, r: 7.5 }
+/** Village green — large enough for the fountain and the ring of shops. */
+export const VILLAGE_SQUARE = { x: 36, z: -10, r: 13 }
 
 /** Outdoor props that are not buildings — fountains, wells, pumps. */
 export const VILLAGE_LANDMARKS: Array<{
@@ -651,12 +740,12 @@ export const VILLAGE_LANDMARKS: Array<{
   x: number
   z: number
 }> = [
-  { id: 'square-fountain', kind: 'fountain', x: 34, z: -11 },
+  { id: 'square-fountain', kind: 'fountain', x: 36, z: -10 },
   { id: 'inn-well', kind: 'well', x: 3.5, z: 18 },
   { id: 'south-well', kind: 'well', x: 8, z: 48 },
   { id: 'docks-pump', kind: 'pump', x: -72, z: 20 },
   { id: 'gate-notice', kind: 'notice', x: 9, z: 62 },
-  { id: 'square-hitch', kind: 'hitch', x: 28, z: -15 },
+  { id: 'square-hitch', kind: 'hitch', x: 28, z: -20 },
   { id: 'west-hitch', kind: 'hitch', x: -30, z: 14 },
 ]
 

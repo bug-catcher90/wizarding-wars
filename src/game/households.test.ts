@@ -5,9 +5,11 @@ import {
   INSTANCES,
   RIVER,
   VILLAGE_EDGE_SITES,
+  VILLAGE_LAKE,
   VILLAGE_LANDMARKS,
   VILLAGE_WINDMILL,
   groundY,
+  inWater,
   pathDist,
   riverDist,
   valleyHeightAt,
@@ -111,8 +113,8 @@ test('plaza landmarks and village roads sit on dry ground', () => {
   }
   assert.ok(pathDist(5.5, 13) < 1.2, 'inn west door is on the road')
   assert.ok(pathDist(12, -38) < 1.2, 'north bridge approach is on the road')
-  assert.ok(pathDist(34, -11) < 6, 'square is near the square loop')
-  assert.ok(groundY(22, -36) < 0.4, 'river channel stays low')
+  assert.ok(pathDist(36, -10) < 2.5, 'roads meet at the fountain square')
+  assert.ok(groundY(28, -44) < 0.4, 'river channel stays low')
 })
 
 test('village lots sit on stepped shelves, not one flat pad', () => {
@@ -123,7 +125,7 @@ test('village lots sit on stepped shelves, not one flat pad', () => {
   assert.ok(honey.y - inn.y > 2.2, `honeydukes only ${((honey.y - inn.y).toFixed(2))}m above the inn`)
   assert.ok(dogweed.y - inn.y > 4.5, `dogweed only ${((dogweed.y - inn.y).toFixed(2))}m above the inn`)
   assert.ok(inn.y - tomes.y > 0.4, 'south gate should sit below the inn shelf')
-  assert.ok(groundY(34, -11) - groundY(5.5, 13) > 1.0, 'square shelf should rise above the inn street')
+  assert.ok(groundY(36, -10) - groundY(5.5, 13) > 1.0, 'square shelf should rise above the inn street')
 })
 
 test('terrace shops share party walls; outskirts stay detached', () => {
@@ -138,7 +140,9 @@ test('terrace shops share party walls; outskirts stay detached', () => {
   assert.ok(gap('ollivanders', 'cauldrons') < 0.35, 'cauldrons should continue the west terrace')
   assert.ok(gap('snelling', 'gladrags') < 0.35, 'riverbank shops should terrace')
   assert.ok(gap('post', 'quill') < 0.35, 'post and quill should terrace')
-  assert.ok(gap('honeydukes', 'square-house-a') < 0.35, 'square cottage should abut Honeydukes')
+  assert.ok(gap('honeydukes', 'square-house-a') > 4, 'plaza opens between Honeydukes and the west cottage')
+  assert.ok(BUILDINGS.some((item) => item.id === 'square-house-c'), 'east square cottage rings the plaza')
+  assert.ok(BUILDINGS.some((item) => item.id === 'square-house-d'), 'southeast square cottage rings the plaza')
   assert.ok(gap('inn', 'zonkos') > 3.5, 'Zonko keeps a court north of the inn')
   assert.ok(gap('hogs-head', 'west-cottage') > 5, 'Hog\'s Head stands free of the west cottage')
   assert.ok(gap('dogweed', 'brood') > 8, 'Dogweed stays detached up the north shelf')
@@ -158,16 +162,19 @@ test('the map rim keeps fringe shacks, rock caves, wells, and few camps', () => 
   }
 })
 
-test('the river rises from the NE mountains and leaves through the SW gorge', () => {
+test('the river rises from the NE mountains and ends in a south rim lake', () => {
   const spring = RIVER[0]
   const mouth = RIVER[RIVER.length - 1]
   assert.ok(spring[0] > 95 && spring[1] < -100, 'spring should sit in the NE mountains')
-  assert.ok(mouth[0] < -95 && mouth[1] > 90, 'mouth should leave through the SW rim')
+  assert.ok(mouth[0] > -20 && mouth[1] > 70, 'mouth should enter the south lake')
+  assert.ok(Math.hypot(mouth[0] - VILLAGE_LAKE.x, mouth[1] - VILLAGE_LAKE.z) < VILLAGE_LAKE.r + 4, 'river mouth reaches the lake')
   // Channel itself is carved to the wash; the cliffs beside the spring should tower over the village.
   assert.ok(
     valleyHeightAt(spring[0] - 8, spring[1] + 4) > valleyHeightAt(15, 13) + 6,
     'NE spring cliffs should rise above the inn shelf',
   )
+  assert.ok(valleyHeightAt(mouth[0], mouth[1]) < valleyHeightAt(spring[0] - 8, spring[1] + 4) - 4, 'river should finish downhill of the spring')
+  assert.ok(inWater(VILLAGE_LAKE.x, VILLAGE_LAKE.z), 'lake centre should be wet')
   assert.ok(riverDist(VILLAGE_WINDMILL.x, VILLAGE_WINDMILL.z) < 28, 'windmill should sit near the river course')
   assert.ok(Math.hypot(VILLAGE_WINDMILL.x, VILLAGE_WINDMILL.z - 13) > 40, 'windmill should stay off High Street')
 })

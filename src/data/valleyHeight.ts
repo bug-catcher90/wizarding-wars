@@ -12,7 +12,7 @@
  *
  * Gameplay street shelves and lot pads are layered on top in valley.ts.
  */
-import { VILLAGE_RIVER } from './villageLayout'
+import { VILLAGE_LAKE, VILLAGE_RIVER } from './villageLayout'
 
 const SEED = 9173
 const FLOOR_Y = 2.25
@@ -135,15 +135,15 @@ function shelfDisc(x: number, z: number, cx: number, cz: number, r: number) {
 function shelfLift(x: number, z: number) {
   const northForest = smooth(8, 115, -z)
   const honeyShelf =
-    shelfDisc(x, z, 44, -14, 32) * 1.0 +
-    shelfDisc(x, z, 32, -10, 24) * 0.55 +
-    shelfDisc(x, z, 52, 2, 18) * 0.4
+    shelfDisc(x, z, 38, -30, 36) * 1.35 +
+    shelfDisc(x, z, 36, -10, 30) * 0.85 +
+    shelfDisc(x, z, 52, -4, 22) * 0.5
   const eastHeights = shelfDisc(x, z, 92, -48, 42) + smooth(55, 120, x) * 0.35
   const westRim = shelfDisc(x, z, -88, -36, 40) + smooth(30, 120, -x) * 0.3
   const midStreet = shelfDisc(x, z, 14, 14, 22) * 0.35
   return (
     northForest * 8.5 +
-    honeyShelf * 3.6 +
+    honeyShelf * 6.4 +
     eastHeights * 5.0 +
     westRim * 3.8 +
     midStreet * 0.9
@@ -203,10 +203,17 @@ export function valleyHeightAt(x: number, z: number) {
   h += rimWeight * (7.5 + rimNoise * 12.0 + rimRoll * 4.2)
   const lip = Math.max(0, rimDist - 98)
   h += lip * 0.85
-  // Extra rise at the NE spring peak and SW gorge exit.
+  // Extra rise at the NE spring peak — the river ends in a south lake, not a SW climb.
   const nePeak = 1 - clamp(Math.hypot(x - 108, z + 112) / 28, 0, 1)
-  const swGorge = 1 - clamp(Math.hypot(x + 108, z - 100) / 30, 0, 1)
-  h += nePeak * nePeak * 7.5 + swGorge * swGorge * 5.5
+  h += nePeak * nePeak * 7.5
+
+  // Terminal lake basin: flatten rim massifs and sink a bowl the wash can empty into.
+  const dLake = Math.hypot(x - VILLAGE_LAKE.x, z - VILLAGE_LAKE.z)
+  const lakeFloor = FLOOR_Y - 0.85
+  const lakeT = 1 - smooth(VILLAGE_LAKE.r * 0.55, VILLAGE_LAKE.r + 7, dLake)
+  if (lakeT > 0.001) {
+    h = h * (1 - lakeT) + lakeFloor * lakeT
+  }
 
   return h
 }

@@ -17,6 +17,7 @@ import {
   VILLAGE_EDGE_SITES,
   VILLAGE_FORD,
   VILLAGE_FORESTS,
+  VILLAGE_LAKE,
   VILLAGE_LANDMARKS,
   VILLAGE_LOTS,
   VILLAGE_RIDGES,
@@ -32,6 +33,8 @@ export {
   VILLAGE_ORIGIN,
   VILLAGE_LANDMARKS,
   VILLAGE_EDGE_SITES,
+  VILLAGE_LAKE,
+  VILLAGE_SQUARE,
   VILLAGE_WINDMILL,
   lotById,
   lotBySource,
@@ -548,6 +551,12 @@ export function groundY(x: number, z: number) {
     y = bank * (1 - apron) + y * apron
     if (d > RIVER_HALF && d < RIVER_HALF + 3.2) y -= (1 - smooth(RIVER_HALF, RIVER_HALF + 3.2, d)) * 0.45
   }
+  const dl = lakeDist(x, z)
+  if (dl < VILLAGE_LAKE.r + 6) {
+    const lakeFloor = 0.05
+    const wet = 1 - smooth(VILLAGE_LAKE.r - 1.2, VILLAGE_LAKE.r + 4.5, dl)
+    y = lakeFloor * wet + y * (1 - wet)
+  }
   // Packed road / alley beds sit a touch below the shelf so paving reads worn.
   const road = roadDist(x, z)
   if (road < 3.6) y -= (1 - smooth(0.9, 3.6, road)) * 0.1
@@ -560,8 +569,14 @@ export function groundY(x: number, z: number) {
   return y
 }
 
+export function lakeDist(x: number, z: number) {
+  return Math.hypot(x - VILLAGE_LAKE.x, z - VILLAGE_LAKE.z)
+}
+
 export function inWater(x: number, z: number) {
-  return !onBridge(x, z) && riverDist(x, z) < RIVER_HALF + 0.05
+  if (onBridge(x, z)) return false
+  if (lakeDist(x, z) < VILLAGE_LAKE.r - 0.4) return true
+  return riverDist(x, z) < RIVER_HALF + 0.05
 }
 
 const BAY = 2
@@ -1306,6 +1321,129 @@ function placeRoof(b: Building) {
   solid((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, w - THICK * 2, d - THICK * 2, wallTop - 0.18, wallTop + 0.04)
 }
 
+/**
+ * Twisted combat shell — lot AABB is the local footprint, rotated by `yaw` around its centre.
+ * `door.at` is metres from the face centre along the wall (0 = mid-door).
+ */
+function angledShell(
+  id: string,
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  wallK: string,
+  roofK: string,
+  doors: Door[],
+  floors: number,
+  yaw: number,
+) {
+  const cx = (x0 + x1) / 2
+  const cz = (z0 + z1) / 2
+  const hw = (x1 - x0) / 2
+  const hd = (z1 - z0) / 2
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
+  const world = (lx: number, lz: number) => ({ x: cx + c * lx - s * lz, z: cz + s * lx + c * lz })
+  const corners = [world(-hw, -hd), world(hw, -hd), world(hw, hd), world(-hw, hd)]
+  const bx0 = Math.min(...corners.map((p) => p.x)) - 0.15
+  const bx1 = Math.max(...corners.map((p) => p.x)) + 0.15
+  const bz0 = Math.min(...corners.map((p) => p.z)) - 0.15
+  const bz1 = Math.max(...corners.map((p) => p.z)) + 0.15
+  const y = terraced(cx, cz)
+  const wallH = floors * STOREY
+  const b: Building = {
+    id,
+    x0: bx0,
+    z0: bz0,
+    x1: bx1,
+    z1: bz1,
+    y,
+    h: wallH,
+    wall: wallK,
+    roof: roofK,
+    open: false,
+    floors,
+    storey: STOREY,
+  }
+  BUILDINGS.push(b)
+
+  const mat = wallK === 'stone' ? 'stone' : wallK === 'timber' ? 'timber' : 'plaster'
+  const faces: Array<{ side: Door['side']; lx0: number; lz0: number; lx1: number; lz1: number; nx: number; nz: number }> = [
+    { side: 'n', lx0: -hw, lz0: -hd, lx1: hw, lz1: -hd, nx: s, nz: -c },
+    { side: 's', lx0: -hw, lz0: hd, lx1: hw, lz1: hd, nx: -s, nz: c },
+    { side: 'e', lx0: hw, lz0: -hd, lx1: hw, lz1: hd, nx: c, nz: s },
+    { side: 'w', lx0: -hw, lz0: -hd, lx1: -hw, lz1: hd, nx: -c, nz: -s },
+  ]
+
+  const laySegment = (ax: number, az: number, bx: number, bz: number) => {
+    const len = Math.hypot(bx - ax, bz - az)
+    if (len < 0.35) return
+    const mx = (ax + bx) / 2
+    const mz = (az + bz) / 2
+    const ry = Math.atan2(bx - ax, bz - az)
+    for (let fl = 0; fl < floors; fl++) {
+      box(mat, mx, y + fl * STOREY + STOREY / 2, mz, THICK * 1.15, STOREY, len, { ry })
+    }
+    const n = Math.max(2, Math.ceil(len / 1.1))
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n
+      solid(ax + (bx - ax) * t, az + (bz - az) * t, 0.95, 0.95, y, y + wallH)
+    }
+  }
+
+  for (const face of faces) {
+    const a = world(face.lx0, face.lz0)
+    const bpt = world(face.lx1, face.lz1)
+    const len = Math.hypot(bpt.x - a.x, bpt.z - a.z)
+    const fx = (bpt.x - a.x) / len
+    const fz = (bpt.z - a.z) / len
+    const mid = world((face.lx0 + face.lx1) / 2, (face.lz0 + face.lz1) / 2)
+    const door = doors.find((d) => d.side === face.side)
+    if (!door) {
+      laySegment(a.x, a.z, bpt.x, bpt.z)
+      continue
+    }
+    const gap = door.gap ?? DOOR_CLEAR
+    const along = door.at
+    const doorX = mid.x + fx * along
+    const doorZ = mid.z + fz * along
+    const half = gap / 2
+    // Split the wall around the door gap.
+    const g0x = doorX - fx * half
+    const g0z = doorZ - fz * half
+    const g1x = doorX + fx * half
+    const g1z = doorZ + fz * half
+    laySegment(a.x, a.z, g0x, g0z)
+    laySegment(g1x, g1z, bpt.x, bpt.z)
+    // Lintel above the door on every floor except a clear ground opening.
+    box(mat, doorX, y + STOREY * 0.85, doorZ, THICK * 1.15, STOREY * 0.35, gap + 0.2, { ry: Math.atan2(fx, fz) })
+    for (let fl = 1; fl < floors; fl++) {
+      box(mat, doorX, y + fl * STOREY + STOREY / 2, doorZ, THICK * 1.15, STOREY, gap + 0.15, { ry: Math.atan2(fx, fz) })
+      solid(doorX, doorZ, 0.9, 0.9, y + fl * STOREY, y + wallH)
+    }
+    ENTRANCES.push({
+      building: id,
+      side: face.side,
+      at: along,
+      x: doorX,
+      z: doorZ,
+      gap,
+      open: !!door.open,
+      nx: face.nx,
+      nz: face.nz,
+      floor: door.floor ?? 0,
+    })
+  }
+
+  // Floor pad + pitched box roof aligned to the twist.
+  solid(cx, cz, Math.max(1.5, (x1 - x0) * 0.7), Math.max(1.5, (z1 - z0) * 0.7), y, y + 0.12, { climb: true, inset: 0.02 })
+  const roofMat = roofK === 'slate' ? 'slate' : roofK === 'stone' ? 'stone' : 'clay'
+  const roofY = y + wallH + 0.35
+  box(roofMat, cx, roofY, cz, (x1 - x0) * 1.08, 0.55, (z1 - z0) * 1.08, { ry: yaw })
+  solid(cx, cz, (x1 - x0) * 0.85, (z1 - z0) * 0.85, y + wallH - 0.15, y + wallH + 0.2)
+  return b
+}
+
 function house(
   id: string,
   x0: number,
@@ -1969,24 +2107,30 @@ function buildVillage() {
     const openShell = lot.id !== 'inn'
     const doors: Door[] = [{ side: lot.door.side, at: lot.door.at, open: openShell }]
     if (lot.back) doors.push({ side: lot.back.side, at: lot.back.at, open: openShell })
-    // Keep stair wells off the street door: Honeydukes faces west, Hog's Head faces east.
-    const stairCorner =
-      lot.id === 'honeydukes' ? (['e', 's'] as const) : lot.id === 'hogs-head' ? (['w', 'n'] as const) : (['w', 'n'] as const)
-    const built = house(
-      lot.id,
-      lot.x0,
-      lot.z0,
-      lot.x1,
-      lot.z1,
-      lot.floors * STOREY,
-      lot.wall,
-      lot.roof,
-      doors,
-      lot.windows ?? {},
-      false,
-      lot.floors,
-      lot.floors > 1 ? [wellAgainst({ x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 }, stairCorner[0], stairCorner[1])] : [],
-    )
+    const yaw = lot.yaw ?? 0
+    let built: Building
+    if (Math.abs(yaw) > 0.12) {
+      built = angledShell(lot.id, lot.x0, lot.z0, lot.x1, lot.z1, lot.wall, lot.roof, doors, lot.floors, yaw)
+    } else {
+      // Keep stair wells off the street door: Honeydukes faces south, Hog's Head faces east.
+      const stairCorner =
+        lot.id === 'honeydukes' ? (['e', 'n'] as const) : lot.id === 'hogs-head' ? (['w', 'n'] as const) : (['w', 'n'] as const)
+      built = house(
+        lot.id,
+        lot.x0,
+        lot.z0,
+        lot.x1,
+        lot.z1,
+        lot.floors * STOREY,
+        lot.wall,
+        lot.roof,
+        doors,
+        lot.windows ?? {},
+        false,
+        lot.floors,
+        lot.floors > 1 ? [wellAgainst({ x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 }, stairCorner[0], stairCorner[1])] : [],
+      )
+    }
     built.combat = true
     shells.push(built)
     // L / T annexes share the main lot pad; no extra doors — stock rooms / kitchens.
@@ -2062,13 +2206,13 @@ function buildVillage() {
     const u = w / size[0]
     place('stall', x, y + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, {}, 'none')
   }
-  stall(28, -10)
-  stall(32, -6)
+  stall(30, -4)
+  stall(40, -14)
   stall(4, 18)
   kitProp('barrel', 3.6, groundY(3.6, 16.5), 16.5, 0.4, true)
-  kitProp('crate', 24, groundY(24, -10), -10, 0.5, true)
+  kitProp('crate', 28, groundY(28, -16), -16, 0.5, true)
   bench(4.2, groundY(4.2, 15.5), 15.5, Math.PI / 2)
-  bench(30, groundY(30, -14), -14, 0)
+  bench(32, groundY(32, -18), -18, 0.4)
 
   shellStoops()
 }
@@ -2334,8 +2478,9 @@ function buildRimBarrier() {
       [ring, t, thick, step + 1.5],
     ] as Array<[number, number, number, number]>) {
       if (Math.abs(cx) > 118 && Math.abs(cz) > 118) continue
-      // Leave a river mouth gap at the SW gorge exit and NE spring cleft.
+      // Leave gaps at the NE spring cleft and the south lake shore.
       if (riverDist(cx, cz) < 9) continue
+      if (lakeDist(cx, cz) < VILLAGE_LAKE.r + 6) continue
       const foot = groundY(clamp(cx, -110, 110), clamp(cz, -110, 110))
       const top = foot + 16
       solid(cx, cz, w, d, foot - 1, top)
@@ -2370,10 +2515,9 @@ function buildRimBarrier() {
   }
 }
 
-/** Spring pool at the NE source and a cliff mouth where the river leaves the SW rim. */
+/** Spring pool at the NE source; river empties into the south rim lake. */
 function buildRiverEnds() {
   const spring = RIVER[0]
-  const mouth = RIVER[RIVER.length - 1]
   const springY = groundY(spring[0], spring[1])
   // High spring pool carved into the NE mountain.
   box('stone', spring[0], springY + 0.35, spring[1], 6.5, 0.7, 6.5)
@@ -2391,25 +2535,20 @@ function buildRiverEnds() {
   rock(cascade[0] + 2, cascade[1] - 1, 4.2, 3.2, 3.6)
   rock(cascade[0] - 2.5, cascade[1] + 1.5, 3.6, 3.0, 3.2)
 
-  const mouthY = groundY(mouth[0], mouth[1])
-  // SW gorge mouth — river disappears into the rim cliffs.
-  rock(mouth[0] - 2, mouth[1] + 2, 8, 7, 7.5)
-  rock(mouth[0] + 3, mouth[1] - 1, 6, 6, 6.5)
-  solid(mouth[0] - 1, mouth[1] + 1, 7.5, 6.5, mouthY - 0.5, mouthY + 9)
-  const arch = KIT.mountain?.size
-  if (arch) {
-    place(
-      'mountain',
-      mouth[0] - 4,
-      mouthY + arch[1] * 0.1,
-      mouth[1] + 3,
-      arch[0] * 0.55,
-      arch[1] * 1.4,
-      arch[2] * 0.45,
-      { ry: Math.PI / 2 + 0.3 },
-      'none',
-    )
+  // Lake shore — reed-bank rocks and a low water pad so the world ends in still water.
+  const lakeY = groundY(VILLAGE_LAKE.x, VILLAGE_LAKE.z - VILLAGE_LAKE.r * 0.35)
+  for (const [dx, dz, s] of [
+    [-14, -6, 4.2],
+    [12, -8, 3.8],
+    [-8, 10, 4.5],
+    [10, 8, 3.6],
+    [0, -12, 3.2],
+  ] as Array<[number, number, number]>) {
+    const lx = VILLAGE_LAKE.x + dx
+    const lz = VILLAGE_LAKE.z + dz
+    if (lakeDist(lx, lz) > VILLAGE_LAKE.r + 1) rock(lx, lz, s, s * 0.85, s * 0.7)
   }
+  box('stone', VILLAGE_LAKE.x, lakeY + 0.12, VILLAGE_LAKE.z - 2, VILLAGE_LAKE.r * 1.35, 0.2, VILLAGE_LAKE.r * 1.1)
 }
 
 function buildDressing() {
@@ -2734,7 +2873,7 @@ export const PROBES = {
   glass: { x: -40, z: -56, y: 4 },
   gallery: { x: 11.05, z: 13.7, feet: 5.475 },
   // Mid-channel east of the north bridge deck.
-  river: { x: 22, z: -36 },
+  river: { x: 28, z: -44 },
 }
 
 export function mapToPixel(x: number, z: number, size = 2048) {
@@ -2794,6 +2933,7 @@ export function sampleColor(x: number, z: number): [number, number, number] {
     if (b.open) return [138, 132, 120]
     return b.roof === 'slate' ? [90, 98, 108] : [176, 78, 48]
   }
+  if (lakeDist(x, z) < VILLAGE_LAKE.r - 0.2) return [46, 118, 168]
   if (riverDist(x, z) < RIVER_HALF) return [52, 124, 172]
   for (const mark of VILLAGE_LANDMARKS) {
     const r = mark.kind === 'fountain' ? 2.4 : mark.kind === 'hitch' ? 1.4 : 1.1
@@ -2880,7 +3020,7 @@ function finishViews() {
     stair: view(10.1, 8.8, 0.7, 0.28, terraced(10.1, 8.8)),
     overview: view(15, 40, Math.PI, -0.35, 28),
     horizon: view(5, 40, Math.PI, -0.03),
-    square: view(34, -11, Math.PI, -0.08),
+    square: view(36, -10, Math.PI, -0.08),
     'magic-neep': view(-45, -56, 0.2, -0.06),
     honeydukes: view(40, -11.5, Math.PI / 2, -0.06),
   })
