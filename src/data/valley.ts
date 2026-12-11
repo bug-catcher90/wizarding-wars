@@ -2375,9 +2375,9 @@ function buildVillage() {
   buildLandmarks()
   buildPavement()
 
-  // Stone apron between the docks bridge and Hog's Head door.
+  // Cobble apron between the docks bridge and Hog's Head door — same tile language as decks.
   const dockY = groundY(-78, 16)
-  PROPS.push({ k: 'cobble', x: -78, y: dockY + 0.06, z: 15.5, sx: 8, sy: 0.14, sz: 3.0, draw: true })
+  layCobbleDeck(-78, 15.5, 8, 3.0, dockY + 0.12)
   solid(-78, 15.5, 8, 3.0, dockY - 0.05, dockY + 0.12, { climb: true, stair: true, inset: 0.02 })
 
   // Community garden beds east of the Magic Neep door (toward the west-bridge road).
