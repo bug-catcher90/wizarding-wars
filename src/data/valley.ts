@@ -1714,64 +1714,18 @@ function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles 
   }
 }
 
-/**
- * Floor-to-near-ceiling wand-box wall (Ollivanders). Dense thin timber boxes — never bottles.
- * `along` is the wall run axis; the shelf faces into the room on the other axis.
- */
-function wandWall(cx: number, y: number, cz: number, along: 'x' | 'z', run: number, height = 2.9, depth = 0.42) {
-  if (run < 0.6) return
-  const midY = y + height / 2
-  if (along === 'x') {
-    box('timber', cx, midY, cz, run, height, depth)
-    cover(cx, cz, run * 0.92, depth * 0.85, y, y + height * 0.92)
-  } else {
-    box('timber', cx, midY, cz, depth, height, run)
-    cover(cx, cz, depth * 0.85, run * 0.92, y, y + height * 0.92)
-  }
-  const cols = Math.max(4, Math.floor(run / 0.15))
-  const rows = Math.max(6, Math.floor(height / 0.32))
-  const cellW = run / cols
-  const cellH = height / rows
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const jitter = ((r * 3 + c * 7) % 5) * 0.004
-      const alongPos = -run / 2 + cellW * (c + 0.5)
-      const by = y + cellH * (r + 0.5) + jitter
-      const bw = cellW * (0.72 + ((r + c) % 3) * 0.06)
-      const bh = cellH * (0.55 + ((r * 2 + c) % 4) * 0.05)
-      const bd = depth * (0.55 + ((c + r) % 3) * 0.08)
-      const mat = (r + c) % 5 === 0 ? 'wood' : 'timber'
-      if (along === 'x') box(mat, cx + alongPos, by, cz, bw, bh, bd)
-      else box(mat, cx, by, cz + alongPos, bd, bh, bw)
-    }
-  }
-  // Occasional ledgers / books on mid boards — lore clutter, not potion glass.
-  for (let i = 0; i < 3; i++) {
-    const t = 0.2 + i * 0.3
-    const alongPos = -run / 2 + run * t
-    const py = y + height * (0.35 + (i % 2) * 0.28)
-    if (along === 'x') prop('book', cx + alongPos, py, cz + (depth * 0.15) * (i % 2 === 0 ? 1 : -1), i * 0.5)
-    else prop('book', cx + (depth * 0.15) * (i % 2 === 0 ? 1 : -1), py, cz + alongPos, i * 0.5)
-  }
-}
-
-/** Simple rolling-ladder stand-in against a wand wall (rail + uprights). */
-function wandLadder(x: number, y: number, z: number, wallAlong: 'x' | 'z', lean = 0.12) {
-  const h = 2.7
-  if (wallAlong === 'x') {
-    box('timber', x, y + h / 2, z, 0.1, h, 0.1)
-    box('timber', x + 0.55, y + h / 2, z + lean, 0.1, h, 0.1)
-    for (let i = 0; i < 8; i++) {
-      const ty = y + 0.28 + i * 0.32
-      box('wood', x + 0.28, ty, z + lean * 0.5, 0.55, 0.05, 0.08)
-    }
-  } else {
-    box('timber', x, y + h / 2, z, 0.1, h, 0.1)
-    box('timber', x + lean, y + h / 2, z + 0.55, 0.1, h, 0.1)
-    for (let i = 0; i < 8; i++) {
-      const ty = y + 0.28 + i * 0.32
-      box('wood', x + lean * 0.5, ty, z + 0.28, 0.08, 0.05, 0.55)
-    }
+/** Place authored `bay_wand_shelf` units along a wall run (concept 03 wand boxes). */
+function wandShelfRun(y: number, along: 'x' | 'z', cx: number, cz: number, run: number, yaw: number) {
+  const unit = sized('bay_wand_shelf')
+  const span = unit?.[0] ?? 1.15
+  const n = Math.max(1, Math.floor(run / (span * 0.98)))
+  const used = n * span
+  const start = -used / 2 + span / 2
+  for (let i = 0; i < n; i++) {
+    const o = start + i * span
+    const x = along === 'x' ? cx + o : cx
+    const z = along === 'z' ? cz + o : cz
+    prop('bay_wand_shelf', x, y, z, yaw, true)
   }
 }
 
@@ -2355,7 +2309,7 @@ function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgu
   glow(gableX, wallTop + 0.4, gableZ, { color: '#ffc48a', intensity: 1.6, distance: 4 })
 }
 
-/** Wand shop — dense wand-box walls (concept 03), counter, loft via SW stairs. */
+/** Wand shop — authored shelves/counter/ladder/lamp (concept 03), loft via SW stairs. */
 function furnishOllivanders(b: Building) {
   const y = b.y
   const up = y + b.storey
@@ -2363,33 +2317,48 @@ function furnishOllivanders(b: Building) {
   const east = b.x1 - THICK
   const north = b.z0 + THICK
   const south = b.z1 - THICK
-  // Door lane z 10.9–11.5 empty. SW stair well ~x −7.08..−4.68, z 12.34..16.08 — apron clear.
-  // North wand wall (right when entering from east) — full run except a thin door-lane gap.
-  wandWall(-3.6, y, north + 0.22, 'x', 5.6, 2.95, 0.4)
-  // South wand wall — stop short of stair apron (stair owns SW).
-  wandWall(-2.4, y, south - 0.22, 'x', 4.2, 2.95, 0.4)
-  // West back wall — wand boxes behind the counter (leave stair mouth on far SW).
-  wandWall(west + 0.22, y, 12.5, 'z', 3.6, 2.95, 0.4)
-  wandLadder(-1.2, y, north + 0.55, 'x', 0.1)
-  // Counter faces the door lane; stool on the customer side.
-  prop('bay_bar', -3.2, y, 14.2, 0, true)
-  prop('bay_chair', -3.2, y, 13.35, Math.PI, false)
-  table(-2.4, y, 12.85, 1.15, 0.65)
-  prop('bay_ledger_open', -2.4, y + 0.72, 12.85, 0.2, false)
-  prop('bay_key', -2.1, y + 0.74, 13.0, 0.5, false)
-  kitProp('crate', -1.6, y, 15.4, 0.35, true)
-  kitProp('crate', -2.35, y, 15.55, -0.5, true)
-  kitProp('barrel', -1.35, y, 15.9, -0.2, true)
-  glow(-4, y + 2.35, 13.5, { color: '#ffc48a', intensity: 5.2, distance: 9 })
-  glow(-3.2, y + 1.55, 14.0, { color: '#ffb060', intensity: 2.8, distance: 5 })
-  glow(east - 0.8, y + 2.1, 11.2, { color: '#ffc48a', intensity: 2.2, distance: 5 })
-  // Loft study — reachable by SW dogleg; keep stair mouth clear.
-  table(-2.6, up, 12.55, 1.35, 0.7)
-  prop('bay_chair', -2.6, up, 11.75, Math.PI, false)
-  wandWall(-3.4, up, north + 0.22, 'x', 3.2, 2.4, 0.36)
-  kitProp('crate', -1.7, up, 13.15, 0.25, true)
-  bed(-2.0, up, 15.15)
-  glow(-2.6, up + 1.65, 12.55, { color: '#ffc48a', intensity: 3.4, distance: 6 })
+  // Door lane z 10.9–11.5 empty. SW stair ~x −7.08..−4.68, z 12.34..16.08.
+  // North wall shelves (yaw 0 faces into room from north).
+  wandShelfRun(y, 'x', -3.5, north + 0.22, 5.5, 0)
+  // South wall — leave SW stair apron.
+  wandShelfRun(y, 'x', -2.2, south - 0.22, 4.0, Math.PI)
+  // West back wall north of stair mouth.
+  wandShelfRun(y, 'z', west + 0.22, 12.4, 3.4, Math.PI / 2)
+  prop('bay_wand_rack', -5.5, y, north + 0.22, 0, true)
+  prop('bay_wand_ladder', -1.15, y, north + 0.55, 0.12, false)
+  // Ornate counter — customer face toward door lane (−Z).
+  prop('bay_wand_counter', -3.2, y, 14.15, Math.PI, true)
+  prop('bay_chair', -3.2, y, 13.25, Math.PI, false)
+  table(-2.35, y, 12.75, 1.1, 0.62)
+  prop('bay_wand_lamp', -2.55, y + 0.72, 12.75, 0.3, false)
+  prop('bay_ledger_open', -2.2, y + 0.72, 12.7, 0.15, false)
+  prop('bay_wand_tools', -2.05, y + 0.72, 12.9, -0.4, false)
+  prop('bay_key', -1.95, y + 0.74, 12.85, 0.5, false)
+  kitProp('crate', -1.55, y, 15.35, 0.35, true)
+  kitProp('crate', -2.4, y, 15.5, -0.55, true)
+  kitProp('barrel', -1.3, y, 15.85, -0.25, true)
+  prop('bay_wand_box', -1.7, y + 0.55, 15.2, 0.4, false)
+  prop('bay_wand_box', -1.55, y + 0.55, 15.35, -0.2, false)
+  // Hanging pots from loft beam line (concept 04 mood).
+  hang('bay_wand_pot', -4.2, y + 2.95, 13.2, 0.2)
+  hang('bay_wand_pot', -2.0, y + 2.95, 12.4, -0.3)
+  glow(-4, y + 2.4, 13.5, { color: '#ffc48a', intensity: 5.5, distance: 9 })
+  glow(-3.2, y + 1.6, 14.0, { color: '#ffb060', intensity: 3.2, distance: 5.5 })
+  glow(-2.55, y + 1.15, 12.75, { color: '#ffd090', intensity: 2.4, distance: 4 })
+  glow(east - 0.8, y + 2.1, 11.2, { color: '#ffc48a', intensity: 2.4, distance: 5 })
+  // Loft study.
+  table(-2.6, up, 12.5, 1.3, 0.68)
+  prop('bay_chair', -2.6, up, 11.7, Math.PI, false)
+  wandShelfRun(up, 'x', -3.3, north + 0.22, 3.2, 0)
+  prop('bay_wand_lamp', -2.4, up + 0.72, 12.5, 0.1, false)
+  kitProp('crate', -1.65, up, 13.1, 0.2, true)
+  bed(-2.0, up, 15.1)
+  hang('bay_wand_pot', -4.0, up + 2.85, 12.8, 0.4)
+  glow(-2.6, up + 1.6, 12.5, { color: '#ffc48a', intensity: 3.6, distance: 6 })
+  // Street curb dress.
+  kitProp('barrel', 0.85, groundY(0.85, 10.4), 10.4, 0.3, true)
+  kitProp('crate', 1.1, groundY(1.1, 12.5), 12.5, -0.4, true)
+  kitProp('barrel', 0.7, groundY(0.7, 12.7), 12.7, 0.8, true)
   prop('bay_sign', 0.55, y + 2.85, 11.2, Math.PI / 2, false)
   prop('bay_bracket', 0.35, y + 3.15, 11.2, Math.PI / 2, false)
 }

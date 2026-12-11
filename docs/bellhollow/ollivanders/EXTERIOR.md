@@ -8,7 +8,7 @@
 - Full-width navy east shopfront with **door aperture cut out** (1c had painted over the clear — read as a blue block)
 - Village stone/slate/plaster/timber maps in `ValleyMesh`
 
-Judge on `#inspect-ollivanders` (hard-refresh `bay.glb?v=ollivanders-hero1d`). Open the east door (F) and walk in. Compare street to `concept/01-exterior-music-shop.jpg`.
+Judge on `#inspect-ollivanders` (hard-refresh `bay.glb?v=ollivanders-final1`). Open the east door (F) and walk in. Compare street to `concept/01-exterior-music-shop.jpg` and [VERNACULAR.md](../VERNACULAR.md).
 
 ## Honest gap vs concept / shared HL refs
 

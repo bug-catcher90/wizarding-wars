@@ -1,47 +1,33 @@
-# Next step — finish Ollivanders (docs ↔ build consistency)
+# Ollivanders — building finalize status
 
-**Do not start Pippin** until this building is accepted end-to-end.
+Style: [VERNACULAR.md](./VERNACULAR.md). Pack: [ollivanders/](./ollivanders/).
 
-Style authority for every pass: **[VERNACULAR.md](./VERNACULAR.md)**.
-
-## What went wrong (fixed / fixing)
-
-| Failure | Cause | Fix |
-| --- | --- | --- |
-| 2-storey shell, “no stairs” | Stair **visuals** suppressed on meshed lots | Stairs draw again (collision was always there) |
-| Potion bottles in a wand shop | `shelf()` always spawns glass bottles | `wandWall()` dense timber boxes from concept `03` |
-| Flat/square street read | Missing shared style bible | [VERNACULAR.md](./VERNACULAR.md) from locked brief |
-| Door “blue block” | Navy paint plugged mesh aperture | Hero 1d aperture cut |
-
-## Ollivanders checklist
+## Studio completion (this building)
 
 | Step | Status |
 | --- | --- |
-| Style bible exists | **VERNACULAR.md** |
-| Exterior street | Passed (still mid-poly vs bible — keep improving eaves/jetty) |
-| Door aperture | Hero 1d |
-| Visible stairs ground ↔ loft | **Restored** |
-| Interior Hero A — wand-box walls | **In** (`wandWall` / ladder) — judge `#inspect-ollivanders-inside` |
-| Interior Hero B — counter hero (carved, not only `bay_bar`) | Next |
-| Interior Hero C — ladder rail polish, crates, optional hanging pots | Queued |
-| Loft dress + climb stills | After B/C |
-| Building accepted → Pippin method copy | Not yet |
+| Style bible | VERNACULAR.md |
+| Exterior shell mid-poly + navy shopfront + leaded + plants + wonky roof | **In** (`bay_ollivanders`, `?v=ollivanders-final1`) |
+| Door aperture clear | **In** |
+| Visible stairs + loft floors | **In** |
+| Authored wand shelves (`bay_wand_shelf`) | **In** |
+| Authored counter (`bay_wand_counter`) | **In** |
+| Ladder, lamp, pots, rack, tools, wand box | **In** |
+| Interior dress + curb barrels/crates | **In** |
+| Inspect cameras | `#inspect-ollivanders`, `#inspect-ollivanders-inside` |
 
-### Judge now
+### Judge (acceptance)
 
-1. Hard-refresh `:5173` → `#inspect-ollivanders` (street).
-2. Open east door (F) → walk in → `#inspect-ollivanders-inside` (wand walls, not bottles).
-3. Climb SW stairs to loft.
+1. Hard-refresh `:5173` → `#inspect-ollivanders` (street vernacular).
+2. Open east door (F) → `#inspect-ollivanders-inside` (wand walls, counter, lamp, ladder).
+3. Climb SW stairs → loft shelves + bed.
 
-### Pack
+If street/interior still fail vernacular at 4 m, iterate heroes — do **not** start Pippin until this pack is accepted.
 
-| Doc | |
-| --- | --- |
-| Vernacular | [VERNACULAR.md](./VERNACULAR.md) |
-| Plan | [ollivanders/PLAN.md](./ollivanders/PLAN.md) |
-| Interior | [ollivanders/INTERIOR.md](./ollivanders/INTERIOR.md) |
-| Concept | `03-interior-counter-shelves.jpg` (primary), `04` secondary |
+## Authored assets (`tools/bay_wand_shop.py`)
 
-## After building accept
+`bay_wand_box` · `bay_wand_shelf` · `bay_wand_counter` · `bay_wand_ladder` · `bay_wand_lamp` · `bay_wand_pot` · `bay_wand_rack` · `bay_wand_tools`
 
-Pippin copies the same pack method under [pippin/](./pippin/), guided by VERNACULAR.md.
+## After accept
+
+Copy this pack method to [pippin/](./pippin/).

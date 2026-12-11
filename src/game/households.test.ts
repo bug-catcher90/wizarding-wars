@@ -124,7 +124,11 @@ test('High Street pilot maps inn, Ollivanders, and Pippin interiors with facade 
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_inn'), 'Three Broomsticks drawn shell')
   const wand = BUILDINGS.find((item) => item.id === 'ollivanders')!
   const apo = BUILDINGS.find((item) => item.id === 'apothecary')!
-  assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > wand.x0 && item.x < wand.x1), 'Ollivanders counter')
+  assert.ok(
+    INSTANCES.some((item) => item.asset === 'bay_wand_counter' && item.x > wand.x0 && item.x < wand.x1),
+    'Ollivanders counter',
+  )
+  assert.ok(INSTANCES.some((item) => item.asset === 'bay_wand_shelf' && item.x > wand.x0 && item.x < wand.x1), 'Ollivanders wand shelves')
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > apo.x0 && item.x < apo.x1), 'Pippin counter')
   // Drawn High Street shells (present after bay_kit export).
   if (INSTANCES.some((item) => item.asset === 'bay_ollivanders')) {

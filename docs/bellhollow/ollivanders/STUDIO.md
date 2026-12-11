@@ -21,8 +21,9 @@ Map: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Pack standard: [BUILDING-PIPELINE.md](
 2. Refresh PLAN if measures change (with tests).
 3. Exterior heroes → street accept (**done**).
 4. **Keep door mesh aperture empty** (no paint/timber plug).
-5. Interior heroes A→C per [INTERIOR.md](./INTERIOR.md) / [NEXT.md](../NEXT.md) — **do not start Pippin until this building accepts**.
-6. Export `bay_kit.py`, place mesh, capture acceptance stills.
+5. Interior heroes authored in `tools/bay_wand_shop.py` — shelves, counter, ladder, lamp, pots.
+6. Export `bay_kit.py` (`?v=ollivanders-final1`), capture acceptance stills.
+7. **Do not start Pippin until this building accepts** against [VERNACULAR.md](../VERNACULAR.md).
 
 ## Acceptance
 

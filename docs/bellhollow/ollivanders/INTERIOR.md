@@ -1,46 +1,36 @@
-# Ollivanders — interior design
+# Ollivanders — interior
 
-Style: [VERNACULAR.md](../VERNACULAR.md). Shell measures: [PLAN.md](./PLAN.md).
+Style: [VERNACULAR.md](../VERNACULAR.md). Measures: [PLAN.md](./PLAN.md). Concept: `concept/03-interior-counter-shelves.jpg` (primary), `04` pots mood.
 
-## Concept art (purpose-aligned)
+## Authored heroes (in `bay.glb`)
 
-| File | Role |
+| Asset | Role |
 | --- | --- |
-| `concept/03-interior-counter-shelves.jpg` | **Primary** — floor-to-ceiling **wand boxes**, ornate counter, rolling ladder, lamp, crates, parchments |
-| `concept/04-interior-isometrics.jpg` | Secondary mood only (hanging pots). Not potion bottles. |
+| `bay_wand_shelf` | Floor-to-ceiling wand-box bay (instance along walls) |
+| `bay_wand_rack` | Narrow end rack |
+| `bay_wand_counter` | Ornate counter + navy kick |
+| `bay_wand_ladder` | Rolling ladder |
+| `bay_wand_lamp` | Brass + warm glass counter lamp |
+| `bay_wand_box` | Loose labeled wand box |
+| `bay_wand_tools` | Desk measuring tray |
+| `bay_wand_pot` | Hanging herb pot |
 
-**Wrong:** glass bottle shelves (`shelf()`). **Right:** dense wand-box walls (`wandWall`).
+Code: `furnishOllivanders` in `src/data/valley.ts`. Export: `tools/bay_wand_shop.py` via `bay_kit.py`.
+
+## Layout
+
+| Zone | Contents |
+| --- | --- |
+| Door lane z 10.9–11.5 | Empty |
+| North wall | `bay_wand_shelf` run + rack + ladder |
+| South wall | shelf run (stair apron clear) |
+| West wall | shelf run north of stair |
+| Counter | `bay_wand_counter` @ (−3.2, 14.15), stool, desk, lamp, ledger, tools |
+| South bay | crates, barrel, loose wand boxes |
+| Overhead | hanging `bay_wand_pot` |
+| Loft | desk, lamp, north shelves, bed, pot |
+| Curb | barrels/crates clear of door swing |
 
 ## Consistency
 
-| PLAN says | Game must have |
-| --- | --- |
-| 2 floors | Loft floor + **visible** SW dogleg stairs + loft furnish |
-| Wand shop | Wand-box walls on N / S / west — not apothecary glass |
-| Door lane z 10.9–11.5 | Empty of furniture solids |
-| SW stair well | 0.9 m apron clear |
-
-## Ground floor
-
-| Element | Approx | Asset / notes |
-| --- | --- | --- |
-| North wand wall | z≈10.6, run ~5.6 m | `wandWall` timber boxes |
-| South wand wall | z≈16.4, run ~4.2 m (stair gap) | `wandWall` |
-| West wand wall | x≈−7.4, north of stair | `wandWall` |
-| Ladder | north wall | `wandLadder` stand-in |
-| Counter | (−3.2, 14.2) | `bay_bar` (Hero B: carved counter later) |
-| Desk | (−2.4, 12.85) | table + ledger + key |
-| Crates / barrel | south of counter | kit props |
-| Fills | warm tungsten | glows |
-
-Code: `furnishOllivanders` in `src/data/valley.ts`. Inspect: `#inspect-ollivanders-inside`.
-
-## Loft
-
-Pad + 3.125. Study desk north, north wand rack, bed south. Climb SW stairs.
-
-## Agent rules
-
-- Re-read VERNACULAR + this file + `03` before changing furnish.
-- Prefer wand boxes / books; never bottle `shelf()` in this shop.
-- Do not suppress stair meshes on a multi-storey PLAN.
+2 storeys → visible SW stairs + loft furnish. Wand shop → wand boxes only (never bottle `shelf()`).

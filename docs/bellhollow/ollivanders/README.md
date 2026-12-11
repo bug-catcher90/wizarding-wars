@@ -5,8 +5,8 @@
 | Lot id | `ollivanders` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | Street passed (still improve vs [VERNACULAR.md](../VERNACULAR.md)) |
-| Interior status | Wand-box walls + stairs restored; counter hero next |
+| **Exterior status** | Mid-poly vernacular shell (`bay_ollivanders`, final1) |
+| Interior status | Authored shelves/counter/ladder/lamp/pots — judge for building accept |
 | Inspect | `#inspect-ollivanders` · `#inspect-ollivanders-inside` · climb SW stairs |
 
 ## Pack

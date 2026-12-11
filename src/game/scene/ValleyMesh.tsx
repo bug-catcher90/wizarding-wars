@@ -443,6 +443,10 @@ export function ValleyMesh() {
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#c45a5a',
+          'bay_wand_counter__paint': '#1a356e',
+          'bay_wand_shelf__label': '#6a5238',
+          'bay_wand_box__label': '#6a5238',
+          'bay_wand_pot__leaf': '#3a7a32',
           'bay_pippin__plaster': '#efe4d0',
           'bay_pippin__timber': '#3a2412',
           'bay_pippin__paint': '#2f5a38',
@@ -456,7 +460,19 @@ export function ValleyMesh() {
         const stoneNodes = new Set(['bay_inn__stone', 'bay_ollivanders__stone', 'bay_pippin__stone'])
         const slateNodes = new Set(['bay_inn__slate', 'bay_ollivanders__slate', 'bay_pippin__slate'])
         const plasterNodes = new Set(['bay_ollivanders__plaster', 'bay_pippin__plaster'])
-        const timberNodes = new Set(['bay_ollivanders__timber', 'bay_pippin__timber', 'bay_ollivanders__wood', 'bay_pippin__wood'])
+        const timberNodes = new Set([
+          'bay_ollivanders__timber',
+          'bay_pippin__timber',
+          'bay_ollivanders__wood',
+          'bay_pippin__wood',
+          'bay_wand_shelf__wood',
+          'bay_wand_counter__wood',
+          'bay_wand_counter__top',
+          'bay_wand_ladder__wood',
+          'bay_wand_box__wood',
+          'bay_wand_rack__wood',
+          'bay_wand_tools__wood',
+        ])
         if (stoneNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
           material.map = maps.stone

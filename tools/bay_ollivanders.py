@@ -23,7 +23,7 @@ X0, Z0, X1, Z1 = -8.0, 10.0, 0.0, 17.0
 DOOR_Z = 11.2
 DOOR_HALF = 0.58
 DOOR_H = 2.35
-JET = 0.78
+JET = 0.92
 LOFT = GROUND + STOREY
 WALL_TOP = GROUND + 2 * STOREY
 
@@ -455,9 +455,7 @@ def build_ollivanders():
     ):
         if px1 - px0 > 0.3 and pz1 - pz0 > 0.3:
             _gbox(wood, (px0 + px1) / 2, (pz0 + pz1) / 2, LOFT + 0.04, px1 - px0, pz1 - pz0, 0.08)
-    _gbox(timber, west + 0.38, 10.75, GROUND + 1.35, 0.38, 1.8, 2.5)
-    _gbox(timber, west + 0.38, 16.25, GROUND + 1.35, 0.38, 1.8, 2.5)
-    _gbox(wood, -3.2, 14.2, GROUND + 0.55, 2.5, 0.55, 1.05)
+    # Interior furniture is placed in valley.ts (bay_wand_* heroes) — no shell plugs.
 
     # Wonky roofs — sagging main run + steep secondary + street gable
     eave_y = WALL_TOP + 0.12
