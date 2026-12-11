@@ -22,7 +22,7 @@ Open **http://127.0.0.1:5173** (`host: true`, `strictPort` on 5173). Prefer this
 ## What you will see today
 
 - **Inn:** drawn `bay_inn` shell (furthest along).
-- **Ollivanders:** hard-refresh `bay.glb?v=ollivanders-hl3` → `#inspect-ollivanders` (lean + oriels) → open door → `#inspect-ollivanders-inside` (shelves behind counter) → office → SW stairs → bedroom loft. [NEXT.md](./bellhollow/NEXT.md).
+- **Ollivanders:** hard-refresh `bay.glb?v=ollivanders-hl4` → `#inspect-ollivanders` (lean + oriels) → open door → `#inspect-ollivanders-inside` (shelves behind counter) → office → SW stairs → bedroom loft. [NEXT.md](./bellhollow/NEXT.md).
 - **Pippin's:** blockout until Ollivanders is **building-accepted**.
 - **Other lots:** Quaternius kit graybox only until they get packs.
 

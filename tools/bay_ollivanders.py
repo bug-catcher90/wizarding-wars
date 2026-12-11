@@ -386,7 +386,7 @@ def _shopfront(timber, glass, iron, wood, slate, leaf, bloom, gold, x1, door_z):
     _small_bay(timber, glass, iron, wood, x1, left_z, depth=0.9, half=0.68)
     # Right (south) tall two-storey bow
     bow_z = door_z + 1.95
-    _tall_bow(timber, glass, iron, wood, slate, x1, bow_z, GROUND + 0.22, LOFT + 2.55, depth=1.4, half=1.2)
+    _tall_bow(timber, glass, iron, wood, slate, x1, bow_z, GROUND + 0.22, LOFT + 2.85, depth=1.55, half=1.35)
     # Dark wood fascia boards (concept 06 gold lettering sits on these)
     _gbox(timber, x1 + 0.42, door_z - 0.15, GROUND + 2.72, 0.55, 2.35, 0.32)
     _gbox(timber, x1 + 0.55, bow_z, GROUND + 2.78, 0.7, 2.35, 0.36)
@@ -547,39 +547,19 @@ def build_ollivanders():
             jz = DOOR_Z + side * (DOOR_HALF + 0.08)
             _gbox(timber, fx + out, jz, GROUND + 1.15, 0.12, 0.14, 2.25)
 
-    # Upper jettied plaster
+    # Concept 06 street face is full-height stone — keep east upper as stone, not plaster jetty.
+    # Side/west still jettied for lean silhouette from the alley.
+    _wall_slab(stone, "z", X1 - THICK / 2, Z0, Z1, LOFT, WALL_TOP, east_holes_upper, THICK)
     _wall_slab(plaster, "z", jet_west + THICK / 2, Z0, Z1, LOFT, WALL_TOP, [], THICK)
-    _wall_slab(plaster, "z", jet_east - THICK / 2, Z0, Z1, LOFT, WALL_TOP, [], THICK)
-    _wall_slab(plaster, "x", Z0 + THICK / 2 + 0.04, jet_west, jet_east, LOFT, WALL_TOP, [], THICK)
-    _wall_slab(plaster, "x", Z1 - THICK / 2 - 0.03, jet_west, jet_east, LOFT, WALL_TOP, [], THICK)
-    # Jetty plate + corbels
-    _gbox(timber, (X1 + jet_east) / 2, cz, LOFT - 0.04, JET + 0.28, d * 0.96, 0.16)
-    for i in range(7):
-        t = -0.42 + i * 0.14
-        _beam(timber, (X1 + 0.08, cz + t * d, LOFT - 0.62), (jet_east - 0.1, cz + t * d, LOFT), 0.11, 0.13)
-    # Half-timber + diagonals — thicker so the jetty does not read as a flat beige box.
+    _wall_slab(plaster, "x", Z0 + THICK / 2 + 0.04, jet_west, X1, LOFT, WALL_TOP, [], THICK)
+    _wall_slab(plaster, "x", Z1 - THICK / 2 - 0.03, jet_west, X1, LOFT, WALL_TOP, [], THICK)
     h = WALL_TOP - LOFT
-    for t in (-0.42, -0.21, 0.0, 0.21, 0.42):
-        _gbox(timber, jet_east - 0.02, cz + t * d, LOFT + h / 2, 0.16, 0.18, h * 0.96)
-    for level in (0.08, 0.5, 0.92):
-        _gbox(timber, jet_east - 0.02, cz, LOFT + h * level, 0.14, d * 0.94, 0.16)
-    for side in (-1, 1):
-        _beam(
-            timber,
-            (jet_east - 0.02, cz + side * d * 0.36, LOFT + 0.2),
-            (jet_east - 0.02, cz + side * d * 0.05, WALL_TOP - 0.22),
-            0.12,
-            0.14,
-        )
-        _beam(
-            timber,
-            (jet_east - 0.02, cz + side * d * 0.05, LOFT + 0.2),
-            (jet_east - 0.02, cz + side * d * 0.36, WALL_TOP - 0.22),
-            0.1,
-            0.12,
-        )
     for t in (-0.32, 0.0, 0.32):
         _gbox(timber, jet_west + 0.08, cz + t * d, LOFT + h / 2, 0.1, 0.12, h * 0.9)
+    # Slight crooked lean posts on east stone (twisted read without plaster box)
+    for t in (-0.35, 0.05, 0.38):
+        lean = 0.04 * (1 if t > 0 else -1)
+        _gbox(timber, X1 + 0.08 + lean, cz + t * d, LOFT + h / 2, 0.12, 0.14, h * 0.9)
 
     _shopfront(timber, glass, iron, wood, slate, leaf, bloom, gold, X1, DOOR_Z)
 
