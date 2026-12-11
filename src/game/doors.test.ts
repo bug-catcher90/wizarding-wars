@@ -39,13 +39,9 @@ function across(spec: (typeof DOOR_SPECS)[number]) {
 test('hinged leaves block, swing clear, reverse, and refuse a body', () => {
   resetDoors(DOOR_SPECS)
   try {
-    const balcony = ENTRANCES.find((e) => e.building === 'shop' && (e.floor ?? 0) === 1)
-    assert.equal(balcony?.open, true)
-    assert.equal(
-      DOOR_SPECS.some((d) => d.building === 'shop' && d.floor === 1),
-      false,
-    )
-    assert.ok(DOOR_SPECS.length >= 8)
+    assert.ok(ENTRANCES.some((e) => e.building === 'inn'))
+    // Village shells keep open arches; hinged leaves are the inn street doors plus interiors.
+    assert.ok(DOOR_SPECS.length >= 4)
 
     const northSouth = DOOR_SPECS.find((d) => Math.abs(d.closed) < 0.01)
     const eastWest = DOOR_SPECS.find((d) => Math.abs(d.closed + Math.PI / 2) < 0.01)

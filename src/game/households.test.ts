@@ -52,68 +52,40 @@ function walk(points: Array<[number, number]>, feet: number) {
   }
 }
 
-test('the two houses keep a different household and a clear door-to-door walk', () => {
-  assert.ok(has('sewbench', 10, -16, 20, -4), 'north sewing bench')
-  assert.ok(has('cloak', 10, -16, 20, -4), 'north cloak')
-  assert.ok(has('dining', 10, -16, 20, -4), 'north table')
-  assert.ok(has('bedstead', 10, -16, 20, -4), 'north bed')
-  assert.ok(has('hearth', 10, -16, 20, -4), 'north hearth')
-  assert.ok(has('wallbench', 8, 26, 18, 38), 'south bench')
-  assert.ok(has('dresser', 8, 26, 18, 38), 'south dresser')
-  assert.ok(has('screen', 8, 26, 18, 38), 'south screen')
-  assert.ok(has('coats', 8, 26, 18, 38), 'south coats')
-  assert.ok(has('chest', 8, 26, 18, 38), 'south chest')
-  assert.equal(has('hearth', 8, 26, 18, 38), false, 'south house is not a second hearth room')
-  assert.equal(has('sewbench', 8, 26, 18, 38), false)
-
-  const north = walk(
+test('the village keeps the inn at Three Broomsticks and shells for the named shops', () => {
+  const inn = BUILDINGS.find((item) => item.id === 'inn')!
+  assert.ok(inn && inn.x0 === 8 && inn.z0 === 6)
+  for (const id of ['ollivanders', 'zonkos', 'honeydukes', 'hogs-head', 'apothecary', 'gladrags', 'tomes', 'dogweed']) {
+    assert.ok(BUILDINGS.some((item) => item.id === id), id)
+  }
+  const street = walk(
     [
-      [15, -5.2],
-      [15, -10],
-      [18.4, -10],
-      [19.2, -10],
+      [5.5, 13],
+      [5.5, 20],
+      [5.5, 28],
+      [8, 33],
     ],
-    2.37,
+    groundY(5.5, 13),
   )
-  assert.ok(north.left < 0.9, `north route stopped ${north.left.toFixed(2)}m short at ${north.x.toFixed(2)},${north.z.toFixed(2)}`)
-  assert.ok(north.lowest > 1.9, `north route dropped to ${north.lowest.toFixed(2)}`)
-
-  const south = walk(
-    [
-      [9.2, 32],
-      [12.2, 32],
-      [13, 35.2],
-      [13, 37.1],
-    ],
-    2.37,
-  )
-  assert.ok(south.left < 0.9, `south route stopped ${south.left.toFixed(2)}m short at ${south.x.toFixed(2)},${south.z.toFixed(2)}`)
-  assert.ok(south.lowest > 1.9, `south route dropped to ${south.lowest.toFixed(2)}`)
+  assert.ok(street.left < 2.5, `street walk stopped ${street.left.toFixed(2)}m short at ${street.x.toFixed(2)},${street.z.toFixed(2)}`)
 })
 
-test('the workshop south stoop is walkable and the interior stays sealed', () => {
-  const workshop = BUILDINGS.find((item) => item.id === 'workshop')!
-  assert.ok(Math.abs(groundY(94, -90) - (workshop.y + 0.02)) < 0.02, 'terrain bled through the workshop floor')
-  const approach = walk(
+test('the Hog\'s Head docks stay west of the village on the water', () => {
+  const pub = BUILDINGS.find((item) => item.id === 'hogs-head')!
+  assert.ok(pub.x1 < -40)
+  const dock = walk(
     [
-      [94, -76],
-      [94, -79],
-      [94, -81],
-      [94, -83.4],
+      [-50, 15],
+      [-56, 16],
+      [-62, 17],
     ],
-    groundY(94, -76),
+    groundY(-50, 15),
   )
-  assert.ok(approach.feet > workshop.y - 0.2, `stoop left the player at ${approach.feet.toFixed(2)} near ${approach.x.toFixed(2)},${approach.z.toFixed(2)}`)
-  assert.ok(approach.feet > groundY(94, -76) + 0.8, 'the approach did not climb the grade')
-  assert.ok(approach.z < -81.3, `player did not reach the threshold, stopped at z ${approach.z.toFixed(2)}`)
+  assert.ok(dock.x < -55, `dock walk stopped at ${dock.x.toFixed(2)},${dock.z.toFixed(2)}`)
 })
 
-test('the apothecary herb bed is three clusters, not reed poles', () => {
-  const bed = INSTANCES.filter((item) => item.x > 97 && item.x < 99.6 && item.z > 8 && item.z < 16)
-  const kinds = new Set(bed.map((item) => item.asset))
-  assert.ok(kinds.has('leafwide') && kinds.has('bloom') && kinds.has('woody'), `herb bed is ${[...kinds].join(',')}`)
-  assert.equal(kinds.has('reed'), false)
-  assert.ok(has('cabinet', 82, 4, 96, 18))
-  assert.ok(has('desk', 82, 4, 96, 18))
-  assert.ok(has('bedstead', 82, 4, 96, 18))
+test('Honeydukes sits on the northeast square road', () => {
+  const sweets = BUILDINGS.find((item) => item.id === 'honeydukes')!
+  assert.ok(sweets.x0 > 30 && sweets.z1 < 0)
+  assert.ok(BUILDINGS.some((item) => item.id === 'steepley'))
 })

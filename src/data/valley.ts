@@ -10,6 +10,18 @@ import { BAY as BAY_MESH } from './bayManifest'
 import { DRESS } from './dressManifest'
 import { KIT } from './kitManifest'
 import type { DoorSpec } from '../game/doors'
+import {
+  VILLAGE_BRIDGES,
+  VILLAGE_FORD,
+  VILLAGE_FORESTS,
+  VILLAGE_LOTS,
+  VILLAGE_RIDGES,
+  VILLAGE_RIVER,
+  VILLAGE_ROADS,
+  VILLAGE_SQUARE,
+} from './villageLayout'
+
+export { VILLAGE_LOTS, VILLAGE_ORIGIN, lotById, lotBySource } from './villageLayout'
 
 export const VALLEY_SIZE = 240
 export const VALLEY_HALF = 120
@@ -85,87 +97,12 @@ type Door = { side: 'n' | 's' | 'e' | 'w'; at: number; gap?: number; open?: bool
 
 const RIVER_HALF = 5
 
-/** North to south. The channel is the only water, and the four crossings sit on it. */
-export const RIVER: Array<[number, number]> = [
-  [90, -120],
-  [78, -90],
-  [66, -48],
-  [58, -16],
-  [50, 16],
-  [52, 44],
-  [58, 76],
-  [70, 108],
-  [78, 120],
-]
+/** Hogsmeade river arc. The three bridges and the ford sit on it. */
+export const RIVER: Array<[number, number]> = VILLAGE_RIVER.map((point) => [...point] as [number, number])
 
-export const FORD = { x: 52, z: 44, r: 9 }
+export const FORD = { ...VILLAGE_FORD }
 
-export const ROADS: Array<Array<[number, number]>> = [
-  [
-    [-92, -82],
-    [-74, -82],
-    [-74, -68],
-    [-92, -68],
-    [-92, -82],
-  ],
-  [
-    [-74, -74],
-    [-56, -58],
-    [-36, -32],
-    [-18, -10],
-    [0, 6],
-  ],
-  [
-    [0, 2],
-    [0, 50],
-  ],
-  [
-    [-8, 4],
-    [-28, 2],
-    [-48, 0],
-  ],
-  [
-    [0, 16],
-    [24, 16],
-    [50, 16],
-    [72, 18],
-    [90, 14],
-  ],
-  [
-    [0, 6],
-    [18, -12],
-    [40, -30],
-    [48, -48],
-    [66, -48],
-    [82, -52],
-    [92, -86],
-  ],
-  [
-    [18, -12],
-    [8, -40],
-    [4, -70],
-    [6, -100],
-  ],
-  [
-    [0, 40],
-    [28, 44],
-    [52, 44],
-    [70, 50],
-    [74, 72],
-    [86, 76],
-  ],
-  [
-    [16, 68],
-    [36, 76],
-    [58, 76],
-  ],
-  [
-    [0, 40],
-    [-28, 50],
-    [-55, 60],
-    [-78, 66],
-  ],
-]
+export const ROADS: Array<Array<[number, number]>> = VILLAGE_ROADS.map((road) => road.map((point) => [...point] as [number, number]))
 
 function clamp(v: number, a: number, b: number) {
   return Math.max(a, Math.min(b, v))
@@ -223,16 +160,24 @@ function segNear(x: number, z: number, x0: number, z0: number, x1: number, z1: n
   return Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < pad
 }
 
-/** Plateau, ridge, and the two flattened terraces. No river cut yet. */
+/** Village floor, north rise into the forest, and the western ridges. */
 function terraced(x: number, z: number) {
   let y = 2.35
-  const north = clamp((-z - 48) / 68, 0, 1)
-  y += north * north * 8
-  if (x < -12 && z < 8) y += 0.55 + 0.45 * Math.sin(x * 0.08) * Math.sin(z * 0.06)
+  const north = clamp((-z - 40) / 70, 0, 1)
+  y += north * north * 7.5
+  if (x < -40 && z < 10) y += 0.8 + 0.5 * Math.sin(x * 0.07) * Math.sin(z * 0.05)
   const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - 108)
   y += edge * 0.48
-  y = blendDisc(x, z, 78, -86, 22, 7.2, y)
-  y = blendDisc(x, z, 7, -105, 20, 13.2, y)
+  for (const ridge of VILLAGE_RIDGES) y = blendDisc(x, z, ridge.x, ridge.z, Math.max(ridge.w, ridge.d) * 0.7, 2.35 + ridge.h * 0.55, y)
+  y = blendDisc(x, z, VILLAGE_SQUARE.x, VILLAGE_SQUARE.z, VILLAGE_SQUARE.r + 4, 2.45, y)
+  // Flatten pads under every village lot and a short apron so door approaches match the floor.
+  for (const lot of VILLAGE_LOTS) {
+    const cx = (lot.x0 + lot.x1) / 2
+    const cz = (lot.z0 + lot.z1) / 2
+    const r = Math.hypot(lot.x1 - lot.x0, lot.z1 - lot.z0) * 0.55 + 3.5
+    const pad = lot.id === 'magic-neep' || lot.id === 'dogweed' || lot.id === 'old-fool' ? 2.55 : 2.35
+    y = blendDisc(x, z, cx, cz, r, pad, y)
+  }
   return y
 }
 
@@ -496,8 +441,8 @@ export function groundY(x: number, z: number) {
   let y = terraced(x, z)
   for (const b of BUILDINGS) {
     const dist = rectDist(x, z, b)
-    if (dist >= 3.2) continue
-    const t = smooth(0, 3.2, dist)
+    if (dist >= 4.5) continue
+    const t = smooth(0, 4.5, dist)
     y = b.y * (1 - t) + y * t
   }
   const d = riverDist(x, z)
@@ -1645,8 +1590,9 @@ function furnishInn(b: Building, y: number, up: number) {
 
   const privy = sized('bay_privy')
   if (privy) {
-    const px = 27.05
-    const pz = 8.7
+    // East of the inn, north of the post office lot (z≤14).
+    const px = 24.6
+    const pz = 16.8
     const py = groundY(px, pz)
     prop('bay_privy', px, py, pz, 0, false)
     const southFace = pz + privy[2] / 2
@@ -1860,6 +1806,41 @@ function furnish(b: Building) {
   }
 }
 
+/** Thin stone treads outside a door when the grade sits below the shell floor. */
+function doorStoop(door: Entrance) {
+  const building = BUILDINGS.find((item) => item.id === door.building)
+  if (!building || (door.floor ?? 0) > 0) return
+  const floor = building.y + 0.02
+  const alongX = Math.abs(door.nx) < 0.5
+  const run = Math.max(door.gap + 0.35, 1.55)
+  let top = floor
+  let along = 0.2
+  const g0 = groundY(door.x + door.nx * 0.4, door.z + door.nz * 0.4)
+  if (floor - g0 < 0.28) return
+  for (let i = 0; i < 8; i++) {
+    const cx = door.x + door.nx * along
+    const cz = door.z + door.nz * along
+    const g = groundY(cx, cz)
+    if (top <= g + 0.12) break
+    const stepTop = Math.max(g + 0.14, top - 0.2)
+    const tread = 0.34
+    const w = alongX ? run : tread
+    const d = alongX ? tread : run
+    box('stone', cx, stepTop - 0.1, cz, w, 0.2, d)
+    solid(cx, cz, w - 0.08, d - 0.08, stepTop - 0.16, stepTop, { climb: true, stair: true })
+    top = stepTop
+    along += tread
+    if (top <= g + 0.2) break
+  }
+}
+
+function shellStoops() {
+  for (const door of ENTRANCES) {
+    if (door.building === 'inn') continue
+    doorStoop(door)
+  }
+}
+
 /** Stone landing and steps from the workshop's south door down to the falling grade. */
 function workshopStoop() {
   const b = BUILDINGS.find((item) => item.id === 'workshop')
@@ -1976,399 +1957,148 @@ function loot(id: string, x: number, z: number, pool: LootSpot['pool'], district
 }
 
 function buildBridges() {
-  const specs = [
-    { id: 'timber', x: 66, z: -48 },
-    { id: 'stone', x: 50, z: 16 },
-    { id: 'mill', x: 58, z: 76 },
-  ]
-  for (const spec of specs) {
-    const y = (terraced(spec.x - 14, spec.z) + terraced(spec.x + 14, spec.z)) / 2
-    const bridge: Bridge = { ...spec, w: 22, d: 6.6, y }
+  for (const spec of VILLAGE_BRIDGES) {
+    const alongZ = Math.abs(Math.cos(spec.yaw)) > 0.7
+    // West span is longer so the Magic Neep road clears the river bend on the deck.
+    const span = spec.id === 'west' ? 22 : 16
+    const width = 5.2
+    const half = span / 2
+    const y = (terraced(spec.x - (alongZ ? 0 : half), spec.z - (alongZ ? half : 0)) + terraced(spec.x + (alongZ ? 0 : half), spec.z + (alongZ ? half : 0))) / 2
+    const bridge: Bridge = { id: spec.id, x: spec.x, z: spec.z, w: alongZ ? width : span, d: alongZ ? span : width, y }
     BRIDGES.push(bridge)
-    box(spec.id === 'stone' ? 'stone' : 'timber', spec.x, y - 0.06, spec.z, 20, 0.16, 4.4)
-    wall(spec.x, spec.z - 2.45, 18, 0.35, y, y + 0.85, 'timber')
-    wall(spec.x, spec.z + 2.45, 18, 0.35, y, y + 0.85, 'timber')
-    lamp(spec.x - 8, spec.z + 2.2, y)
+    box('timber', spec.x, y - 0.06, spec.z, alongZ ? width : span, 0.16, alongZ ? span : width)
+    if (alongZ) {
+      wall(spec.x - width / 2 + 0.2, spec.z, 0.3, span - 2, y, y + 0.85, 'timber')
+      wall(spec.x + width / 2 - 0.2, spec.z, 0.3, span - 2, y, y + 0.85, 'timber')
+    } else {
+      wall(spec.x, spec.z - width / 2 + 0.2, span - 2, 0.3, y, y + 0.85, 'timber')
+      wall(spec.x, spec.z + width / 2 - 0.2, span - 2, 0.3, y, y + 0.85, 'timber')
+    }
+    lamp(spec.x - 3, spec.z + 1.6, y)
   }
   for (let i = -2; i <= 2; i++) {
-    box('stone', FORD.x + i * 1.5, 0.18, FORD.z + (i % 2) * 0.8, 0.9, 0.22, 0.7)
+    box('stone', FORD.x + i * 1.2, 0.18, FORD.z + (i % 2) * 0.7, 0.9, 0.22, 0.7)
   }
 }
 
 function buildVillage() {
-  const lodge = house('lodge', -104, -90, -88, -76, 4.4, 'timber', 'slate', [
-    { side: 'e', at: -82 },
-    { side: 's', at: -96 },
-  ], { s: [-98, -92], e: [-86] })
-  const workshop = house('workshop', 86, -98, 102, -82, 4.3, 'stone', 'slate', [
-    { side: 's', at: 94 },
-    { side: 'e', at: -90 },
-  ], { w: [-92, -86], s: [90] })
-  const shop = house(
-    'shop',
-    -18,
-    6,
-    -6,
-    18,
-    5.6,
-    'plaster',
-    'clay',
-    [
-      { side: 'e', at: 12, open: true },
-      { side: 'e', at: 12, open: true, floor: 1 },
-      { side: 'n', at: -12 },
-    ],
-    { n: [-14, -10], e: [8, 16], s: [-14, -10] },
-    false,
-    2,
-    [wellAgainst({ x0: -18, z0: 6, x1: -6, z1: 18 }, 'w', 'n')],
-  )
-  const inn = house('inn', 8, 6, 22, 20, 5.6, 'plaster', 'clay', [
-    { side: 'w', at: 13 },
-    { side: 'e', at: 17.6 },
-  ], { w: [8, 17], s: [12, 18], n: [12, 18] }, false, 3)
-  const bakery = house('bakery', -18, 24, -6, 36, 4.4, 'plaster', 'clay', [
-    { side: 'e', at: 30 },
-    { side: 'w', at: 30 },
-  ], { e: [26, 34], s: [-14, -10] })
-  const church = house('church', -32, -6, -20, 10, 5.2, 'stone', 'slate', [
-    { side: 's', at: -26 },
-    { side: 'n', at: -26 },
-  ], { s: [-29, -21], e: [2, 6] }, false, 2, [wellAgainst({ x0: -32, z0: -6, x1: -20, z1: 10 }, 'w', 'n')])
-  const shaft = KIT.tower?.size
-  const spire = KIT.roof_tower?.size
-  if (shaft && spire) {
-    const tx = -33.3
-    const tz = -4.6
-    const cy = terraced(tx, tz)
-    box('stone', tx + 0.35, cy + 0.28, tz + 0.2, 3.4, 0.7, 3.4)
-    place('tower', tx, cy + shaft[1] / 2, tz, shaft[0], shaft[1], shaft[2], {}, 'none')
-    place('roof_tower', tx, cy + shaft[1] + spire[1] / 2 - 0.25, tz, spire[0], spire[1], spire[2], {}, 'none')
-    solid(tx, tz, 2.1, 2.1, cy, cy + shaft[1])
-  }
-  const northHouse = house('north-house', 10, -16, 20, -4, 4.3, 'plaster', 'clay', [
-    { side: 's', at: 15 },
-    { side: 'e', at: -10 },
-  ], { s: [12, 18] })
-  const southHouse = house('south-house', 8, 26, 18, 38, 4.3, 'plaster', 'slate', [
-    { side: 'w', at: 32 },
-    { side: 's', at: 13 },
-  ], { w: [28, 36] })
-  const apo = house('apothecary', 82, 4, 96, 18, 5.6, 'plaster', 'slate', [
-    { side: 'w', at: 11 },
-    { side: 'e', at: 11 },
-  ], { w: [7, 15], s: [86, 92] }, false, 2, [wellAgainst({ x0: 82, z0: 4, x1: 96, z1: 18 }, 'e', 's')])
-  const farm = house('farmhouse', -100, 58, -84, 74, 4.4, 'plaster', 'clay', [
-    { side: 'e', at: 66 },
-    { side: 'w', at: 66 },
-  ], { e: [62, 70], s: [-96, -88] })
-  const barn = house('barn', -82, 78, -66, 94, 5, 'timber', 'clay', [
-    { side: 's', at: -74, gap: 2.8 },
-    { side: 'n', at: -74, gap: 2.8 },
-  ], { e: [82, 90] }, false, 2, [wellAgainst({ x0: -82, z0: 78, x1: -66, z1: 94 }, 'e', 's')])
-  const mill = house('mill', 80, 68, 96, 84, 5.6, 'timber', 'slate', [
-    { side: 'w', at: 76 },
-    { side: 's', at: 88 },
-  ], { w: [72, 80], s: [84, 92] }, false, 2, [wellAgainst({ x0: 80, z0: 68, x1: 96, z1: 84 }, 'e', 'n')])
-  const store = house('storehouse', 100, 70, 114, 84, 4.2, 'timber', 'slate', [
-    { side: 'w', at: 77 },
-    { side: 's', at: 107 },
-  ], { w: [73, 81] })
-  for (const combat of [lodge, workshop, shop, inn, bakery, church, northHouse, southHouse, apo, farm, barn, mill, store]) {
-    combat.combat = true
-  }
-  house('cloister', -62, -14, -34, 14, 5.2, 'stone', 'slate', [
-    { side: 'n', at: -48, gap: 3.4, open: true },
-    { side: 's', at: -48, gap: 3.4, open: true },
-    { side: 'e', at: 0, gap: 3.4, open: true },
-    { side: 'w', at: 0, gap: 3.4, open: true },
-    { side: 'n', at: -48, gap: 3.4, open: true, floor: 1 },
-    { side: 's', at: -48, gap: 3.4, open: true, floor: 1 },
-    { side: 'e', at: 0, gap: 3.4, open: true, floor: 1 },
-    { side: 'w', at: 0, gap: 3.4, open: true, floor: 1 },
-  ], {}, true, 2)
-  BUILDINGS[BUILDINGS.length - 1].open = true
-
-  furnish(lodge)
-  furnish(workshop)
-  workshopStoop()
-  furnish(shop)
-  furnish(inn)
-  furnish(bakery)
-  furnish(apo)
-  furnish(farm)
-  furnish(barn)
-  furnish(mill)
-  furnish(store)
-  furnish(church)
-  furnish(northHouse)
-  furnish(southHouse)
-
-  const shopY = shop.y
-  deck(-6.22, 9.6, -2.1, 14.4, shopY + shop.storey, 'wood', 0.02)
-  wall(-2.1, 12, 0.15, 4.4, shopY + shop.storey, shopY + shop.storey + 0.85, 'timber')
-  wall(-3.9, 9.6, 3.2, 0.15, shopY + shop.storey, shopY + shop.storey + 0.85, 'timber')
-  wall(-3.9, 14.4, 3.2, 0.15, shopY + shop.storey, shopY + shop.storey + 0.85, 'timber')
-  bed(-12, shopY + shop.storey, 13, 1.2, 1.8)
-  LIGHTS.push({ x: -12, y: shopY + shop.storey + 1.6, z: 12 })
-
-  const cy = BUILDINGS.find((b) => b.id === 'cloister')!.y
-  deck(-61.9, -8, -58, 8, cy + STOREY, 'stone')
-  deck(-38, -8, -34.2, 8, cy + STOREY, 'stone')
-  flight(-58.6, 8.2, 'z', -1, 10, cy, 1.8, STOREY / 10)
-  flight(-37.4, 8.2, 'z', -1, 10, cy, 1.8, STOREY / 10)
-  wall(-59.4, -8, 2.2, 0.2, cy + STOREY, cy + STOREY + 0.9, 'timber')
-  wall(-59.4, 6.2, 2.2, 0.2, cy + STOREY, cy + STOREY + 0.9, 'timber')
-  for (const [cx, cz] of [
-    [-56, -8],
-    [-40, -8],
-    [-56, 8],
-    [-40, 8],
-    [-48, -8],
-    [-48, 8],
-  ] as Array<[number, number]>) {
-    box('stone', cx, cy + 2.3, cz, 0.7, 4.6, 0.7)
-    solid(cx, cz, 0.75, 0.75, cy, cy + 4.6)
-  }
-  box('stone', -48, cy + 0.35, 0, 3.4, 0.7, 3.4)
-  solid(-48, 0, 3.2, 3.2, cy, cy + 0.95)
-  box('water', -48, cy + TABLE_TOP, 0, 2.2, 0.16, 2.2)
-  lamp(-48, 6, cy)
-  bench(-56.2, cy, 2.4, Math.PI / 2)
-  bench(-40.2, cy, -2.2, -Math.PI / 2)
-  prop('planter', -54.2, cy, 4.2, 0.4)
-  prop('planter', -42.2, cy, -4.4, 1.1)
-  prop('shrub', -58.4, cy, -4.6, 0.8)
-
-  const gy = terraced(108, 14)
-  const posts: Array<[number, number]> = [
-    [100, 6],
-    [108, 6],
-    [116, 6],
-    [100, 22],
-    [108, 22],
-    [116, 22],
-    [100, 14],
-    [116, 10],
-    [116, 18],
-  ]
-  for (const [px, pz] of posts) {
-    wall(px, pz, 0.32, 0.32, gy, gy + 3.3, 'timber')
-  }
-  glassPane(108, gy + 1.7, 6.15, 15.2, 2.5, 0.08)
-  glassPane(108, gy + 1.7, 21.85, 15.2, 2.5, 0.08)
-  glassPane(115.85, gy + 1.7, 14, 0.08, 2.5, 7)
-  glassPane(100.15, gy + 1.7, 10, 0.08, 2.5, 6.5)
-  glassPane(100.15, gy + 1.7, 18.2, 0.08, 2.5, 6.2)
-  box('glass', 108, gy + 3.35, 14, 15, 0.08, 15)
-  BELLHOLLOW_SOLIDS.push({ x: 108, z: 14, w: 15, d: 15, base: gy + 3.2, h: gy + 3.5, pass: true })
-  box('dirt', 108, gy + 0.05, 14, 14, 0.1, 14)
-  for (const hz of [9, 12, 16, 19]) {
-    box('herb', 106, gy + 0.35, hz, 3.2, 0.5, 0.7)
-    box('herb', 111, gy + 0.4, hz, 2.4, 0.55, 0.6)
-  }
-  BUILDINGS.push({ id: 'greenhouse', x0: 100, z0: 6, x1: 116, z1: 22, y: gy, h: 3.3, wall: 'glass', roof: 'glass', open: true, floors: 1, storey: 3.3 })
-  LIGHTS.push({ x: 108, y: gy + 2.2, z: 14 })
-  kitProp('crate', 102.2, gy, 8.2, 0.4, true)
-  kitProp('barrel', 113.4, gy, 19.6, 0.8, true)
-  for (const [px, pz] of [
-    [103.4, 9],
-    [103.4, 14],
-    [103.4, 19],
-    [112.6, 9.5],
-    [112.6, 14.5],
-    [112.6, 19.2],
-  ] as Array<[number, number]>) {
-    prop('planter', px, gy, pz, px)
-    prop('flower', px + 0.35, gy, pz + 0.2, pz)
+  // Hogsmeade lots as shells. Only the inn is the greybox we already walked.
+  const shells: Building[] = []
+  for (const lot of VILLAGE_LOTS) {
+    const openShell = lot.id !== 'inn'
+    const doors: Door[] = [{ side: lot.door.side, at: lot.door.at, open: openShell }]
+    if (lot.back) doors.push({ side: lot.back.side, at: lot.back.at, open: openShell })
+    const built = house(
+      lot.id,
+      lot.x0,
+      lot.z0,
+      lot.x1,
+      lot.z1,
+      lot.floors * STOREY,
+      lot.wall,
+      lot.roof,
+      doors,
+      lot.windows ?? {},
+      false,
+      lot.floors,
+      lot.floors > 1 ? [wellAgainst({ x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 }, 'w', 'n')] : [],
+    )
+    built.combat = true
+    shells.push(built)
   }
 
-  const tower = house('watchtower', 2, -110, 12, -100, 5.5, 'stone', 'stone', [{ side: 's', at: 7, gap: 2.2, open: true }], {}, true, 2, [], ['s'])
-  const ty = tower.y
-  deck(3.1, -108.8, 10.9, -101.1, ty + 4.2, 'stone')
-  flight(7, -91.6, 'z', -1, 14, ty, 2, 4.2 / 14)
-  wall(3.4, -108.6, 0.3, 5.2, ty + 4.2, ty + 5.3, 'stone')
-  wall(10.6, -108.6, 0.3, 5.2, ty + 4.2, ty + 5.3, 'stone')
-  wall(4.2, -101.3, 2.2, 0.3, ty + 4.2, ty + 5.3, 'stone')
-  wall(9.8, -101.3, 2.2, 0.3, ty + 4.2, ty + 5.3, 'stone')
-  box('stone', 7, ty + 6.4, -109.2, 1.4, 2.2, 1.4)
-  LIGHTS.push({ x: 7, y: ty + 5.4, z: -105 })
-  kitProp('crate', 5.2, ty + 4.2, -107.4, 0.4, true)
-  kitProp('barrel', 8.8, ty + 4.2, -103.2, 0.2, true)
-  prop('stool', 4.6, ty + 4.2, -104.6, 0.4)
-  prop('candle', 6.4, ty + 4.2, -106.2)
+  const inn = shells.find((item) => item.id === 'inn')
+  if (inn) furnish(inn)
 
-  const wheel = KIT.wheel?.size ?? [0.4, 2.6, 2.6]
-  place('wheel', 62.1, 1.35, 84, wheel[0], wheel[1], wheel[2], {}, 'none')
+  // Square marker and south-gate lamp.
+  const squareY = groundY(VILLAGE_SQUARE.x, VILLAGE_SQUARE.z)
+  box('stone', VILLAGE_SQUARE.x, squareY + 0.2, VILLAGE_SQUARE.z, 3.2, 0.4, 3.2)
+  box('stone', VILLAGE_SQUARE.x, squareY + 1.4, VILLAGE_SQUARE.z, 0.45, 2.2, 0.45)
+  lamp(VILLAGE_SQUARE.x + 3, VILLAGE_SQUARE.z + 2, squareY)
+  lamp(5.2, 13, groundY(5.2, 13))
+  lamp(12, 54, groundY(12, 54))
+  lamp(12, -46, groundY(12, -46))
+  lamp(-50, 15, groundY(-50, 15))
 
+  // Hog's Head docks on the west water.
+  const dockY = groundY(-66, 18)
+  box('timber', -66, dockY + 0.08, 18, 8, 0.16, 3.2)
+  solid(-66, 18, 8, 3.2, dockY - 0.05, dockY + 0.12, { climb: true, inset: 0.02 })
+
+  // Community garden by the Magic Neep.
   for (const [hx, hz] of [
-    [62, 22],
-    [66, 26],
-    [70, 23],
-    [78, 26],
-    [68, 32],
+    [-48, -28],
+    [-44, -26],
+    [-40, -28],
   ] as Array<[number, number]>) {
-    box('dirt', hx, groundY(hx, hz) + 0.12, hz, 2.4, 0.2, 1.1)
-    box('herb', hx, groundY(hx, hz) + 0.4, hz, 2.2, 0.45, 0.7)
-  }
-  for (const [fx, fz, fw, fd] of [
-    [-114, 86, 18, 10],
-    [-114, 100, 18, 12],
-    [-92, 98, 16, 14],
-    [-70, 102, 20, 12],
-  ] as Array<[number, number, number, number]>) {
-    box('dirt', fx + fw / 2, groundY(fx + fw / 2, fz + fd / 2) + 0.08, fz + fd / 2, fw, 0.16, fd)
-    box('wheat', fx + fw / 2, groundY(fx + fw / 2, fz + fd / 2) + 0.55, fz + fd / 2, fw - 0.6, 0.9, fd - 0.6)
+    box('dirt', hx, groundY(hx, hz) + 0.1, hz, 2.4, 0.16, 1.2)
+    box('herb', hx, groundY(hx, hz) + 0.38, hz, 2.1, 0.45, 0.8)
   }
 
-  box('water', 74, -1.5, 128, 16, 14, 4)
-  box('plaster', 74, 3.2, 123, 18, 0.35, 2.2)
-  box('stone', 62, 2, 124, 5, 6, 4)
-  box('stone', 88, 2.4, 124, 6, 7, 5)
+  // Forest stands around the village.
+  let planted = 0
+  for (const stand of VILLAGE_FORESTS) {
+    for (let i = 0; i < stand.count * 3 && planted < stand.count; i++) {
+      const ang = rnd(stand.x * 3 + stand.z + i) * Math.PI * 2
+      const rad = Math.sqrt(rnd(stand.z * 5 + i + 2)) * stand.r
+      const x = stand.x + Math.cos(ang) * rad
+      const z = stand.z + Math.sin(ang) * rad
+      if (riverDist(x, z) < 7) continue
+      if (pathDist(x, z) < 3.2) continue
+      if (BUILDINGS.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1)) continue
+      tree(x, z, 0.9 + rnd(i + 9) * 0.55)
+      planted++
+    }
+  }
 
-  lamp(0, 10, groundY(0, 10))
-  lamp(0, 28, groundY(0, 28))
-  const stall = (x: number, z: number, w = 2.4) => {
+  // Mountain / ridge rocks.
+  for (const ridge of VILLAGE_RIDGES) rock(ridge.x, ridge.z, ridge.w * 0.55, ridge.d * 0.55, ridge.h * 0.7)
+
+  // Market stalls on the square and outside the inn.
+  const stall = (x: number, z: number, w = 2.2) => {
     const y = groundY(x, z)
     const size = KIT.stall?.size ?? [w, 2.3, 1.6]
     const u = w / size[0]
-    place('stall', x, y + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, { ry: x > 0 ? Math.PI : 0 }, 'none')
-    PROPS.push({ k: 'wood', x, y: y + (size[1] * u) / 2, z, sx: size[0] * u, sy: size[1] * u, sz: size[2] * u, draw: false })
+    place('stall', x, y + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, {}, 'none')
   }
-  stall(-4.8, 30)
-  stall(6.6, 22)
-  stall(6.2, 44, 2.1)
-  kitProp('crate', -6.6, groundY(-6.6, 33.4), 33.4, 0.4, true)
-  kitProp('barrel', 8.4, groundY(8.4, 24.2), 24.2, 0.6, true)
-  kitProp('barrel', -7.2, groundY(-7.2, 46.2), 46.2, 1.2, true)
-  kitProp('sack', 7.6, groundY(7.6, 42.4), 42.4, 0.4)
-  const clutter: Array<[string, number, number, number]> = [
-    ['barrel', 7.4, 36, 0],
-    ['barrel', 7.8, 36.7, 0.6],
-    ['crate', -6.4, 38, 0.4],
-    ['crate', -6.8, 18, 1.2],
-    ['barrel', -5.6, 46, 0.2],
-  ]
-  for (const [asset, cx, cz, ry] of clutter) {
-    const cy = groundY(cx, cz)
-    const size = KIT[asset]?.size ?? (asset === 'barrel' ? [0.7, 0.9, 0.7] : [0.9, 0.75, 0.9])
-    place(asset, cx, cy + size[1] / 2, cz, size[0], size[1], size[2], { ry }, 'none')
-  }
-  sack(-5.2, groundY(-5.2, 30), 30.6, 0.4)
-  sack(7.1, groundY(7.1, 22.8), 22.8, 1.2)
-  bench(-4.6, groundY(-4.6, 21), 21, Math.PI / 2)
-  bench(4.4, groundY(4.4, 18), 18, Math.PI / 2)
-  bench(-4.2, groundY(-4.2, 40), 40, Math.PI / 2)
-  const streetSide: Record<string, Door['side']> = { shop: 'e', bakery: 'e', inn: 'w', apothecary: 'w' }
-  const streetSign: Record<string, string> = { shop: 'sign_shop', bakery: 'sign_bake', inn: 'sign_inn', apothecary: 'sign_apo' }
-  for (const [id, side] of Object.entries(streetSide)) {
-    const entrance = ENTRANCES.find((item) => item.building === id && item.side === side)
-    const host = BUILDINGS.find((item) => item.id === id)
-    if (id === 'inn') continue
-    const signId = streetSign[id]
-    const sign = sized(signId)
-    if (!entrance || !sign || !host) continue
-    const yaw = Math.atan2(entrance.nx, -entrance.nz)
-    const reach = 0.12 + sign[2] / 2
-    place(signId, entrance.x + entrance.nx * reach, host.y + 2.55, entrance.z + entrance.nz * reach, sign[0], sign[1], sign[2], { ry: yaw }, 'none')
-  }
-  const fascia = (x0: number, z0: number, x1: number, z1: number, y: number) => {
-    const dx = x1 - x0
-    const dz = z1 - z0
-    const length = Math.hypot(dx, dz)
-    const n = Math.max(1, Math.round(length))
-    const yaw = Math.abs(dz) > Math.abs(dx) ? Math.PI / 2 : 0
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n
-      place('plank', x0 + dx * t, y, z0 + dz * t, 1.02, 0.12, 0.08, { ry: yaw }, 'none')
-    }
-  }
-  const shopHost = BUILDINGS.find((item) => item.id === 'shop')
-  const bakeHost = BUILDINGS.find((item) => item.id === 'bakery')
-  const innHost = BUILDINGS.find((item) => item.id === 'inn')
-  const apoHost = BUILDINGS.find((item) => item.id === 'apothecary')
-  if (shopHost) fascia(-5.78, 6.4, -5.78, 17.6, shopHost.y + 2.95)
-  if (bakeHost) fascia(-5.78, 24.4, -5.78, 35.6, bakeHost.y + 2.95)
-  if (innHost) fascia(7.78, 6.4, 7.78, 19.6, innHost.y + 2.95)
-  if (apoHost) fascia(81.78, 4.4, 81.78, 17.6, apoHost.y + 2.95)
-  const planterAt = (x: number, z: number) => prop('planter', x, groundY(x, z), z, 0.2)
-  if (shopHost) {
-    planterAt(-5.45, 8)
-    planterAt(-5.45, 16)
-  }
-  if (bakeHost) {
-    planterAt(-5.45, 26)
-    planterAt(-5.45, 34)
-  }
-  if (innHost) {
-    planterAt(7.45, 8)
-    planterAt(7.45, 17)
-  }
-  if (apoHost) {
-    planterAt(81.45, 7)
-    planterAt(81.45, 15)
-  }
-  const goodsAt = (asset: string, x: number, z: number, lift: number, yaw = 0) => prop(asset, x, groundY(x, z) + lift, z, yaw)
-  goodsAt('goods', -4.15, 30.7, 0)
-  goodsAt('tray', -4.8, 29.55, 1.02, 0.2)
-  goodsAt('bread', 6.15, 22.55, 1.02, 0.4)
-  goodsAt('goods', 6.9, 43.4, 0)
-  goodsAt('pebbles', -18.4, 6.3, 0)
-  goodsAt('pebbles', -5.7, 18.3, 0)
-  goodsAt('pebbles', 8.3, 5.8, 0)
-  goodsAt('pebbles', 22.3, 20.2, 0)
-  goodsAt('pebbles', 81.6, 4.2, 0)
-  if (KIT.cart) {
-    const cart = KIT.cart.size
-    const cx = 9.6
-    const cz = 31.5
-    place('cart', cx, groundY(cx, cz) + cart[1] / 2, cz, cart[0], cart[1], cart[2], { ry: 1.2 }, 'none')
-  }
-  const shrub = (x: number, z: number, s = 0.65) => {
-    const size = KIT.canopy?.size
-    if (!size) return
-    if (pathDist(x, z) < 2.8) return
-    if (BUILDINGS.some((item) => x > item.x0 - 0.3 && x < item.x1 + 0.3 && z > item.z0 - 0.3 && z < item.z1 + 0.3)) return
-    const y = groundY(x, z)
-    place('canopy', x, y + size[1] * s * 0.42, z, size[0] * s, size[1] * s * 0.85, size[2] * s, { ry: rnd(x + z) * 6 }, 'none')
-  }
-  for (const [x, z] of [
-    [-4.2, 8],
-    [5.2, 40],
-    [24, 8],
-    [60, 20],
-    [64, 28],
-    [80, 22],
-    [-82, 56],
-    [-102, 76],
-    [78, 66],
-    [-20, 20],
-  ] as Array<[number, number]>) shrub(x, z, 0.55 + rnd(x * 3 + z) * 0.35)
-  const fy = groundY(-8, 21)
-  box('stone', -8, fy + 0.35, 21, 2.2, 0.7, 2.2)
-  box('water', -8, fy + 0.72, 21, 1.3, 0.12, 1.3)
-  box('stone', -8, fy + 1.15, 21, 0.35, 0.9, 0.35)
+  stall(28, -10)
+  stall(32, -6)
+  stall(4, 18)
+  kitProp('barrel', 3.6, groundY(3.6, 16.5), 16.5, 0.4, true)
+  kitProp('crate', 24, groundY(24, -10), -10, 0.5, true)
+  bench(4.2, groundY(4.2, 15.5), 15.5, Math.PI / 2)
+  bench(30, groundY(30, -14), -14, 0)
+
+  shellStoops()
 }
 
 function buildDressing() {
+  // Ridge pads outside the Hogsmeade street grid — keep clear of lots and approaches.
   const blocks: Array<[number, number, number, number, number]> = [
     [-22, -80, 28, 10, 6],
     [-78, -6, 12, 26, 6],
     [66, 1, 10, 12, 5],
-    [-22, 64, 12, 7, 4.2],
-    [24, 66, 11, 6, 3.6],
+    [-22, 72, 12, 7, 4.2],
+    [28, 72, 11, 6, 3.6],
     [-18, -28, 16, 6, 6],
     [-12, -94, 10, 4, 9],
     [22, -94, 12, 4, 9],
   ]
   for (const [x, z, w, d, h] of blocks) rock(x, z, w, d, h)
-  const bermY = groundY(0, 59)
-  box('stone', 0, bermY + 0.85, 59, 34, 1.7, 2.4)
-  solid(0, 59, 34, 2.4, bermY, bermY + 2.45)
+  // South-gate berm sits past Tomes (z1=60), not across its south door.
+  const bermY = groundY(0, 68)
+  box('stone', 0, bermY + 0.85, 68, 34, 1.7, 2.4)
+  solid(0, 68, 34, 2.4, bermY, bermY + 2.45)
   rock(75.5, 6.2, 3.2, 2.4, 1.9)
-  rock(18, -24, 3.2, 2.4, 2.2)
-  rock(24, -6, 2.6, 2.2, 1.8)
-  rock(16, 2, 2.2, 1.8, 1.6)
+  // Keep decorative rocks off the square, Steepley spur, and Zonko↔inn approach.
+  rock(22, -30, 3.2, 2.4, 2.2)
+  rock(56, 8, 2.6, 2.2, 1.8)
+  rock(2, 2, 2.2, 1.8, 1.6)
+  // Veil on the whisperwood↔quarry sightline (z≈−52), clear of Brood and quarry exits.
+  rock(-8, -52, 14, 12, 10)
+  rock(28, -56, 12, 10, 10)
+  solid(-8, -52, 14, 4, 2.2, 8.5)
+  solid(28, -56, 12, 3.5, 2.2, 8.5)
 
   const avoid = (x: number, z: number) => {
     if (riverDist(x, z) < 8 || onBridge(x, z)) return true
@@ -2496,14 +2226,15 @@ function buildDressing() {
   solid(-28, 18, 2.6, 2.6, mantleY, mantleY + 2.2, { climb: true })
   MANTLE_LEDGE.h = mantleY + 2.2
 
-  const cartY = groundY(0, 54)
+  const cartY = groundY(0, 64)
   const cart = KIT.cart?.size ?? [2, 1.5, 4]
   const cartScale = 1.15 / cart[1]
-  // The wagon's length is its local depth. Turn it across the street so it stays clear of the north wall.
-  place('cart', 0, cartY + (cart[1] * cartScale) / 2, 54, cart[0] * cartScale, cart[1] * cartScale, cart[2] * cartScale, { ry: Math.PI / 2 }, 'none')
-  PROPS.push({ k: 'wood', x: 0, y: cartY + 0.62, z: 54, sx: 2.2, sy: 1.25, sz: 1.3, draw: false })
-  solid(0, 54, 2.2, 1.3, cartY, cartY + 1.1, { climb: true })
+  // South of Tomes on the gate road, clear of the shop shell.
+  place('cart', 0, cartY + (cart[1] * cartScale) / 2, 64, cart[0] * cartScale, cart[1] * cartScale, cart[2] * cartScale, { ry: Math.PI / 2 }, 'none')
+  PROPS.push({ k: 'wood', x: 0, y: cartY + 0.62, z: 64, sx: 2.2, sy: 1.25, sz: 1.3, draw: false })
+  solid(0, 64, 2.2, 1.3, cartY, cartY + 1.1, { climb: true })
   VAULT_CART.h = cartY + 1.1
+  VAULT_CART.z = 64
 
   for (const site of BELLHOLLOW_LOADOUTS) {
     const y = groundY(site.x - 2.4, site.z - 2.2)
@@ -2515,133 +2246,133 @@ function buildDressing() {
 }
 
 export const BELLHOLLOW_SPAWNS: { x: number; z: number; yaw: number; district: string }[] = [
-  { x: -82, z: -76, yaw: 0.5, district: 'whisperwood' },
-  { x: -88, z: -70, yaw: 0.4, district: 'whisperwood' },
-  { x: -74, z: -82, yaw: 0.7, district: 'whisperwood' },
-  { x: -90, z: -64, yaw: 0.3, district: 'whisperwood' },
-  { x: 64, z: -84, yaw: 2.4, district: 'quarry' },
-  { x: 70, z: -78, yaw: 2.2, district: 'quarry' },
-  { x: 58, z: -88, yaw: 2.6, district: 'quarry' },
-  { x: 66, z: -72, yaw: 2.5, district: 'quarry' },
-  { x: 74, z: 56, yaw: -2.3, district: 'millbank' },
-  { x: 80, z: 50, yaw: -2.4, district: 'millbank' },
-  { x: 68, z: 62, yaw: -2.1, district: 'millbank' },
-  { x: 86, z: 58, yaw: -2.5, district: 'millbank' },
-  { x: -72, z: 62, yaw: -0.5, district: 'farm' },
-  { x: -66, z: 56, yaw: -0.4, district: 'farm' },
-  { x: -78, z: 68, yaw: -0.7, district: 'farm' },
-  { x: -60, z: 66, yaw: -0.3, district: 'farm' },
+  { x: -30, z: -50, yaw: 0.8, district: 'whisperwood' },
+  { x: -34, z: -42, yaw: 0.6, district: 'whisperwood' },
+  { x: -24, z: -56, yaw: 1.0, district: 'whisperwood' },
+  { x: -28, z: -46, yaw: 0.5, district: 'whisperwood' },
+  { x: 55, z: -55, yaw: 2.5, district: 'quarry' },
+  { x: 62, z: -48, yaw: 2.3, district: 'quarry' },
+  { x: 48, z: -62, yaw: 2.7, district: 'quarry' },
+  { x: 68, z: -40, yaw: 2.4, district: 'quarry' },
+  { x: 40, z: 55, yaw: -2.4, district: 'millbank' },
+  { x: 48, z: 48, yaw: -2.2, district: 'millbank' },
+  { x: 32, z: 62, yaw: -2.6, district: 'millbank' },
+  { x: 55, z: 58, yaw: -2.3, district: 'millbank' },
+  { x: -55, z: 40, yaw: -0.4, district: 'farm' },
+  { x: -48, z: 48, yaw: -0.6, district: 'farm' },
+  { x: -62, z: 35, yaw: -0.2, district: 'farm' },
+  { x: -42, z: 55, yaw: -0.8, district: 'farm' },
 ]
 
 export const BELLHOLLOW_EXITS: Record<string, { x: number; z: number }[]> = {
   whisperwood: [
-    { x: -58, z: -76 },
-    { x: -82, z: -52 },
+    { x: -22, z: -40 },
+    { x: -28, z: -34 },
   ],
   quarry: [
-    { x: 42, z: -84 },
-    { x: 64, z: -58 },
+    { x: 55, z: -40 },
+    { x: 62, z: -30 },
   ],
   millbank: [
-    { x: 74, z: 38 },
-    { x: 56, z: 56 },
+    { x: 28, z: 48 },
+    { x: 40, z: 40 },
   ],
   farm: [
-    { x: -48, z: 62 },
-    { x: -72, z: 42 },
+    { x: -40, z: 30 },
+    { x: -55, z: 25 },
   ],
 }
 
 export const BELLHOLLOW_LOADOUTS = [
-  { id: 'forest-edge', x: -44, z: -38 },
-  { id: 'quarry-terrace', x: 46, z: -66 },
-  { id: 'garden-court', x: 76, z: 30 },
-  { id: 'farm-edge', x: -48, z: 54 },
+  { id: 'forest-edge', x: -44, z: -40 },
+  { id: 'quarry-terrace', x: 50, z: -50 },
+  { id: 'garden-court', x: 42, z: -14 },
+  { id: 'farm-edge', x: -50, z: 36 },
 ]
 
 export const BELLHOLLOW_FINALS = [
-  { id: 'market', x: 0, z: 20 },
-  { id: 'forest-edge', x: -52, z: -46 },
-  { id: 'gardens', x: 88, z: 28 },
-  { id: 'farm', x: -58, z: 48 },
-  { id: 'lower-quarry', x: 52, z: -74 },
+  { id: 'market', x: 4, z: 13 },
+  { id: 'forest-edge', x: -34, z: -40 },
+  { id: 'gardens', x: 34, z: -12 },
+  { id: 'farm', x: -50, z: 40 },
+  { id: 'lower-quarry', x: 55, z: -55 },
 ]
 
 export const BELLHOLLOW_LOOT: LootSpot[] = [
-  loot('ww-1', -74, -70, 'chest', 'whisperwood'),
-  loot('ww-2', -86, -66, 'chest', 'whisperwood'),
-  loot('ww-3', -78, -86, 'chest', 'whisperwood'),
-  loot('ww-4', -70, -78, 'chest', 'whisperwood'),
-  loot('ww-5', -84, -60, 'crystal', 'whisperwood'),
-  loot('ww-6', -68, -74, 'plant', 'whisperwood'),
-  loot('ww-7', -92, -72, 'plant', 'whisperwood'),
-  loot('qy-1', 56, -80, 'chest', 'quarry'),
-  loot('qy-2', 72, -90, 'chest', 'quarry'),
-  loot('qy-3', 60, -74, 'chest', 'quarry'),
-  loot('qy-4', 76, -76, 'chest', 'quarry'),
-  loot('qy-5', 52, -86, 'crystal', 'quarry'),
-  loot('qy-6', 68, -68, 'plant', 'quarry'),
-  loot('qy-7', 80, -74, 'plant', 'quarry'),
-  loot('mb-1', 70, 48, 'chest', 'millbank'),
-  loot('mb-2', 78, 60, 'chest', 'millbank'),
-  loot('mb-3', 64, 52, 'chest', 'millbank'),
-  loot('mb-4', 84, 46, 'chest', 'millbank'),
-  loot('mb-5', 90, 54, 'crystal', 'millbank'),
-  loot('mb-6', 66, 44, 'plant', 'millbank'),
-  loot('mb-7', 58, 64, 'plant', 'millbank'),
-  loot('fm-1', -64, 54, 'chest', 'farm'),
-  loot('fm-2', -80, 52, 'chest', 'farm'),
-  loot('fm-3', -68, 72, 'chest', 'farm'),
-  loot('fm-4', -58, 58, 'chest', 'farm'),
-  loot('fm-5', -86, 50, 'crystal', 'farm'),
-  loot('fm-6', -54, 66, 'plant', 'farm'),
-  loot('fm-7', -76, 46, 'plant', 'farm'),
-  loot('mk-1', -12, 12, 'chest', 'market', 2),
-  loot('mk-2', 14, 16, 'chest', 'market'),
-  loot('mk-3', 0, 26, 'crystal', 'market'),
-  loot('mk-4', -2, 8, 'plant', 'market'),
-  loot('cl-1', -42, 6, 'chest', 'cloister', 2),
-  loot('cl-2', -54, 6, 'chest', 'cloister'),
-  loot('cl-3', -42, -6, 'crystal', 'cloister'),
-  loot('cl-4', -54, -4, 'plant', 'cloister'),
-  loot('ap-1', 88, 12, 'chest', 'apothecary', 2),
-  loot('ap-2', 78, 22, 'chest', 'apothecary'),
-  loot('ap-3', 92, 8, 'crystal', 'apothecary'),
-  loot('ap-4', 70, 18, 'plant', 'apothecary'),
+  loot('ww-1', -50, -50, 'chest', 'whisperwood'),
+  loot('ww-2', -58, -42, 'chest', 'whisperwood'),
+  loot('ww-3', -36, -62, 'chest', 'whisperwood'),
+  loot('ww-4', -62, -55, 'chest', 'whisperwood'),
+  loot('ww-5', -54, -36, 'crystal', 'whisperwood'),
+  loot('ww-6', -40, -48, 'plant', 'whisperwood'),
+  loot('ww-7', -66, -46, 'plant', 'whisperwood'),
+  loot('qy-1', 52, -58, 'chest', 'quarry'),
+  loot('qy-2', 64, -52, 'chest', 'quarry'),
+  loot('qy-3', 48, -66, 'chest', 'quarry'),
+  loot('qy-4', 70, -44, 'chest', 'quarry'),
+  loot('qy-5', 58, -70, 'crystal', 'quarry'),
+  loot('qy-6', 44, -48, 'plant', 'quarry'),
+  loot('qy-7', 66, -60, 'plant', 'quarry'),
+  loot('mb-1', 36, 52, 'chest', 'millbank'),
+  loot('mb-2', 48, 58, 'chest', 'millbank'),
+  loot('mb-3', 30, 60, 'chest', 'millbank'),
+  loot('mb-4', 55, 50, 'chest', 'millbank'),
+  loot('mb-5', 42, 66, 'crystal', 'millbank'),
+  loot('mb-6', 24, 54, 'plant', 'millbank'),
+  loot('mb-7', 50, 44, 'plant', 'millbank'),
+  loot('fm-1', -52, 42, 'chest', 'farm'),
+  loot('fm-2', -60, 36, 'chest', 'farm'),
+  loot('fm-3', -46, 52, 'chest', 'farm'),
+  loot('fm-4', -58, 48, 'chest', 'farm'),
+  loot('fm-5', -66, 32, 'crystal', 'farm'),
+  loot('fm-6', -40, 46, 'plant', 'farm'),
+  loot('fm-7', -54, 28, 'plant', 'farm'),
+  loot('mk-1', 4, 18, 'chest', 'market', 2),
+  loot('mk-2', 4, 8, 'chest', 'market'),
+  loot('mk-3', 8, 24, 'crystal', 'market'),
+  loot('mk-4', 2, 10, 'plant', 'market'),
+  loot('cl-1', -66, 22, 'chest', 'cloister', 2),
+  loot('cl-2', -70, 12, 'chest', 'cloister'),
+  loot('cl-3', -60, 28, 'crystal', 'cloister'),
+  loot('cl-4', -72, 20, 'plant', 'cloister'),
+  loot('ap-1', -14, 4, 'chest', 'apothecary', 2),
+  loot('ap-2', -14, 20, 'chest', 'apothecary'),
+  loot('ap-3', -32, 4, 'crystal', 'apothecary'),
+  loot('ap-4', -32, 20, 'plant', 'apothecary'),
 ]
 
 export const BELLHOLLOW_STATIONS = [
-  { id: 'alchemy', name: 'Apothecary Bench', x: 90, z: 15, kind: 'alchemy' as const },
-  { id: 'enchant', name: 'Cloister Font', x: -42, z: 0, kind: 'enchant' as const },
+  { id: 'alchemy', name: 'Apothecary Bench', x: -23, z: 12, kind: 'alchemy' as const },
+  { id: 'enchant', name: 'Square Font', x: 34, z: -12, kind: 'enchant' as const },
 ]
 
 export const MANTLE_LEDGE = { x: -28, z: 18, w: 2.6, d: 2.6, h: 4.4 }
-export const VAULT_CART = { x: 0, z: 54, w: 2.2, d: 1.3, h: 3.4 }
+export const VAULT_CART = { x: 0, z: 64, w: 2.2, d: 1.3, h: 3.4 }
 
 export const DISTRICTS = [
-  { id: 'whisperwood', name: 'Whisperwood', x: -90, z: -84 },
-  { id: 'crown', name: 'Crown Ridge', x: 8, z: -112 },
-  { id: 'quarry', name: 'Quarry', x: 90, z: -90 },
-  { id: 'cloister', name: 'Old Cloister', x: -48, z: 0 },
-  { id: 'market', name: 'Bellhollow', x: 0, z: 22 },
-  { id: 'gardens', name: 'Herb Gardens', x: 100, z: 14 },
-  { id: 'farm', name: 'South Farm', x: -90, z: 96 },
-  { id: 'mill', name: 'Millbank', x: 96, z: 78 },
+  { id: 'whisperwood', name: 'West Forest', x: -50, z: -50 },
+  { id: 'crown', name: 'North Ridge', x: 15, z: -100 },
+  { id: 'quarry', name: 'East Heights', x: 60, z: -55 },
+  { id: 'cloister', name: "Hog's Head Docks", x: -60, z: 16 },
+  { id: 'market', name: 'Bellhollow', x: 15, z: 13 },
+  { id: 'gardens', name: 'Village Square', x: 34, z: -12 },
+  { id: 'farm', name: 'South Gate', x: 12, z: 55 },
+  { id: 'mill', name: 'South Bank', x: 45, z: 55 },
 ]
 
 export const ALIGN_POINTS = [
-  { id: 'whisperwood', x: -82, z: -76 },
-  { id: 'quarry', x: 64, z: -84 },
-  { id: 'millbank', x: 74, z: 56 },
-  { id: 'farm', x: -72, z: 62 },
-  { id: 'timber-bridge', x: 66, z: -48 },
-  { id: 'stone-bridge', x: 50, z: 16 },
-  { id: 'ford', x: 52, z: 44 },
-  { id: 'mill-bridge', x: 58, z: 76 },
-  { id: 'cloister-gate', x: -48, z: 14 },
+  { id: 'whisperwood', x: -48, z: -48 },
+  { id: 'quarry', x: 55, z: -55 },
+  { id: 'millbank', x: 40, z: 55 },
+  { id: 'farm', x: -55, z: 40 },
+  { id: 'north-bridge', x: 12, z: -38 },
+  { id: 'west-bridge', x: -44, z: -18 },
+  { id: 'ford', x: -64, z: 16 },
+  { id: 'docks-bridge', x: -64, z: 16 },
+  { id: 'square', x: 34, z: -12 },
   { id: 'inn-stair', x: 10.12, z: 8.8 },
-  { id: 'quarry-terrace', x: 70, z: -82 },
-  { id: 'ridge-lookout', x: 7, z: -105 },
+  { id: 'honeydukes', x: 46, z: -14 },
+  { id: 'south-gate', x: 12, z: 54 },
 ]
 
 function view(x: number, z: number, yaw: number, pitch = -0.06, y?: number) {
@@ -2651,10 +2382,12 @@ function view(x: number, z: number, yaw: number, pitch = -0.06, y?: number) {
 export const BELLHOLLOW_VIEWS: Record<string, { x: number; y?: number; z: number; yaw: number; pitch?: number }> = {}
 
 export const PROBES = {
-  stone: { x: -40, z: -14, y: 4 },
-  glass: { x: 115.85, z: 14, y: 4 },
-  gallery: { x: -59.4, z: 0, feet: 5 },
-  river: { x: 50, z: 30 },
+  // Inn west wall, north of the street door at z=13.
+  stone: { x: 8.2, z: 10.2, y: 4 },
+  glass: { x: -45, z: -28, y: 4 },
+  gallery: { x: 11.05, z: 13.7, feet: 5.475 },
+  // Mid-channel east of the north bridge deck.
+  river: { x: 22, z: -36 },
 }
 
 export function mapToPixel(x: number, z: number, size = 2048) {
@@ -2742,53 +2475,56 @@ export function riverRoadFaults() {
 }
 
 function finishViews() {
-  const cloister = BUILDINGS.find((b) => b.id === 'cloister')!
-  const green = BUILDINGS.find((b) => b.id === 'greenhouse')!
+  const inn = BUILDINGS.find((b) => b.id === 'inn')!
+  const gallery = inn.y + inn.storey
+  // Open air next to the Magic Neep beds — the glass probe must not hit a solid.
+  box('glass', PROBES.glass.x, groundY(PROBES.glass.x, PROBES.glass.z) + 1.5, PROBES.glass.z, 2.4, 1.8, 0.06)
   Object.assign(BELLHOLLOW_VIEWS, {
-    forest: view(-52, -46, 2.6, -0.04),
-    lodge: view(-96, -81, 2.5, -0.1),
-    quarry: view(62, -80, 0.4, -0.08),
-    ridge: view(7, -105, 0, -0.12, terraced(7, -105) + 4.2),
-    market: view(0, 42, Math.PI, -0.03),
+    forest: view(-50, -70, 2.4, -0.04),
+    lodge: view(-45, -37, 2.2, -0.1),
+    quarry: view(55, -55, 0.5, -0.08),
+    ridge: view(-70, -55, 0.8, -0.12, terraced(-70, -55) + 3),
+    market: view(5, 28, Math.PI, -0.03),
     inn: view(9.8, 12.6, 0.85, -0.08),
     'inn-owner': view(15.2, 13.15, -Math.PI / 2, -0.03),
     'inn-east': view(16.2, 13, Math.PI / 2, -0.02),
     'inn-room': view(11.5, 13.6, 1.2, -0.08, terraced(11.5, 13.6) + 3.125),
-    gallery: view(-59.4, 1, 0.4, -0.14, cloister.y + STOREY),
-    cloister: view(-50.5, 0.5, 0.15, -0.04),
-    court: view(-48, 3.2, Math.PI, -0.05),
-    'cloister-south': view(-48, 22, Math.PI, -0.14),
-    riverbank: view(40, -36, 0.55, -0.08),
-    bridge: view(50, 16, Math.PI, -0.04),
-    apothecary: view(88.2, 10.5, Math.PI, -0.32),
-    'apo-study': view(88.2, 9.15, -2.7, -0.38, terraced(87, 8) + 3.125),
-    'apo-front': view(74, 16, 0.9, -0.04),
-    street: view(2.2, 19.5, -2.15, -0.02),
-    greenhouse: view(108, 14, 0.2, -0.08),
-    farm: view(-76, 60, -2.4, -0.05),
-    mill: view(86.2, 74.2, 0.65, -0.06),
-    'farm-room': view(-88.4, 66.2, -0.45, -0.08),
-    church: view(-16, 24, Math.PI + 0.55, -0.02),
-    barn: view(-74, 102, Math.PI, -0.08),
-    shop: view(-8.4, 12.5, -1.13, -0.08),
-    threshold: view(-12, 2.4, 0, -0.02),
-    'shop-loft': view(-12, 13, 0.4, -0.02, terraced(-12, 13) + 3.125),
+    gallery: view(10.4, 14.5, 0.4, -0.14, gallery),
+    cloister: view(-50, 16, 0.2, -0.04),
+    court: view(34, -8, Math.PI, -0.05),
+    'cloister-south': view(-50, 28, Math.PI, -0.14),
+    riverbank: view(20, -34, 0.55, -0.08),
+    bridge: view(12, -38, Math.PI, -0.04),
+    apothecary: view(-18, 12, Math.PI, -0.2),
+    'apo-study': view(-23, 12, -2.7, -0.3, terraced(-23, 12) + 3.125),
+    'apo-front': view(-14, 12, 0.9, -0.04),
+    street: view(4, 18, -2.15, -0.02),
+    greenhouse: view(-45, -28, 0.2, -0.08),
+    farm: view(-55, 40, -2.4, -0.05),
+    mill: view(40, 55, 0.65, -0.06),
+    'farm-room': view(-55, 40, -0.45, -0.08),
+    church: view(34, -12, Math.PI + 0.55, -0.02),
+    barn: view(12, -46, Math.PI, -0.08),
+    shop: view(1, 14, -1.13, -0.08),
+    threshold: view(5.5, 13, Math.PI / 2, -0.02),
+    'shop-loft': view(1, 14, 0.4, -0.02, terraced(1, 14) + 3.125),
     'inn-loft': view(10.5, 12.0, 0.6, -0.04, terraced(10.5, 12) + 3.125),
     'inn-attic': view(10.6, 10.4, 0.4, -0.02, terraced(10.6, 10.4) + 6.25),
-    nave: view(-26.4, -0.4, 0.28, -0.05),
-    bakery: view(-10.6, 34.6, Math.PI, -0.1),
-    workshop: view(93.2, -85.2, 2.75, -0.1),
-    'north-door': view(15, -1.6, Math.PI, -0.04),
-    'north-threshold': view(15, -2.2, Math.PI / 2, -0.06),
-    'shop-balcony': view(-3.4, 12, -Math.PI / 2, -0.04, terraced(-12, 12) + 3.125),
-    'shop-well': view(-14.2, 11.2, -2.4, -0.35, terraced(-12, 12) + 3.125),
-    passage: view(7, -106, 0, 0.02),
-    stair: view(16.5, 8.2, 0.7, 0.28, terraced(16.5, 8.2)),
-    horizon: view(0, 42, Math.PI, -0.03),
+    nave: view(34, -12, 0.28, -0.05),
+    bakery: view(15, -3, Math.PI, -0.1),
+    workshop: view(15, -85, 2.75, -0.1),
+    'north-door': view(15, 4, Math.PI, -0.04),
+    'north-threshold': view(5, 2, Math.PI / 2, -0.06),
+    'shop-balcony': view(6.2, 14, -Math.PI / 2, -0.04, terraced(1, 14) + 3.125),
+    'shop-well': view(1, 14, -2.4, -0.35, terraced(1, 14) + 3.125),
+    passage: view(12, -38, 0, 0.02),
+    stair: view(10.1, 8.8, 0.7, 0.28, terraced(10.1, 8.8)),
+    overview: view(15, 40, Math.PI, -0.35, 28),
+    horizon: view(5, 40, Math.PI, -0.03),
   })
-  PROBES.stone.y = cloister.y + 1.5
-  PROBES.glass.y = green.y + 1.7
-  PROBES.gallery.feet = cloister.y + STOREY
+  PROBES.stone.y = inn.y + 1.5
+  PROBES.glass.y = groundY(PROBES.glass.x, PROBES.glass.z) + 1.5
+  PROBES.gallery.feet = gallery
 }
 
 buildBridges()

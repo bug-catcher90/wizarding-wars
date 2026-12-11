@@ -135,8 +135,7 @@ test('the privy door opens off the road and off the inn', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
   const door = DOOR_SPECS.find((item) => item.id === 'inn:privy:0')
   assert.ok(door, 'privy')
-  assert.ok(Math.hypot(door.hx - 27.05, door.hz - 8.7) < 1.2 || door.hx > 24, 'privy stays in the east yard')
-  assert.ok(door.hx > 24, 'privy is east of the inn')
+  assert.ok(door.hx > 24 && door.hx < 26 && door.hz > 15 && door.hz < 19, 'privy stays east of the inn')
   const feet = standOn(door.hx + 0.7, door.hz + 1.1, inn.y)
   const entered = sandbox()
   place(entered, door.hx + 1.4, door.hz + 1.8, feet, Math.PI)

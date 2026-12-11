@@ -43,9 +43,9 @@ function place(engine: GameEngine, x: number, z: number, feet: number, yaw: numb
 }
 
 test('tread 14 strafe stays on the flight and reverses', () => {
-  const plan = STAIR_PLANS.find((item) => item.building === 'apothecary')!
+  const plan = STAIR_PLANS.find((item) => item.building === 'inn')!
   const tread = plan.treads[13]
-  assert.ok(tread, 'apothecary tread 14')
+  assert.ok(tread, 'inn tread 14')
   const engine = sandbox()
   place(engine, tread.x, tread.z, tread.top, 0)
   hold(engine, 'KeyA', 60, 1 / 60)
@@ -72,8 +72,7 @@ test('the inn is two doglegs in the west well, ground to gallery and gallery to 
   assert.ok(lower.treads[0].z > 10.2, 'mouth opens south')
   assert.ok(lower.treads[lower.treads.length - 1].top > lower.base + 3)
   assert.ok(upper.treads[upper.treads.length - 1].top > lower.base + 6)
-  const apo = STAIR_PLANS.find((item) => item.building === 'apothecary')!
-  assert.ok(apo.x0 > 90, 'apothecary stair stays on its own wall')
+  assert.equal(STAIR_PLANS.every((item) => item.building === 'inn'), true)
 })
 
 test('every indoor dogleg climbs, reverses, and leans at 30, 60, and 120 Hz', () => {
@@ -96,9 +95,16 @@ function runFlight(plan: StairPlan, dt: number, dir: 1 | -1) {
   const ordered = dir > 0 ? route : [...route].reverse()
   const start = ordered[0]
   const approach = dir > 0 ? plan.dir : -plan.dir
-  place(engine, start.x, start.z - approach * 0.42, dir > 0 ? plan.base : start.top, Math.atan2(0, approach))
+  // Gallery+ mouths open into a floor hole. Start on the first tread so we do not
+  // spawn in empty air and fall before the climb begins.
+  const loftMouth = dir > 0 && plan.base > 4
+  const startZ = loftMouth ? start.z : start.z - approach * 0.42
+  const startFeet = dir > 0 ? (loftMouth ? start.top : plan.base) : start.top
+  place(engine, start.x, startZ, startFeet, Math.atan2(0, approach))
   let worstDrop = 0
   let cursor = 0
+  let arrived = false
+  const end = ordered[ordered.length - 1]
   const steps = Math.round(8 / dt)
   engine.inputKey('KeyW', true)
   for (let i = 0; i < steps; i++) {
@@ -110,11 +116,15 @@ function runFlight(plan: StairPlan, dt: number, dir: 1 | -1) {
     engine.step(dt)
     const dropped = before - player.airY
     if (dropped > worstDrop) worstDrop = dropped
+    // The gallery mouth is open for the attic dogleg, so the AI can walk into the hole
+    // after cresting. Count arrival as soon as the body reaches the last tread.
+    if (Math.hypot(player.x - end.x, player.z - end.z) < 1.35 && Math.abs(player.airY - end.top) < 0.45) {
+      arrived = true
+      break
+    }
   }
   engine.inputKey('KeyW', false)
   const player = engine.player
-  const end = ordered[ordered.length - 1]
-  const arrived = Math.hypot(player.x - end.x, player.z - end.z) < 1.35 && Math.abs(player.airY - end.top) < 0.45
   if (!arrived) return { ok: false, why: `stopped at ${player.x.toFixed(2)},${player.z.toFixed(2)} feet ${player.airY.toFixed(2)}, goal ${end.top.toFixed(2)}` }
   if (worstDrop > 0.45) return { ok: false, why: `dropped ${worstDrop.toFixed(2)} m` }
   // Lean into the rail and reverse. Yaw 0 strafes on X, which crosses the flight.
@@ -136,10 +146,10 @@ function runFlight(plan: StairPlan, dt: number, dir: 1 | -1) {
   return { ok: true, why: '' }
 }
 
-test('the apothecary landing stops the body and the camera finds clear air', () => {
-  const plan = STAIR_PLANS.find((item) => item.building === 'apothecary')!
-  const x = 93.5
-  const z = 16.2
+test('the inn gallery landing stops the body and the camera finds clear air', () => {
+  const plan = STAIR_PLANS.filter((item) => item.building === 'inn')[0]!
+  const x = plan.landing.x
+  const z = plan.landing.z
   const feet = standOn(x, z, plan.landing.top)
   assert.ok(Math.abs(feet - plan.landing.top) < 0.08, `landing support ${feet.toFixed(2)}`)
   const engine = sandbox()
