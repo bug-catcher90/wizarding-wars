@@ -211,6 +211,11 @@ function lotPad(lot: (typeof VILLAGE_LOTS)[number]) {
   const cx = (lot.x0 + lot.x1) / 2
   const cz = (lot.z0 + lot.z1) / 2
   const local = valleyHeightAt(cx, cz)
+  // West High Street terrace shares the inn street grade so Pippin's / Ollivanders aren't sunken.
+  if (lot.id === 'apothecary' || lot.id === 'ollivanders' || lot.id === 'cauldrons' || lot.id === 'west-cottage') {
+    const street = valleyHeightAt(5.5, 13)
+    return street * 0.88 + local * 0.12
+  }
   // Seat the plaza ring on the fountain terrace so shops aren't buried under a hill.
   const d = Math.hypot(cx - VILLAGE_SQUARE.x, cz - VILLAGE_SQUARE.z)
   const apron = VILLAGE_SQUARE.r + 16
@@ -264,6 +269,14 @@ function terraced(x: number, z: number) {
     const grade = streetGrade(alley.x, alley.z)
     const across = 1 - smooth(0.7, 2.6, alley.dist)
     y = grade * across + y * (1 - across)
+  }
+  // High Street shared bed between the inn and the west terrace shops (soft edges — no lip).
+  {
+    const hs = valleyHeightAt(5.5, 13)
+    const wx = 1 - smooth(8, 14, Math.abs(x - 1.5))
+    const wz = 1 - smooth(6.5, 12.5, Math.abs(z - 13.2))
+    const w = wx * wz
+    if (w > 0.01) y = hs * w + y * (1 - w)
   }
   // Plaza green + soft apron out to the ring of doors (wider than the cobble disc).
   const squarePad = valleyHeightAt(VILLAGE_SQUARE.x, VILLAGE_SQUARE.z)
@@ -2006,9 +2019,18 @@ function workshopStoop() {
 }
 
 function rock(x: number, z: number, w: number, d: number, h: number) {
-  const y = groundY(x, z)
-  PROPS.push({ k: 'stone', x, y: y + h / 2, z, sx: w, sy: h, sz: d, draw: false })
-  solid(x, z, w, d, y, y + h)
+  // Seat on the lowest nearby sample so slope rocks don't float on the downhill lip.
+  const y = Math.min(
+    groundY(x, z),
+    groundY(x + w * 0.28, z),
+    groundY(x - w * 0.28, z),
+    groundY(x, z + d * 0.28),
+    groundY(x, z - d * 0.28),
+  )
+  const embed = Math.min(0.42, h * 0.22)
+  const base = y - embed
+  PROPS.push({ k: 'stone', x, y: base + h / 2, z, sx: w, sy: h, sz: d, draw: false })
+  solid(x, z, w, d, base, base + h)
   const face = KIT.cliff_face?.size
   if (face && (h >= 4 || Math.max(w, d) >= 8)) {
     const alongX = w >= d
@@ -2022,7 +2044,7 @@ function rock(x: number, z: number, w: number, d: number, h: number) {
         const t = -length / 2 + (length / nx) * (i + 0.5)
         const px = alongX ? x + t : x
         const pz = alongX ? z : z + t
-        const py = y - 0.55 + face[1] * u * iy + (face[1] * u) / 2
+        const py = base - 0.2 + face[1] * u * iy + (face[1] * u) / 2
         const jitter = ((i * 5 + iy * 3) % 5 - 2) * 0.05
         const stretch = 0.94 + (i % 3) * 0.05
         place('cliff_face', px, py, pz, face[0] * u * stretch, face[1] * u, face[2] * u * 0.85, { ry: yaw + jitter }, 'none')
@@ -2035,7 +2057,8 @@ function rock(x: number, z: number, w: number, d: number, h: number) {
         const px = alongX ? x + sign * end : x + d * 0.15
         const pz = alongX ? z + w * 0.02 : z + sign * end
         const tu = Math.min(1.1, h / toe[1])
-        place('rock_a', px, y + (toe[1] * tu) / 3, pz, toe[0] * tu * 0.7, toe[1] * tu * 0.55, toe[2] * tu * 0.7, { ry: yaw + sign }, 'none')
+        const ty = Math.min(groundY(px, pz), base) - embed * 0.4
+        place('rock_a', px, ty + (toe[1] * tu) / 3, pz, toe[0] * tu * 0.7, toe[1] * tu * 0.55, toe[2] * tu * 0.7, { ry: yaw + sign }, 'none')
       }
     }
     return
@@ -2045,19 +2068,20 @@ function rock(x: number, z: number, w: number, d: number, h: number) {
   if (Math.max(w, d) < 6) {
     const u = Math.min(w / size[0], h / size[1], d / size[2], 1.35)
     const yaw = (Math.abs(Math.round(x * 3 + z)) % 5) * 0.18
-    place(asset, x, y + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, { ry: yaw }, 'none')
+    place(asset, x, base + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, { ry: yaw }, 'none')
     return
   }
   const nx = Math.max(1, Math.round(w / size[0]))
   const nz = Math.max(1, Math.round(d / size[2]))
   const ny = Math.max(1, Math.round(h / size[1]))
-  const u = Math.min((w / nx) / size[0], (h / ny) / size[1], (d / nz) / size[2], 1.25)
+  const u = Math.min(w / nx / size[0], h / ny / size[1], d / nz / size[2], 1.25)
   for (let ix = 0; ix < nx; ix++) {
     for (let iz = 0; iz < nz; iz++) {
       for (let iy = 0; iy < ny; iy++) {
         const px = x - w / 2 + (w / nx) * (ix + 0.5)
         const pz = z - d / 2 + (d / nz) * (iz + 0.5)
-        const py = y + size[1] * u * iy + (size[1] * u) / 2
+        const localY = Math.min(groundY(px, pz), base)
+        const py = localY - embed * 0.5 + size[1] * u * iy + (size[1] * u) / 2
         place(asset, px, py, pz, size[0] * u, size[1] * u, size[2] * u, {}, 'none')
       }
     }
@@ -2212,25 +2236,25 @@ function buildVillage() {
   buildRimBarrier()
   buildRiverEnds()
 
-  // Market stalls on the square and outside the inn.
+  // Market stalls on the plaza apron only — keep High Street between inn and Ollivanders clear.
   const stall = (x: number, z: number, w = 2.2) => {
     const y = groundY(x, z)
     const size = KIT.stall?.size ?? [w, 2.3, 1.6]
     const u = w / size[0]
     place('stall', x, y + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, {}, 'none')
   }
-  stall(30, -2)
-  stall(40, -12)
-  stall(4, 18)
-  kitProp('barrel', 3.6, groundY(3.6, 16.5), 16.5, 0.4, true)
-  kitProp('crate', 28, groundY(28, -16), -16, 0.5, true)
-  bench(4.2, groundY(4.2, 15.5), 15.5, Math.PI / 2)
+  stall(38, -2)
+  stall(28, -16)
+  kitProp('crate', 40, groundY(40, -14), -14, 0.5, true)
   bench(32, groundY(32, -18), -18, 0.4)
 
   shellStoops()
 }
 
-/** Cobble ribbons along main roads, tighter stone on alleys, plaza pad at the square. */
+/**
+ * Cobble ribbons along roads/alleys. On steep grades the slabs become short stair treads.
+ * Plaza gets a soft ring of stone, not one giant plate.
+ */
 function buildPavement() {
   const lay = (lines: Array<Array<[number, number]>>, width: number, step: number) => {
     for (const road of lines) {
@@ -2238,25 +2262,61 @@ function buildPavement() {
         const [x0, z0] = road[i - 1]
         const [x1, z1] = road[i]
         const len = Math.hypot(x1 - x0, z1 - z0)
-        const n = Math.max(1, Math.ceil(len / step))
+        if (len < 0.2) continue
+        const y0 = groundY(x0, z0)
+        const y1 = groundY(x1, z1)
+        const steep = Math.abs(y1 - y0) / len > 0.11
+        const useStep = steep ? Math.min(step, 0.95) : step
+        const n = Math.max(1, Math.ceil(len / useStep))
         const yaw = Math.atan2(x1 - x0, z1 - z0)
+        let prevY = y0
         for (let s = 0; s <= n; s++) {
           const t = s / n
           const x = x0 + (x1 - x0) * t
           const z = z0 + (z1 - z0) * t
           if (onBridge(x, z) || riverDist(x, z) < RIVER_HALF + 0.8) continue
+          if (lakeDist(x, z) < VILLAGE_LAKE.r - 1) continue
           if (BUILDINGS.some((b) => !b.open && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) continue
           const y = groundY(x, z)
-          const slab = step * 1.05
-          box('stone', x, y + 0.045, z, width, 0.09, slab, { ry: yaw })
+          const slab = useStep * (steep ? 0.92 : 1.05)
+          const rise = prevY - y
+          if (steep && rise > 0.12) {
+            // Stair tread + short riser so steep house approaches climb naturally.
+            box('stone', x, y + 0.07, z, width * 0.92, 0.14, Math.min(slab, 0.85), { ry: yaw })
+            solid(x, z, width * 0.7, Math.min(slab, 0.7), y - 0.02, y + 0.12, { climb: true, stair: true })
+          } else {
+            box('stone', x, y + 0.04, z, width, 0.09, slab, { ry: yaw })
+          }
+          prevY = y
         }
       }
     }
   }
-  lay(ROADS, 3.8, 2.1)
-  lay(ALLEYS, 2.1, 1.6)
-  const squareY = groundY(VILLAGE_SQUARE.x, VILLAGE_SQUARE.z)
-  box('stone', VILLAGE_SQUARE.x, squareY + 0.05, VILLAGE_SQUARE.z, VILLAGE_SQUARE.r * 1.7, 0.1, VILLAGE_SQUARE.r * 1.7)
+  lay(ROADS, 3.6, 2.0)
+  lay(ALLEYS, 2.0, 1.5)
+  // Plaza cobble ring + soft inner apron around the fountain (no oversized plate).
+  const sq = VILLAGE_SQUARE
+  const squareY = groundY(sq.x, sq.z)
+  const ringR = sq.r * 0.92
+  const ringN = 28
+  for (let i = 0; i < ringN; i++) {
+    const a0 = (i / ringN) * Math.PI * 2
+    const a1 = ((i + 1) / ringN) * Math.PI * 2
+    const x = sq.x + Math.cos((a0 + a1) / 2) * ringR
+    const z = sq.z + Math.sin((a0 + a1) / 2) * ringR
+    const y = groundY(x, z)
+    const yaw = Math.atan2(Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2))
+    box('stone', x, y + 0.045, z, 2.4, 0.09, (Math.PI * 2 * ringR) / ringN + 0.15, { ry: yaw })
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2
+    const rad = sq.r * (0.35 + (i % 3) * 0.12)
+    const x = sq.x + Math.cos(a) * rad
+    const z = sq.z + Math.sin(a) * rad
+    const y = groundY(x, z)
+    box('stone', x, y + 0.035, z, 1.8, 0.07, 1.8, { ry: a })
+  }
+  box('stone', sq.x, squareY + 0.03, sq.z, 3.2, 0.06, 3.2)
 }
 
 function plantForests() {
@@ -2292,7 +2352,13 @@ function plantForests() {
 
 function placeBoulders() {
   for (const boulder of VILLAGE_BOULDERS) {
-    if (pathDist(boulder.x, boulder.z) < 2.4) continue
+    if (pathDist(boulder.x, boulder.z) < 3.2) continue
+    if (Math.hypot(boulder.x - VILLAGE_SQUARE.x, boulder.z - VILLAGE_SQUARE.z) < VILLAGE_SQUARE.r + 6) continue
+    // Skip authored rocks on steep village grades — they read as floating.
+    const slope =
+      Math.abs(groundY(boulder.x + 1.2, boulder.z) - groundY(boulder.x - 1.2, boulder.z)) +
+      Math.abs(groundY(boulder.x, boulder.z + 1.2) - groundY(boulder.x, boulder.z - 1.2))
+    if (slope > 1.8 && Math.max(Math.abs(boulder.x), Math.abs(boulder.z)) < 70) continue
     rock(boulder.x, boulder.z, boulder.w, boulder.d, boulder.h)
   }
   for (const ridge of VILLAGE_RIDGES) rock(ridge.x, ridge.z, ridge.w * 0.55, ridge.d * 0.55, ridge.h * 0.7)
@@ -2301,15 +2367,18 @@ function placeBoulders() {
   for (let i = 0; i < 480 && placed < 96; i++) {
     const x = -112 + rnd(i + 17) * 224
     const z = -112 + rnd(i + 41) * 224
-    if (pathDist(x, z) < 3.5 || riverDist(x, z) < 8) continue
+    if (pathDist(x, z) < 4.0 || riverDist(x, z) < 8) continue
     if (BUILDINGS.some((b) => rectDist(x, z, b) < 3.5)) continue
-    if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < 10) continue
+    if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < VILLAGE_SQUARE.r + 8) continue
     if (Math.hypot(x - MANTLE_LEDGE.x, z - MANTLE_LEDGE.z) < 6) continue
     if (VILLAGE_EDGE_SITES.some((site) => Math.hypot(x - site.x, z - site.z) < 5)) continue
     const rim = Math.max(Math.abs(x), Math.abs(z)) > 72
     const onFlank = riverDist(x, z) > 22
     const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r)
     if (!rim && !onFlank && !onForest && Math.abs(x) < 70 && Math.abs(z) < 70) continue
+    const slope =
+      Math.abs(groundY(x + 1.4, z) - groundY(x - 1.4, z)) + Math.abs(groundY(x, z + 1.4) - groundY(x, z - 1.4))
+    if (!rim && slope > 2.2) continue
     const s = 1.1 + rnd(i + 3) * (rim ? 2.8 : 2.2)
     rock(x, z, s, s * (0.65 + rnd(i) * 0.45), 0.85 + rnd(i + 5) * (rim ? 2.4 : 1.7))
     placed++
@@ -2577,10 +2646,10 @@ function buildDressing() {
     [22, -94, 12, 4, 9],
   ]
   for (const [x, z, w, d, h] of blocks) rock(x, z, w, d, h)
-  // South-gate berm sits past Tomes (z1=58), not across its south door.
-  const bermY = groundY(0, 68)
-  box('stone', 0, bermY + 0.85, 68, 34, 1.7, 2.4)
-  solid(0, 68, 34, 2.4, bermY, bermY + 2.45)
+  // South-gate berm just past the gate notice / road end.
+  const bermY = groundY(0, 64)
+  box('stone', 0, bermY + 0.85, 64, 30, 1.7, 2.2)
+  solid(0, 64, 30, 2.2, bermY, bermY + 2.45)
   // Sightline veil solids for district spawn LOS (whisperwood↔quarry / whisperwood↔farm).
   solid(-8, -52, 14, 4, 2.2, 8.5)
   solid(28, -56, 12, 3.5, 2.2, 8.5)
@@ -2652,6 +2721,19 @@ function buildDressing() {
     sprout('grass', x, z, 0.65 + rnd(i + 2) * 0.7, rnd(i + 4) * 6)
     if (i % 4 === 0) sprout('flower', x + 0.22, z + 0.16, 0.55 + rnd(i + 8) * 0.7, i * 0.3)
     tufts++
+  }
+  // Soft yard grass in blank pockets between village shells (not on roads or the High Street).
+  let yards = 0
+  for (let i = 0; i < 260 && yards < 56; i++) {
+    const x = -40 + rnd(i + 61) * 100
+    const z = -40 + rnd(i + 77) * 90
+    if (pathDist(x, z) < 2.6 || riverDist(x, z) < 7) continue
+    if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < VILLAGE_SQUARE.r + 1.5) continue
+    if (x > -1 && x < 9 && z > 8 && z < 22) continue // keep High Street clear
+    if (BUILDINGS.some((b) => rectDist(x, z, b) < 1.2 || rectDist(x, z, b) > 7)) continue
+    sprout('grass', x, z, 0.55 + rnd(i + 3) * 0.55, rnd(i + 9) * 6)
+    if (i % 5 === 0) sprout('flower', x + 0.15, z - 0.1, 0.5 + rnd(i) * 0.45, i)
+    yards++
   }
   const apo = BUILDINGS.find((item) => item.id === 'apothecary')
   if (apo) {
@@ -2917,9 +2999,10 @@ const KIND_RGB: Record<string, [number, number, number]> = {
 
 /** Splat weights for the terrain shader: paving, grass, dirt. Rock comes from slope. */
 export function terrainWeights(x: number, z: number): [number, number, number] {
-  const main = 1 - smooth(2.0, 4.4, roadDist(x, z))
-  const lane = 1 - smooth(0.9, 2.4, alleyDist(x, z))
-  const path = Math.max(main, lane * 0.85)
+  // Soft stone fade off the cobble ribbons — roads read as rocky pavement, not brown dirt.
+  const main = 1 - smooth(1.5, 5.4, roadDist(x, z))
+  const lane = 1 - smooth(0.7, 2.8, alleyDist(x, z))
+  const path = Math.max(main, lane * 0.9)
   const river = 1 - smooth(5.1, 12.5, riverDist(x, z))
   const y = groundY(x, z)
   const farm = z > 72 && x < -28 ? 0.7 : 0
@@ -2928,10 +3011,10 @@ export function terrainWeights(x: number, z: number): [number, number, number] {
     const d = Math.hypot(x - door.x, z - door.z)
     if (d < 3.4) worn = Math.max(worn, 1 - smooth(0.6, 3.4, d))
   }
-  const plaza = 1 - smooth(VILLAGE_SQUARE.r - 1, VILLAGE_SQUARE.r + 3, Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z))
-  const dirt = clamp(river * 0.9 + farm * 0.5 + (y < 1.15 ? 0.4 : 0) + worn * 0.8, 0, 1)
-  const pave = Math.max(path, plaza * 0.9) * (1 - river * 0.85)
-  const grass = clamp((1 - pave) * (1 - dirt * 0.7), 0, 1)
+  const plaza = 1 - smooth(VILLAGE_SQUARE.r - 0.5, VILLAGE_SQUARE.r + 5, Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z))
+  const dirt = clamp(river * 0.85 + farm * 0.5 + (y < 1.15 ? 0.35 : 0) + worn * 0.45, 0, 1) * (1 - path * 0.85)
+  const pave = Math.max(path, plaza * 0.95) * (1 - river * 0.85)
+  const grass = clamp((1 - pave) * (1 - dirt * 0.65), 0, 1)
   return [pave, grass, dirt]
 }
 
@@ -2955,9 +3038,10 @@ export function sampleColor(x: number, z: number): [number, number, number] {
       return [158, 152, 140]
     }
   }
-  if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < VILLAGE_SQUARE.r) return [168, 158, 142]
+  if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < VILLAGE_SQUARE.r + 2) return [168, 158, 142]
   const y = groundY(x, z)
-  if (roadDist(x, z) < 2.2 || alleyDist(x, z) < 1.2) return [166, 136, 92]
+  // Roads match the stone cobble ribbons (not brown dirt tracks).
+  if (roadDist(x, z) < 2.6 || alleyDist(x, z) < 1.4) return [162, 152, 138]
   if (y > 9) return [154, 152, 146]
   if (y < 1.1) return [122, 112, 78]
   // Forbidden Forest fringe north and northwest of the river.

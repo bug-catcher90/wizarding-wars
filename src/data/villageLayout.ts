@@ -478,17 +478,20 @@ export const VILLAGE_WINDMILL = { x: -52, z: 58, yaw: 0.35 }
 
 export const VILLAGE_FORD = { x: -70, z: 16, r: 8 }
 
-/** Streets that hub at the fountain square and still hit the inn / bridges. */
+/**
+ * Connected village streets — every polyline meets another at a junction.
+ * No dead runs to the lake; west bridge ties into High Street.
+ */
 export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
-  // South gate → inn west door
+  // South gate notice → inn (stops at the berm, does not run to the lake)
   [
-    [12, 70],
-    [12, 54],
-    [8, 40],
-    [6, 30],
+    [12, 58],
+    [12, 48],
+    [8, 36],
+    [6, 24],
     [5.5, 13],
   ],
-  // Inn west face north past Zonko to the Gladrags terrace, then east onto the north bridge
+  // Inn north to the Gladrags bank, then east onto the north bridge
   [
     [5.5, 13],
     [5, 2],
@@ -498,7 +501,7 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [12, -28],
     [12, -38],
   ],
-  // Across the north bridge; spur east to Brood, then on to Dogweed
+  // North bridge → Brood spur → Dogweed
   [
     [12, -38],
     [12, -48],
@@ -510,66 +513,62 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [18, -58],
     [22, -59],
   ],
-  // West High Street past Ollivanders / Pippin's to the Hog's Head
+  // West High Street: inn → Pippin's / Ollivanders → Hog's Head
   [
     [5.5, 13],
-    [2, 13.5],
-    [-4, 13.5],
+    [2, 13.2],
+    [-4, 13.2],
     [-14, 13.5],
     [-28, 14],
     [-48, 15],
   ],
-  // Inn → post/quill climb → fountain square (main spoke)
+  // High Street → west bridge approach (connects the NW deck into the village)
   [
-    [5.5, 13],
-    [16, 12],
-    [22, 8],
-    [26, 2],
-    [30, -4],
-    [34, -8],
-  ],
-  // Square → Honeydukes north rim
-  [
-    [34, -8],
-    [34, -14],
-    [34, -22],
-  ],
-  // Square → east cottages / Steepley
-  [
-    [34, -8],
-    [42, -8],
-    [46, -6],
-    [48, 0],
-  ],
-  // Square → south cottage ring, then back toward High Street
-  [
-    [34, -8],
-    [34, -2],
-    [34, 4],
-    [40, 6],
-    [44, 6],
-  ],
-  [
-    [34, 4],
-    [26, 8],
-    [18, 12],
-    [5.5, 13],
-  ],
-  // Square → west cottage door
-  [
-    [34, -8],
-    [28, -8],
-    [24, -9],
-  ],
-  // West bridge to Magic Neep — cross on the deck, then south on the dry bank
-  [
+    [-14, 13.5],
+    [-18, 8],
     [-22, 2],
     [-36, -12],
+    [-48, -18],
+  ],
+  // Across the west bridge, then south to Magic Neep
+  [
     [-48, -18],
     [-58, -18],
     [-62, -32],
     [-55, -48],
     [-49, -56],
+  ],
+  // Inn climb to the plaza west apron
+  [
+    [5.5, 13],
+    [16, 12],
+    [22, 6],
+    [26, 0],
+    [28, -6],
+    [30, -8],
+  ],
+  // Plaza ring — passes the fountain and the cottage doors
+  [
+    [30, -8],
+    [34, -8],
+    [34, -16],
+    [42, -12],
+    [44, -4],
+    [40, 2],
+    [32, 4],
+    [26, 0],
+    [26, -8],
+    [30, -8],
+  ],
+  // Short stub from the ring to Honeydukes' south door
+  [
+    [34, -16],
+    [34, -20],
+  ],
+  // Short stub from the ring to Steepley
+  [
+    [44, -4],
+    [48, 0],
   ],
 ]
 
@@ -583,19 +582,13 @@ export const VILLAGE_BRIDGES: Array<{ id: string; x: number; z: number; yaw: num
 
 /** Tight side lanes — narrower than the main roads, often steeper between shelves. */
 export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
-  // East of the inn, climbing past Post / Quill toward the square
+  // East of the inn, climbing past Post / Quill onto the plaza ring
   [
     [22.5, 16],
     [22.5, 8],
     [24, 2],
-    [28, -4],
-    [32, -8],
-  ],
-  // Plaza ring between Honeydukes and the east cottages
-  [
-    [40, -18],
-    [44, -14],
-    [46, -10],
+    [26, -4],
+    [28, -6],
   ],
   // Between Gladrags terrace and the riverbank
   [
@@ -603,12 +596,12 @@ export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
     [2, -18],
     [-2, -24],
   ],
-  // South gate cottage lane
+  // South gate cottage lane onto the south spine
   [
     [6, 36],
     [2, 40],
     [4, 48],
-    [8, 54],
+    [10, 54],
   ],
   // West lane behind Pippin's toward the west cottage
   [
@@ -659,20 +652,19 @@ export const VILLAGE_RIDGES: Array<{ x: number; z: number; w: number; d: number;
 
 /** Hand-placed boulders — cover and silhouette, denser on the rim. */
 export const VILLAGE_BOULDERS: Array<{ x: number; z: number; w: number; d: number; h: number }> = [
-  { x: 26, z: -32, w: 3.4, d: 2.6, h: 2.4 },
-  { x: 56, z: 10, w: 2.8, d: 2.2, h: 1.9 },
-  { x: -18, z: -30, w: 3.0, d: 2.4, h: 2.1 },
+  // Keep heavy rock off the plaza / High Street — cover lives on the fringe.
+  { x: 56, z: 18, w: 2.8, d: 2.2, h: 1.9 },
   { x: -38, z: -8, w: 2.4, d: 2.0, h: 1.7 },
-  { x: 22, z: 44, w: 2.6, d: 2.2, h: 1.8 },
-  { x: -12, z: 52, w: 2.4, d: 2.0, h: 1.6 },
+  { x: 22, z: 48, w: 2.6, d: 2.2, h: 1.8 },
+  { x: -16, z: 56, w: 2.4, d: 2.0, h: 1.6 },
   { x: 68, z: -28, w: 3.6, d: 2.8, h: 2.6 },
   { x: 88, z: -58, w: 4.2, d: 3.2, h: 3.0 },
   { x: -78, z: -28, w: 3.8, d: 3.0, h: 2.8 },
   { x: -62, z: -68, w: 3.2, d: 2.6, h: 2.4 },
   { x: 8, z: -72, w: 2.8, d: 2.4, h: 2.0 },
-  { x: 36, z: 68, w: 3.0, d: 2.4, h: 2.1 },
-  { x: -28, z: 68, w: 2.6, d: 2.2, h: 1.8 },
-  { x: 52, z: -48, w: 2.4, d: 2.0, h: 1.7 },
+  { x: 36, z: 72, w: 3.0, d: 2.4, h: 2.1 },
+  { x: -28, z: 72, w: 2.6, d: 2.2, h: 1.8 },
+  { x: 52, z: -52, w: 2.4, d: 2.0, h: 1.7 },
   { x: -8, z: -52, w: 14, d: 12, h: 10 },
   { x: 28, z: -56, w: 12, d: 10, h: 10 },
   // Rim cover clusters
@@ -744,7 +736,7 @@ export const VILLAGE_LANDMARKS: Array<{
   { id: 'inn-well', kind: 'well', x: 3.5, z: 18 },
   { id: 'south-well', kind: 'well', x: 8, z: 48 },
   { id: 'docks-pump', kind: 'pump', x: -72, z: 20 },
-  { id: 'gate-notice', kind: 'notice', x: 9, z: 62 },
+  { id: 'gate-notice', kind: 'notice', x: 10, z: 56 },
   { id: 'square-hitch', kind: 'hitch', x: 28, z: -18 },
   { id: 'west-hitch', kind: 'hitch', x: -30, z: 14 },
 ]
