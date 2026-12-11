@@ -1306,8 +1306,9 @@ function house(
   floors = 1,
   stairs: StairWell[] = [],
   openUpper: Array<Door['side']> = [],
+  padY?: number,
 ) {
-  const y = terraced((x0 + x1) / 2, (z0 + z1) / 2)
+  const y = padY ?? terraced((x0 + x1) / 2, (z0 + z1) / 2)
   const b: Building = { id, x0, z0, x1, z1, y, h: floors * STOREY, wall: wallK, roof: roofK, open, floors, storey: STOREY }
   BUILDINGS.push(b)
   const outward = { n: -1, s: 1, e: 1, w: -1 } as const
@@ -1775,15 +1776,19 @@ function doorStoop(door: Entrance) {
   const run = Math.max(door.gap + 0.35, 1.55)
   let top = floor
   let along = 0.2
-  const g0 = groundY(door.x + door.nx * 0.4, door.z + door.nz * 0.4)
+  // Sample past the apron blend so a shelf lip still earns stoops.
+  const g0 = Math.min(
+    groundY(door.x + door.nx * 0.5, door.z + door.nz * 0.5),
+    groundY(door.x + door.nx * 1.4, door.z + door.nz * 1.4),
+  )
   if (floor - g0 < 0.28) return
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     const cx = door.x + door.nx * along
     const cz = door.z + door.nz * along
     const g = groundY(cx, cz)
     if (top <= g + 0.12) break
-    const stepTop = Math.max(g + 0.14, top - 0.2)
-    const tread = 0.34
+    const stepTop = Math.max(g + 0.14, top - 0.18)
+    const tread = 0.32
     const w = alongX ? run : tread
     const d = alongX ? tread : run
     box('stone', cx, stepTop - 0.1, cz, w, 0.2, d)
@@ -1949,6 +1954,9 @@ function buildVillage() {
     const openShell = lot.id !== 'inn'
     const doors: Door[] = [{ side: lot.door.side, at: lot.door.at, open: openShell }]
     if (lot.back) doors.push({ side: lot.back.side, at: lot.back.at, open: openShell })
+    // Keep stair wells off the street door: Honeydukes faces west, Hog's Head faces east.
+    const stairCorner =
+      lot.id === 'honeydukes' ? (['e', 's'] as const) : lot.id === 'hogs-head' ? (['w', 'n'] as const) : (['w', 'n'] as const)
     const built = house(
       lot.id,
       lot.x0,
@@ -1962,10 +1970,31 @@ function buildVillage() {
       lot.windows ?? {},
       false,
       lot.floors,
-      lot.floors > 1 ? [wellAgainst({ x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 }, 'w', 'n')] : [],
+      lot.floors > 1 ? [wellAgainst({ x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 }, stairCorner[0], stairCorner[1])] : [],
     )
     built.combat = true
     shells.push(built)
+    // L / T annexes share the main lot pad; no extra doors — stock rooms / kitchens.
+    for (const [wingIndex, wing] of (lot.wings ?? []).entries()) {
+      const annex = house(
+        `${lot.id}-wing-${wingIndex}`,
+        wing.x0,
+        wing.z0,
+        wing.x1,
+        wing.z1,
+        STOREY,
+        lot.wall,
+        lot.roof,
+        [],
+        {},
+        false,
+        1,
+        [],
+        [],
+        built.y,
+      )
+      annex.combat = false
+    }
   }
 
   const inn = shells.find((item) => item.id === 'inn')
@@ -1981,7 +2010,7 @@ function buildVillage() {
   lamp(12, -46, groundY(12, -46))
   lamp(-50, 15, groundY(-50, 15))
 
-  // Hog's Head docks on the west water, clear of the pub's west wall at x=-58.
+  // Hog's Head docks on the west water, clear of the pub wing at x=-68.
   const dockY = groundY(-72, 18)
   box('timber', -72, dockY + 0.08, 18, 8, 0.16, 3.2)
   solid(-72, 18, 8, 3.2, dockY - 0.05, dockY + 0.12, { climb: true, inset: 0.02 })
@@ -2122,13 +2151,14 @@ function buildDressing() {
     [22, -94, 12, 4, 9],
   ]
   for (const [x, z, w, d, h] of blocks) rock(x, z, w, d, h)
-  // South-gate berm sits past Tomes (z1=60), not across its south door.
+  // South-gate berm sits past Tomes (z1=58), not across its south door.
   const bermY = groundY(0, 68)
   box('stone', 0, bermY + 0.85, 68, 34, 1.7, 2.4)
   solid(0, 68, 34, 2.4, bermY, bermY + 2.45)
-  // Sightline veil solids for the whisperwood↔quarry rocks placed in VILLAGE_BOULDERS.
+  // Sightline veil solids for district spawn LOS (whisperwood↔quarry / whisperwood↔farm).
   solid(-8, -52, 14, 4, 2.2, 8.5)
   solid(28, -56, 12, 3.5, 2.2, 8.5)
+  solid(-44, -4, 10, 8, 2.0, 9.0)
 
   const avoid = (x: number, z: number) => {
     if (riverDist(x, z) < 8 || onBridge(x, z)) return true
@@ -2365,7 +2395,7 @@ export const BELLHOLLOW_LOOT: LootSpot[] = [
   loot('mk-3', 8, 24, 'crystal', 'market'),
   loot('mk-4', 2, 10, 'plant', 'market'),
   loot('cl-1', -54, 24, 'chest', 'cloister', 2),
-  loot('cl-2', -60, 10, 'chest', 'cloister'),
+  loot('cl-2', -66, 8, 'chest', 'cloister'),
   loot('cl-3', -48, 28, 'crystal', 'cloister'),
   loot('cl-4', -62, 26, 'plant', 'cloister'),
   loot('ap-1', -14, 4, 'chest', 'apothecary', 2),
@@ -2389,7 +2419,7 @@ export const DISTRICTS = [
   { id: 'quarry', name: 'East Heights', x: 80, z: -50 },
   { id: 'cloister', name: "Hog's Head", x: -50, z: 15 },
   { id: 'market', name: 'Three Broomsticks', x: 15, z: 13 },
-  { id: 'gardens', name: 'Village Square', x: 34, z: -12 },
+  { id: 'gardens', name: 'Village Square', x: 34, z: -11 },
   { id: 'farm', name: 'South Gate', x: 12, z: 55 },
   { id: 'mill', name: 'Honeydukes Road', x: 45, z: -10 },
 ]
@@ -2403,11 +2433,11 @@ export const ALIGN_POINTS = [
   { id: 'west-bridge', x: -48, z: -18 },
   { id: 'ford', x: -70, z: 16 },
   { id: 'docks-bridge', x: -70, z: 16 },
-  { id: 'square', x: 34, z: -12 },
+  { id: 'square', x: 34, z: -11 },
   { id: 'inn-stair', x: 10.12, z: 8.8 },
   { id: 'inn-well', x: 3.5, z: 18 },
-  { id: 'honeydukes', x: 46, z: -14 },
-  { id: 'magic-neep', x: -49, z: -51 },
+  { id: 'honeydukes', x: 40, z: -11.5 },
+  { id: 'magic-neep', x: -45, z: -56 },
   { id: 'south-gate', x: 12, z: 54 },
 ]
 
@@ -2421,7 +2451,7 @@ export const PROBES = {
   // Inn west wall, north of the street door at z=13.
   stone: { x: 8.2, z: 10.2, y: 4 },
   // Freestanding glass panel east of the Magic Neep beds (bolt pass-through probe).
-  glass: { x: -39, z: -51, y: 4 },
+  glass: { x: -40, z: -56, y: 4 },
   gallery: { x: 11.05, z: 13.7, feet: 5.475 },
   // Mid-channel east of the north bridge deck.
   river: { x: 22, z: -36 },
@@ -2530,7 +2560,7 @@ function finishViews() {
   box('glass', PROBES.glass.x, groundY(PROBES.glass.x, PROBES.glass.z) + 1.5, PROBES.glass.z, 2.4, 1.8, 0.06)
   Object.assign(BELLHOLLOW_VIEWS, {
     forest: view(-50, -70, 2.4, -0.04),
-    lodge: view(-49, -51, 0.4, -0.1),
+    lodge: view(-45, -56, 0.4, -0.1),
     quarry: view(78, -55, 0.5, -0.08),
     ridge: view(-70, -55, 0.8, -0.12, terraced(-70, -55) + 3),
     market: view(5, 28, Math.PI, -0.03),
@@ -2539,7 +2569,7 @@ function finishViews() {
     'inn-east': view(16.2, 13, Math.PI / 2, -0.02),
     'inn-room': view(11.5, 13.6, 1.2, -0.08, terraced(11.5, 13.6) + 3.125),
     gallery: view(10.4, 14.5, 0.4, -0.14, gallery),
-    cloister: view(-50, 16, 0.2, -0.04),
+    cloister: view(-46, 16, 0.2, -0.04),
     court: view(34, -8, Math.PI, -0.05),
     'cloister-south': view(-50, 28, Math.PI, -0.14),
     riverbank: view(20, -34, 0.55, -0.08),
@@ -2548,7 +2578,7 @@ function finishViews() {
     'apo-study': view(-23, 12, -2.7, -0.3, terraced(-23, 12) + 1.6),
     'apo-front': view(-14, 12, 0.9, -0.04),
     street: view(4, 18, -2.15, -0.02),
-    greenhouse: view(-39, -51, 0.2, -0.08),
+    greenhouse: view(-40, -56, 0.2, -0.08),
     farm: view(-55, 40, -2.4, -0.05),
     mill: view(40, 55, 0.65, -0.06),
     'farm-room': view(-55, 40, -0.45, -0.08),
@@ -2570,9 +2600,9 @@ function finishViews() {
     stair: view(10.1, 8.8, 0.7, 0.28, terraced(10.1, 8.8)),
     overview: view(15, 40, Math.PI, -0.35, 28),
     horizon: view(5, 40, Math.PI, -0.03),
-    square: view(34, -12, Math.PI, -0.08),
-    'magic-neep': view(-49, -51, 0.2, -0.06),
-    honeydukes: view(42, -14, Math.PI / 2, -0.06),
+    square: view(34, -11, Math.PI, -0.08),
+    'magic-neep': view(-45, -56, 0.2, -0.06),
+    honeydukes: view(40, -11.5, Math.PI / 2, -0.06),
   })
   PROBES.stone.y = inn.y + 1.5
   PROBES.glass.y = groundY(PROBES.glass.x, PROBES.glass.z) + 1.5

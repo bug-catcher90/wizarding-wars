@@ -100,7 +100,7 @@ test('plaza landmarks and village roads sit on dry ground', () => {
   }
   assert.ok(pathDist(5.5, 13) < 1.2, 'inn west door is on the road')
   assert.ok(pathDist(12, -38) < 1.2, 'north bridge approach is on the road')
-  assert.ok(pathDist(34, -12) < 6, 'square is near the square loop')
+  assert.ok(pathDist(34, -11) < 6, 'square is near the square loop')
   assert.ok(groundY(22, -36) < 0.4, 'river channel stays low')
 })
 
@@ -112,5 +112,25 @@ test('village lots sit on stepped shelves, not one flat pad', () => {
   assert.ok(honey.y - inn.y > 2.2, `honeydukes only ${((honey.y - inn.y).toFixed(2))}m above the inn`)
   assert.ok(dogweed.y - inn.y > 4.5, `dogweed only ${((dogweed.y - inn.y).toFixed(2))}m above the inn`)
   assert.ok(inn.y - tomes.y > 0.4, 'south gate should sit below the inn shelf')
-  assert.ok(groundY(34, -12) - groundY(5.5, 13) > 1.0, 'square shelf should rise above the inn street')
+  assert.ok(groundY(34, -11) - groundY(5.5, 13) > 1.0, 'square shelf should rise above the inn street')
+})
+
+test('terrace shops share party walls; outskirts stay detached', () => {
+  const gap = (aId: string, bId: string) => {
+    const a = BUILDINGS.find((item) => item.id === aId)!
+    const b = BUILDINGS.find((item) => item.id === bId)!
+    const ox = a.x1 < b.x0 ? b.x0 - a.x1 : b.x1 < a.x0 ? a.x0 - b.x1 : 0
+    const oz = a.z1 < b.z0 ? b.z0 - a.z1 : b.z1 < a.z0 ? a.z0 - b.z1 : 0
+    return ox === 0 || oz === 0 ? Math.max(ox, oz) : Math.hypot(ox, oz)
+  }
+  assert.ok(gap('ollivanders', 'apothecary') < 0.35, 'west High Street should terrace')
+  assert.ok(gap('ollivanders', 'cauldrons') < 0.35, 'cauldrons should continue the west terrace')
+  assert.ok(gap('snelling', 'gladrags') < 0.35, 'riverbank shops should terrace')
+  assert.ok(gap('post', 'quill') < 0.35, 'post and quill should terrace')
+  assert.ok(gap('honeydukes', 'square-house-a') < 0.35, 'square cottage should abut Honeydukes')
+  assert.ok(gap('inn', 'zonkos') > 3.5, 'Zonko keeps a court north of the inn')
+  assert.ok(gap('hogs-head', 'west-cottage') > 5, 'Hog\'s Head stands free of the west cottage')
+  assert.ok(gap('dogweed', 'brood') > 8, 'Dogweed stays detached up the north shelf')
+  assert.ok(BUILDINGS.some((item) => item.id === 'honeydukes-wing-0'), 'Honeydukes keeps an L-wing')
+  assert.ok(BUILDINGS.some((item) => item.id === 'hogs-head-wing-0'), 'Hog\'s Head keeps a docks wing')
 })

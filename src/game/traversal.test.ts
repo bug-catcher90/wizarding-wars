@@ -207,7 +207,20 @@ test('upper floors and their collision use the same clipped rectangles', () => {
 })
 
 test('a fast bolt still hits a thin wall between samples', () => {
-  const wall = BELLHOLLOW_SOLIDS.find((solid) => Math.min(solid.w, solid.d) < 0.7 && Math.max(solid.w, solid.d) > 2 && (solid.h ?? 0) - (solid.base ?? 0) > 2 && !solid.pass)
+  const inn = BUILDINGS.find((b) => b.id === 'inn')!
+  const wall = BELLHOLLOW_SOLIDS.find(
+    (solid) =>
+      Math.min(solid.w, solid.d) < 0.7 &&
+      Math.max(solid.w, solid.d) > 2 &&
+      (solid.h ?? 0) - (solid.base ?? 0) > 2 &&
+      !solid.pass &&
+      !solid.stair &&
+      !solid.climb &&
+      solid.x > inn.x0 - 0.5 &&
+      solid.x < inn.x1 + 0.5 &&
+      solid.z > inn.z0 - 0.5 &&
+      solid.z < inn.z1 + 0.5,
+  )
   assert.ok(wall)
   const y = (wall!.base ?? 0) + 1.2
   const thinX = wall!.w < wall!.d
