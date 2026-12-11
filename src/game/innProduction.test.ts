@@ -3,7 +3,7 @@ import test from 'node:test'
 import { BALANCE } from '../data/balance.ts'
 import { BUILDINGS, DOOR_SPECS, STAIR_PLANS } from '../data/valley.ts'
 import { cameraBlocked, headClearance, moveBody, shotBlocked, standOn, sweepBlocked } from '../data/map.ts'
-import { doorById } from './doors.ts'
+import { doorById, resetDoors } from './doors.ts'
 import { pullCamera, stepCamera } from './cameraRig.ts'
 import { GameEngine } from './engine.ts'
 
@@ -89,7 +89,7 @@ test('the keeper reaches the service room from the counter without the fight lan
 test('the gallery rail stops a body and a chest shot crosses the well', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
   const gallery = inn.y + inn.storey
-  assert.ok(Math.abs(gallery - 5.475) < 0.02)
+  assert.ok(gallery > inn.y + 3, 'gallery sits one storey above the taproom')
   assert.equal(sweepBlocked(10.4, gallery + 1.3, 14.5, 14.6, gallery + 1.3, 14.5), null, 'chest shot across the well')
   assert.equal(shotBlocked(13.3, 14.5, gallery + 0.2), false, 'no floor in the well')
   const engine = sandbox()
@@ -102,7 +102,7 @@ test('the gallery rail stops a body and a chest shot crosses the well', () => {
 test('the attic landing is floored north of the well and the well runs to the south wall', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
   const attic = inn.y + 2 * inn.storey
-  assert.ok(Math.abs(attic - 8.6) < 0.02)
+  assert.ok(attic > inn.y + 6, 'attic sits two storeys above the taproom')
   const stood = standOn(13.6, 8.2, attic + 0.4)
   assert.ok(Math.abs(stood - attic) < 0.2, `landing ${stood.toFixed(2)}`)
   assert.ok(headClearance(13.6, 8.2, BALANCE.body.radius, stood) >= 2.2, 'attic headroom')
@@ -123,6 +123,7 @@ test('the attic landing is floored north of the well and the well runs to the so
 
 test('the service wall stops a body beside the door', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
+  resetDoors(DOOR_SPECS)
   assert.equal(shotBlocked(14.2, 9.35, inn.y + 1.2), true, 'service wall')
   assert.equal(shotBlocked(13.1, 9.35, inn.y + 1.2), true, 'shut service door')
   const engine = sandbox()

@@ -1,7 +1,8 @@
 /**
  * Bellhollow Valley. One manifest for terrain, buildings, collision, loot, and the minimap.
  * Village lots, river, and roads come from `villageLayout.ts` (Hogsmeade remap).
- * North is −Z, east is +X, playable square −120..+120. Only the inn is furnished.
+ * North is −Z, east is +X, playable square −120..+120.
+ * Pilot furnished lots: inn, Ollivanders, and Pippin's (apothecary).
  */
 import { Euler, Quaternion, Vector3 } from 'three'
 import type { Collider, LootSpot } from './map'
@@ -1907,9 +1908,10 @@ function wellRail(floorY: number, x0: number, z0: number, x1: number, z1: number
 }
 
 /**
- * Plan B as a gray box. Ground is the taproom, the hearth room, and the side room.
- * Gallery and attic are rooms around a well that runs to the south wall.
- * The dressed inn mesh stays out until a later gate.
+ * Plan B as a gray box with concept-art placeholders.
+ * Ground: taproom + service. Gallery / attic rooms around the south well.
+ * Keep-outs: combat lane z≈13, staff aisle north of the bar, stair apron.
+ * The dressed bay_inn mesh stays out until a later art gate.
  */
 function furnishInn(b: Building, y: number, up: number) {
   const gallery = up
@@ -1932,10 +1934,62 @@ function furnishInn(b: Building, y: number, up: number) {
   grayWall('x', 10.35, 15.15, east, y, gallery)
   grayWall('z', 15.15, 10.35, 15.55, y, gallery, [[12.15, 14.25]])
   grayWall('x', 15.55, 15.15, east, y, gallery, [[17.7, 18.9]])
-  PROPS.push({ k: 'timber', x: 13.2, y: y + 0.52, z: 10.85, sx: 3.2, sy: 1.04, sz: 0.8, draw: true })
+
+  // Joined bar — long counter + west return + backbar dressing (frozen aisle north of it).
+  prop('bay_longbar', 11.45, y, 10.973, 0, false)
+  prop('bay_return', 9.1, y, 11.74, 0, false)
+  // Collision footprint matches the graybox bar probe at (13.2, 10.85); aisle at z≈10.05 stays clear.
   solid(13.2, 10.85, 3.2, 0.8, y, y + 1.04)
+  prop('bay_backbar', 10.72, y, 9.36, 0, false)
+  stock(10.72, y + 1.15, 9.55, 5, 'x', 3.6)
+  stock(10.72, y + 1.85, 9.55, 4, 'x', 3.4)
+  kitProp('barrel', 11.3, y, 10.84, -Math.PI / 2, false)
+  kitProp('barrel', 12.17, y, 10.84, -Math.PI / 2, false)
+  prop('bay_chair', 10.15, y, 11.74, 0.2, false)
+  prop('bay_chair', 11.65, y, 11.76, 0.2, false)
+  prop('bay_chair', 12.95, y, 11.72, 0.2, false)
+  prop('bay_board', 11.1, y + 1.05, 10.97, 0.1, false)
+  prop('bay_pitcher', 12.4, y + 1.05, 10.9, 0.4, false)
+  prop('bay_ledger', 10.4, y + 1.05, 10.95, 0.2, false)
+
+  // Hearth breast on the east wall (blocks chest shot at 21.1,13; mouth at 18.5 stays open).
   PROPS.push({ k: 'stone', x: 21.15, y: y + 0.72, z: 13.1, sx: 0.7, sy: 1.44, sz: 1.6, draw: true })
   solid(21.15, 13.1, 0.7, 1.6, y, y + 1.44)
+  prop('bay_hearthflame', 21.0, y + 0.55, 13.1, 0, false)
+  prop('bay_settle', 15.15, y, 18.57, Math.PI, true)
+  prop('bay_settle', 8.66, y, 15.15, Math.PI / 2, true)
+  prop('bay_settle', 21.34, y, 16.85, -Math.PI / 2, true)
+
+  // Taproom tables — south of the fight lane (z 12.55–13.45 keep-out).
+  prop('bay_suppers', 11.05, y, 15.2, 0, true)
+  prop('bay_chair', 11.05, y, 14.34, Math.PI, false)
+  prop('bay_chair', 11.9, y, 15.2, -Math.PI / 2, false)
+  prop('bay_chair', 11.05, y, 16.06, 0, false)
+  table(16.3, y, 15.55, 2.4, 0.72)
+  prop('bay_bench', 16.3, y, 16.15, 0, false)
+  prop('bay_chair', 14.65, y, 15.55, Math.PI / 2, false)
+  prop('bay_chair', 17.95, y, 15.55, -Math.PI / 2, false)
+  table(9.8, y, 17.85, 2.4, 0.72)
+  prop('bay_chair', 11.45, y, 17.85, -Math.PI / 2, false)
+  prop('bay_suppers', 18.7, y, 18.0, 0, true)
+  prop('bay_chair', 18.7, y, 17.2, Math.PI, false)
+  prop('bay_chair', 17.95, y, 18.0, Math.PI / 2, false)
+  prop('bay_cupboard', 9.4, y, 19.35, Math.PI, true)
+  prop('bay_curtain', 8.56, y + 1.0, 8.0, Math.PI / 2, false)
+  prop('bay_curtain', 8.56, y + 1.0, 17.0, Math.PI / 2, false)
+  prop('bay_curtain', 12.0, y + 1.0, 19.43, Math.PI, false)
+  prop('bay_curtain', 18.0, y + 1.0, 19.43, Math.PI, false)
+
+  // Service / kitchen north of the hatch wall.
+  prop('bay_cookfire', 10.05, y, 6.83, 0, true)
+  prop('bay_logs', 8.9, y, 6.85, 0.4, false)
+  table(12.0, y, 7.4, 1.35, 0.62)
+  prop('bay_flour', 8.85, y, 7.7, 0.3, false)
+  shelf(8.62, y, 7.5, 0.4, 1.4, 4)
+  prop('bay_larder', 14.55, y, 7.1, 0, true)
+  prop('bay_tub', 15.85, y, 6.9, 0.4, false)
+  kitProp('barrel', 16.05, y, 7.3, 0.5, true)
+  prop('bay_curtain', 12.0, y + 1.0, 6.57, 0, false)
 
   // Gallery rooms. The well's east and west edges are rails, so the rooms look down.
   grayWall('x', 12.35, west, 11.55, gallery, attic, [[9.2, 10.4]])
@@ -1944,6 +1998,20 @@ function furnishInn(b: Building, y: number, up: number) {
   grayWall('x', 10.25, 15.15, east, gallery, attic)
   grayWall('x', 15.55, 15.15, east, gallery, attic, [[17.7, 18.9]])
   wellRail(gallery, 11.6, 12.4, 15.0, south)
+  prop('bay_settle', 8.66, gallery, 8.6, Math.PI / 2, true)
+  prop('bay_bench', 10.15, gallery, 6.72, 0, false)
+  prop('bay_bench', 15.9, gallery, 6.72, 0, false)
+  kitProp('crate', 12.9, gallery, 8.4, 0.15, true)
+  prop('bay_cupboard', 8.65, gallery, 10.4, Math.PI / 2, true)
+  prop('bay_dropleaf', 12.6, gallery, 10.6, Math.PI / 2, true)
+  prop('bay_chair', 11.85, gallery, 10.6, -Math.PI / 2, false)
+  bed(9.4, gallery, 18.15)
+  bed(10.6, gallery, 18.15)
+  prop('bay_dropleaf', 12.55, gallery, 18.3, 0.2, false)
+  bed(20.15, gallery, 18.05)
+  prop('bay_quilt', 20.15, gallery + 0.55, 18.05, 0.2, false)
+  bed(18.5, gallery, 16.7)
+  kitProp('crate', 9.2, gallery, 16.3, 0.15, true)
 
   // Attic rooms, stacked on the gallery. The landing fills everything north of the well.
   grayWall('x', 12.25, west, 11.55, attic, ceil, [[9.2, 10.4]])
@@ -1955,10 +2023,34 @@ function furnishInn(b: Building, y: number, up: number) {
   // Shut door on the north wall of the north room. The shell is behind it.
   PROPS.push({ k: 'timber', x: 18.4, y: attic + 1.15, z: north + 0.16, sx: 1.2, sy: 2.2, sz: 0.08, draw: true })
   solid(18.4, north + 0.16, 1.2, 0.12, attic, ceil)
+  kitProp('crate', 10.5, attic, 17.5, 0.3, true)
+  kitProp('sack', 12.2, attic, 18.2, 0.5, false)
+  shelf(20.8, attic, 17.0, 0.4, 1.6, 3)
 
-  glow(12.4, y + 2.2, 14.6)
-  glow(18.4, y + 1.5, 13.1, { color: '#ff9448', intensity: 4, distance: 8 })
-  glow(21.55, y + 1.45, 15.4, { color: '#9eb4c8', intensity: 1.4, distance: 4.2 })
+  // Warm tungsten pools + cool breach moon (frozen).
+  glow(12.4, y + 2.55, 11.55, { color: '#ffc48a', intensity: 5.5, distance: 9 })
+  glow(16.6, y + 2.55, 16.4, { color: '#ffc48a', intensity: 5, distance: 8 })
+  glow(15.15, y + 0.9, 19.05, { color: '#ff7a28', intensity: 6, distance: 9 })
+  glow(9.7, y + 1.9, 10.97, { color: '#ffb060', intensity: 2.2, distance: 4 })
+  glow(8.55, y + 1.7, 14.2, { color: '#ffc48a', intensity: 2.4, distance: 5 })
+  glow(12.4, gallery + 2.2, 10.4, { color: '#ffc48a', intensity: 3.5, distance: 7 })
+  glow(10.6, gallery + 2.2, 17.4, { color: '#ffc48a', intensity: 3, distance: 6 })
+  glow(19.2, gallery + 2.2, 16.8, { color: '#ffc48a', intensity: 3, distance: 6 })
+  glow(21.55, y + 1.45, 15.0, { color: '#9eb4c8', intensity: 1.4, distance: 4.2 })
+  glow(7.2, y + 1.85, 8.0, { color: '#ffc48a', intensity: 2.2, distance: 5 })
+  glow(7.2, y + 1.85, 17.0, { color: '#ffc48a', intensity: 2.2, distance: 5 })
+  prop('bay_chandelier', 12.2, y + 2.2, 11.55, 0, false)
+  prop('bay_chandelier', 16.6, y + 2.2, 16.4, 0, false)
+  prop('lantern', 8.55, y + 1.55, 14.2, Math.PI / 2, false)
+
+  // Street dressing — barrels, crates, hanging sign, ivy-side clutter.
+  prop('bay_sign', 7.35, y + 2.4, 13.0, Math.PI / 2, false)
+  prop('bay_bracket', 7.55, y + 2.7, 13.0, Math.PI / 2, false)
+  kitProp('barrel', 7.4, groundY(7.4, 10.2), 10.2, 0.3, true)
+  kitProp('barrel', 7.55, groundY(7.55, 15.8), 15.8, -0.4, true)
+  kitProp('crate', 7.3, groundY(7.3, 16.6), 16.6, 0.5, true)
+  prop('bay_porch', 7.7, y, 11.2, Math.PI / 2, false)
+  prop('bay_porch', 7.7, y, 14.8, Math.PI / 2, false)
 
   const privy = sized('bay_privy')
   if (privy) {
@@ -1985,9 +2077,117 @@ function furnishInn(b: Building, y: number, up: number) {
   }
 }
 
+/** Jewel-toned shopfront bay, hanging sign, and street clutter on the door face. */
+function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgundy' | 'green' | 'navy', labelYaw = 0) {
+  const y = b.y
+  const cx = (b.x0 + b.x1) / 2
+  const cz = (b.z0 + b.z1) / 2
+  const out = side === 'e' ? 1 : side === 'w' ? -1 : side === 's' ? 1 : -1
+  const alongX = side === 'n' || side === 's'
+  const door = ENTRANCES.find((d) => d.building === b.id && d.side === side)
+  const hx = door?.x ?? (alongX ? cx : side === 'e' ? b.x1 : b.x0)
+  const hz = door?.z ?? (alongX ? (side === 's' ? b.z1 : b.z0) : cz)
+  // Bowed shopfront bay — painted timber box proud of the stone shell.
+  const bayX = alongX ? hx : hx + out * 0.55
+  const bayZ = alongX ? hz + out * 0.55 : hz
+  const paint = accent === 'burgundy' ? 'clay' : accent === 'green' ? 'herb' : 'slate'
+  PROPS.push({
+    k: paint,
+    x: bayX,
+    y: y + 1.15,
+    z: bayZ,
+    sx: alongX ? 2.4 : 0.55,
+    sy: 2.2,
+    sz: alongX ? 0.55 : 2.4,
+    draw: true,
+  })
+  // Jetty cue — timber plates under the upper storey overhang.
+  if (b.floors > 1) {
+    PROPS.push({
+      k: 'timber',
+      x: alongX ? cx : (side === 'e' ? b.x1 : b.x0) + out * 0.2,
+      y: y + b.storey - 0.08,
+      z: alongX ? (side === 's' ? b.z1 : b.z0) + out * 0.2 : cz,
+      sx: alongX ? (b.x1 - b.x0) * 0.85 : 0.35,
+      sy: 0.14,
+      sz: alongX ? 0.35 : (b.z1 - b.z0) * 0.85,
+      draw: true,
+    })
+  }
+  prop('bay_sign', bayX + (alongX ? 0 : out * 0.35), y + 2.55, bayZ + (alongX ? out * 0.35 : 0), labelYaw, false)
+  prop('bay_bracket', bayX + (alongX ? 0 : out * 0.15), y + 2.85, bayZ + (alongX ? out * 0.15 : 0), labelYaw, false)
+  prop('lantern', bayX + (alongX ? -1.1 : out * 0.25), y + 1.7, bayZ + (alongX ? out * 0.25 : -1.1), labelYaw, false)
+  prop('lantern', bayX + (alongX ? 1.1 : out * 0.25), y + 1.7, bayZ + (alongX ? out * 0.25 : 1.1), labelYaw, false)
+  const curbX = alongX ? hx - 1.4 : hx + out * 1.1
+  const curbZ = alongX ? hz + out * 1.1 : hz - 1.35
+  kitProp('barrel', curbX, groundY(curbX, curbZ), curbZ, 0.35, true)
+  kitProp('crate', curbX + (alongX ? 0.9 : out * 0.15), groundY(curbX, curbZ + 0.7), curbZ + (alongX ? 0.15 : 0.7), -0.4, true)
+  glow(bayX, y + 1.4, bayZ, { color: '#ffb060', intensity: 2.4, distance: 5 })
+}
+
+/** Wand shop — counter facing the High Street door, shelves behind, loft study. */
+function furnishOllivanders(b: Building) {
+  const y = b.y
+  const up = y + b.storey
+  const west = b.x0 + THICK
+  const north = b.z0 + THICK
+  const south = b.z1 - THICK
+  // Clear E–W lane through both doors at z≈11.2; SW stairs own the south-west corner.
+  // Counter and stock sit south of the door lane; north wall keeps a thin wand rack.
+  prop('bay_bar', -3.2, y, 14.2, 0, true)
+  prop('bay_chair', -3.2, y, 13.35, Math.PI, false)
+  shelf(-3.5, y, north + 0.35, 2.0, 0.35, 5)
+  shelf(-3.5, y, south - 0.35, 2.0, 0.35, 5)
+  kitProp('crate', -2.0, y, 15.2, 0.4, true)
+  kitProp('barrel', -2.2, y, 15.8, -0.3, true)
+  table(-2.4, y, 13.0, 1.2, 0.7)
+  prop('bay_ledger_open', -2.4, y + 0.72, 13.0, 0.2, false)
+  prop('bay_key', -2.1, y + 0.74, 13.15, 0.5, false)
+  glow(-4, y + 2.3, 13.5, { color: '#ffc48a', intensity: 4.5, distance: 8 })
+  glow(west + 0.6, y + 1.8, 14.0, { color: '#ffb060', intensity: 2, distance: 4 })
+  // Loft study — desk, shelves, bed; keep SW stair apron clear.
+  table(-2.6, up, 12.6, 1.4, 0.7)
+  prop('bay_chair', -2.6, up, 11.8, Math.PI, false)
+  shelf(-3.2, up, north + 0.35, 1.8, 0.35, 4)
+  kitProp('crate', -1.8, up, 13.2, 0.2, true)
+  bed(-2.0, up, 15.2)
+  glow(-2.6, up + 1.7, 12.6, { color: '#ffc48a', intensity: 3.2, distance: 6 })
+  dressShopfront(b, 'e', 'navy', Math.PI / 2)
+}
+
+/** Potion shop — counter, bottle walls, workbench, loft study. */
+function furnishApothecary(b: Building) {
+  const y = b.y
+  const up = y + b.storey
+  const west = b.x0 + THICK
+  const north = b.z0 + THICK
+  const south = b.z1 - THICK
+  // Clear E–W lane through both doors at z≈3.5; SW stairs own the south-west corner.
+  prop('bay_bar', -3.0, y, 6.6, 0, true)
+  prop('bay_chair', -3.0, y, 5.8, Math.PI, false)
+  shelf(-3.5, y, south - 0.35, 2.0, 0.35, 6)
+  prop('bay_cookfire', -2.4, y, 7.6, 0, true)
+  table(-2.4, y, 5.2, 1.3, 0.65)
+  stock(-2.4, y + 0.72, 5.2, 3, 'x', 1.0)
+  kitProp('barrel', -2.0, y, 8.2, 0.4, true)
+  kitProp('crate', -3.0, y, 8.3, -0.5, true)
+  prop('bay_pot', -2.2, y + 0.72, 5.35, 0.3, false)
+  prop('bay_rack', -2.0, y + 1.4, 7.9, Math.PI / 2, false)
+  glow(-4, y + 2.2, 5.5, { color: '#ffc48a', intensity: 4.2, distance: 7 })
+  glow(-2.4, y + 1.2, 7.4, { color: '#ff7a28', intensity: 3.5, distance: 5 })
+  // Loft study / drying loft. Stairs own SW corner.
+  table(-2.4, up, 5.0, 1.3, 0.7)
+  shelf(-3.2, up, north + 0.35, 1.6, 0.35, 4)
+  kitProp('sack', -1.8, up, 5.4, 0.4, false)
+  bed(-2.0, up, 7.4)
+  glow(-2.4, up + 1.7, 5.0, { color: '#ffc48a', intensity: 3, distance: 5.5 })
+  dressShopfront(b, 'e', 'green', Math.PI / 2)
+}
+
 function furnish(b: Building) {
-  // Only the inn is dressed. Every other lot stays a shell until its building pass.
   if (b.id === 'inn') furnishInn(b, b.y, b.y + b.storey)
+  else if (b.id === 'ollivanders') furnishOllivanders(b)
+  else if (b.id === 'apothecary') furnishApothecary(b)
 }
 
 /** Square fountain — basin, water, and a short spout column. */
@@ -2309,11 +2509,14 @@ function buildBridges() {
   }
 }
 
+/** Lots with mapped interiors + facade outline (High Street pilot). */
+const FURNISHED_LOTS = new Set(['inn', 'ollivanders', 'apothecary'])
+
 function buildVillage() {
-  // Hogsmeade lots as shells. Only the inn is the greybox we already walked.
+  // Hogsmeade lots as shells. Inn + Ollivanders + Pippin's are the High Street pilot.
   const shells: Building[] = []
   for (const lot of VILLAGE_LOTS) {
-    const openShell = lot.id !== 'inn'
+    const openShell = !FURNISHED_LOTS.has(lot.id)
     const doors: Door[] = [{ side: lot.door.side, at: lot.door.at, open: openShell }]
     if (lot.back) doors.push({ side: lot.back.side, at: lot.back.at, open: openShell })
     const yaw = lot.yaw ?? 0
@@ -2322,9 +2525,21 @@ function buildVillage() {
     if (lot.yaw != null && Math.abs(yaw) > 0.01) {
       built = angledShell(lot.id, lot.x0, lot.z0, lot.x1, lot.z1, lot.wall, lot.roof, doors, lot.floors, yaw, lotPad(lot))
     } else {
-      // Keep stair wells off the street door: Honeydukes faces south, Hog's Head faces east.
+      // Keep stair wells off door lanes: E–W two-storey shells use SW stairs + north-half doors.
       const stairCorner =
-        lot.id === 'honeydukes' ? (['e', 'n'] as const) : lot.id === 'hogs-head' ? (['w', 'n'] as const) : (['w', 'n'] as const)
+        lot.id === 'honeydukes'
+          ? (['e', 'n'] as const)
+          : lot.id === 'hogs-head'
+            ? (['w', 'n'] as const)
+            : lot.id === 'apothecary' ||
+                lot.id === 'ollivanders' ||
+                lot.id === 'cauldrons' ||
+                lot.id === 'post' ||
+                lot.id === 'quill' ||
+                lot.id === 'square-house-a' ||
+                lot.id === 'square-house-c'
+              ? (['w', 's'] as const)
+              : (['w', 'n'] as const)
       built = house(
         lot.id,
         lot.x0,
@@ -2368,8 +2583,10 @@ function buildVillage() {
     }
   }
 
-  const inn = shells.find((item) => item.id === 'inn')
-  if (inn) furnish(inn)
+  for (const id of FURNISHED_LOTS) {
+    const shell = shells.find((item) => item.id === id)
+    if (shell) furnish(shell)
+  }
 
   // Plaza fountain, wells, pump, notice board, hitching rails.
   buildLandmarks()

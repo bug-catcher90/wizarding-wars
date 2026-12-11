@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   BUILDINGS,
+  ENTRANCES,
   INSTANCES,
   RIVER,
   VILLAGE_EDGE_SITES,
@@ -115,6 +116,19 @@ test('crowded inn-side shops rise two and three storeys', () => {
   assert.equal(floorsOf('apothecary'), 2)
   assert.equal(floorsOf('post'), 2)
   assert.equal(floorsOf('quill'), 2)
+})
+
+test('High Street pilot maps inn, Ollivanders, and Pippin interiors with facade signs', () => {
+  assert.ok(INSTANCES.some((item) => item.asset === 'bay_longbar'), 'inn bar placeholder')
+  assert.ok(INSTANCES.some((item) => item.asset === 'bay_sign'), 'hanging shop signs')
+  const wand = BUILDINGS.find((item) => item.id === 'ollivanders')!
+  const apo = BUILDINGS.find((item) => item.id === 'apothecary')!
+  assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > wand.x0 && item.x < wand.x1), 'Ollivanders counter')
+  assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > apo.x0 && item.x < apo.x1), 'Pippin counter')
+  assert.ok(
+    ENTRANCES.filter((e) => e.building === 'ollivanders' || e.building === 'apothecary').every((e) => !e.open),
+    'pilot shop doors start shut',
+  )
 })
 
 test('the NE overlook cottage hides on the north-bank hill with a west window on the square', () => {

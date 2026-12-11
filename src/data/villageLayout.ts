@@ -79,9 +79,10 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'plaster',
     roof: 'slate',
-    door: { side: 'e', at: 6 },
-    back: { side: 'w', at: 6 },
-    windows: { e: [4, 8] },
+    // Doors sit in the north clear half; stair well owns the SW corner.
+    door: { side: 'e', at: 3.5 },
+    back: { side: 'w', at: 3.5 },
+    windows: { e: [2.5, 5] },
   },
   {
     id: 'ollivanders',
@@ -94,9 +95,10 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'plaster',
     roof: 'slate',
-    door: { side: 'e', at: 13.5 },
-    back: { side: 'w', at: 13.5 },
-    windows: { e: [12, 15] },
+    // Doors sit in the north clear half; stair well owns the SW corner.
+    door: { side: 'e', at: 11.2 },
+    back: { side: 'w', at: 11.2 },
+    windows: { e: [10.2, 12.5] },
   },
   {
     id: 'cauldrons',
@@ -110,9 +112,10 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'timber',
     roof: 'clay',
-    door: { side: 'e', at: 21 },
-    back: { side: 'w', at: 21 },
-    windows: { e: [19, 23] },
+    // Doors sit in the north clear half; stair well owns the SW corner.
+    door: { side: 'e', at: 18.8 },
+    back: { side: 'w', at: 18.8 },
+    windows: { e: [17.8, 20] },
   },
   // --- Behind / north of the inn (sideways E–W court shop) ---
   {
@@ -143,7 +146,8 @@ export const VILLAGE_LOTS: VillageLot[] = [
     wall: 'plaster',
     roof: 'clay',
     door: { side: 's', at: -9 },
-    back: { side: 'w', at: -18.5 },
+    // West back door clears the NW stair well (stair owns ~-21.1..-17.3).
+    back: { side: 'w', at: -16.2 },
     windows: { s: [-11, -7] },
   },
   {
@@ -173,9 +177,10 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'plaster',
     roof: 'slate',
-    door: { side: 'w', at: 11 },
-    back: { side: 'e', at: 11 },
-    windows: { w: [9, 13] },
+    // North clear half; SW stair well on 2-storey shells.
+    door: { side: 'w', at: 8.7 },
+    back: { side: 'e', at: 8.7 },
+    windows: { w: [7.5, 10] },
   },
   {
     id: 'quill',
@@ -189,9 +194,10 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'plaster',
     roof: 'clay',
-    door: { side: 'w', at: 3 },
-    back: { side: 'e', at: 3 },
-    windows: { w: [1, 5] },
+    // North clear half; SW stair well on 2-storey shells.
+    door: { side: 'w', at: 0.6 },
+    back: { side: 'e', at: 0.6 },
+    windows: { w: [-0.4, 2] },
   },
   {
     id: 'steepley',
@@ -239,9 +245,10 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'plaster',
     roof: 'clay',
-    door: { side: 'e', at: -16 },
-    back: { side: 'w', at: -16 },
-    windows: { e: [-18, -14] },
+    // North clear half; SW stair well on 2-storey shells.
+    door: { side: 'e', at: -18.3 },
+    back: { side: 'w', at: -18.3 },
+    windows: { e: [-19.5, -17] },
   },
   {
     id: 'square-house-b',
@@ -271,9 +278,10 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'timber',
     roof: 'clay',
-    door: { side: 'w', at: -12 },
-    back: { side: 'e', at: -12 },
-    windows: { w: [-14, -10] },
+    // North clear half; SW stair well on 2-storey shells.
+    door: { side: 'w', at: -14.3 },
+    back: { side: 'e', at: -14.3 },
+    windows: { w: [-15.5, -13] },
   },
   {
     id: 'square-house-d',
