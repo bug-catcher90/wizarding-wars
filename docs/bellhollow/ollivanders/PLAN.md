@@ -1,64 +1,52 @@
-# Ollivanders (wand shop) — measured plan
+# Ollivanders — measured plan (HL facade + ground floor)
 
-Map: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Style: [VERNACULAR.md](../VERNACULAR.md). Exterior: [EXTERIOR.md](./EXTERIOR.md). Interior: [INTERIOR.md](./INTERIOR.md).
+Map: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Style: [VERNACULAR.md](../VERNACULAR.md).
+Primary refs: `concept/06` facade · `07` counter/mezzanine · `08` stairs behind counter · `09` looking to door.
 
-North is **−Z**. Lot id `ollivanders`. Mesh: `bay_ollivanders`. Collision in `valley.ts`.
-
-Street face = **east**. Program: **lean twisted Hogsmeade shop** — tiny customer bay, wand wall **behind** the counter, keeper office + stairs west, full-floor bedroom above.
-
-## Footprint (map AABB — collision)
+## Footprint (collision AABB)
 
 | | |
 | --- | --- |
-| Outer | x **−8..0**, z **10..17** (8 × 7 m) |
-| Floors | **2** |
+| Outer | x **−8..0**, z **10..17** |
+| Floors | **2** (mezzanine gallery + loft) |
 | Storey | **3.125** |
-| Wall thick | **0.406** |
-| Inner | west −7.594, east −0.406, north 10.406, south 16.594 |
-| Visual | Lean / twisted shell inside AABB — vertical, jettied, oriel upper windows |
+| Wall | **0.406** |
+| Street face | **East** |
 
 ## Doors (frozen)
 
-| Door | Side | at (z) | Notes |
-| --- | --- | --- | --- |
-| Street | **E** | **11.2** | High Street |
-| Back | **W** | **11.2** | Alley (office) |
+| Door | Side | at (z) |
+| --- | --- | --- |
+| Street | **E** | **11.2** |
+| Back | **W** | **11.2** |
 
-Door lane keep-out: **z 10.9–11.5**, empty of furniture solids floor+0.4→floor+1.5.
+Door lane keep-out: **z 10.9–11.5** empty of furniture solids.
+
+## Exterior facade (concept 06) — locked targets
+
+1. **Stone** street mass with moss (not a navy box shopfront).
+2. **Centered door** — dark wood, upper glass panes, **transom** above.
+3. **Left (north)** — small protruding multi-pane bay; **dormer** above it.
+4. **Right (south)** — tall **two-storey bow / semi-round bay** with dense leaded panes + warm interior glow.
+5. Dark wood **fascia** with **gold** lettering: “MAKERS OF FINE WANDS / SINCE 382 B.C.” and “OLLIVANDERS”.
+6. Curb: parcels, broom, wall lantern.
+
+## Ground interior (concept 07 / 08 / 09) — locked targets
+
+| Zone | Contents |
+| --- | --- |
+| Customer bay | Tiny clear floor east of counter (stool only) |
+| Counter | Ornate carved dark wood, faces street door; lamp + ledger |
+| Wand walls | Floor-to-ceiling **stuffed box shelves** behind counter + wrapping side walls |
+| Keeper strip | Narrow lane between counter and back shelves |
+| Stairs | **Behind counter** (SW well) — only program add vs pure refs |
+| Mezzanine | Gallery railing overlooking shop volume; shelves continue up |
+| Dress | Coat rack, birdcage, hanging bulb, books |
 
 ## Stairs
 
-**SW office well** `wellAgainst(w, s)` — ~x −7.08..−4.68, z 12.34..16.08. Lives in the **keeper office** (behind counter), not in the customer bay. Apron 0.9 m clear at mouth.
-
-## Exterior (lean & twisted)
-
-1. **Ground** — fieldstone; **narrow** navy bowed shopfront on east (lean massing, not a wide box). Door at z=11.2.
-2. **Upper** — jetty, half-timber, **leaning** posts; **oriel / semi-round bay windows** on the east street face (Hogsmeade shop windows).
-3. **Roof** — steep multi-gable, sagging ridge, crooked chimney, moss.
-4. Dressing — hanging sign, lanterns, curb clutter clear of door swing.
-
-## Interior — ground (lean)
-
-Enter east → small **customer bay** only. Counter faces the door. **All wand shelves sit behind the counter** (west). Past the counter = **office** (desk, more shelves, stairs).
-
-| Zone | Bounds (approx) | Contents |
-| --- | --- | --- |
-| Customer bay | x −2.8..−0.4, z ~10.6..13.2 | Door lane, stool, empty floor — lean |
-| Counter | x ≈ −3.2, faces **east** | `bay_wand_counter` |
-| Wand wall | x −7.5..−3.6 (behind counter) | Dense `bay_wand_shelf` + ladder + boxes |
-| Office | west of counter, south/west | Desk, lamp, ledger, tools; SW stairs |
-| Back door | W @ 11.2 | Clear through office lane |
-
-## Interior — loft (bedroom)
-
-Whole floor = shopkeeper lodging. Stair arrives SW. Bed, personal shelves, lamp. East wall reads exterior **oriel** windows. No public shop on loft.
+**SW behind counter** `wellAgainst(w, s)`. Visible timber dogleg. Apron clear at mouth.
 
 ## Tests
 
-- `households.test.ts` — floors, shut doors, counter + shelves in footprint
-- `traversal.test.ts` — both ground doors; stairs climb
-- Stair SW; door `at` 11.2
-
-## Concept
-
-`concept/01` exterior · `03` counter + stuffed wand walls · `05` lean silhouettes.
+`households` · `traversal` both doors · stair climb · door lane clear.

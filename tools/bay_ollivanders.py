@@ -1,6 +1,6 @@
-"""Ollivanders exterior — lean twisted Hogsmeade shell + oriel upper windows.
+"""Ollivanders exterior — HL facade: stone, tall bow bay, gold fascia.
 
-Footprint PLAN (−8..0 × 10..17, door E/W @ 11.2). Vertical, jettied, sagging roof.
+Footprint PLAN (−8..0 × 10..17, door E/W @ 11.2). Concept 06 primary.
 Ground authored at 0; game lifts by Building.y.
 """
 
@@ -23,7 +23,8 @@ X0, Z0, X1, Z1 = -8.0, 10.0, 0.0, 17.0
 DOOR_Z = 11.2
 DOOR_HALF = 0.58
 DOOR_H = 2.35
-JET = 1.15
+# Concept 06 is mostly full-height stone — keep a modest jetty, not a plaster box.
+JET = 0.55
 LOFT = GROUND + STOREY
 WALL_TOP = GROUND + 2 * STOREY
 # Visual lean: south ground mass pulls in so the street silhouette reads taller/narrower.
@@ -282,68 +283,120 @@ def _street_gable(slate, plaster, timber, glass, iron, moss, x_face, door_z, wal
     _gbox(moss, x_face + 1.2, door_z + 0.9, eave_y + 0.85, 0.45, 0.55, 0.07)
 
 
-def _shopfront(paint, timber, glass, iron, wood, leaf, bloom, x1, door_z):
-    """Full-width navy shopfront with recessed leaded bays + sill planters.
+def _tall_bow(timber, glass, iron, wood, slate, x_face, z_mid, y0, y1, *, depth=1.35, half=1.15):
+    """Two-storey semi-round leaded bay (concept 06 right of door)."""
+    mid_rail = LOFT
+    cy = (y0 + y1) / 2
+    height = y1 - y0
+    for ang in (-0.95, -0.55, -0.18, 0.18, 0.55, 0.95):
+        fx = x_face + depth * (0.42 + 0.58 * math.cos(ang * 0.9))
+        fz = z_mid + half * math.sin(ang)
+        _gbox(timber, fx, fz, cy, 0.12, 0.22, height - 0.12)
+        # Stacked panes — ground + upper
+        for band_y0, band_y1 in ((y0 + 0.18, mid_rail - 0.08), (mid_rail + 0.1, y1 - 0.18)):
+            bcy = (band_y0 + band_y1) / 2
+            bh = band_y1 - band_y0
+            _gbox(glass, fx + 0.06, fz, bcy, 0.04, 0.16, bh - 0.06)
+            _leaded(iron, fx + 0.08, fz, band_y0 + 0.06, band_y1 - 0.06, 0.07)
+    # Sill, mid belt, head plate
+    _gbox(timber, x_face + depth * 0.45, z_mid, y0 + 0.08, depth * 0.95, half * 2.2, 0.14)
+    _gbox(timber, x_face + depth * 0.5, z_mid, mid_rail, depth * 0.9, half * 2.15, 0.16)
+    _gbox(timber, x_face + depth * 0.45, z_mid, y1 - 0.06, depth * 0.95, half * 2.2, 0.12)
+    # Slate hood over bow
+    _pitched_solid(
+        slate,
+        x_face + 0.05,
+        x_face + depth + 0.2,
+        z_mid - half - 0.18,
+        z_mid + half + 0.18,
+        y1 + 0.72,
+        y1 - 0.02,
+        x_face + depth * 0.6,
+        thick=0.08,
+    )
+    _gbox(wood, x_face + depth * 0.55, z_mid, y0 - 0.02, depth * 0.7, half * 1.6, 0.1)
 
-    Door keep-out: never fill z∈[door±DOOR_HALF] with paint/timber plugs — the hinged
-    leaf owns that aperture. Cladding is split north/south of the clear opening.
-    """
-    clear0, clear1 = door_z - DOOR_HALF - 0.08, door_z + DOOR_HALF + 0.08
-    # Split cladding so the doorway stays visually open (was a navy "blue block").
-    for z_a, z_b in ((Z0 + 0.35, clear0), (clear1, Z1 - 0.35)):
-        if z_b - z_a < 0.35:
-            continue
-        _gbox(paint, x1 + 0.55, (z_a + z_b) / 2, GROUND + 1.25, 1.0, z_b - z_a, 2.45)
-    # Lean shopfront — two deep bays flanking the door (not a wide four-bay box).
-    bays = [
-        (door_z - 1.45, 1.15, 1.45, 0.14),
-        (door_z + 1.5, 1.25, 1.55, 0.16),
-    ]
-    for z_mid, span, depth, bow in bays:
-        if abs(z_mid - door_z) < DOOR_HALF + span / 2 - 0.05:
-            continue
-        if z_mid - span / 2 < Z0 + 0.35 or z_mid + span / 2 > Z1 - 0.35:
-            continue
-        for i, t in enumerate((0.4, 0.75, 1.0)):
-            d = depth * t + bow * i
-            h0 = GROUND + 0.22
-            h1 = GROUND + 2.55
-            _gbox(paint, x1 + d / 2, z_mid, (h0 + h1) / 2, d, span * (1.0 - i * 0.015), h1 - h0)
-        # Deep reveal: glass sits behind a thick timber frame
-        gx = x1 + depth * 0.78
-        _gbox(timber, x1 + depth * 0.88, z_mid, GROUND + 1.45, 0.14, span * 0.78, 1.85)
-        _gbox(glass, gx, z_mid, GROUND + 1.45, 0.05, span * 0.62, 1.55)
-        _leaded(iron, gx + 0.04, z_mid, GROUND + 0.72, GROUND + 2.18, span * 0.28)
-        _gbox(timber, x1 + depth / 2, z_mid, GROUND + 0.28, depth + 0.12, span + 0.14, 0.16)
-        _gbox(timber, x1 + depth / 2, z_mid, GROUND + 2.62, depth + 0.16, span + 0.16, 0.18)
-        # Sill planter overflowing the bay
-        _window_box(wood, leaf, bloom, x1 + depth * 0.55, z_mid, GROUND + 0.18, run=span * 0.7, depth=depth * 0.45)
-    # Door surround only — jambs + lintel + head lite (aperture empty for hinged leaf).
-    jamb_d = 0.18
+
+def _small_bay(timber, glass, iron, wood, x_face, z_mid, *, depth=0.85, half=0.72, h0=None, h1=None):
+    """Left shop bay under the dormer (concept 06)."""
+    h0 = GROUND + 0.35 if h0 is None else h0
+    h1 = GROUND + 2.35 if h1 is None else h1
+    cy = (h0 + h1) / 2
+    for ang in (-0.7, 0.0, 0.7):
+        fx = x_face + depth * (0.5 + 0.5 * math.cos(ang))
+        fz = z_mid + half * math.sin(ang)
+        _gbox(timber, fx, fz, cy, 0.12, 0.2, h1 - h0 - 0.1)
+        _gbox(glass, fx + 0.06, fz, cy, 0.04, 0.14, h1 - h0 - 0.35)
+        _leaded(iron, fx + 0.08, fz, h0 + 0.2, h1 - 0.2, 0.06)
+    _gbox(timber, x_face + depth * 0.4, z_mid, h0, depth * 0.9, half * 2.05, 0.12)
+    _gbox(timber, x_face + depth * 0.4, z_mid, h1, depth * 0.9, half * 2.05, 0.12)
+    _gbox(wood, x_face + depth * 0.45, z_mid, h0 - 0.08, depth * 0.55, half * 1.4, 0.1)
+
+
+def _gold_letter_row(gold, x, z, y, n, *, height=0.11, depth=0.03, span=1.8, thick=0.045):
+    """Raised gold letter blocks on a fascia (readable as signage at street distance)."""
+    if n < 1:
+        return
+    step = span / n
+    for i in range(n):
+        lz = z - span / 2 + step * (i + 0.5)
+        # Vary widths slightly so the row doesn't read as a barcode.
+        w = thick * (0.85 + (i % 3) * 0.12)
+        _gbox(gold, x, lz, y, depth, w, height)
+        if i % 4 == 1:
+            _gbox(gold, x, lz, y + height * 0.35, depth * 0.8, w * 0.55, height * 0.35)
+
+
+def _shopfront(timber, glass, iron, wood, slate, leaf, bloom, gold, x1, door_z):
+    """HL stone street facade — bow bay, fascia gold, clear door (concept 06)."""
+    # Left (north) small bay
+    left_z = door_z - 1.55
+    _small_bay(timber, glass, iron, wood, x1, left_z, depth=0.9, half=0.68)
+    # Right (south) tall two-storey bow
+    bow_z = door_z + 1.95
+    _tall_bow(timber, glass, iron, wood, slate, x1, bow_z, GROUND + 0.22, LOFT + 2.55, depth=1.4, half=1.2)
+    # Dark wood fascia boards (concept 06 gold lettering sits on these)
+    _gbox(timber, x1 + 0.42, door_z - 0.15, GROUND + 2.72, 0.55, 2.35, 0.32)
+    _gbox(timber, x1 + 0.55, bow_z, GROUND + 2.78, 0.7, 2.35, 0.36)
+    _gbox(timber, x1 + 0.38, left_z, GROUND + 2.55, 0.45, 1.45, 0.22)
+    # Gold fascia lettering — "MAKERS OF FINE WANDS" / "SINCE 382 B.C." / "OLLIVANDERS"
+    _gold_letter_row(gold, x1 + 0.72, door_z - 0.35, GROUND + 2.82, 18, height=0.1, span=2.0, thick=0.05)
+    _gold_letter_row(gold, x1 + 0.72, door_z - 0.35, GROUND + 2.66, 12, height=0.06, span=1.35, thick=0.04)
+    _gold_letter_row(gold, x1 + 0.92, bow_z, GROUND + 2.86, 11, height=0.14, span=2.05, thick=0.07)
+    # Door surround only — aperture empty for hinged leaf
+    jamb_d = 0.2
     for side in (-1, 1):
         jz = door_z + side * (DOOR_HALF + jamb_d / 2 + 0.02)
-        _gbox(paint, x1 + 0.35, jz, GROUND + 1.2, 0.6, jamb_d, 2.45)
-        _gbox(timber, x1 + 0.16, jz, GROUND + 1.15, 0.2, jamb_d * 0.85, 2.35)
-    _gbox(paint, x1 + 0.35, door_z, GROUND + DOOR_H + 0.12, 0.6, DOOR_HALF * 2 + jamb_d * 2 + 0.2, 0.28)
-    _gbox(timber, x1 + 0.16, door_z, GROUND + DOOR_H + 0.08, 0.22, DOOR_HALF * 2 + 0.35, 0.18)
-    _gbox(glass, x1 + 0.28, door_z, GROUND + DOOR_H - 0.2, 0.04, 0.55, 0.28)
-    _leaded(iron, x1 + 0.3, door_z, GROUND + DOOR_H - 0.34, GROUND + DOOR_H - 0.06, 0.22)
-    # Valance above lintel — skip over the clear door span
-    for z_a, z_b in ((Z0 + 0.5, clear0), (clear1, Z1 - 0.5)):
-        if z_b - z_a < 0.4:
-            continue
-        _gbox(paint, x1 + 0.95, (z_a + z_b) / 2, GROUND + 2.72, 0.14, z_b - z_a, 0.22)
-    # Hanging baskets flanking the door (clear of swing)
-    _hanging_basket(iron, leaf, bloom, x1 + 0.95, door_z - 1.45, GROUND + 2.15)
-    _hanging_basket(iron, leaf, bloom, x1 + 1.05, door_z + 1.5, GROUND + 2.2)
-    # Stone stoop + iron strap hints on the jambs (leaf is kit; straps read at street distance)
-    _gbox(wood, x1 + 0.55, door_z, GROUND + 0.08, 0.9, DOOR_HALF * 2 + 0.5, 0.16)
-    _gbox(wood, x1 + 0.95, door_z, GROUND + 0.2, 0.55, DOOR_HALF * 2 + 0.2, 0.12)
-    for side in (-1, 1):
-        jz = door_z + side * (DOOR_HALF + 0.1)
-        for hy in (GROUND + 0.55, GROUND + 1.15, GROUND + 1.75):
-            _gbox(iron, x1 + 0.22, jz, hy, 0.08, 0.12, 0.04)
-            _gbox(iron, x1 + 0.28, jz, hy, 0.14, 0.04, 0.03)
+        _gbox(timber, x1 + 0.18, jz, GROUND + 1.15, 0.28, jamb_d, 2.35)
+    _gbox(timber, x1 + 0.18, door_z, GROUND + DOOR_H + 0.1, 0.28, DOOR_HALF * 2 + jamb_d * 2 + 0.15, 0.22)
+    # Transom lite + gold "Fine Wands" band
+    _gbox(glass, x1 + 0.26, door_z, GROUND + DOOR_H - 0.18, 0.04, 0.62, 0.28)
+    _leaded(iron, x1 + 0.28, door_z, GROUND + DOOR_H - 0.32, GROUND + DOOR_H - 0.05, 0.26)
+    _gbox(timber, x1 + 0.22, door_z, GROUND + DOOR_H + 0.28, 0.2, DOOR_HALF * 2 + 0.2, 0.12)
+    _gold_letter_row(gold, x1 + 0.34, door_z, GROUND + DOOR_H + 0.28, 9, height=0.05, span=0.9, thick=0.035)
+    # Stoop
+    _gbox(wood, x1 + 0.55, door_z, GROUND + 0.08, 0.9, DOOR_HALF * 2 + 0.55, 0.14)
+    _gbox(wood, x1 + 0.9, door_z, GROUND + 0.18, 0.5, DOOR_HALF * 2 + 0.25, 0.1)
+    # Wall lantern left of door
+    _gbox(iron, x1 + 0.35, door_z - 0.95, GROUND + 2.15, 0.08, 0.08, 0.35)
+    _gbox(iron, x1 + 0.48, door_z - 0.95, GROUND + 1.95, 0.22, 0.22, 0.28)
+    _gbox(glass, x1 + 0.5, door_z - 0.95, GROUND + 1.95, 0.16, 0.16, 0.2)
+    # Dormer above left bay
+    dy = LOFT + 1.35
+    _gbox(timber, x1 + 0.55, left_z, dy, 0.85, 1.35, 1.35)
+    _pitched_solid(slate, x1 + 0.05, x1 + 1.15, left_z - 0.85, left_z + 0.85, dy + 1.15, dy + 0.45, x1 + 0.55, thick=0.07)
+    _gbox(timber, x1 + 0.85, left_z, dy + 0.15, 0.14, 0.95, 0.95)
+    _gbox(glass, x1 + 0.95, left_z, dy + 0.15, 0.04, 0.7, 0.72)
+    _leaded(iron, x1 + 0.98, left_z, dy - 0.2, dy + 0.5, 0.3)
+    # Curb parcels + broom lean (concept 06)
+    _gbox(wood, x1 + 0.55, door_z - 1.05, GROUND + 0.22, 0.35, 0.55, 0.42)
+    _gbox(wood, x1 + 0.62, door_z - 1.25, GROUND + 0.38, 0.28, 0.4, 0.28)
+    _gbox(wood, x1 + 0.48, door_z - 0.75, GROUND + 0.45, 0.28, 0.28, 0.85)
+    _beam(timber, (x1 + 0.35, door_z - 1.35, GROUND + 0.1), (x1 + 0.55, door_z - 1.15, GROUND + 1.45), 0.04, 0.04)
+    _gbox(wood, x1 + 0.58, door_z - 1.12, GROUND + 0.2, 0.18, 0.35, 0.12)
+    # Soft moss on sill / bow base
+    _gbox(leaf, x1 + 0.2, left_z - 0.55, GROUND + 0.15, 0.25, 0.35, 0.08)
+    _gbox(bloom, x1 + 0.25, left_z - 0.4, GROUND + 0.22, 0.15, 0.15, 0.1)
 
 
 def _midpoly(obj, width=0.014):
@@ -386,23 +439,35 @@ def build_ollivanders():
     w, d = X1 - X0, Z1 - Z0
     west, east = X0 + THICK, X1 - THICK
     north, south = Z0 + THICK, Z1 - THICK
-    door_holes = [(DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF)]
-    door_rects = [(DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF, GROUND, GROUND + DOOR_H)]
+    # East openings: door + left bay + tall bow (ground through upper)
+    left_z0, left_z1 = DOOR_Z - 2.25, DOOR_Z - 0.85
+    bow_z0, bow_z1 = DOOR_Z + 0.85, DOOR_Z + 3.15
+    door_holes = [
+        (DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF),
+        (left_z0, left_z1),
+        (bow_z0, bow_z1),
+    ]
+    door_rects = [
+        (DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF, GROUND, GROUND + DOOR_H),
+        (left_z0, left_z1, GROUND + 0.35, GROUND + 2.35),
+        (bow_z0, bow_z1, GROUND + 0.22, LOFT + 2.45),
+    ]
     jet_east = X1 + JET
     jet_west = X0 - 0.05
 
     plaster_m = _mat("bay_ollivanders_plaster", (0.84, 0.78, 0.66), 0.9)
-    timber_m = _mat("bay_ollivanders_timber", (0.28, 0.16, 0.09), 0.8)
-    stone_m = _mat("bay_ollivanders_stone", (0.55, 0.52, 0.48), 0.94)
-    slate_m = _mat("bay_ollivanders_slate", (0.35, 0.38, 0.42), 0.78)
-    # Saturated navy — must read as shop paint from High Street, not mud-brown kit timber.
-    paint_m = _mat("bay_ollivanders_paint", (0.12, 0.22, 0.48), 0.55)
-    glass_m = _mat("bay_ollivanders_glass", (0.55, 0.7, 0.78), 0.08, 0.0, 0.0, 0.3)
-    iron_m = _mat("bay_ollivanders_iron", (0.15, 0.15, 0.17), 0.4, 0.55)
-    wood_m = _mat("bay_ollivanders_wood", (0.42, 0.28, 0.16), 0.85)
+    timber_m = _mat("bay_ollivanders_timber", (0.22, 0.12, 0.07), 0.78)
+    stone_m = _mat("bay_ollivanders_stone", (0.52, 0.48, 0.44), 0.94)
+    slate_m = _mat("bay_ollivanders_slate", (0.32, 0.34, 0.38), 0.78)
+    # Kept for chimney pot / accents — facade itself is stone + dark timber.
+    paint_m = _mat("bay_ollivanders_paint", (0.18, 0.12, 0.08), 0.65)
+    glass_m = _mat("bay_ollivanders_glass", (0.85, 0.7, 0.4), 0.08, 0.0, 0.55, 0.4)
+    iron_m = _mat("bay_ollivanders_iron", (0.12, 0.12, 0.14), 0.4, 0.55)
+    wood_m = _mat("bay_ollivanders_wood", (0.38, 0.24, 0.14), 0.85)
     leaf_m = _mat("bay_ollivanders_leaf", (0.22, 0.42, 0.18), 0.88)
     moss_m = _mat("bay_ollivanders_moss", (0.28, 0.48, 0.2), 0.95)
-    bloom_m = _mat("bay_ollivanders_bloom", (0.72, 0.28, 0.32), 0.7)
+    bloom_m = _mat("bay_ollivanders_bloom", (0.55, 0.35, 0.7), 0.7)
+    gold_m = _mat("bay_ollivanders_gold", (0.85, 0.68, 0.28), 0.35, 0.85)
 
     plaster = bmesh.new()
     timber = bmesh.new()
@@ -415,18 +480,22 @@ def build_ollivanders():
     leaf = bmesh.new()
     moss = bmesh.new()
     bloom = bmesh.new()
+    gold = bmesh.new()
 
     # Foundation
     _gbox(stone, cx, cz, GROUND - 0.28, w + 0.55, d + 0.55, 0.58)
     _gbox(stone, X1 + 0.3, cz, GROUND - 0.02, 0.42, d * 0.92, 0.32)
 
-    # Structural ground slabs (closed shell) + rubble skin
-    _wall_slab(stone, "z", X0 + THICK / 2, Z0, Z1, GROUND, LOFT, door_holes, THICK)
-    _wall_slab(stone, "z", X1 - THICK / 2, Z0, Z1, GROUND, LOFT, door_holes, THICK)
+    # Structural slabs — east face opens for door + bays through upper bow
+    east_holes_ground = [(DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF), (left_z0, left_z1), (bow_z0, bow_z1)]
+    east_holes_upper = [(bow_z0, bow_z1)]
+    _wall_slab(stone, "z", X0 + THICK / 2, Z0, Z1, GROUND, LOFT, [(DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF)], THICK)
+    _wall_slab(stone, "z", X1 - THICK / 2, Z0, Z1, GROUND, LOFT, east_holes_ground, THICK)
+    _wall_slab(stone, "z", X1 - THICK / 2, Z0, Z1, LOFT, WALL_TOP, east_holes_upper, THICK)
     _wall_slab(stone, "x", Z0 + THICK / 2, X0, X1, GROUND, LOFT, [], THICK)
     _wall_slab(stone, "x", Z1 - THICK / 2, X0, X1, GROUND, LOFT, [], THICK)
-    _rubble(stone, "z", X0, Z0, Z1, GROUND, LOFT - 0.1, -1.0, door_rects, 21)
-    _rubble(stone, "z", X1, Z0, Z1, GROUND, LOFT - 0.1, 1.0, door_rects, 28)
+    _rubble(stone, "z", X0, Z0, Z1, GROUND, LOFT - 0.1, -1.0, [(DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF, GROUND, GROUND + DOOR_H)], 21)
+    _rubble(stone, "z", X1, Z0, Z1, GROUND, WALL_TOP - 0.1, 1.0, door_rects, 28)
     _rubble(stone, "x", Z0, X0, X1, GROUND, LOFT - 0.1, -1.0, [], 33)
     _rubble(stone, "x", Z1, X0, X1, GROUND, LOFT - 0.1, 1.0, [], 39)
     # Quoins
@@ -480,20 +549,26 @@ def build_ollivanders():
     for t in (-0.32, 0.0, 0.32):
         _gbox(timber, jet_west + 0.08, cz + t * d, LOFT + h / 2, 0.1, 0.12, h * 0.9)
 
-    _shopfront(paint, timber, glass, iron, wood, leaf, bloom, X1, DOOR_Z)
+    _shopfront(timber, glass, iron, wood, slate, leaf, bloom, gold, X1, DOOR_Z)
 
-    # Floors
+    # Floors — stair well SW + open shop volume under mezzanine (concept 07)
     _gbox(wood, cx, cz, GROUND + 0.04, w - THICK * 2, d - THICK * 2, 0.08)
-    stair_x0, stair_x1 = X0 + 0.92, X0 + 0.92 + 2.4
-    stair_z1 = Z1 - 0.92
-    stair_z0 = stair_z1 - (9 * 0.28 + 1.22)
-    for px0, pz0, px1, pz1 in (
-        (west, north, east, stair_z0),
-        (stair_x1, stair_z0, east, south),
-        (west, stair_z0, stair_x0, south),
-    ):
-        if px1 - px0 > 0.3 and pz1 - pz0 > 0.3:
+    # Mezzanine well over customer/counter strip (east)
+    well_x0 = -3.55
+    well_z0, well_z1 = 10.55, 13.85
+    loft_rects = [
+        (west, north, well_x0, south),  # west loft / office / bedroom
+        (well_x0, well_z1, east, south),  # south strip east of well
+        (well_x0, north, east, well_z0),  # north strip east of well
+    ]
+    for px0, pz0, px1, pz1 in loft_rects:
+        if px1 - px0 > 0.35 and pz1 - pz0 > 0.35:
             _gbox(wood, (px0 + px1) / 2, (pz0 + pz1) / 2, LOFT + 0.04, px1 - px0, pz1 - pz0, 0.08)
+    # Gallery rail on mezzanine edge (concept 07)
+    _gbox(timber, well_x0, (well_z0 + well_z1) / 2, LOFT + 0.55, 0.08, well_z1 - well_z0, 0.95)
+    for i in range(7):
+        tz = well_z0 + 0.15 + i * ((well_z1 - well_z0 - 0.3) / 6)
+        _gbox(timber, well_x0, tz, LOFT + 0.55, 0.06, 0.05, 0.9)
     # Interior furniture is placed in valley.ts (bay_wand_* heroes) — no shell plugs.
 
     # Tall lean roof — steeper ridge, stronger sag (twisted Hogsmeade read)
@@ -540,9 +615,6 @@ def build_ollivanders():
     _gbox(paint, chim_x + 0.24, chim_z - 0.16, WALL_TOP + 4.6, 0.36, 0.36, 0.42)
     _foliage_clump(leaf, bloom, chim_x + 0.55, chim_z - 0.3, WALL_TOP + 0.2, sx=0.4, sz=0.35, sy=0.4, seed=44)
 
-    # Upper east — projecting oriel / semi-round shop windows (lean Hogsmeade).
-    _oriel(timber, plaster, glass, iron, slate, wood, leaf, bloom, jet_east, DOOR_Z - 1.85, LOFT, depth=1.0, half=0.7)
-    _oriel(timber, plaster, glass, iron, slate, wood, leaf, bloom, jet_east, DOOR_Z + 2.05, LOFT, depth=1.05, half=0.78, height=2.25)
     # West bedroom lights
     for wz in (DOOR_Z - 1.75, DOOR_Z + 2.15):
         if Z0 + 1.0 < wz < Z1 - 1.0:
@@ -550,25 +622,23 @@ def build_ollivanders():
             _gbox(glass, jet_west + 0.02, wz, LOFT + 1.5, 0.04, 0.7, 0.95)
             _leaded(iron, jet_west - 0.01, wz, LOFT + 1.05, LOFT + 1.95, 0.3)
 
-    # Climbing ivy on stone corners / party wall
+    # Climbing moss / ivy on stone
     for i, (ix, iz, iy) in enumerate(
         (
             (X1 - 0.15, Z0 + 0.55, GROUND + 1.4),
             (X1 - 0.2, Z1 - 0.5, GROUND + 1.8),
             (X1 + 0.15, Z0 + 1.2, GROUND + 0.6),
             (X0 + 0.25, Z1 - 0.4, GROUND + 1.1),
-            (jet_east - 0.1, Z1 - 0.35, LOFT + 0.8),
+            (X1 + 0.2, DOOR_Z + 3.0, GROUND + 2.2),
+            (X1 + 0.15, DOOR_Z - 2.4, GROUND + 1.0),
         )
     ):
         _foliage_clump(leaf, bloom, ix, iz, iy, sx=0.45, sz=0.4, sy=0.7 + (i % 3) * 0.15, seed=50 + i)
+        _gbox(moss, ix, iz + 0.1, iy - 0.2, 0.35, 0.4, 0.08)
 
-    # Sign + lanterns
-    _gbox(iron, X1 + 1.5, DOOR_Z + 1.55, GROUND + 3.15, 0.07, 0.07, 1.05)
-    _gbox(iron, X1 + 1.62, DOOR_Z + 1.55, GROUND + 2.55, 0.4, 0.08, 0.08)
-    _gbox(paint, X1 + 1.78, DOOR_Z + 1.55, GROUND + 2.5, 0.12, 0.82, 0.62)
-    for side in (-1.4, 1.4):
-        _gbox(iron, X1 + 0.58, DOOR_Z + side, GROUND + 2.45, 0.06, 0.06, 0.42)
-        _gbox(iron, X1 + 0.75, DOOR_Z + side, GROUND + 2.18, 0.22, 0.22, 0.26)
+    # Extra moss patches on east stone
+    for mz, my in ((DOOR_Z - 2.6, 1.2), (DOOR_Z + 0.4, 2.0), (DOOR_Z + 3.3, 1.5), (DOOR_Z + 2.8, 4.2)):
+        _gbox(moss, X1 + 0.12, mz, GROUND + my, 0.2, 0.55, 0.1)
 
     parts = [
         mesh_of("bay_ollivanders__plaster", plaster, plaster_m, grain=0.035, seed=21),
@@ -582,9 +652,14 @@ def build_ollivanders():
         mesh_of("bay_ollivanders__leaf", leaf, leaf_m, grain=0.04, seed=28),
         mesh_of("bay_ollivanders__moss", moss, moss_m, grain=0.05, seed=29),
         mesh_of("bay_ollivanders__bloom", bloom, bloom_m, grain=0.03, seed=30),
+        mesh_of("bay_ollivanders__gold", gold, gold_m, grain=0.02, seed=31),
     ]
+
     # Mid-poly finish on opaque architecture (skip glass + soft foliage)
-    for obj, width in zip(parts, (0.012, 0.01, 0.016, 0.011, 0.01, None, 0.006, 0.01, 0.008, 0.007, 0.006)):
+    for obj, width in zip(
+        parts,
+        (0.012, 0.01, 0.016, 0.011, 0.01, None, 0.006, 0.01, 0.008, 0.007, 0.006, 0.004),
+    ):
         if width is not None:
             _midpoly(obj, width=width)
 

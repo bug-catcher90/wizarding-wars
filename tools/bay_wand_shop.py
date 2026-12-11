@@ -35,49 +35,68 @@ def build_wand_shop_props(oak, timber, iron, brass, linen, glass_mat=None):
     lab = mesh_of("bay_wand_box__label", bm, label, grain=0.02, seed=72)
     keep("bay_wand_box", [wood, lab], "furn")
 
-    # --- Shelf bay unit: ~1.15 m wide × 2.9 m tall, packed with boxes ---
+    # Multi-tone box materials for stuffed shelves (concept 07/08)
+    box_burgundy = new_mat("bay_wand_box_burgundy", (0.42, 0.14, 0.12), 0.82)
+    box_olive = new_mat("bay_wand_box_olive", (0.32, 0.36, 0.2), 0.85)
+    box_tan = new_mat("bay_wand_box_tan", (0.55, 0.4, 0.24), 0.88)
+    box_black = new_mat("bay_wand_box_black", (0.12, 0.1, 0.09), 0.75)
+
+    # --- Shelf bay unit: ~1.15 m wide × 3.05 m tall, packed with boxes ---
     bm = bmesh.new()
-    w, d, h = 1.15, 0.4, 2.9
-    # Carcass
-    _box(bm, (0, 0.18, h / 2), (w, 0.06, h))  # back
+    w, d, h = 1.15, 0.42, 3.05
+    _box(bm, (0, 0.18, h / 2), (w, 0.06, h))
     _box(bm, (-w / 2 + 0.03, 0, h / 2), (0.06, d, h))
     _box(bm, (w / 2 - 0.03, 0, h / 2), (0.06, d, h))
     _box(bm, (0, 0, 0.03), (w, d, 0.06))
     _box(bm, (0, 0, h - 0.03), (w, d, 0.06))
-    rows, cols = 9, 7
+    rows, cols = 11, 8
     for r in range(rows):
-        zy = 0.18 + r * ((h - 0.35) / rows)
-        _box(bm, (0, 0, zy), (w - 0.1, d - 0.04, 0.035))
+        zy = 0.16 + r * ((h - 0.32) / rows)
+        _box(bm, (0, 0, zy), (w - 0.1, d - 0.04, 0.03))
         for c in range(cols):
-            x = -w / 2 + 0.14 + c * ((w - 0.28) / max(1, cols - 1))
-            jitter = ((r * 5 + c * 3) % 7) * 0.003
-            _box(bm, (x, -0.02, zy + 0.07 + jitter), (0.11, 0.34, 0.07))
-            if (r + c) % 4 == 0:
-                _box(bm, (x, -0.02, zy + 0.11), (0.08, 0.16, 0.008))
+            x = -w / 2 + 0.12 + c * ((w - 0.24) / max(1, cols - 1))
+            jitter = ((r * 5 + c * 3) % 7) * 0.004
+            protrude = -0.02 - ((r + c) % 3) * 0.012
+            _box(bm, (x, protrude, zy + 0.065 + jitter), (0.1, 0.36, 0.065))
     carcass = mesh_of("bay_wand_shelf__wood", bm, oak, grain=0.08, seed=73)
+    # Colored box fronts as separate part so ValleyMesh can tint density
+    bm = bmesh.new()
+    for r in range(rows):
+        for c in range(cols):
+            if (r + c) % 5 == 0:
+                continue
+            x = -w / 2 + 0.12 + c * ((w - 0.24) / max(1, cols - 1))
+            zy = 0.16 + r * ((h - 0.32) / rows) + 0.1
+            _box(bm, (x, -0.05, zy), (0.075, 0.14, 0.008))
+    labels = mesh_of("bay_wand_shelf__label", bm, label, grain=0.02, seed=74)
     bm = bmesh.new()
     for r in range(0, rows, 2):
-        for c in range(0, cols, 3):
-            x = -w / 2 + 0.14 + c * ((w - 0.28) / max(1, cols - 1))
-            zy = 0.18 + r * ((h - 0.35) / rows) + 0.11
-            _box(bm, (x, -0.02, zy), (0.075, 0.15, 0.006))
-    labels = mesh_of("bay_wand_shelf__label", bm, label, grain=0.02, seed=74)
-    keep("bay_wand_shelf", [carcass, labels], "furn")
+        for c in range(0, cols, 2):
+            x = -w / 2 + 0.12 + c * ((w - 0.24) / max(1, cols - 1))
+            zy = 0.16 + r * ((h - 0.32) / rows) + 0.065
+            _box(bm, (x, -0.04, zy), (0.09, 0.32, 0.055))
+    faces = mesh_of("bay_wand_shelf__boxes", bm, box_burgundy, grain=0.04, seed=85)
+    keep("bay_wand_shelf", [carcass, labels, faces], "furn")
 
-    # --- Ornate wand counter (concept 03) — carved panels + navy kick ---
+    # --- Ornate carved counter (concept 07) — filigree + stars ---
     bm = bmesh.new()
-    # Main body
     for x in (-1.05, -0.52, 0.0, 0.52, 1.05):
-        _box(bm, (x, -0.28, 0.5), (0.08, 0.07, 0.95))
-    _box(bm, (0, -0.28, 0.92), (2.2, 0.07, 0.08))
-    _box(bm, (0, -0.28, 0.1), (2.2, 0.07, 0.1))
+        _box(bm, (x, -0.28, 0.5), (0.08, 0.08, 0.95))
+    _box(bm, (0, -0.28, 0.92), (2.2, 0.08, 0.1))
+    _box(bm, (0, -0.28, 0.1), (2.2, 0.08, 0.12))
     for x in (-0.78, -0.26, 0.26, 0.78):
-        _box(bm, (x, -0.24, 0.52), (0.42, 0.03, 0.7))
-        # Simple “carved” star block as raised diamond
-        _box(bm, (x, -0.22, 0.55), (0.14, 0.02, 0.14))
-        _box(bm, (x, -0.21, 0.55), (0.08, 0.025, 0.08))
+        _box(bm, (x, -0.24, 0.52), (0.44, 0.04, 0.72))
+        # Raised star / diamond filigree
+        _box(bm, (x, -0.21, 0.58), (0.16, 0.03, 0.16))
+        _box(bm, (x, -0.2, 0.58), (0.08, 0.035, 0.08))
+        _box(bm, (x, -0.205, 0.72), (0.22, 0.025, 0.04))
+        _box(bm, (x - 0.12, -0.205, 0.45), (0.04, 0.025, 0.28))
+        _box(bm, (x + 0.12, -0.205, 0.45), (0.04, 0.025, 0.28))
+        # Corner swirls (block approximation)
+        for sx, sy in ((-0.16, 0.78), (0.16, 0.78), (-0.16, 0.28), (0.16, 0.28)):
+            _box(bm, (x + sx * 0.5, -0.2, sy), (0.1, 0.03, 0.08))
     _box(bm, (0, -0.02, 1.02), (2.4, 0.72, 0.08))
-    _box(bm, (0, -0.38, 0.98), (2.28, 0.05, 0.04))
+    _box(bm, (0, -0.38, 0.98), (2.28, 0.05, 0.05))
     for x in (-1.05, 1.05):
         _box(bm, (x, 0.26, 0.48), (0.08, 0.08, 0.92))
     _box(bm, (0, 0.26, 0.12), (2.1, 0.06, 0.06))
@@ -158,5 +177,60 @@ def build_wand_shop_props(oak, timber, iron, brass, linen, glass_mat=None):
     _box(bm, (-0.08, 0.02, 0.06), (0.14, 0.04, 0.04))
     _box(bm, (0.1, 0.0, 0.05), (0.04, 0.16, 0.02))
     keep("bay_wand_tools", [mesh_of("bay_wand_tools__wood", bm, oak, grain=0.06, seed=84)], "furn")
+
+    # --- Birdcage (concept 07 / 09) ---
+    bm = bmesh.new()
+    _box(bm, (0, 0, 0.02), (0.32, 0.32, 0.04))
+    _box(bm, (0, 0, 0.55), (0.28, 0.28, 0.04))
+    for i in range(10):
+        ang = i * (math.pi * 2 / 10)
+        _box(bm, (math.cos(ang) * 0.14, math.sin(ang) * 0.14, 0.28), (0.025, 0.025, 0.5))
+    _box(bm, (0, 0, 0.72), (0.06, 0.06, 0.2))
+    cage_wood = mesh_of("bay_wand_cage__wood", bm, oak, grain=0.05, seed=86)
+    bm = bmesh.new()
+    for i in range(8):
+        ang = i * (math.pi * 2 / 8)
+        _box(bm, (math.cos(ang) * 0.13, math.sin(ang) * 0.13, 0.28), (0.012, 0.012, 0.48))
+    cage_iron = mesh_of("bay_wand_cage__iron", bm, iron, grain=0.02, seed=87)
+    keep("bay_wand_cage", [cage_wood, cage_iron], "furn")
+
+    # --- Coat rack + hanging cloak hint ---
+    bm = bmesh.new()
+    _box(bm, (0, 0, 0.9), (0.08, 0.08, 1.8))
+    _box(bm, (0, 0, 0.04), (0.28, 0.28, 0.06))
+    for ang in (0.0, 1.2, 2.4, 3.6, 4.8):
+        _box(bm, (math.cos(ang) * 0.18, math.sin(ang) * 0.18, 1.55), (0.22, 0.05, 0.05))
+    rack = mesh_of("bay_wand_coatrack__wood", bm, oak, grain=0.08, seed=88)
+    bm = bmesh.new()
+    _box(bm, (0.12, 0.05, 1.1), (0.28, 0.12, 0.85))
+    _box(bm, (-0.1, -0.05, 1.25), (0.2, 0.1, 0.55))
+    cloak = mesh_of("bay_wand_coatrack__cloth", bm, linen, grain=0.1, seed=89)
+    keep("bay_wand_coatrack", [rack, cloak], "furn")
+
+    # --- Hanging Edison bulb ---
+    bm = bmesh.new()
+    _box(bm, (0, 0, 0.35), (0.02, 0.02, 0.7))
+    cord = mesh_of("bay_wand_bulb__iron", bm, iron, grain=0.02, seed=90)
+    bm = bmesh.new()
+    geom = bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=7, radius=0.07)
+    for vert in geom["verts"]:
+        vert.co.z *= 1.25
+    bulb = mesh_of("bay_wand_bulb__glass", bm, flame, grain=0)
+    keep("bay_wand_bulb", [cord, bulb], "furn")
+
+    # --- Broom lean ---
+    bm = bmesh.new()
+    _box(bm, (0, 0, 0.7), (0.04, 0.04, 1.35))
+    _box(bm, (0, 0, 0.08), (0.12, 0.28, 0.16))
+    keep("bay_wand_broom", [mesh_of("bay_wand_broom__wood", bm, timber, grain=0.1, seed=91)], "furn")
+
+    # --- Parcel stack ---
+    bm = bmesh.new()
+    _box(bm, (0, 0, 0.12), (0.35, 0.45, 0.24))
+    _box(bm, (0.05, -0.02, 0.32), (0.28, 0.35, 0.18))
+    keep("bay_wand_parcel", [mesh_of("bay_wand_parcel__wood", bm, box_tan, grain=0.06, seed=92)], "furn")
+
+    # Silence unused box tone mats (referenced via shelf faces + parcel)
+    _ = (box_olive, box_black)
 
     print("wand shop props built")

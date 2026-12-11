@@ -438,15 +438,19 @@ export function ValleyMesh() {
           'bay_inn__soot': '#24160f',
           'bay_inn__teal': '#3e5c66',
           'bay_ollivanders__plaster': '#f0e6d4',
-          'bay_ollivanders__timber': '#3a2412',
-          'bay_ollivanders__paint': '#1a356e',
+          'bay_ollivanders__timber': '#2a160c',
+          'bay_ollivanders__paint': '#2a1a10',
+          'bay_ollivanders__gold': '#d4a84a',
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
-          'bay_ollivanders__bloom': '#c45a5a',
-          'bay_wand_counter__paint': '#1a356e',
-          'bay_wand_shelf__label': '#6a5238',
+          'bay_ollivanders__bloom': '#8a6ab0',
+          'bay_wand_counter__paint': '#1a2038',
+          'bay_wand_shelf__label': '#c4a574',
+          'bay_wand_shelf__boxes': '#8a3228',
           'bay_wand_box__label': '#6a5238',
           'bay_wand_pot__leaf': '#3a7a32',
+          'bay_wand_coatrack__cloth': '#2a3a6a',
+          'bay_wand_bulb__glass': '#ffc878',
           'bay_pippin__plaster': '#efe4d0',
           'bay_pippin__timber': '#3a2412',
           'bay_pippin__paint': '#2f5a38',
@@ -472,6 +476,10 @@ export function ValleyMesh() {
           'bay_wand_box__wood',
           'bay_wand_rack__wood',
           'bay_wand_tools__wood',
+          'bay_wand_cage__wood',
+          'bay_wand_coatrack__wood',
+          'bay_wand_broom__wood',
+          'bay_wand_parcel__wood',
         ])
         if (stoneNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
@@ -533,6 +541,7 @@ export function ValleyMesh() {
           !part.node.startsWith('bay_inn__') &&
           !part.node.startsWith('bay_ollivanders__') &&
           !part.node.startsWith('bay_pippin__') &&
+          !part.node.startsWith('bay_wand_') &&
           (/__(wood|top|panel)$/.test(part.node) ||
             part.node === 'table' ||
             part.node === 'chair' ||

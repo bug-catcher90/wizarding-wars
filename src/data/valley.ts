@@ -1585,6 +1585,8 @@ function house(
     // The inn well is the north-west corner. A second dogleg in that shaft reaches the attic.
     // The taproom well runs to the south wall on both upper floors. The doglegs stay in the north-west shaft.
     const innWell: Hole = { cx: 13.3, cz: 16.2, hw: 1.7, hd: 3.8 }
+    // Ollivanders mezzanine well over customer/counter (concept 07) — east of x≈−3.55.
+    const ollivandersGallery: Hole = { cx: -1.95, cz: 12.2, hw: 1.55, hd: 1.65 }
     const holes: Hole[] =
       id === 'inn'
         ? [
@@ -1593,7 +1595,9 @@ function house(
             { cx: 9.9, cz: 10.9, hw: 1.6, hd: 0.45 },
             innWell,
           ]
-        : stairs.map((stair) => dogleg(stair, y, id))
+        : id === 'ollivanders'
+          ? [...stairs.map((stair) => dogleg(stair, y, id)), ollivandersGallery]
+          : stairs.map((stair) => dogleg(stair, y, id))
     // Floor tiles + climb solids on every storey. Meshed shells also draw wood boards;
     // kit tiles stay so stairs/loft match collision (VERNACULAR consistency).
     layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
@@ -2315,55 +2319,64 @@ function furnishOllivanders(b: Building) {
   const up = y + b.storey
   const west = b.x0 + THICK
   const east = b.x1 - THICK
-  // Customer bay (east) — lean. Door lane z 10.9–11.5 empty E→W.
-  // Counter faces east toward the street door (yaw −π/2 → customer on +X).
-  prop('bay_wand_counter', -3.15, y, 13.45, -Math.PI / 2, true)
-  prop('bay_chair', -2.05, y, 13.2, Math.PI / 2, false)
-  // Wand wall BEHIND the counter (west), south of door lane only — stuffed boxes.
-  wandShelfRun(y, 'z', -3.9, 14.05, 3.4, -Math.PI / 2)
-  wandShelfRun(y, 'z', west + 0.22, 14.15, 3.2, Math.PI / 2)
-  prop('bay_wand_rack', -3.9, y, 12.55, -Math.PI / 2, true)
-  prop('bay_wand_ladder', -4.2, y, 13.55, -Math.PI / 2 + 0.08, false)
+  const south = b.z1 - THICK
+  // Concept 07/08/09 — tiny customer bay; door lane z 10.9–11.5 empty E→W.
+  // Counter faces east (yaw −π/2). Shelves behind counter + wrap south/west.
+  prop('bay_wand_counter', -3.05, y, 13.5, -Math.PI / 2, true)
+  prop('bay_chair', -1.95, y, 13.15, Math.PI / 2, false)
+  prop('bay_wand_lamp', -3.05, y + 1.08, 13.35, 0.2, false)
+  prop('bay_ledger_open', -3.15, y + 1.08, 13.65, 0.15, false)
+  // Dense wand walls behind counter (south of door lane) + west wall + south wall.
+  wandShelfRun(y, 'z', -3.95, 14.15, 3.45, -Math.PI / 2)
+  wandShelfRun(y, 'z', west + 0.22, 14.2, 3.3, Math.PI / 2)
+  wandShelfRun(y, 'x', -5.4, south - 0.22, 3.2, Math.PI)
+  prop('bay_wand_rack', -3.95, y, 12.55, -Math.PI / 2, true)
+  prop('bay_wand_ladder', -4.25, y, 13.7, -Math.PI / 2 + 0.08, false)
   for (const [bx, bz, yaw] of [
-    [-3.6, 14.55, 0.2],
-    [-3.55, 14.75, -0.4],
-    [-3.65, 13.15, 0.5],
-    [-5.25, 13.35, -0.2],
-    [-5.4, 13.55, 0.3],
-    [-5.15, 15.05, -0.5],
-    [-4.05, 15.2, 0.15],
-    [-6.55, 13.4, -0.35],
+    [-3.65, 14.6, 0.2],
+    [-3.55, 14.85, -0.4],
+    [-3.7, 13.2, 0.5],
+    [-5.3, 13.4, -0.2],
+    [-5.45, 13.65, 0.3],
+    [-5.2, 15.1, -0.5],
+    [-4.1, 15.25, 0.15],
+    [-6.5, 13.5, -0.35],
+    [-6.35, 14.9, 0.4],
+    [-4.6, 15.4, -0.2],
   ] as const) {
     prop('bay_wand_box', bx, y + 0.02, bz, yaw, false)
   }
-  // Keeper office (west / south-west) — desk, tools; SW stair apron clear.
-  table(-5.55, y, 14.85, 1.15, 0.6)
-  prop('bay_chair', -5.55, y, 15.5, 0, false)
-  prop('bay_wand_lamp', -5.35, y + 0.72, 14.8, 0.25, false)
-  prop('bay_ledger_open', -5.65, y + 0.72, 14.75, 0.1, false)
-  prop('bay_wand_tools', -5.3, y + 0.72, 15.0, -0.35, false)
-  prop('bay_key', -5.2, y + 0.74, 14.9, 0.4, false)
+  // Dress — coat rack, cage, bulb (concept 07/09); keep door lane clear.
+  prop('bay_wand_coatrack', -1.55, y, 12.55, 0.4, false)
+  hang('bay_wand_cage', -1.7, y + 2.85, 12.7, 0.2)
+  hang('bay_wand_bulb', -2.6, y + 3.05, 12.9, 0)
+  hang('bay_wand_pot', -5.0, y + 2.95, 13.8, 0.15)
+  // Office strip west — desk tucked south; SW stairs behind counter.
+  table(-5.55, y, 14.95, 1.1, 0.55)
+  prop('bay_chair', -5.55, y, 15.55, 0, false)
+  prop('bay_wand_tools', -5.3, y + 0.72, 15.05, -0.35, false)
+  prop('bay_key', -5.2, y + 0.74, 14.95, 0.4, false)
   kitProp('crate', -6.15, y, 15.55, 0.4, true)
   kitProp('barrel', -4.75, y, 15.75, -0.3, true)
-  hang('bay_wand_pot', -5.0, y + 2.9, 13.7, 0.15)
-  glow(-5.5, y + 2.3, 14.0, { color: '#ffc48a', intensity: 4.8, distance: 8 })
-  glow(-3.2, y + 1.55, 13.5, { color: '#ffb060', intensity: 3.0, distance: 5 })
-  glow(-5.35, y + 1.15, 14.8, { color: '#ffd090', intensity: 2.2, distance: 3.5 })
-  glow(east - 0.7, y + 2.05, 11.2, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
-  // Loft = whole-floor bedroom (stair arrives SW). Keep door-lane z clear upstairs too.
-  bed(-3.2, up, 14.9)
-  table(-5.4, up, 13.6, 1.15, 0.6)
-  prop('bay_chair', -5.4, up, 12.95, Math.PI, false)
-  prop('bay_wand_lamp', -5.2, up + 0.72, 13.55, 0.1, false)
-  wandShelfRun(up, 'z', west + 0.22, 14.2, 3.0, Math.PI / 2)
-  kitProp('crate', -2.2, up, 13.0, 0.3, true)
-  hang('bay_wand_pot', -4.2, up + 2.8, 13.2, 0.35)
-  glow(-3.5, up + 1.7, 13.8, { color: '#ffc48a', intensity: 3.4, distance: 7 })
-  // Curb dress — clear of door swing.
-  kitProp('barrel', 0.85, groundY(0.85, 10.35), 10.35, 0.3, true)
-  kitProp('crate', 1.05, groundY(1.05, 12.55), 12.55, -0.4, true)
-  prop('bay_sign', 0.55, y + 2.85, 11.2, Math.PI / 2, false)
-  prop('bay_bracket', 0.35, y + 3.15, 11.2, Math.PI / 2, false)
+  glow(-5.4, y + 2.35, 14.1, { color: '#ffc48a', intensity: 5.2, distance: 8 })
+  glow(-3.05, y + 1.55, 13.5, { color: '#ffb060', intensity: 3.4, distance: 5 })
+  glow(-2.6, y + 2.7, 12.9, { color: '#ffd090', intensity: 2.6, distance: 4 })
+  glow(east - 0.55, y + 1.9, 12.9, { color: '#ffc070', intensity: 3.2, distance: 5 })
+  glow(east - 0.55, y + 1.9, 13.8, { color: '#ffc070', intensity: 3.0, distance: 5 })
+  // Mezzanine / loft bedroom west of gallery well; shelves continue up.
+  bed(-5.2, up, 14.9)
+  table(-5.5, up, 13.5, 1.1, 0.55)
+  prop('bay_chair', -5.5, up, 12.9, Math.PI, false)
+  prop('bay_wand_lamp', -5.3, up + 0.72, 13.45, 0.1, false)
+  wandShelfRun(up, 'z', west + 0.22, 14.25, 3.0, Math.PI / 2)
+  wandShelfRun(up, 'z', -3.85, 14.4, 2.3, -Math.PI / 2)
+  hang('bay_wand_cage', -4.0, up + 2.6, 13.0, 0.3)
+  hang('bay_wand_pot', -4.4, up + 2.7, 13.3, 0.35)
+  glow(-4.8, up + 1.7, 14.0, { color: '#ffc48a', intensity: 3.6, distance: 7 })
+  // Curb — parcels / broom read with shell; keep swing clear.
+  prop('bay_wand_parcel', 0.75, groundY(0.75, 10.2), 10.2, 0.2, false)
+  prop('bay_wand_broom', 0.55, groundY(0.55, 10.05), 10.05, 0.35, false)
+  kitProp('barrel', 0.95, groundY(0.95, 12.6), 12.6, -0.3, true)
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */
@@ -3731,10 +3744,12 @@ function finishViews() {
     'apo-study': view(-23, 12, -2.7, -0.3, terraced(-23, 12) + 1.6),
     'apo-front': view(-14, 12, 0.9, -0.04),
     street: view(4, 18, -2.15, -0.02),
-    // High Street, facing west into Ollivanders' east navy shopfront.
-    ollivanders: view(3.2, 13.5, -Math.PI / 2, -0.06),
-    // Customer bay looking west at counter; wand wall sits behind it.
-    'ollivanders-inside': view(-1.35, 12.6, -Math.PI / 2, -0.05),
+    // High Street pull-back — full east elevation (stone, door, bow, fascia). Concept 06.
+    ollivanders: view(7.2, 11.5, -Math.PI / 2 + 0.18, 0.02),
+    // Customer bay looking west at carved counter; stuffed shelves behind (concept 07).
+    'ollivanders-inside': view(-1.15, 12.4, -Math.PI / 2, -0.04),
+    // Keeper strip looking east at counter face + shelves behind (concept 08).
+    'ollivanders-counter': view(-4.5, 13.6, Math.PI / 2, -0.04),
     // High Street, facing west into Pippin's east green shopfront.
     pippin: view(3.2, 5.5, -Math.PI / 2, -0.06),
     greenhouse: view(-40, -56, 0.2, -0.08),

@@ -1,15 +1,22 @@
 # Ollivanders — exterior
 
-**Lean twisted Hogsmeade shell** (`tools/bay_ollivanders.py`).
+**Target:** `concept/06-hl-facade-bow.jpg` (stone + bow bay + gold fascia).
 
-- Narrower navy shopfront (two deep bays)
-- Deep jetty + leaning half-timber
-- Tall sagging multi-gable roof
-- **Oriel / semi-round bay windows** on the upper east face
-- Plants, moss, stoop, iron straps
+## Heroes
 
-Judge: `#inspect-ollivanders` · hard-refresh `bay.glb?v=ollivanders-lean1` · vs [VERNACULAR.md](../VERNACULAR.md) + `concept/01` / `05`.
+| Hero | Read |
+| --- | --- |
+| Stone rubble + moss | Weathered Hogsmeade mass |
+| Tall south bow | Two-storey semi-round leaded bay (warm glass) |
+| North shop bay + dormer | Small bay under shingled dormer |
+| Fascia + gold text | “MAKERS OF FINE WANDS” / “OLLIVANDERS” |
+| Door aperture | Clear for hinged leaf; timber jambs + transom only |
+| Curb | Parcels, broom, lantern |
+
+Builder: `tools/bay_ollivanders.py` → `bay_ollivanders`. Cache `?v=ollivanders-hl1`.
 
 ```bash
 blender --background --python tools/bay_kit.py
 ```
+
+Judge: `#inspect-ollivanders` hard-refresh vs concept 06.

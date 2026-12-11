@@ -5,8 +5,8 @@
 | Lot id | `ollivanders` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | Lean twisted shell + oriels (`lean1`) |
-| Interior status | Customer bay → counter → shelves behind → office/stairs → bedroom loft |
+| **Exterior status** | HL stone facade + tall bow (`hl1`) |
+| Interior status | Customer bay → carved counter → stuffed shelves behind → SW stairs / mezzanine |
 | Inspect | `#inspect-ollivanders` · `#inspect-ollivanders-inside` · climb SW stairs |
 
 ## Pack
@@ -26,7 +26,11 @@
 | `01-exterior-music-shop.jpg` | Primary exterior silhouette / shopfront |
 | `02-exterior-layouts.jpg` | Multi-gable vernacular layouts |
 | `05-silhouette-sketches.jpg` | Jetty / roof studies |
-| `03-interior-counter-shelves.jpg` | Counter + shelves |
+| `06-hl-facade-bow.jpg` | **Primary facade** — stone, bow bay, gold fascia |
+| `07-interior-counter-mezzanine.png` | **Primary interior** — carved counter, stuffed shelves, mezzanine |
+| `08-interior-stairs-behind-counter.png` | Stairs behind counter + wand walls |
+| `09-interior-looking-to-door.png` | Keeper view to door; side shelves |
+| `03-interior-counter-shelves.jpg` | Earlier counter ref |
 | `04-interior-isometrics.jpg` | Interior massing |
 
 ## Game hooks
