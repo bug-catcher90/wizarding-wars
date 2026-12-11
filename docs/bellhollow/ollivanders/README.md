@@ -5,7 +5,7 @@
 | Lot id | `ollivanders` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | **Blockout** — next: mid-poly Hero 1 ([NEXT.md](../NEXT.md)) |
+| **Exterior status** | **Hero 1 for review** — mid-poly + PBR maps (`bay_ollivanders.py`) |
 | Interior status | Mapped + placeholder furnish |
 | Inspect | `#inspect-street` |
 

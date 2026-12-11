@@ -10,23 +10,18 @@ We will **not** rip HL meshes. We rebuild original Bellhollow art to that vernac
 
 ## Next step (do this, in order)
 
-### 1. Ollivanders — exterior Hero 1 (street silhouette)
-
-**One building. One hero. Pass at ~4 m / ~12 m before touching Pippin.**
+### 1. Ollivanders — exterior Hero 1 (street silhouette) — **shipped for review**
 
 | | |
 | --- | --- |
-| Target | East High Street read of `ollivanders` vs `concept/01-exterior-music-shop.jpg` + `05-silhouette-sketches.jpg` |
-| Deliverable | Mid-poly east face + pitched roof + rubble base: **bevels / weighted normals**, UVs, **albedo + roughness + OpenGL normal** using village `stone_*` / `slate_*` maps (same path as `bay_inn__stone` / `__slate` in `ValleyMesh.tsx`) |
-| Not allowed | Another `add_box` / `_game_box` pass called “done” |
-| Freeze | Lot AABB, doors E/W @ 11.2, SW stair — [VILLAGE-MAP.md](./VILLAGE-MAP.md) |
-| Judge | `#inspect-street` + `#sandbox` stills before copying the method to Pippin |
-
-Skills: `blender-hardsurface-modeling`, `blender-pbr-materials`, `blender-texture-baking`, `blender-export-pipelines`, `blender-asset-qa`.
+| Code | `tools/bay_ollivanders.py` → `bay_ollivanders` |
+| What landed | Bevelled mid-poly shell, pitched slate volume, rubble + quoins, bowed navy shopfront, jetty timber; stone/slate/plaster/timber maps in `ValleyMesh.tsx` |
+| Cache | `bay.glb?v=ollivanders-hero1` |
+| Judge now | Hard-refresh `:5173` → `#inspect-street` vs `concept/01-exterior-music-shop.jpg` |
 
 ### 2. Ollivanders — remaining exterior heroes
 
-Shopfront glass/valance → jetty timber → chimney/sign (each judged at 4 m).
+Shopfront glass/valance → jetty timber → chimney/sign (each judged at 4 m). Then accept or revise Hero 1.
 
 ### 3. Pippin's — same method
 

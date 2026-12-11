@@ -4,9 +4,9 @@ Lot: `ollivanders` on [VILLAGE-MAP.md](../VILLAGE-MAP.md). Measures: [PLAN.md](.
 
 ## Status
 
-**Still blockout.** `bay_ollivanders` is box-stack massing (`tools/bay_shops.py`). That is **not** a Hogsmeade read — see [NEXT.md](../NEXT.md).
+**Hero 1 in progress / shipped for review.** `tools/bay_ollivanders.py` builds `bay_ollivanders` with bevelled mid-poly parts and village stone/slate/plaster/timber maps in `ValleyMesh`. Judge on `#inspect-street` (hard-refresh `bay.glb?v=ollivanders-hero1`).
 
-**Next:** Exterior Hero 1 — mid-poly east street silhouette + pitched roof + rubble with stone/slate PBR maps; judge at `#inspect-street` before more heroes.
+Still not final acceptance — next heroes: shopfront glass detail, jetty timber, chimney/sign (see [NEXT.md](../NEXT.md)).
 
 ## Target read (from High Street ~12 m)
 
@@ -22,7 +22,7 @@ Reference stills: `concept/01-exterior-music-shop.jpg`, `02-exterior-layouts.jpg
 | | |
 | --- | --- |
 | Mesh id | `bay_ollivanders` |
-| Script | `tools/bay_shops.py` (until split to a dedicated module) |
+| Script | `tools/bay_ollivanders.py` |
 | Ground | Author at Y=0; game lifts by `Building.y` |
 | Centre | Capture before `keep()` → `shopAssembly.ts` `OLLIVANDERS_SHELL` |
 | Facade mode | `facade: 'mesh'` (never `'inn'`) |

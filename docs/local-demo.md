@@ -21,7 +21,8 @@ Open **http://127.0.0.1:5173** (`host: true`, `strictPort` on 5173). Prefer this
 ## What you will see today
 
 - **Inn:** drawn `bay_inn` shell (furthest along).
-- **Ollivanders / Pippin's:** packs + interiors; exteriors are still **box blockout** (far from concept). Next: mid-poly textured hero — [bellhollow/NEXT.md](./bellhollow/NEXT.md).
+- **Ollivanders:** Hero 1 mid-poly + stone/slate maps — hard-refresh `bay.glb?v=ollivanders-hero1`, then `#inspect-street`.
+- **Pippin's:** still blockout until Ollivanders heroes pass — [bellhollow/NEXT.md](./bellhollow/NEXT.md).
 - **Other lots:** Quaternius kit graybox only until they get packs.
 
 ## Match / doors (gameplay)

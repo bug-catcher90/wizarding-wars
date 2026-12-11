@@ -450,7 +450,11 @@ export function ValleyMesh() {
           material.color.set(tint)
           material.needsUpdate = true
         }
-        if (part.node === 'bay_inn__stone' && material.isMeshStandardMaterial) {
+        const stoneNodes = new Set(['bay_inn__stone', 'bay_ollivanders__stone', 'bay_pippin__stone'])
+        const slateNodes = new Set(['bay_inn__slate', 'bay_ollivanders__slate', 'bay_pippin__slate'])
+        const plasterNodes = new Set(['bay_ollivanders__plaster', 'bay_pippin__plaster'])
+        const timberNodes = new Set(['bay_ollivanders__timber', 'bay_pippin__timber', 'bay_ollivanders__wood', 'bay_pippin__wood'])
+        if (stoneNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
           material.map = maps.stone
           material.normalMap = maps.stoneNor
@@ -459,11 +463,25 @@ export function ValleyMesh() {
           material.roughness = 0.92
           material.needsUpdate = true
         }
-        if (part.node === 'bay_inn__slate' && material.isMeshStandardMaterial) {
+        if (slateNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
           material.map = maps.slate
           material.normalMap = maps.slateNor
           material.color.set('#ffffff')
+          material.roughness = 0.8
+          material.needsUpdate = true
+        }
+        if (plasterNodes.has(part.node) && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.map = maps.plaster
+          material.color.set('#f0e6d4')
+          material.roughness = 0.94
+          material.needsUpdate = true
+        }
+        if (timberNodes.has(part.node) && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.map = maps.timber
+          material.color.set('#c48955')
           material.roughness = 0.8
           material.needsUpdate = true
         }
