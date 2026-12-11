@@ -340,11 +340,43 @@ def _gold_letter_row(gold, x, z, y, n, *, height=0.11, depth=0.03, span=1.8, thi
     step = span / n
     for i in range(n):
         lz = z - span / 2 + step * (i + 0.5)
-        # Vary widths slightly so the row doesn't read as a barcode.
         w = thick * (0.85 + (i % 3) * 0.12)
         _gbox(gold, x, lz, y, depth, w, height)
         if i % 4 == 1:
             _gbox(gold, x, lz, y + height * 0.35, depth * 0.8, w * 0.55, height * 0.35)
+
+
+def _gold_word(gold, word, x, z, y, *, char_h=0.16, char_d=0.035, tracking=0.11):
+    """Simple block-letter word facing +X (street). Enough to read OLLIVANDERS / MAKERS."""
+    # Glyph recipes: list of (dx, dy, sx, sy) boxes in char-local space (origin center).
+    glyphs = {
+        "A": [(-0.03, 0, 0.02, 0.16), (0.03, 0, 0.02, 0.16), (0, 0.06, 0.08, 0.025), (0, 0, 0.06, 0.02)],
+        "B": [(-0.03, 0, 0.02, 0.16), (0.02, 0.04, 0.05, 0.05), (0.02, -0.04, 0.055, 0.06), (-0.01, 0.07, 0.06, 0.02), (-0.01, 0, 0.05, 0.02), (-0.01, -0.07, 0.06, 0.02)],
+        "C": [(0, 0.07, 0.08, 0.02), (0, -0.07, 0.08, 0.02), (-0.03, 0, 0.02, 0.14)],
+        "D": [(-0.03, 0, 0.02, 0.16), (0.025, 0, 0.04, 0.12), (-0.01, 0.07, 0.06, 0.02), (-0.01, -0.07, 0.06, 0.02)],
+        "E": [(-0.03, 0, 0.02, 0.16), (0.01, 0.07, 0.07, 0.02), (0.0, 0, 0.055, 0.02), (0.01, -0.07, 0.07, 0.02)],
+        "F": [(-0.03, 0, 0.02, 0.16), (0.01, 0.07, 0.07, 0.02), (0.0, 0.01, 0.055, 0.02)],
+        "I": [(0, 0, 0.03, 0.16)],
+        "K": [(-0.03, 0, 0.02, 0.16), (0.03, 0.04, 0.02, 0.08), (0.03, -0.04, 0.02, 0.08), (0, 0, 0.05, 0.02)],
+        "L": [(-0.03, 0, 0.02, 0.16), (0.01, -0.07, 0.07, 0.02)],
+        "M": [(-0.04, 0, 0.02, 0.16), (0.04, 0, 0.02, 0.16), (0, 0.02, 0.03, 0.1)],
+        "N": [(-0.03, 0, 0.02, 0.16), (0.03, 0, 0.02, 0.16), (0, 0, 0.04, 0.08)],
+        "O": [(0, 0.07, 0.08, 0.02), (0, -0.07, 0.08, 0.02), (-0.035, 0, 0.02, 0.12), (0.035, 0, 0.02, 0.12)],
+        "R": [(-0.03, 0, 0.02, 0.16), (0.02, 0.04, 0.05, 0.06), (-0.01, 0.07, 0.06, 0.02), (-0.01, 0.01, 0.05, 0.02), (0.025, -0.04, 0.02, 0.08)],
+        "S": [(0.01, 0.07, 0.07, 0.02), (-0.01, 0, 0.07, 0.02), (0.01, -0.07, 0.07, 0.02), (-0.03, 0.035, 0.02, 0.05), (0.03, -0.035, 0.02, 0.05)],
+        "V": [(-0.03, 0.03, 0.02, 0.1), (0.03, 0.03, 0.02, 0.1), (0, -0.05, 0.04, 0.06)],
+        "W": [(-0.045, 0, 0.02, 0.16), (0.045, 0, 0.02, 0.16), (-0.015, -0.02, 0.02, 0.1), (0.015, -0.02, 0.02, 0.1)],
+        ".": [(0, -0.06, 0.025, 0.025)],
+        " ": [],
+        "3": [(0, 0.07, 0.07, 0.02), (0.03, 0.02, 0.02, 0.08), (0, 0, 0.06, 0.02), (0.03, -0.04, 0.02, 0.06), (0, -0.07, 0.07, 0.02)],
+        "8": [(0, 0.07, 0.07, 0.02), (0, 0, 0.07, 0.02), (0, -0.07, 0.07, 0.02), (-0.03, 0.035, 0.02, 0.05), (0.03, 0.035, 0.02, 0.05), (-0.03, -0.035, 0.02, 0.05), (0.03, -0.035, 0.02, 0.05)],
+        "2": [(0, 0.07, 0.07, 0.02), (0.03, 0.03, 0.02, 0.06), (0, 0, 0.07, 0.02), (-0.03, -0.035, 0.02, 0.05), (0, -0.07, 0.07, 0.02)],
+    }
+    start = z - (len(word) - 1) * tracking * 0.5
+    for i, ch in enumerate(word.upper()):
+        cz = start + i * tracking
+        for dx, dy, sx, sy in glyphs.get(ch, [(0, 0, 0.04, 0.12)]):
+            _gbox(gold, x, cz + dx, y + dy, char_d, sx, sy * (char_h / 0.16))
 
 
 def _shopfront(timber, glass, iron, wood, slate, leaf, bloom, gold, x1, door_z):
@@ -359,10 +391,10 @@ def _shopfront(timber, glass, iron, wood, slate, leaf, bloom, gold, x1, door_z):
     _gbox(timber, x1 + 0.42, door_z - 0.15, GROUND + 2.72, 0.55, 2.35, 0.32)
     _gbox(timber, x1 + 0.55, bow_z, GROUND + 2.78, 0.7, 2.35, 0.36)
     _gbox(timber, x1 + 0.38, left_z, GROUND + 2.55, 0.45, 1.45, 0.22)
-    # Gold fascia lettering — "MAKERS OF FINE WANDS" / "SINCE 382 B.C." / "OLLIVANDERS"
-    _gold_letter_row(gold, x1 + 0.72, door_z - 0.35, GROUND + 2.82, 18, height=0.1, span=2.0, thick=0.05)
-    _gold_letter_row(gold, x1 + 0.72, door_z - 0.35, GROUND + 2.66, 12, height=0.06, span=1.35, thick=0.04)
-    _gold_letter_row(gold, x1 + 0.92, bow_z, GROUND + 2.86, 11, height=0.14, span=2.05, thick=0.07)
+    # Gold fascia lettering — concept 06
+    _gold_word(gold, "MAKERS OF FINE WANDS", x1 + 0.72, door_z - 0.35, GROUND + 2.82, char_h=0.1, tracking=0.095)
+    _gold_word(gold, "SINCE 382 B.C.", x1 + 0.72, door_z - 0.35, GROUND + 2.64, char_h=0.07, tracking=0.08)
+    _gold_word(gold, "OLLIVANDERS", x1 + 0.92, bow_z, GROUND + 2.86, char_h=0.15, tracking=0.14)
     # Door surround only — aperture empty for hinged leaf
     jamb_d = 0.2
     for side in (-1, 1):
@@ -373,7 +405,7 @@ def _shopfront(timber, glass, iron, wood, slate, leaf, bloom, gold, x1, door_z):
     _gbox(glass, x1 + 0.26, door_z, GROUND + DOOR_H - 0.18, 0.04, 0.62, 0.28)
     _leaded(iron, x1 + 0.28, door_z, GROUND + DOOR_H - 0.32, GROUND + DOOR_H - 0.05, 0.26)
     _gbox(timber, x1 + 0.22, door_z, GROUND + DOOR_H + 0.28, 0.2, DOOR_HALF * 2 + 0.2, 0.12)
-    _gold_letter_row(gold, x1 + 0.34, door_z, GROUND + DOOR_H + 0.28, 9, height=0.05, span=0.9, thick=0.035)
+    _gold_word(gold, "FINE WANDS", x1 + 0.34, door_z, GROUND + DOOR_H + 0.28, char_h=0.06, tracking=0.085)
     # Stoop
     _gbox(wood, x1 + 0.55, door_z, GROUND + 0.08, 0.9, DOOR_HALF * 2 + 0.55, 0.14)
     _gbox(wood, x1 + 0.9, door_z, GROUND + 0.18, 0.5, DOOR_HALF * 2 + 0.25, 0.1)

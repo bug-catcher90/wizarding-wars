@@ -3746,10 +3746,10 @@ function finishViews() {
     street: view(4, 18, -2.15, -0.02),
     // High Street pull-back — full east elevation (stone, door, bow, fascia). Concept 06.
     ollivanders: view(7.2, 11.5, -Math.PI / 2 + 0.18, 0.02),
-    // Customer bay looking west at carved counter; stuffed shelves behind (concept 07).
-    'ollivanders-inside': view(-1.15, 12.4, -Math.PI / 2, -0.04),
-    // Keeper strip looking east at counter face + shelves behind (concept 08).
-    'ollivanders-counter': view(-4.5, 13.6, Math.PI / 2, -0.04),
+    // Customer bay looking into counter + stuffed shelves (concept 07).
+    'ollivanders-inside': view(-1.4, 13.35, -Math.PI / 2, -0.05),
+    // Keeper strip looking east across counter to customer bay (concept 08).
+    'ollivanders-counter': view(-4.35, 14.0, Math.PI / 2 - 0.15, -0.04),
     // High Street, facing west into Pippin's east green shopfront.
     pippin: view(3.2, 5.5, -Math.PI / 2, -0.06),
     greenhouse: view(-40, -56, 0.2, -0.08),

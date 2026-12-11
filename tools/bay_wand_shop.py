@@ -59,24 +59,32 @@ def build_wand_shop_props(oak, timber, iron, brass, linen, glass_mat=None):
             protrude = -0.02 - ((r + c) % 3) * 0.012
             _box(bm, (x, protrude, zy + 0.065 + jitter), (0.1, 0.36, 0.065))
     carcass = mesh_of("bay_wand_shelf__wood", bm, oak, grain=0.08, seed=73)
-    # Colored box fronts as separate part so ValleyMesh can tint density
+    # Label strips
     bm = bmesh.new()
     for r in range(rows):
         for c in range(cols):
-            if (r + c) % 5 == 0:
+            if (r + c) % 3 != 0:
                 continue
             x = -w / 2 + 0.12 + c * ((w - 0.24) / max(1, cols - 1))
             zy = 0.16 + r * ((h - 0.32) / rows) + 0.1
-            _box(bm, (x, -0.05, zy), (0.075, 0.14, 0.008))
+            _box(bm, (x, -0.08, zy), (0.07, 0.12, 0.01))
     labels = mesh_of("bay_wand_shelf__label", bm, label, grain=0.02, seed=74)
-    bm = bmesh.new()
-    for r in range(0, rows, 2):
-        for c in range(0, cols, 2):
-            x = -w / 2 + 0.12 + c * ((w - 0.24) / max(1, cols - 1))
-            zy = 0.16 + r * ((h - 0.32) / rows) + 0.065
-            _box(bm, (x, -0.04, zy), (0.09, 0.32, 0.055))
-    faces = mesh_of("bay_wand_shelf__boxes", bm, box_burgundy, grain=0.04, seed=85)
-    keep("bay_wand_shelf", [carcass, labels, faces], "furn")
+    # Stuffed box faces — separate color parts so the wall reads as inventory
+    tone_mats = (box_burgundy, box_olive, box_tan, box_black)
+    tone_names = ("burgundy", "olive", "tan", "black")
+    tone_parts = []
+    for ti, (mat, name) in enumerate(zip(tone_mats, tone_names)):
+        bm = bmesh.new()
+        for r in range(rows):
+            for c in range(cols):
+                if (r * 3 + c) % 4 != ti:
+                    continue
+                x = -w / 2 + 0.12 + c * ((w - 0.24) / max(1, cols - 1))
+                zy = 0.16 + r * ((h - 0.32) / rows) + 0.065
+                protrude = -0.06 - ((r + c) % 3) * 0.015
+                _box(bm, (x, protrude, zy), (0.095, 0.33, 0.06))
+        tone_parts.append(mesh_of(f"bay_wand_shelf__{name}", bm, mat, grain=0.04, seed=85 + ti))
+    keep("bay_wand_shelf", [carcass, labels, *tone_parts], "furn")
 
     # --- Ornate carved counter (concept 07) — filigree + stars ---
     bm = bmesh.new()
@@ -229,8 +237,5 @@ def build_wand_shop_props(oak, timber, iron, brass, linen, glass_mat=None):
     _box(bm, (0, 0, 0.12), (0.35, 0.45, 0.24))
     _box(bm, (0.05, -0.02, 0.32), (0.28, 0.35, 0.18))
     keep("bay_wand_parcel", [mesh_of("bay_wand_parcel__wood", bm, box_tan, grain=0.06, seed=92)], "furn")
-
-    # Silence unused box tone mats (referenced via shelf faces + parcel)
-    _ = (box_olive, box_black)
 
     print("wand shop props built")
