@@ -1,8 +1,10 @@
 # Bellhollow inn
 
+Shared High Street process: [`../BUILDING-PIPELINE.md`](../BUILDING-PIPELINE.md). Sister packs: [`../ollivanders/`](../ollivanders/), [`../pippin/`](../pippin/).
+
 The playable inn is the public room, the kitchen, two private chambers, and the east-yard privy. `as-built.md` is the plan in world metres, including where the build differs from the sheets. The saved west-door pose is unchanged: player (14.4, 13.15), feet y 2.37, yaw −π/2, pitch −0.04, FOV 45, exposure 1.05, medium, 1280×720.
 
-The playable shell is one mesh, `bay_inn`, exported from `tools/sources/bellhollow-inn.blend`. Neutral stills and the matching game frames are in `foundation/`. `as-built.md` lists the remaining defects.
+The playable shell is one mesh, `bay_inn`, exported from `tools/sources/bellhollow-inn.blend`. Neutral stills and the matching game frames are in `foundation/`. `as-built.md` lists the remaining defects. Concept stills for agents: `concept/` and `inn-art-*.jpg`.
 
 The art finish is judged in that same shoulder camera. `compare-bar.jpg`, `compare-cabinet.jpg`, and `compare-frontage.jpg` put references 07, 05, and 02 beside the gameplay frame at the same height. The bar is a stocked oak dresser over a panelled counter. The street frame shows the guest-floor gable, the porch, and the bell board from down the market.
 

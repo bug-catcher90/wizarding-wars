@@ -2328,6 +2328,7 @@ function furnishApothecary(b: Building) {
   const north = b.z0 + THICK
   const south = b.z1 - THICK
   // Clear E–W lane through both doors at z≈3.5; SW stairs own the south-west corner.
+  // Footprint x −8..0, z 2..9.8 (west High Street terrace, south of Ollivanders).
   prop('bay_bar', -3.0, y, 6.6, 0, true)
   prop('bay_chair', -3.0, y, 5.8, Math.PI, false)
   shelf(-3.5, y, south - 0.35, 2.0, 0.35, 6)
