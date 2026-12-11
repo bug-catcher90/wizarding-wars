@@ -21,7 +21,7 @@ Open **http://127.0.0.1:5173** (`host: true`, `strictPort` on 5173). Prefer this
 ## What you will see today
 
 - **Inn:** drawn `bay_inn` shell (furthest along).
-- **Ollivanders / Pippin's:** packs + interiors exist; exteriors are **provisional massing** (still read as blocks from the street). They are **not accepted** — next design pass replaces them using each pack’s `EXTERIOR.md` + `concept/`.
+- **Ollivanders / Pippin's:** packs + interiors; **exterior v1** vernacular shells (pitched roofs, rubble, painted shopfronts, jetty). Hard-refresh `:5173` (`bay.glb?v=highstreet3`). Polish heroes against `#inspect-street` / `#inspect-apothecary`.
 - **Other lots:** Quaternius kit graybox only until they get packs.
 
 ## Match / doors (gameplay)

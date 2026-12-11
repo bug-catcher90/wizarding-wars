@@ -16,8 +16,8 @@ War, sandbox, duel, and the menu backdrop load this valley. North is **−Z**. P
 | Building | Pack | Status |
 | --- | --- | --- |
 | Inn (Three Broomsticks) | [bellhollow/inn/](./bellhollow/inn/) | Drawn shell furthest along |
-| Wand shop (Ollivanders) | [bellhollow/ollivanders/](./bellhollow/ollivanders/) | Pack ready; exterior **not accepted** (provisional massing) |
-| Potions shop (Pippin's) | [bellhollow/pippin/](./bellhollow/pippin/) | Pack ready; exterior **not accepted** (provisional massing) |
+| Wand shop (Ollivanders) | [bellhollow/ollivanders/](./bellhollow/ollivanders/) | Pack + exterior **v1** vernacular shell |
+| Potions shop (Pippin's) | [bellhollow/pippin/](./bellhollow/pippin/) | Pack + exterior **v1** vernacular shell |
 
 Each pack has: `README`, `PLAN`, `concept/`, `EXTERIOR`, `INTERIOR`, `STUDIO`.
 

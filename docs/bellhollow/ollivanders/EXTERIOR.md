@@ -4,7 +4,7 @@ Lot: `ollivanders` on [VILLAGE-MAP.md](../VILLAGE-MAP.md). Measures: [PLAN.md](.
 
 ## Status
 
-**Not accepted.** Current `bay_ollivanders` is provisional stacked-mass geometry for footprint checks. Replace it with a real vernacular exterior before calling the wand shop done.
+**Exterior v1 shipped** — pitched slate, rubble ground course, navy bowed shopfront, jetty + half-timber, street gable, crooked chimney (`bay_ollivanders` via `tools/bay_shops.py`). Still judge against the street read and concept stills; iterate heroes before calling final acceptance.
 
 ## Target read (from High Street ~12 m)
 

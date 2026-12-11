@@ -5,7 +5,7 @@
 | Lot id | `apothecary` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | **Not accepted** — provisional massing only |
+| **Exterior status** | **v1 shipped** — vernacular shell; hero polish ongoing |
 | Interior status | Mapped + placeholder furnish |
 | Inspect | `#inspect-apothecary` |
 

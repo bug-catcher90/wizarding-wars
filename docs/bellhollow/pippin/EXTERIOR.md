@@ -4,7 +4,7 @@ Lot: `apothecary` on [VILLAGE-MAP.md](../VILLAGE-MAP.md). Measures: [PLAN.md](./
 
 ## Status
 
-**Not accepted.** Current `bay_pippin` is provisional stacked-mass geometry. Replace it with a real apothecary vernacular exterior before acceptance.
+**Exterior v1 shipped** — pitched slate, rubble ground course, apothecary-green shopfront with planters, jetty + half-timber, street gable, crooked chimney (`bay_pippin` via `tools/bay_shops.py`). Still judge against the street read and concept stills; iterate heroes before final acceptance.
 
 ## Target read (from High Street ~12 m)
 
