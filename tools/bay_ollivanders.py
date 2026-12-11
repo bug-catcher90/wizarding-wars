@@ -288,16 +288,16 @@ def _tall_bow(timber, glass, iron, wood, slate, x_face, z_mid, y0, y1, *, depth=
     mid_rail = LOFT
     cy = (y0 + y1) / 2
     height = y1 - y0
-    for ang in (-0.95, -0.55, -0.18, 0.18, 0.55, 0.95):
-        fx = x_face + depth * (0.42 + 0.58 * math.cos(ang * 0.9))
+    # More facets + stronger radial push so the bay reads bowed, not a flat curtain wall.
+    for ang in (-1.05, -0.75, -0.45, -0.15, 0.15, 0.45, 0.75, 1.05):
+        fx = x_face + depth * (0.28 + 0.72 * math.cos(ang * 0.85))
         fz = z_mid + half * math.sin(ang)
-        _gbox(timber, fx, fz, cy, 0.12, 0.22, height - 0.12)
-        # Stacked panes — ground + upper
+        _gbox(timber, fx, fz, cy, 0.11, 0.2, height - 0.1)
         for band_y0, band_y1 in ((y0 + 0.18, mid_rail - 0.08), (mid_rail + 0.1, y1 - 0.18)):
             bcy = (band_y0 + band_y1) / 2
             bh = band_y1 - band_y0
-            _gbox(glass, fx + 0.06, fz, bcy, 0.04, 0.16, bh - 0.06)
-            _leaded(iron, fx + 0.08, fz, band_y0 + 0.06, band_y1 - 0.06, 0.07)
+            _gbox(glass, fx + 0.055, fz, bcy, 0.045, 0.14, bh - 0.05)
+            _leaded(iron, fx + 0.075, fz, band_y0 + 0.05, band_y1 - 0.05, 0.06)
     # Sill, mid belt, head plate
     _gbox(timber, x_face + depth * 0.45, z_mid, y0 + 0.08, depth * 0.95, half * 2.2, 0.14)
     _gbox(timber, x_face + depth * 0.5, z_mid, mid_rail, depth * 0.9, half * 2.15, 0.16)
