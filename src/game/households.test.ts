@@ -14,6 +14,7 @@ import {
   riverDist,
   valleyHeightAt,
 } from '../data/valley.ts'
+import { VILLAGE_LOTS } from '../data/villageLayout.ts'
 import { GameEngine } from './engine.ts'
 
 function sandbox() {
@@ -104,6 +105,25 @@ test('Honeydukes sits on the northeast square road', () => {
   const sweets = BUILDINGS.find((item) => item.id === 'honeydukes')!
   assert.ok(sweets.x0 > 25 && sweets.z1 < -10)
   assert.ok(BUILDINGS.some((item) => item.id === 'steepley'))
+})
+
+test('crowded inn-side shops rise two and three storeys', () => {
+  const floorsOf = (id: string) => BUILDINGS.find((item) => item.id === id)!.floors
+  assert.equal(floorsOf('zonkos'), 3)
+  assert.equal(floorsOf('gladrags'), 3)
+  assert.equal(floorsOf('ollivanders'), 2)
+  assert.equal(floorsOf('apothecary'), 2)
+  assert.equal(floorsOf('post'), 2)
+  assert.equal(floorsOf('quill'), 2)
+})
+
+test('the NE overlook cottage hides on the north-bank hill with a west window on the square', () => {
+  const hide = BUILDINGS.find((item) => item.id === 'ne-overlook')!
+  assert.ok(hide.x0 > 80 && hide.z1 < -40, 'should sit on the NE shelf north of the river')
+  assert.ok(riverDist((hide.x0 + hide.x1) / 2, (hide.z0 + hide.z1) / 2) > 18, 'should stay off the wash')
+  assert.ok(hide.y > BUILDINGS.find((item) => item.id === 'honeydukes')!.y + 8, 'should sit above the plaza terrace')
+  const lot = VILLAGE_LOTS.find((item) => item.id === 'ne-overlook')!
+  assert.ok(lot.windows?.w && lot.windows.w.length >= 2, 'west windows should face the square')
 })
 
 test('plaza landmarks and village roads sit on dry ground', () => {

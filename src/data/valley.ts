@@ -1500,11 +1500,14 @@ function angledShell(
     })
   }
 
-  // Floor pad + pitched box roof aligned to the twist.
+  // Floor pads on every storey + pitched box roof aligned to the twist.
   const floorW = Math.max(1.5, (x1 - x0) * 0.7)
   const floorD = Math.max(1.5, (z1 - z0) * 0.7)
-  layFloor(cx - floorW / 2, cz - floorD / 2, cx + floorW / 2, cz + floorD / 2, y + 0.12, [])
-  solid(cx, cz, floorW, floorD, y, y + 0.12, { climb: true, inset: 0.02 })
+  for (let fl = 0; fl < floors; fl++) {
+    const fy = y + fl * STOREY + 0.12
+    layFloor(cx - floorW / 2, cz - floorD / 2, cx + floorW / 2, cz + floorD / 2, fy, [])
+    solid(cx, cz, floorW, floorD, fy - 0.12, fy, { climb: true, inset: 0.02 })
+  }
   const roofMat = roofK === 'slate' ? 'slate' : roofK === 'stone' ? 'stone' : 'clay'
   const roofY = y + wallH + 0.35
   box(roofMat, cx, roofY, cz, (x1 - x0) * 1.08, 0.55, (z1 - z0) * 1.08, { ry: yaw })
@@ -2427,7 +2430,7 @@ function buildPavement() {
 function plantForests() {
   for (const stand of VILLAGE_FORESTS) {
     let planted = 0
-    for (let i = 0; i < stand.count * 5 && planted < stand.count; i++) {
+    for (let i = 0; i < stand.count * 6 && planted < stand.count; i++) {
       const ang = rnd(stand.x * 3 + stand.z + i) * Math.PI * 2
       const rad = Math.sqrt(rnd(stand.z * 5 + i + 2)) * stand.r
       const x = stand.x + Math.cos(ang) * rad
@@ -2439,18 +2442,45 @@ function plantForests() {
       tree(x, z, 0.95 + rnd(i + 9) * 0.7)
       planted++
     }
-    // Tall grass and flowers under the canopy.
+    // Tall grass, flowers, shrubs, and low canopy under the trees.
     let tufts = 0
-    for (let i = 0; i < stand.count * 8 && tufts < stand.count * 3; i++) {
+    for (let i = 0; i < stand.count * 12 && tufts < stand.count * 5; i++) {
       const ang = rnd(stand.x * 7 + i + 3) * Math.PI * 2
       const rad = Math.sqrt(rnd(stand.z * 9 + i)) * stand.r * 0.95
       const x = stand.x + Math.cos(ang) * rad
       const z = stand.z + Math.sin(ang) * rad
       if (riverDist(x, z) < 6 || pathDist(x, z) < 2.8) continue
-      if (BUILDINGS.some((b) => rectDist(x, z, b) < 2)) continue
+      if (BUILDINGS.some((b) => rectDist(x, z, b) < 1.6)) continue
       sprout('grass', x, z, 0.85 + rnd(i + 2) * 0.9, rnd(i + 4) * 6)
       if (i % 3 === 0) sprout('flower', x + 0.2, z + 0.15, 0.7 + rnd(i) * 0.5, i)
+      if (i % 4 === 0) sprout('shrub', x - 0.15, z + 0.2, 0.75 + rnd(i + 6) * 0.55, rnd(i + 8) * 6)
       tufts++
+    }
+    const bushSize = KIT.canopy?.size
+    if (bushSize) {
+      let bushes = 0
+      for (let i = 0; i < stand.count * 4 && bushes < Math.floor(stand.count * 0.55); i++) {
+        const ang = rnd(stand.x * 11 + i + 5) * Math.PI * 2
+        const rad = Math.sqrt(rnd(stand.z * 13 + i + 1)) * stand.r * 0.9
+        const x = stand.x + Math.cos(ang) * rad
+        const z = stand.z + Math.sin(ang) * rad
+        if (riverDist(x, z) < 6.5 || pathDist(x, z) < 3.0) continue
+        if (BUILDINGS.some((b) => rectDist(x, z, b) < 1.8)) continue
+        const s = 0.38 + rnd(i + 19) * 0.42
+        const y = groundY(x, z)
+        place(
+          'canopy',
+          x,
+          y + bushSize[1] * s * 0.42,
+          z,
+          bushSize[0] * s,
+          bushSize[1] * s * 0.85,
+          bushSize[2] * s,
+          { ry: rnd(x + z) * 6 },
+          'none',
+        )
+        bushes++
+      }
     }
   }
 }
@@ -2795,11 +2825,13 @@ function buildDressing() {
   const bushSize = KIT.canopy?.size
   if (bushSize) {
     let bushes = 0
-    for (let i = 0; i < 180 && bushes < 48; i++) {
+    for (let i = 0; i < 320 && bushes < 96; i++) {
       const x = -112 + rnd(i + 91) * 210
       const z = -112 + rnd(i + 133) * 210
       if (Math.abs(x) < 16 && z > 4 && z < 48) continue
       if (avoid(x, z)) continue
+      const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r * 1.05)
+      if (!onForest && Math.max(Math.abs(x), Math.abs(z)) < 70 && i % 3 !== 0) continue
       const s = 0.42 + rnd(i + 17) * 0.38
       const y = groundY(x, z)
       place('canopy', x, y + bushSize[1] * s * 0.42, z, bushSize[0] * s, bushSize[1] * s * 0.85, bushSize[2] * s, { ry: rnd(x + z) * 6 }, 'none')
@@ -2819,11 +2851,13 @@ function buildDressing() {
     }
   }
   let tufts = 0
-  for (let i = 0; i < 420 && tufts < 72; i++) {
+  for (let i = 0; i < 720 && tufts < 140; i++) {
     const x = -112 + rnd(i + 5) * 220
     const z = -112 + rnd(i + 23) * 220
     if (avoid(x, z)) continue
     if (Math.abs(x) < 9 && z > 2 && z < 52) continue
+    const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r)
+    if (!onForest && i % 2 === 0 && Math.max(Math.abs(x), Math.abs(z)) < 65) continue
     sprout('grass', x, z, 0.65 + rnd(i + 2) * 0.7, rnd(i + 4) * 6)
     if (i % 4 === 0) sprout('flower', x + 0.22, z + 0.16, 0.55 + rnd(i + 8) * 0.7, i * 0.3)
     tufts++
@@ -2865,11 +2899,13 @@ function buildDressing() {
     }
   }
   let shrubs = 0
-  for (let i = 0; i < 240 && shrubs < 36; i++) {
+  for (let i = 0; i < 420 && shrubs < 88; i++) {
     const x = -110 + rnd(i + 61) * 216
     const z = -110 + rnd(i + 88) * 216
     if (avoid(x, z)) continue
     if (Math.abs(x) < 12 && z > 4 && z < 48) continue
+    const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r * 1.1)
+    if (!onForest && i % 3 !== 0) continue
     sprout('shrub', x, z, 0.7 + rnd(i + 9) * 0.55, rnd(i + 11) * 6)
     shrubs++
   }
@@ -3233,6 +3269,7 @@ function finishViews() {
     square: view(34, -8, Math.PI, -0.08),
     'magic-neep': view(-45, -56, 0.2, -0.06),
     honeydukes: view(40, -11.5, Math.PI / 2, -0.06),
+    'ne-overlook': view(89.5, -49.5, -2.4, -0.12),
   })
   PROBES.stone.y = inn.y + 1.5
   PROBES.glass.y = groundY(PROBES.glass.x, PROBES.glass.z) + 1.5
