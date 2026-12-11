@@ -7,7 +7,7 @@ Style: [VERNACULAR.md](./VERNACULAR.md). Pack: [ollivanders/](./ollivanders/).
 | Step | Status |
 | --- | --- |
 | Style bible | VERNACULAR.md |
-| Exterior shell mid-poly + navy shopfront + leaded + plants + wonky roof | **In** (`bay_ollivanders`, `?v=ollivanders-final1`) |
+| Exterior shell mid-poly + navy shopfront + leaded + plants + wonky roof | **In** (`bay_ollivanders`, `?v=ollivanders-final2`) |
 | Door aperture clear | **In** |
 | Visible stairs + loft floors | **In** |
 | Authored wand shelves (`bay_wand_shelf`) | **In** |

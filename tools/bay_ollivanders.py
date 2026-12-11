@@ -305,6 +305,14 @@ def _shopfront(paint, timber, glass, iron, wood, leaf, bloom, x1, door_z):
     # Hanging baskets flanking the door (clear of swing)
     _hanging_basket(iron, leaf, bloom, x1 + 0.95, door_z - 1.45, GROUND + 2.15)
     _hanging_basket(iron, leaf, bloom, x1 + 1.05, door_z + 1.5, GROUND + 2.2)
+    # Stone stoop + iron strap hints on the jambs (leaf is kit; straps read at street distance)
+    _gbox(wood, x1 + 0.55, door_z, GROUND + 0.08, 0.9, DOOR_HALF * 2 + 0.5, 0.16)
+    _gbox(wood, x1 + 0.95, door_z, GROUND + 0.2, 0.55, DOOR_HALF * 2 + 0.2, 0.12)
+    for side in (-1, 1):
+        jz = door_z + side * (DOOR_HALF + 0.1)
+        for hy in (GROUND + 0.55, GROUND + 1.15, GROUND + 1.75):
+            _gbox(iron, x1 + 0.22, jz, hy, 0.08, 0.12, 0.04)
+            _gbox(iron, x1 + 0.28, jz, hy, 0.14, 0.04, 0.03)
 
 
 def _midpoly(obj, width=0.014):
