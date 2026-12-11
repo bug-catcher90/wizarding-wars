@@ -485,9 +485,14 @@ export const VILLAGE_FORD = { x: -70, z: 16, r: 8 }
  * No dead runs to the lake; west bridge ties into High Street.
  */
 export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
-  // South gate notice → inn (stops at the berm, does not run to the lake)
+  // South gate notice → Tomes west door → inn (no dead-end spur)
   [
     [12, 58],
+    [12, 54],
+    [17.5, 53],
+  ],
+  [
+    [12, 54],
     [12, 48],
     [8, 36],
     [6, 24],
@@ -605,13 +610,6 @@ export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
     [4, -14],
     [2, -18],
     [-2, -24],
-  ],
-  // South gate cottage lane onto the south spine
-  [
-    [6, 36],
-    [2, 40],
-    [4, 48],
-    [10, 54],
   ],
   // West lane behind Pippin's toward the west cottage
   [

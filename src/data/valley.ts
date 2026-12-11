@@ -578,11 +578,11 @@ export function terrainSurfaceY(x: number, z: number) {
     const wet = 1 - smooth(VILLAGE_LAKE.r - 1.2, VILLAGE_LAKE.r + 4.5, dl)
     y = lakeFloor * wet + y * (1 - wet)
   }
-  // Carve road / alley beds under the cobble so brown terrain never sits on top of pavement.
+  // Slight road bed settle — splat paving is the only road surface (no raised slab layer).
   const road = roadDist(x, z)
-  if (road < 4.8) y -= (1 - smooth(0.35, 4.8, road)) * 0.5
+  if (road < 4.8) y -= (1 - smooth(0.5, 4.8, road)) * 0.12
   const alley = alleyDist(x, z)
-  if (alley < 2.8) y -= (1 - smooth(0.35, 2.8, alley)) * 0.32
+  if (alley < 2.8) y -= (1 - smooth(0.5, 2.8, alley)) * 0.08
   // Door / wall apron AFTER road carve — shell floors and lintels stay above grade.
   let nearestShell: { b: Building; dist: number } | null = null
   for (const b of BUILDINGS) {
@@ -1590,22 +1590,25 @@ function house(
   return b
 }
 
-/** Stone plinth under a shell so grade dips never flash a white floor edge. */
+/** Dirt/stone plinth under a shell so grade dips never flash a white floor edge. */
 function buryFootprint(b: Building) {
-  const depth = 1.8
+  const depth = 2.2
   const cx = (b.x0 + b.x1) / 2
   const cz = (b.z0 + b.z1) / 2
   const w = b.x1 - b.x0
   const d = b.z1 - b.z0
-  // Visual fill under the pad (no collision — doors and stoops stay clear).
-  box('stone', cx, b.y - depth / 2, cz, w + 0.55, depth, d + 0.55)
-  // Outer visual skirt — closes the white lip without blocking walks.
-  const t = 0.62
-  const skirtY = b.y - 0.55
-  box('stone', cx, skirtY, b.z0 - t * 0.45, w + t * 1.4, 1.15, t)
-  box('stone', cx, skirtY, b.z1 + t * 0.45, w + t * 1.4, 1.15, t)
-  box('stone', b.x0 - t * 0.45, skirtY, cz, t, 1.15, d + t * 0.4)
-  box('stone', b.x1 + t * 0.45, skirtY, cz, t, 1.15, d + t * 0.4)
+  // Direct drawn boxes — kitFor('stone') would swap large pads for cliff meshes (white lips).
+  const slab = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    PROPS.push({ k: 'dirt', x, y, z, sx, sy, sz, draw: true })
+  }
+  slab(cx, b.y - depth / 2, cz, w + 0.9, depth, d + 0.9)
+  const t = 0.85
+  const skirtY = b.y - 0.35
+  const skirtH = 1.35
+  slab(cx, skirtY, b.z0 - t * 0.5, w + t * 1.6, skirtH, t)
+  slab(cx, skirtY, b.z1 + t * 0.5, w + t * 1.6, skirtH, t)
+  slab(b.x0 - t * 0.5, skirtY, cz, t, skirtH, d + t * 0.6)
+  slab(b.x1 + t * 0.5, skirtY, cz, t, skirtH, d + t * 0.6)
 }
 
 function chimney(b: Building, x: number, z: number) {
@@ -2200,14 +2203,6 @@ function buildBridges() {
       // Force a drawn stone block (kitFor would otherwise swap tall piers for rock props).
       PROPS.push({ k: 'stone', x: end.x, y: gy + pierH / 2, z: end.z, sx: aw, sy: pierH, sz: ad, draw: true })
       solid(end.x, end.z, aw, ad, gy - 0.1, y, { climb: true })
-      // Cobble apron tying the deck into the road bed.
-      for (let s = 0; s < 3; s++) {
-        const ax = end.x + (alongZ ? 0 : (end === endA ? -1 : 1) * (1.1 + s * 1.15))
-        const az = end.z + (alongZ ? (end === endA ? -1 : 1) * (1.1 + s * 1.15) : 0)
-        if (riverDist(ax, az) < RIVER_HALF + 0.4) continue
-        const ay = terraced(ax, az)
-        box('cobble', ax, ay + 0.16, az, alongZ ? width * 0.9 : 1.5, 0.14, alongZ ? 1.5 : width * 0.9)
-      }
     }
 
     // Mid-span posts on the channel edges only — leave a clear hole for water under the deck.
@@ -2367,11 +2362,11 @@ function buildVillage() {
 }
 
 /**
- * Cobble ribbons along roads/alleys. On steep grades the slabs become short stair treads.
- * Plaza gets a soft ring of stone, not one giant plate.
+ * One rocky road surface via terrain splat only — no raised cobble props on top.
+ * Steep grades get invisible climb solids so walks still step up.
  */
 function buildPavement() {
-  const lay = (lines: Array<Array<[number, number]>>, width: number, step: number) => {
+  const layClimb = (lines: Array<Array<[number, number]>>, width: number, step: number) => {
     for (const road of lines) {
       for (let i = 1; i < road.length; i++) {
         const [x0, z0] = road[i - 1]
@@ -2381,9 +2376,9 @@ function buildPavement() {
         const y0 = groundY(x0, z0)
         const y1 = groundY(x1, z1)
         const steep = Math.abs(y1 - y0) / len > 0.11
-        const useStep = steep ? Math.min(step, 0.95) : step
+        if (!steep) continue
+        const useStep = Math.min(step, 0.95)
         const n = Math.max(1, Math.ceil(len / useStep))
-        const yaw = Math.atan2(x1 - x0, z1 - z0)
         let prevY = y0
         for (let s = 0; s <= n; s++) {
           const t = s / n
@@ -2392,54 +2387,18 @@ function buildPavement() {
           if (onBridge(x, z) || riverDist(x, z) < RIVER_HALF + 0.8) continue
           if (lakeDist(x, z) < VILLAGE_LAKE.r - 1) continue
           if (BUILDINGS.some((b) => !b.open && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) continue
-          // Sample a few points so slabs clear local terrain peaks in the carved bed.
-          const y = Math.max(
-            groundY(x, z),
-            groundY(x + 0.6, z),
-            groundY(x - 0.6, z),
-            groundY(x, z + 0.6),
-            groundY(x, z - 0.6),
-          )
-          const slab = useStep * (steep ? 0.95 : 1.05)
+          const y = groundY(x, z)
           const rise = prevY - y
-          if (steep && rise > 0.12) {
-            // Stair tread + short riser so steep house approaches climb naturally.
-            box('cobble', x, y + 0.18, z, width * 0.98, 0.16, Math.min(slab, 0.9), { ry: yaw })
-            solid(x, z, width * 0.72, Math.min(slab, 0.75), y - 0.02, y + 0.18, { climb: true, stair: true })
-          } else {
-            // Rocky cobble carpet above the carved bed — not brown dirt.
-            box('cobble', x, y + 0.17, z, width * 1.08, 0.15, slab * 1.05, { ry: yaw })
+          if (rise > 0.12) {
+            solid(x, z, width * 0.72, Math.min(useStep, 0.75), y - 0.02, y + 0.16, { climb: true, stair: true })
           }
           prevY = y
         }
       }
     }
   }
-  lay(ROADS, 4.2, 1.35)
-  lay(ALLEYS, 2.3, 1.15)
-  // Plaza cobble ring + soft inner apron around the fountain (no oversized plate).
-  const sq = VILLAGE_SQUARE
-  const squareY = groundY(sq.x, sq.z)
-  const ringR = sq.r * 0.92
-  const ringN = 28
-  for (let i = 0; i < ringN; i++) {
-    const a0 = (i / ringN) * Math.PI * 2
-    const a1 = ((i + 1) / ringN) * Math.PI * 2
-    const x = sq.x + Math.cos((a0 + a1) / 2) * ringR
-    const z = sq.z + Math.sin((a0 + a1) / 2) * ringR
-    const y = groundY(x, z)
-    const yaw = Math.atan2(Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2))
-    box('cobble', x, y + 0.06, z, 2.4, 0.1, (Math.PI * 2 * ringR) / ringN + 0.15, { ry: yaw })
-  }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2
-    const rad = sq.r * (0.35 + (i % 3) * 0.12)
-    const x = sq.x + Math.cos(a) * rad
-    const z = sq.z + Math.sin(a) * rad
-    const y = groundY(x, z)
-    box('cobble', x, y + 0.05, z, 1.8, 0.09, 1.8, { ry: a })
-  }
-  box('cobble', sq.x, squareY + 0.04, sq.z, 3.2, 0.08, 3.2)
+  layClimb(ROADS, 4.0, 1.35)
+  layClimb(ALLEYS, 2.2, 1.15)
 }
 
 function plantForests() {
