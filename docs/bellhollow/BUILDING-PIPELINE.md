@@ -7,10 +7,10 @@ Map position is **not** decided here. Read [VILLAGE-MAP.md](./VILLAGE-MAP.md) fi
 | Lot | Pack | Exterior | Interior |
 | --- | --- | --- | --- |
 | Inn (`inn`) | [inn/](./inn/) | Drawn `bay_inn` — furthest along; still judged against HL street read | Mapped + furnished |
-| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | **v1 vernacular shell** (pitched roof, rubble, navy shopfront, jetty) — iterate heroes | Mapped + furnished placeholders |
-| Potions (`apothecary`) | [pippin/](./pippin/) | **v1 vernacular shell** (pitched roof, rubble, green shopfront, planters) — iterate heroes | Mapped + furnished placeholders |
+| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | **Blockout only** — next is mid-poly Hero 1 ([NEXT.md](./NEXT.md)) | Mapped + furnished placeholders |
+| Potions (`apothecary`) | [pippin/](./pippin/) | **Blockout only** — after Ollivanders hero passes | Mapped + furnished placeholders |
 
-v1 shells are the design baseline in `tools/bay_shops.py`. Keep iterating heroes against `#inspect-street` / `#inspect-apothecary` until each pack’s EXTERIOR acceptance checklist passes.
+**Do not** treat another `game_box` pass as progress toward the concept refs. Next work: [NEXT.md](./NEXT.md).
 
 ## Required pack layout
 

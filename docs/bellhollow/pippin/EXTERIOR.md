@@ -4,7 +4,7 @@ Lot: `apothecary` on [VILLAGE-MAP.md](../VILLAGE-MAP.md). Measures: [PLAN.md](./
 
 ## Status
 
-**Exterior v1 shipped** — pitched slate, rubble ground course, apothecary-green shopfront with planters, jetty + half-timber, street gable, crooked chimney (`bay_pippin` via `tools/bay_shops.py`). Still judge against the street read and concept stills; iterate heroes before final acceptance.
+**Still blockout.** `bay_pippin` is box-stack massing. Wait for Ollivanders Hero 1 to pass, then reuse that mid-poly + PBR method — see [NEXT.md](../NEXT.md).
 
 ## Target read (from High Street ~12 m)
 

@@ -5,7 +5,7 @@
 | Lot id | `apothecary` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | **v1 shipped** — vernacular shell; hero polish ongoing |
+| **Exterior status** | **Blockout** — waits on Ollivanders Hero 1 ([NEXT.md](../NEXT.md)) |
 | Interior status | Mapped + placeholder furnish |
 | Inspect | `#inspect-apothecary` |
 

@@ -23,6 +23,8 @@ Read these before changing the village map or any building.
 - Wand shop: `docs/bellhollow/ollivanders/`
 - Potions shop: `docs/bellhollow/pippin/`
 
+**Next fidelity work:** [docs/bellhollow/NEXT.md](docs/bellhollow/NEXT.md) — Ollivanders exterior Hero 1 (mid-poly + PBR). Do not ship more `game_box` stacks as finished houses.
+
 ## Export
 
 `blender --background --python tools/bay_kit.py` → `public/models/bay.glb`.

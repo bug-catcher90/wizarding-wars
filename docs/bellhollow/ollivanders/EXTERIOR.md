@@ -4,7 +4,9 @@ Lot: `ollivanders` on [VILLAGE-MAP.md](../VILLAGE-MAP.md). Measures: [PLAN.md](.
 
 ## Status
 
-**Exterior v1 shipped** — pitched slate, rubble ground course, navy bowed shopfront, jetty + half-timber, street gable, crooked chimney (`bay_ollivanders` via `tools/bay_shops.py`). Still judge against the street read and concept stills; iterate heroes before calling final acceptance.
+**Still blockout.** `bay_ollivanders` is box-stack massing (`tools/bay_shops.py`). That is **not** a Hogsmeade read — see [NEXT.md](../NEXT.md).
+
+**Next:** Exterior Hero 1 — mid-poly east street silhouette + pitched roof + rubble with stone/slate PBR maps; judge at `#inspect-street` before more heroes.
 
 ## Target read (from High Street ~12 m)
 
