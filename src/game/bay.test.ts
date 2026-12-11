@@ -88,7 +88,7 @@ test('the inn camera stays out of the walls on both doglegs', () => {
 
 test('the inn graybox keeps the service wall and the north window', () => {
   const inn = BUILDINGS.find((item) => item.id === 'inn')!
-  assert.equal(INSTANCES.filter((item) => item.asset === 'bay_inn').length, 0)
+  assert.equal(INSTANCES.filter((item) => item.asset === 'bay_inn').length, 1)
   assert.equal(inn.floors, 3)
   assert.equal(shotBlocked(14, 9.35, inn.y + 1.2), true, 'service wall')
   assert.equal(shotBlocked(18, 6.2, inn.y + 1.65), false, 'north window')

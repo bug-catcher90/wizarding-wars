@@ -437,6 +437,12 @@ export function ValleyMesh() {
           'bay_inn__paint': '#7a1e28',
           'bay_inn__soot': '#24160f',
           'bay_inn__teal': '#3e5c66',
+          'bay_ollivanders__plaster': '#f0e6d4',
+          'bay_ollivanders__timber': '#3a2412',
+          'bay_ollivanders__paint': '#2a3550',
+          'bay_pippin__plaster': '#efe4d0',
+          'bay_pippin__timber': '#3a2412',
+          'bay_pippin__paint': '#2f5a38',
         }
         const tint = innTint[part.node]
         if (tint && material.isMeshStandardMaterial) {
@@ -478,6 +484,8 @@ export function ValleyMesh() {
         if (leafy) windLeaf(material)
         const houseWood =
           !part.node.startsWith('bay_inn__') &&
+          !part.node.startsWith('bay_ollivanders__') &&
+          !part.node.startsWith('bay_pippin__') &&
           (/__(wood|top|panel)$/.test(part.node) ||
             part.node === 'table' ||
             part.node === 'chair' ||

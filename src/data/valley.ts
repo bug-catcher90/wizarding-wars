@@ -9,7 +9,9 @@ import type { Collider, LootSpot } from './map'
 import { bindTerrain, bindWorld, shotBlocked } from './map'
 import { BAY as BAY_MESH } from './bayManifest'
 import { DRESS } from './dressManifest'
+import { INN_SHELL } from './innAssembly'
 import { KIT } from './kitManifest'
+import { OLLIVANDERS_SHELL, PIPPIN_SHELL } from './shopAssembly'
 import type { DoorSpec } from '../game/doors'
 import {
   VILLAGE_ALLEYS,
@@ -864,7 +866,7 @@ function assembleSide(
 ) {
   const a = through ? outer0 : outer0 + THICK
   const b = through ? outer1 : outer1 - THICK
-  const set = FACADE[facade ?? k] ?? FACADE.plaster
+  const set = FACADE[facade === 'mesh' ? k : (facade ?? k)] ?? FACADE.plaster
   const openings: Opening[] = []
   for (const door of doors) {
     const gap = door.gap ?? 0
@@ -957,9 +959,9 @@ function assembleSide(
       })
     }
   }
-  // The inn shell mesh owns plaster, frames and the roof. Collision stays here and uses the wall thickness.
-  const dress = facade !== 'inn'
-  const thick = facade === 'inn' ? THICK : COLLIDE
+  // Drawn bay_* shells own plaster/frames/roof. Collision stays here; meshed lots use visual wall thickness.
+  const dress = facade !== 'inn' && facade !== 'mesh'
+  const thick = facade === 'inn' || facade === 'mesh' ? THICK : COLLIDE
   for (let floor = 0; floor < floors; floor++) {
     const bottom = base + floor * STOREY
     const top = bottom + STOREY
@@ -1550,7 +1552,8 @@ function house(
     const sideDoors = doors.filter((door) => door.side === side.side)
     const sideFloors = openUpper.includes(side.side) ? 1 : floors
     const finish = wallK === 'stone' ? 'stone' : wallK === 'timber' ? 'timber' : 'oak'
-    const facade = id === 'inn' ? 'inn' : wallK
+    // Inn keeps facade 'inn' (breach + thickness). Shops use 'mesh' so inn-only openings do not leak.
+    const facade = id === 'inn' ? 'inn' : id === 'ollivanders' || id === 'apothecary' ? 'mesh' : wallK
     const built = assembleSide(side.side, side.axis, side.fixed, side.a, side.b, y, sideFloors, wallK, side.through, sideDoors, windows[side.side] ?? [], outward[side.side], finish, facade)
     blocks.push(...built.blocks)
     for (const door of sideDoors) {
@@ -1572,7 +1575,8 @@ function house(
       })
     }
   }
-  if (id !== 'inn') placeCorners(b, wallK, blocks, openUpper)
+  const meshed = id === 'inn' || id === 'ollivanders' || id === 'apothecary'
+  if (!meshed) placeCorners(b, wallK, blocks, openUpper)
   if (!open) {
     // The inn well is the north-west corner. A second dogleg in that shaft reaches the attic.
     // The taproom well runs to the south wall on both upper floors. The doglegs stay in the north-west shaft.
@@ -1586,7 +1590,7 @@ function house(
             innWell,
           ]
         : stairs.map((stair) => dogleg(stair, y, id))
-    if (id === 'inn') layFloor(x0, z0, x1, z1, y + 0.02, [])
+    if (meshed) layFloor(x0, z0, x1, z1, y + 0.02, [])
     else layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
     floorSolids(x0, z0, x1, z1, y + 0.02, [])
     for (let level = 1; level < floors; level++) {
@@ -1594,7 +1598,7 @@ function house(
       layFloor(x0, z0, x1, z1, top, holes)
       floorSolids(x0, z0, x1, z1, top, holes)
     }
-    if (id === 'inn') {
+    if (meshed) {
       const wallTop = y + floors * STOREY
       const w = Math.round(x1 - x0)
       const d = Math.round(z1 - z0)
@@ -1911,7 +1915,7 @@ function wellRail(floorY: number, x0: number, z0: number, x1: number, z1: number
  * Plan B as a gray box with concept-art placeholders.
  * Ground: taproom + service. Gallery / attic rooms around the south well.
  * Keep-outs: combat lane z≈13, staff aisle north of the bar, stair apron.
- * The dressed bay_inn mesh stays out until a later art gate.
+ * Drawn shells: bay_inn, bay_ollivanders, bay_pippin (collision stays on solids).
  */
 function furnishInn(b: Building, y: number, up: number) {
   const gallery = up
@@ -2043,8 +2047,7 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_chandelier', 16.6, y + 2.2, 16.4, 0, false)
   prop('lantern', 8.55, y + 1.55, 14.2, Math.PI / 2, false)
 
-  // West High Street outline — vernacular silhouette facing Ollivanders / Pippin's.
-  dressShopfront(b, 'w', 'burgundy', Math.PI / 2)
+  // bay_inn owns the west frontage; porch posts stay as separate dressing.
   prop('bay_porch', 7.7, y, 11.2, Math.PI / 2, false)
   prop('bay_porch', 7.7, y, 14.8, Math.PI / 2, false)
 
@@ -2313,7 +2316,8 @@ function furnishOllivanders(b: Building) {
   kitProp('crate', -1.8, up, 13.2, 0.2, true)
   bed(-2.0, up, 15.2)
   glow(-2.6, up + 1.7, 12.6, { color: '#ffc48a', intensity: 3.2, distance: 6 })
-  dressShopfront(b, 'e', 'navy', Math.PI / 2)
+  prop('bay_sign', 0.55, y + 2.85, 11.2, Math.PI / 2, false)
+  prop('bay_bracket', 0.35, y + 3.15, 11.2, Math.PI / 2, false)
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */
@@ -2342,13 +2346,37 @@ function furnishApothecary(b: Building) {
   kitProp('sack', -1.8, up, 5.4, 0.4, false)
   bed(-2.0, up, 7.4)
   glow(-2.4, up + 1.7, 5.0, { color: '#ffc48a', intensity: 3, distance: 5.5 })
-  dressShopfront(b, 'e', 'green', Math.PI / 2)
+  prop('bay_sign', 0.55, y + 2.85, 3.5, Math.PI / 2, false)
+  prop('bay_bracket', 0.35, y + 3.15, 3.5, Math.PI / 2, false)
+}
+
+/** Place the authored bay_* shell at its measured centre, lifted to the lot pad. */
+function placeBayShell(b: Building) {
+  if (b.id === 'inn') {
+    const mesh = BAY_MESH.bay_inn
+    if (!mesh) return
+    const authoredGround = 2.35
+    place('bay_inn', INN_SHELL.x, INN_SHELL.y + (b.y - authoredGround), INN_SHELL.z, mesh.size[0], mesh.size[1], mesh.size[2], {}, 'none')
+    return
+  }
+  if (b.id === 'ollivanders') {
+    const mesh = BAY_MESH.bay_ollivanders
+    if (!mesh) return
+    place('bay_ollivanders', OLLIVANDERS_SHELL.x, OLLIVANDERS_SHELL.y + b.y, OLLIVANDERS_SHELL.z, mesh.size[0], mesh.size[1], mesh.size[2], {}, 'none')
+    return
+  }
+  if (b.id === 'apothecary') {
+    const mesh = BAY_MESH.bay_pippin
+    if (!mesh) return
+    place('bay_pippin', PIPPIN_SHELL.x, PIPPIN_SHELL.y + b.y, PIPPIN_SHELL.z, mesh.size[0], mesh.size[1], mesh.size[2], {}, 'none')
+  }
 }
 
 function furnish(b: Building) {
   if (b.id === 'inn') furnishInn(b, b.y, b.y + b.storey)
   else if (b.id === 'ollivanders') furnishOllivanders(b)
   else if (b.id === 'apothecary') furnishApothecary(b)
+  placeBayShell(b)
 }
 
 /** Square fountain — basin, water, and a short spout column. */

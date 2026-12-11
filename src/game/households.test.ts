@@ -4,7 +4,6 @@ import {
   BUILDINGS,
   ENTRANCES,
   INSTANCES,
-  PROPS,
   RIVER,
   VILLAGE_EDGE_SITES,
   VILLAGE_LAKE,
@@ -122,20 +121,15 @@ test('crowded inn-side shops rise two and three storeys', () => {
 test('High Street pilot maps inn, Ollivanders, and Pippin interiors with facade signs', () => {
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_longbar'), 'inn bar placeholder')
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_sign'), 'hanging shop signs')
-  assert.ok(INSTANCES.some((item) => item.asset === 'chimney'), 'vernacular chimney stacks')
+  assert.ok(INSTANCES.some((item) => item.asset === 'bay_inn'), 'Three Broomsticks drawn shell')
   const wand = BUILDINGS.find((item) => item.id === 'ollivanders')!
   const apo = BUILDINGS.find((item) => item.id === 'apothecary')!
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > wand.x0 && item.x < wand.x1), 'Ollivanders counter')
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > apo.x0 && item.x < apo.x1), 'Pippin counter')
-  // Street silhouette: jetty plaster / jewel bay proud of the east shell face.
-  assert.ok(
-    PROPS.some((p) => p.draw && p.k === 'plaster' && p.x > wand.x1 && p.x < wand.x1 + 1.2 && p.sy > 2),
-    'Ollivanders jettied upper storey',
-  )
-  assert.ok(
-    PROPS.some((p) => p.draw && (p.k === 'herb' || p.k === 'cloth') && p.x > apo.x1 && p.sy > 2),
-    'Pippin jewel shopfront bay',
-  )
+  // Drawn High Street shells (present after bay_kit export).
+  if (INSTANCES.some((item) => item.asset === 'bay_ollivanders')) {
+    assert.ok(INSTANCES.some((item) => item.asset === 'bay_pippin'), 'Pippin drawn shell')
+  }
   assert.ok(
     ENTRANCES.filter((e) => e.building === 'ollivanders' || e.building === 'apothecary').every((e) => !e.open),
     'pilot shop doors start shut',

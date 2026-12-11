@@ -82,7 +82,8 @@ export const VILLAGE_LOTS: VillageLot[] = [
     // Doors sit in the north clear half; stair well owns the SW corner.
     door: { side: 'e', at: 3.5 },
     back: { side: 'w', at: 3.5 },
-    windows: { e: [2.5, 5] },
+    // Window south of the door lane; keep clear of the E–W door bay.
+    windows: { e: [7.2] },
   },
   {
     id: 'ollivanders',
@@ -98,7 +99,8 @@ export const VILLAGE_LOTS: VillageLot[] = [
     // Doors sit in the north clear half; stair well owns the SW corner.
     door: { side: 'e', at: 11.2 },
     back: { side: 'w', at: 11.2 },
-    windows: { e: [10.2, 12.5] },
+    // Window south of the door lane; keep clear of the E–W door bay.
+    windows: { e: [14.5] },
   },
   {
     id: 'cauldrons',
