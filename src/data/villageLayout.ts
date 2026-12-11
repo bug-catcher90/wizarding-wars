@@ -232,11 +232,11 @@ export const VILLAGE_LOTS: VillageLot[] = [
     id: 'square-house-a',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    // West rim — door faces the fountain.
-    x0: 20,
-    z0: -12,
-    x1: 27,
-    z1: -4,
+    // Northwest rim — clear of Zonko's rotated shell, door faces the fountain.
+    x0: 16,
+    z0: -20,
+    x1: 23,
+    z1: -12,
     floors: 1,
     wall: 'plaster',
     roof: 'clay',
@@ -248,11 +248,11 @@ export const VILLAGE_LOTS: VillageLot[] = [
     id: 'square-house-b',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    // South rim — door faces the fountain.
-    x0: 28,
-    z0: 3,
-    x1: 38,
-    z1: 10,
+    // South rim east of Post/Quill — door faces the fountain.
+    x0: 34,
+    z0: 5,
+    x1: 43,
+    z1: 12,
     floors: 1,
     wall: 'plaster',
     roof: 'clay',
@@ -266,9 +266,9 @@ export const VILLAGE_LOTS: VillageLot[] = [
     kind: 'house',
     // East rim — door faces the fountain.
     x0: 44,
-    z0: -14,
+    z0: -16,
     x1: 52,
-    z1: -6,
+    z1: -8,
     floors: 1,
     wall: 'timber',
     roof: 'clay',
@@ -280,11 +280,11 @@ export const VILLAGE_LOTS: VillageLot[] = [
     id: 'square-house-d',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    // Southeast corner of the terrace, slight twist toward the green.
-    x0: 42,
-    z0: 3,
-    x1: 50,
-    z1: 10,
+    // Southeast corner — clear of Steepley, slight twist toward the green.
+    x0: 48,
+    z0: 7,
+    x1: 56,
+    z1: 14,
     floors: 1,
     wall: 'plaster',
     roof: 'slate',
@@ -308,7 +308,7 @@ export const VILLAGE_LOTS: VillageLot[] = [
     door: { side: 'w', at: 0 },
     back: { side: 'e', at: 0 },
     windows: { w: [-2, 2] },
-    yaw: 0.45,
+    yaw: 0.18,
   },
   {
     id: 'south-cottage',
@@ -341,56 +341,58 @@ export const VILLAGE_LOTS: VillageLot[] = [
     door: { side: 'w', at: 0 },
     back: { side: 'e', at: 0 },
     windows: { w: [-3, 3] },
-    yaw: 0.4,
+    yaw: 0.16,
   },
-  // --- West lane + Hog's Head (detached pub with docks wing) ---
+  // --- West lane cottage (village bank) ---
   {
     id: 'west-cottage',
     source: 'West lane cottage',
     kind: 'house',
-    x0: -34,
-    z0: 9,
-    x1: -26,
-    z1: 17,
+    x0: -36,
+    z0: 8,
+    x1: -28,
+    z1: 16,
     floors: 1,
     wall: 'timber',
     roof: 'clay',
     door: { side: 'e', at: 0 },
     back: { side: 'w', at: 0 },
-    yaw: 1.05,
+    yaw: 0.35,
   },
   {
     id: 'hogs-head',
     source: "Hog's Head",
     kind: 'pub',
-    x0: -62,
+    // Far bank west of the docks bridge — door faces the deck with a clear approach.
+    x0: -94,
     z0: 10,
-    x1: -50,
+    x1: -82,
     z1: 20,
     floors: 2,
     wall: 'timber',
     roof: 'slate',
     door: { side: 'e', at: 15 },
-    back: { side: 's', at: -56 },
-    windows: { e: [12, 18], s: [-58, -54] },
-    wings: [{ x0: -68, z0: 12, x1: -62, z1: 18 }],
+    back: { side: 's', at: -88 },
+    windows: { e: [12, 18], s: [-90, -86] },
+    wings: [{ x0: -98, z0: 12, x1: -94, z1: 18 }],
   },
   // --- North of the bridge: Brood sits east of the road, twisted sideways ---
   {
     id: 'brood',
     source: 'Brood and Peck',
     kind: 'shop',
-    x0: 20,
-    z0: -64,
-    x1: 32,
-    z1: -54,
+    // East of the north-bridge spur, south of the whisperwood LOS veil rock.
+    x0: 24,
+    z0: -72,
+    x1: 36,
+    z1: -62,
     floors: 1,
     wall: 'timber',
     roof: 'slate',
     door: { side: 'w', at: 0 },
     back: { side: 'e', at: 0 },
     windows: { w: [-2, 2] },
-    yaw: 0.7,
+    yaw: 0.22,
   },
   {
     id: 'dogweed',
@@ -510,33 +512,41 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
   ],
   [
     [12, -56],
-    [18, -58],
-    [22, -59],
+    [18, -60],
+    [24, -66],
+    [28, -67],
   ],
-  // West High Street: inn → Pippin's / Ollivanders → Hog's Head
+  // West High Street: inn → Pippin's / Ollivanders → west cottage junction
   [
     [5.5, 13],
     [2, 13.2],
     [-4, 13.2],
     [-14, 13.5],
     [-28, 14],
-    [-48, 15],
   ],
-  // High Street → west bridge approach (connects the NW deck into the village)
+  // Junction → NW west bridge → dry far-bank landing → Magic Neep
   [
-    [-14, 13.5],
-    [-18, 8],
-    [-22, 2],
-    [-36, -12],
-    [-48, -18],
-  ],
-  // Across the west bridge, then south to Magic Neep
-  [
+    [-28, 14],
+    [-30, 4],
+    [-34, -6],
+    [-40, -14],
     [-48, -18],
     [-58, -18],
-    [-62, -32],
-    [-55, -48],
-    [-49, -56],
+    [-58, -26],
+    [-56, -36],
+    [-54, -46],
+    [-50, -54],
+    [-46, -56],
+  ],
+  // Junction → docks bridge → Hog's Head on the far bank
+  [
+    [-28, 14],
+    [-42, 15],
+    [-58, 16],
+    [-70, 16],
+    [-76, 16],
+    [-80, 15],
+    [-82, 15],
   ],
   // Inn climb to the plaza west apron
   [
@@ -576,8 +586,8 @@ export const VILLAGE_BRIDGES: Array<{ id: string; x: number; z: number; yaw: num
   { id: 'north', x: 12, z: -38, yaw: 0 },
   // Shifted west so the deck clears the river bend before the Magic Neep road turns south.
   { id: 'west', x: -48, z: -18, yaw: Math.PI / 2 },
-  // West of the Hog's Head so the deck does not clip the pub shell.
-  { id: 'docks', x: -70, z: 16, yaw: Math.PI / 2 },
+  // Long deck from the east bank onto the Hog's Head door approach.
+  { id: 'docks', x: -74, z: 16, yaw: Math.PI / 2 },
 ]
 
 /** Tight side lanes — narrower than the main roads, often steeper between shelves. */
@@ -666,7 +676,7 @@ export const VILLAGE_BOULDERS: Array<{ x: number; z: number; w: number; d: numbe
   { x: -28, z: 72, w: 2.6, d: 2.2, h: 1.8 },
   { x: 52, z: -52, w: 2.4, d: 2.0, h: 1.7 },
   { x: -8, z: -52, w: 14, d: 12, h: 10 },
-  { x: 28, z: -56, w: 12, d: 10, h: 10 },
+  { x: 44, z: -52, w: 10, d: 8, h: 8 },
   // Rim cover clusters
   { x: 92, z: -20, w: 3.4, d: 2.8, h: 2.6 },
   { x: 98, z: 55, w: 4.0, d: 3.2, h: 3.1 },
@@ -735,10 +745,10 @@ export const VILLAGE_LANDMARKS: Array<{
   { id: 'square-fountain', kind: 'fountain', x: 34, z: -8 },
   { id: 'inn-well', kind: 'well', x: 3.5, z: 18 },
   { id: 'south-well', kind: 'well', x: 8, z: 48 },
-  { id: 'docks-pump', kind: 'pump', x: -72, z: 20 },
+  { id: 'docks-pump', kind: 'pump', x: -80, z: 19 },
   { id: 'gate-notice', kind: 'notice', x: 10, z: 56 },
   { id: 'square-hitch', kind: 'hitch', x: 28, z: -18 },
-  { id: 'west-hitch', kind: 'hitch', x: -30, z: 14 },
+  { id: 'west-hitch', kind: 'hitch', x: -22, z: 12 },
 ]
 
 export function lotById(id: string) {

@@ -216,6 +216,16 @@ function lotPad(lot: (typeof VILLAGE_LOTS)[number]) {
     const street = valleyHeightAt(5.5, 13)
     return street * 0.88 + local * 0.12
   }
+  // Hog's Head seats near river-shelf height (east-bank grade), not the west rim cliff.
+  if (lot.id === 'hogs-head' || lot.id.startsWith('hogs-head-wing')) {
+    const shelf = valleyHeightAt(-62, 16)
+    return shelf * 0.92 + Math.min(local, shelf + 1.2) * 0.08
+  }
+  // Post / Quill climb with the east approach so door lintels clear the grade.
+  if (lot.id === 'post' || lot.id === 'quill') {
+    const approach = Math.max(valleyHeightAt(34, (lot.z0 + lot.z1) / 2), valleyHeightAt(22, (lot.z0 + lot.z1) / 2), local)
+    return approach * 0.72 + local * 0.28
+  }
   // Seat the plaza ring on the fountain terrace so shops aren't buried under a hill.
   const d = Math.hypot(cx - VILLAGE_SQUARE.x, cz - VILLAGE_SQUARE.z)
   const apron = VILLAGE_SQUARE.r + 16
@@ -551,22 +561,6 @@ export function groundY(x: number, z: number) {
   const bridge = BRIDGES.find((b) => Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2)
   if (bridge) return bridge.y
   let y = terraced(x, z)
-  // Door / wall apron — long enough for stoops, short enough that yards keep their slope.
-  for (const b of BUILDINGS) {
-    const dist = rectDist(x, z, b)
-    if (dist >= 3.6) continue
-    const t = smooth(0.4, 3.6, dist)
-    y = b.y * (1 - t) + y * t
-  }
-  for (const door of ENTRANCES) {
-    if ((door.floor ?? 0) > 0) continue
-    const host = BUILDINGS.find((b) => b.id === door.building)
-    if (!host) continue
-    const d = Math.hypot(x - door.x, z - door.z)
-    if (d >= 4.5) continue
-    const t = smooth(0.8, 4.5, d)
-    y = host.y * (1 - t) + y * t
-  }
   const d = riverDist(x, z)
   if (d < 14) {
     // Steeper bank cleavage into the channel, then a soft apron out to dry ground.
@@ -582,11 +576,36 @@ export function groundY(x: number, z: number) {
     const wet = 1 - smooth(VILLAGE_LAKE.r - 1.2, VILLAGE_LAKE.r + 4.5, dl)
     y = lakeFloor * wet + y * (1 - wet)
   }
-  // Packed road / alley beds sit a touch below the shelf so paving reads worn.
+  // Carve road / alley beds under the cobble so brown terrain never sits on top of pavement.
   const road = roadDist(x, z)
-  if (road < 3.6) y -= (1 - smooth(0.9, 3.6, road)) * 0.1
+  if (road < 4.6) y -= (1 - smooth(0.5, 4.6, road)) * 0.42
   const alley = alleyDist(x, z)
-  if (alley < 2.0) y -= (1 - smooth(0.5, 2.0, alley)) * 0.08
+  if (alley < 2.6) y -= (1 - smooth(0.4, 2.6, alley)) * 0.28
+  // Door / wall apron AFTER road carve — shell floors and lintels stay above grade.
+  let nearestShell: { b: Building; dist: number } | null = null
+  for (const b of BUILDINGS) {
+    if (b.open) continue
+    const dist = rectDist(x, z, b)
+    if (dist >= 4.2) continue
+    if (!nearestShell || dist < nearestShell.dist) nearestShell = { b, dist }
+  }
+  if (nearestShell) {
+    const t = smooth(0.2, 4.2, nearestShell.dist)
+    y = nearestShell.b.y * (1 - t) + y * t
+  }
+  let nearestDoor: { host: Building; dist: number } | null = null
+  for (const door of ENTRANCES) {
+    if ((door.floor ?? 0) > 0) continue
+    const host = BUILDINGS.find((b) => b.id === door.building)
+    if (!host) continue
+    const dist = Math.hypot(x - door.x, z - door.z)
+    if (dist >= 5.2) continue
+    if (!nearestDoor || dist < nearestDoor.dist) nearestDoor = { host, dist }
+  }
+  if (nearestDoor) {
+    const t = smooth(1.2, 5.2, nearestDoor.dist)
+    y = nearestDoor.host.y * (1 - t) + y * t
+  }
   for (const b of BUILDINGS) {
     if (b.open) continue
     if (x > b.x0 + 0.02 && x < b.x1 - 0.02 && z > b.z0 + 0.02 && z < b.z1 - 0.02) return b.y + 0.02
@@ -1361,6 +1380,7 @@ function angledShell(
   doors: Door[],
   floors: number,
   yaw: number,
+  padY?: number,
 ) {
   const cx = (x0 + x1) / 2
   const cz = (z0 + z1) / 2
@@ -1374,7 +1394,7 @@ function angledShell(
   const bx1 = Math.max(...corners.map((p) => p.x)) + 0.15
   const bz0 = Math.min(...corners.map((p) => p.z)) - 0.15
   const bz1 = Math.max(...corners.map((p) => p.z)) + 0.15
-  const y = terraced(cx, cz)
+  const y = padY ?? terraced(cx, cz)
   const wallH = floors * STOREY
   const b: Building = {
     id,
@@ -1461,11 +1481,15 @@ function angledShell(
   }
 
   // Floor pad + pitched box roof aligned to the twist.
-  solid(cx, cz, Math.max(1.5, (x1 - x0) * 0.7), Math.max(1.5, (z1 - z0) * 0.7), y, y + 0.12, { climb: true, inset: 0.02 })
+  const floorW = Math.max(1.5, (x1 - x0) * 0.7)
+  const floorD = Math.max(1.5, (z1 - z0) * 0.7)
+  layFloor(cx - floorW / 2, cz - floorD / 2, cx + floorW / 2, cz + floorD / 2, y + 0.12, [])
+  solid(cx, cz, floorW, floorD, y, y + 0.12, { climb: true, inset: 0.02 })
   const roofMat = roofK === 'slate' ? 'slate' : roofK === 'stone' ? 'stone' : 'clay'
   const roofY = y + wallH + 0.35
   box(roofMat, cx, roofY, cz, (x1 - x0) * 1.08, 0.55, (z1 - z0) * 1.08, { ry: yaw })
   solid(cx, cz, (x1 - x0) * 0.85, (z1 - z0) * 0.85, y + wallH - 0.15, y + wallH + 0.2)
+  buryFootprint(b)
   return b
 }
 
@@ -1553,9 +1577,29 @@ function house(
       solid((x0 + x1) / 2, (z0 + z1) / 2, w - THICK * 2, d - THICK * 2, wallTop - 0.18, wallTop + 0.04)
       paintFloor(x0, z0, x1, z1, wallTop, [])
     } else placeRoof(b)
+    buryFootprint(b)
   }
   return b
 }
+
+/** Stone plinth under a shell so grade dips never flash a white floor edge. */
+function buryFootprint(b: Building) {
+  const depth = 1.8
+  const cx = (b.x0 + b.x1) / 2
+  const cz = (b.z0 + b.z1) / 2
+  const w = b.x1 - b.x0
+  const d = b.z1 - b.z0
+  // Visual fill under the pad (no collision — doors and stoops stay clear).
+  box('stone', cx, b.y - depth / 2, cz, w + 0.55, depth, d + 0.55)
+  // Outer visual skirt — closes the white lip without blocking walks.
+  const t = 0.62
+  const skirtY = b.y - 0.55
+  box('stone', cx, skirtY, b.z0 - t * 0.45, w + t * 1.4, 1.15, t)
+  box('stone', cx, skirtY, b.z1 + t * 0.45, w + t * 1.4, 1.15, t)
+  box('stone', b.x0 - t * 0.45, skirtY, cz, t, 1.15, d + t * 0.4)
+  box('stone', b.x1 + t * 0.45, skirtY, cz, t, 1.15, d + t * 0.4)
+}
+
 function chimney(b: Building, x: number, z: number) {
   const size = KIT.chimney?.size ?? [0.95, 3.1, 1]
   const wallTop = b.y + b.floors * b.storey
@@ -2114,8 +2158,8 @@ function buildBridges() {
   for (const spec of VILLAGE_BRIDGES) {
     const alongZ = Math.abs(Math.cos(spec.yaw)) > 0.7
     // West span is longer so the Magic Neep road clears the river bend on the deck.
-    // Docks span stays short so the deck ends west of the Hog's Head shell.
-    const span = spec.id === 'west' ? 22 : spec.id === 'docks' ? 12 : 16
+    // Docks span reaches the Hog's Head approach so the far bank is not a cliff off the deck.
+    const span = spec.id === 'west' ? 26 : spec.id === 'docks' ? 22 : 16
     const width = 5.2
     const half = span / 2
     const y = (terraced(spec.x - (alongZ ? 0 : half), spec.z - (alongZ ? half : 0)) + terraced(spec.x + (alongZ ? 0 : half), spec.z + (alongZ ? half : 0))) / 2
@@ -2147,7 +2191,7 @@ function buildVillage() {
     let built: Building
     // Any authored yaw uses the twisted shell; door.at is face-centre offset for those lots.
     if (lot.yaw != null && Math.abs(yaw) > 0.01) {
-      built = angledShell(lot.id, lot.x0, lot.z0, lot.x1, lot.z1, lot.wall, lot.roof, doors, lot.floors, yaw)
+      built = angledShell(lot.id, lot.x0, lot.z0, lot.x1, lot.z1, lot.wall, lot.roof, doors, lot.floors, yaw, lotPad(lot))
     } else {
       // Keep stair wells off the street door: Honeydukes faces south, Hog's Head faces east.
       const stairCorner =
@@ -2166,6 +2210,8 @@ function buildVillage() {
         false,
         lot.floors,
         lot.floors > 1 ? [wellAgainst({ x0: lot.x0, z0: lot.z0, x1: lot.x1, z1: lot.z1 }, stairCorner[0], stairCorner[1])] : [],
+        [],
+        lotPad(lot),
       )
     }
     built.combat = true
@@ -2204,12 +2250,13 @@ function buildVillage() {
   lamp(5.2, 13, groundY(5.2, 13))
   lamp(12, 54, groundY(12, 54))
   lamp(12, -46, groundY(12, -46))
-  lamp(-50, 15, groundY(-50, 15))
+  lamp(-70, 16, groundY(-70, 16))
+  lamp(-80, 15, groundY(-80, 15))
 
-  // Hog's Head docks on the west water, clear of the pub wing at x=-68.
-  const dockY = groundY(-72, 18)
-  box('timber', -72, dockY + 0.08, 18, 8, 0.16, 3.2)
-  solid(-72, 18, 8, 3.2, dockY - 0.05, dockY + 0.12, { climb: true, inset: 0.02 })
+  // Docks deck between the bridge and Hog's Head door.
+  const dockY = groundY(-78, 16)
+  box('timber', -78, dockY + 0.08, 15.5, 8, 0.16, 3.0)
+  solid(-78, 15.5, 8, 3.0, dockY - 0.05, dockY + 0.12, { climb: true, stair: true, inset: 0.02 })
 
   // Community garden beds east of the Magic Neep door (toward the west-bridge road).
   const neep = shells.find((item) => item.id === 'magic-neep')
@@ -2277,23 +2324,31 @@ function buildPavement() {
           if (onBridge(x, z) || riverDist(x, z) < RIVER_HALF + 0.8) continue
           if (lakeDist(x, z) < VILLAGE_LAKE.r - 1) continue
           if (BUILDINGS.some((b) => !b.open && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) continue
-          const y = groundY(x, z)
-          const slab = useStep * (steep ? 0.92 : 1.05)
+          // Sample a few points so slabs clear local terrain peaks in the carved bed.
+          const y = Math.max(
+            groundY(x, z),
+            groundY(x + 0.6, z),
+            groundY(x - 0.6, z),
+            groundY(x, z + 0.6),
+            groundY(x, z - 0.6),
+          )
+          const slab = useStep * (steep ? 0.95 : 1.2)
           const rise = prevY - y
           if (steep && rise > 0.12) {
             // Stair tread + short riser so steep house approaches climb naturally.
-            box('stone', x, y + 0.07, z, width * 0.92, 0.14, Math.min(slab, 0.85), { ry: yaw })
-            solid(x, z, width * 0.7, Math.min(slab, 0.7), y - 0.02, y + 0.12, { climb: true, stair: true })
+            box('stone', x, y + 0.16, z, width * 0.98, 0.18, Math.min(slab, 0.9), { ry: yaw })
+            solid(x, z, width * 0.72, Math.min(slab, 0.75), y - 0.02, y + 0.18, { climb: true, stair: true })
           } else {
-            box('stone', x, y + 0.04, z, width, 0.09, slab, { ry: yaw })
+            // Sit cobble clearly above the carved dirt bed.
+            box('stone', x, y + 0.14, z, width * 1.05, 0.14, slab, { ry: yaw })
           }
           prevY = y
         }
       }
     }
   }
-  lay(ROADS, 3.6, 2.0)
-  lay(ALLEYS, 2.0, 1.5)
+  lay(ROADS, 4.0, 1.7)
+  lay(ALLEYS, 2.2, 1.35)
   // Plaza cobble ring + soft inner apron around the fountain (no oversized plate).
   const sq = VILLAGE_SQUARE
   const squareY = groundY(sq.x, sq.z)
@@ -2652,7 +2707,8 @@ function buildDressing() {
   solid(0, 64, 30, 2.2, bermY, bermY + 2.45)
   // Sightline veil solids for district spawn LOS (whisperwood↔quarry / whisperwood↔farm).
   solid(-8, -52, 14, 4, 2.2, 8.5)
-  solid(28, -56, 12, 3.5, 2.2, 8.5)
+  // Keep east of Brood and Peck on the north spur.
+  solid(44, -52, 10, 3.5, 2.2, 8.5)
   solid(-44, -4, 10, 8, 2.0, 9.0)
 
   const avoid = (x: number, z: number) => {
@@ -2907,10 +2963,10 @@ export const BELLHOLLOW_LOOT: LootSpot[] = [
   loot('mk-2', 4, 8, 'chest', 'market'),
   loot('mk-3', 8, 24, 'crystal', 'market'),
   loot('mk-4', 2, 10, 'plant', 'market'),
-  loot('cl-1', -54, 24, 'chest', 'cloister', 2),
-  loot('cl-2', -66, 8, 'chest', 'cloister'),
-  loot('cl-3', -48, 28, 'crystal', 'cloister'),
-  loot('cl-4', -62, 26, 'plant', 'cloister'),
+  loot('cl-1', -88, 24, 'chest', 'cloister', 2),
+  loot('cl-2', -96, 8, 'chest', 'cloister'),
+  loot('cl-3', -78, 24, 'crystal', 'cloister'),
+  loot('cl-4', -92, 24, 'plant', 'cloister'),
   loot('ap-1', -14, 4, 'chest', 'apothecary', 2),
   loot('ap-2', -14, 20, 'chest', 'apothecary'),
   loot('ap-3', -32, 4, 'crystal', 'apothecary'),
@@ -2931,7 +2987,7 @@ export const DISTRICTS = [
   { id: 'whisperwood', name: 'West Forest', x: -50, z: -50 },
   { id: 'crown', name: 'North Ridge', x: 15, z: -100 },
   { id: 'quarry', name: 'East Heights', x: 80, z: -50 },
-  { id: 'cloister', name: "Hog's Head", x: -50, z: 15 },
+  { id: 'cloister', name: "Hog's Head", x: -82, z: 15 },
   { id: 'market', name: 'Three Broomsticks', x: 15, z: 13 },
   { id: 'gardens', name: 'Village Square', x: 34, z: -11 },
   { id: 'farm', name: 'South Gate', x: 12, z: 55 },
@@ -3012,9 +3068,11 @@ export function terrainWeights(x: number, z: number): [number, number, number] {
     if (d < 3.4) worn = Math.max(worn, 1 - smooth(0.6, 3.4, d))
   }
   const plaza = 1 - smooth(VILLAGE_SQUARE.r - 0.5, VILLAGE_SQUARE.r + 5, Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z))
-  const dirt = clamp(river * 0.85 + farm * 0.5 + (y < 1.15 ? 0.35 : 0) + worn * 0.45, 0, 1) * (1 - path * 0.85)
-  const pave = Math.max(path, plaza * 0.95) * (1 - river * 0.85)
-  const grass = clamp((1 - pave) * (1 - dirt * 0.65), 0, 1)
+  // Dirt never wins on a road — pavement splat stays rocky even where the mesh peeks through.
+  const onWay = Math.max(path, plaza)
+  const dirt = clamp(river * 0.85 + farm * 0.5 + (y < 1.15 ? 0.35 : 0) + worn * 0.45, 0, 1) * (1 - onWay)
+  const pave = Math.max(onWay, path * 1.05) * (1 - river * 0.85)
+  const grass = clamp((1 - Math.max(pave, onWay)) * (1 - dirt * 0.65), 0, 1)
   return [pave, grass, dirt]
 }
 
@@ -3086,9 +3144,9 @@ function finishViews() {
     'inn-east': view(16.2, 13, Math.PI / 2, -0.02),
     'inn-room': view(11.5, 13.6, 1.2, -0.08, terraced(11.5, 13.6) + 3.125),
     gallery: view(10.4, 14.5, 0.4, -0.14, gallery),
-    cloister: view(-46, 16, 0.2, -0.04),
+    cloister: view(-78, 15, 0.2, -0.04),
     court: view(34, -8, Math.PI, -0.05),
-    'cloister-south': view(-50, 28, Math.PI, -0.14),
+    'cloister-south': view(-86, 26, Math.PI, -0.14),
     riverbank: view(20, -34, 0.55, -0.08),
     bridge: view(12, -38, Math.PI, -0.04),
     apothecary: view(-18, 12, Math.PI, -0.2),

@@ -83,18 +83,21 @@ test('the village keeps the inn at Three Broomsticks and shells for the named sh
   assert.ok(street.left < 2.5, `street walk stopped ${street.left.toFixed(2)}m short at ${street.x.toFixed(2)},${street.z.toFixed(2)}`)
 })
 
-test('the Hog\'s Head docks stay west of the village on the water', () => {
+test('the Hog\'s Head sits across the river on the far west bank', () => {
   const pub = BUILDINGS.find((item) => item.id === 'hogs-head')!
-  assert.ok(pub.x1 < -40)
+  assert.ok(pub.x1 < -80, 'pub should sit west of the docks bridge')
+  assert.ok(pub.x0 < -90, 'pub should sit on the far bank')
+  assert.ok(riverDist((pub.x0 + pub.x1) / 2, (pub.z0 + pub.z1) / 2) > 8, 'pub should be off the wash')
   const dock = walk(
     [
-      [-50, 15],
-      [-56, 16],
-      [-62, 17],
+      [-70, 16],
+      [-76, 16],
+      [-80, 15],
+      [-82, 15],
     ],
-    groundY(-50, 15),
+    groundY(-70, 16),
   )
-  assert.ok(dock.x < -55, `dock walk stopped at ${dock.x.toFixed(2)},${dock.z.toFixed(2)}`)
+  assert.ok(dock.x < -80, `dock walk stopped at ${dock.x.toFixed(2)},${dock.z.toFixed(2)}`)
 })
 
 test('Honeydukes sits on the northeast square road', () => {

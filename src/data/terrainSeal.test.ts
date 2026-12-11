@@ -6,7 +6,7 @@ import { renderedTerrainY } from './terrainSeal.ts'
 const spots = [
   { name: 'inn', x: 12.5, z: 10.5 },
   { name: 'ollivanders', x: -5.5, z: 12 },
-  { name: 'honeydukes', x: 41, z: -13 },
+  { name: 'honeydukes', x: 36, z: -22 },
 ]
 
 test('enclosed floors are not covered by terrain triangles', () => {
