@@ -136,7 +136,7 @@ test('plaza landmarks and village roads sit on dry ground', () => {
   }
   assert.ok(pathDist(5.5, 13) < 1.2, 'inn west door is on the road')
   // Approach stops on the bank; the stone bridge deck carries the river crossing.
-  assert.ok(pathDist(12, -32) < 1.2, 'north bridge approach is on the road')
+  assert.ok(pathDist(12, -30) < 1.2, 'north bridge approach is on the road')
   assert.ok(pathDist(34, -8) < 2.5, 'roads meet at the fountain square')
   assert.ok(groundY(28, -44) < 0.4, 'river channel stays low')
 })

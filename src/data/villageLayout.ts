@@ -514,7 +514,7 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [6, 24],
     [5.5, 13],
   ],
-  // Inn north through the Zonko/Gladrags courtyard toward the north bridge approach
+  // Inn north through the Zonko/Gladrags courtyard onto the north bridge south bank
   [
     [5.5, 13],
     [5, 2],
@@ -522,11 +522,11 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [4, -18],
     [5, -28],
     [12, -28],
-    [12, -32],
+    [12, -30],
   ],
-  // North bridge far side → Brood spur → Dogweed (crossing is the stone bridge deck)
+  // North bridge far bank → Brood spur → Dogweed (crossing is the stone bridge deck)
   [
-    [12, -44],
+    [12, -46],
     [12, -48],
     [12, -56],
     [13, -86],
@@ -545,17 +545,17 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [-14, 13.5],
     [-28, 14],
   ],
-  // Junction → NW west-bridge approach (stop on the east bank)
+  // Junction → NW west-bridge east bank (meets the deck end)
   [
     [-28, 14],
     [-30, 4],
     [-34, -6],
     [-40, -14],
-    [-42, -16],
+    [-36, -18],
   ],
   // West bridge far bank → Magic Neep (crossing is the stone bridge deck)
   [
-    [-56, -18],
+    [-60.5, -18],
     [-58, -22],
     [-58, -26],
     [-56, -36],
@@ -563,16 +563,16 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [-50, -54],
     [-46, -56],
   ],
-  // Junction → docks-bridge approach (stop on the east bank)
+  // Junction → docks-bridge east bank (meets the deck end)
   [
     [-28, 14],
     [-42, 15],
     [-58, 16],
-    [-64, 16],
+    [-63.5, 16],
   ],
   // Docks bridge far bank → Hog's Head (crossing is the stone bridge deck)
   [
-    [-80, 16],
+    [-84.5, 16],
     [-82, 15],
   ],
   // Inn climb to the plaza west apron
@@ -691,7 +691,7 @@ export const VILLAGE_BOULDERS: Array<{ x: number; z: number; w: number; d: numbe
   { x: 22, z: 48, w: 2.6, d: 2.2, h: 1.8 },
   { x: -16, z: 56, w: 2.4, d: 2.0, h: 1.6 },
   { x: 68, z: -28, w: 3.6, d: 2.8, h: 2.6 },
-  { x: 88, z: -58, w: 4.2, d: 3.2, h: 3.0 },
+  { x: 96, z: -62, w: 4.2, d: 3.2, h: 3.0 },
   { x: -78, z: -28, w: 3.8, d: 3.0, h: 2.8 },
   { x: -62, z: -68, w: 3.2, d: 2.6, h: 2.4 },
   { x: 8, z: -72, w: 2.8, d: 2.4, h: 2.0 },

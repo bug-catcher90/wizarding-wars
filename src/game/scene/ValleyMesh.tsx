@@ -40,8 +40,10 @@ function chunkGeometry(items: Prop[]) {
     if (![p.x, p.y, p.z, p.sx, p.sy, p.sz].every(Number.isFinite)) return []
     const g = new BoxGeometry(Math.max(0.02, p.sx), Math.max(0.02, p.sy), Math.max(0.02, p.sz))
     const uv = g.attributes.uv
-    const uScale = Math.max(p.sx, p.sz) / 2.2
-    const vScale = Math.max(0.4, p.sy) / 2.2
+    // Match terrain pave scale (~world / 3.25) so bridge cobble reads like road splat.
+    const period = p.k === 'cobble' ? 3.25 : 2.2
+    const uScale = Math.max(p.sx, p.sz) / period
+    const vScale = Math.max(0.4, p.sy) / period
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uScale, uv.getY(i) * vScale)
     if (p.rx) g.rotateX(p.rx)
     if (p.ry) g.rotateY(p.ry)

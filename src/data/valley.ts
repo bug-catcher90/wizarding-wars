@@ -1744,7 +1744,20 @@ function sprout(asset: string, x: number, z: number, scale = 1, yaw = 0) {
   const size = sized(asset)
   if (!size) return
   const gy = groundY(x, z)
+  // Soft cover — no collision so players can walk / crouch through the foliage.
   place(asset, x, gy + (size[1] * scale) / 2, z, size[0] * scale, size[1] * scale, size[2] * scale, { ry: yaw }, 'none')
+}
+
+/**
+ * Tall soft bush (canopy) — high enough to hide a crouching body (~1.2 m) and
+ * camouflage a walking one. Always collision-none so the thickets stay walkable.
+ */
+function softBush(x: number, z: number, scale = 1.7, yaw = 0) {
+  const size = KIT.canopy?.size
+  if (!size) return
+  const gy = groundY(x, z)
+  const h = size[1] * scale
+  place('canopy', x, gy + h * 0.42, z, size[0] * scale, h, size[2] * scale, { ry: yaw }, 'none')
 }
 
 function hang(asset: string, x: number, top: number, z: number, yaw = 0) {
@@ -2202,6 +2215,26 @@ function loot(id: string, x: number, z: number, pool: LootSpot['pool'], district
   return { id, x, z, rot: 0, pool, district, bracket }
 }
 
+/** Tile cobble at ~road splat density so bridge decks match the rocky pavement. */
+function layCobbleDeck(cx: number, cz: number, w: number, d: number, top: number) {
+  const tile = 2.4
+  const nx = Math.max(1, Math.round(w / tile))
+  const nz = Math.max(1, Math.round(d / tile))
+  const tw = w / nx
+  const td = d / nz
+  const x0 = cx - w / 2
+  const z0 = cz - d / 2
+  for (let ix = 0; ix < nx; ix++) {
+    for (let iz = 0; iz < nz; iz++) {
+      const x = x0 + (ix + 0.5) * tw
+      const z = z0 + (iz + 0.5) * td
+      // Slight height jitter so tiles read as laid stone, not one stretched slab.
+      const lift = ((ix + iz) % 3) * 0.008
+      PROPS.push({ k: 'cobble', x, y: top - 0.06 + lift, z, sx: tw + 0.04, sy: 0.18, sz: td + 0.04, draw: true })
+    }
+  }
+}
+
 function buildBridges() {
   for (const spec of VILLAGE_BRIDGES) {
     const alongZ = Math.abs(Math.cos(spec.yaw)) > 0.7
@@ -2225,9 +2258,9 @@ function buildBridges() {
     const bridge: Bridge = { id: spec.id, x: spec.x, z: spec.z, w: alongZ ? width : span, d: alongZ ? span : width, y }
     BRIDGES.push(bridge)
 
-    // Rocky deck — same cobble language as the roads (no timber planks, no end blocks).
+    // Rocky deck — tiled cobble matching road splat scale (no timber, no end blocks).
     solid(spec.x, spec.z, bridge.w, bridge.d, y - 0.2, y, { climb: true, inset: 0.02 })
-    PROPS.push({ k: 'cobble', x: spec.x, y: y - 0.06, z: spec.z, sx: bridge.w, sy: 0.2, sz: bridge.d, draw: true })
+    layCobbleDeck(spec.x, spec.z, bridge.w, bridge.d, y)
     // Under-deck stone arch beam — keeps a clear hole for the river.
     if (alongZ) {
       PROPS.push({ k: 'stone', x: spec.x, y: y - 0.42, z: spec.z, sx: width * 0.55, sy: 0.36, sz: span * 0.55, draw: true })
@@ -2248,16 +2281,16 @@ function buildBridges() {
         solid(qx, qz, 0.5, 0.5, base, y - 0.02)
       }
     }
-    // Low stone curbs instead of timber railings.
-    const curbH = 0.55
+    // Low cobble curbs — same rocky pavement language as the deck / roads.
+    const curbH = 0.42
     if (alongZ) {
-      PROPS.push({ k: 'stone', x: spec.x - width / 2 + 0.2, y: y + curbH / 2, z: spec.z, sx: 0.32, sy: curbH, sz: span - 1.2, draw: true })
-      PROPS.push({ k: 'stone', x: spec.x + width / 2 - 0.2, y: y + curbH / 2, z: spec.z, sx: 0.32, sy: curbH, sz: span - 1.2, draw: true })
+      PROPS.push({ k: 'cobble', x: spec.x - width / 2 + 0.2, y: y + curbH / 2, z: spec.z, sx: 0.32, sy: curbH, sz: span - 1.2, draw: true })
+      PROPS.push({ k: 'cobble', x: spec.x + width / 2 - 0.2, y: y + curbH / 2, z: spec.z, sx: 0.32, sy: curbH, sz: span - 1.2, draw: true })
       solid(spec.x - width / 2 + 0.2, spec.z, 0.32, span - 1.2, y, y + curbH)
       solid(spec.x + width / 2 - 0.2, spec.z, 0.32, span - 1.2, y, y + curbH)
     } else {
-      PROPS.push({ k: 'stone', x: spec.x, y: y + curbH / 2, z: spec.z - width / 2 + 0.2, sx: span - 1.2, sy: curbH, sz: 0.32, draw: true })
-      PROPS.push({ k: 'stone', x: spec.x, y: y + curbH / 2, z: spec.z + width / 2 - 0.2, sx: span - 1.2, sy: curbH, sz: 0.32, draw: true })
+      PROPS.push({ k: 'cobble', x: spec.x, y: y + curbH / 2, z: spec.z - width / 2 + 0.2, sx: span - 1.2, sy: curbH, sz: 0.32, draw: true })
+      PROPS.push({ k: 'cobble', x: spec.x, y: y + curbH / 2, z: spec.z + width / 2 - 0.2, sx: span - 1.2, sy: curbH, sz: 0.32, draw: true })
       solid(spec.x, spec.z - width / 2 + 0.2, span - 1.2, 0.32, y, y + curbH)
       solid(spec.x, spec.z + width / 2 - 0.2, span - 1.2, 0.32, y, y + curbH)
     }
@@ -2427,6 +2460,16 @@ function buildPavement() {
   layClimb(ALLEYS, 2.2, 1.15)
 }
 
+function nearExitLane(x: number, z: number, pad = 3.4) {
+  for (const s of BELLHOLLOW_SPAWNS) if (Math.hypot(x - s.x, z - s.z) < 5.5) return true
+  for (const site of BELLHOLLOW_LOADOUTS) if (Math.hypot(x - site.x, z - site.z) < 4.5) return true
+  for (const [district, exits] of Object.entries(BELLHOLLOW_EXITS)) {
+    const home = BELLHOLLOW_SPAWNS.find((s) => s.district === district)!
+    for (const exit of exits) if (segNear(x, z, home.x, home.z, exit.x, exit.z, pad)) return true
+  }
+  return false
+}
+
 function plantForests() {
   for (const stand of VILLAGE_FORESTS) {
     let planted = 0
@@ -2438,6 +2481,7 @@ function plantForests() {
       if (Math.abs(x) > 115 || Math.abs(z) > 115) continue
       if (riverDist(x, z) < 7) continue
       if (pathDist(x, z) < 3.4) continue
+      if (nearExitLane(x, z)) continue
       if (BUILDINGS.some((b) => x > b.x0 - 1.2 && x < b.x1 + 1.2 && z > b.z0 - 1.2 && z < b.z1 + 1.2)) continue
       tree(x, z, 0.95 + rnd(i + 9) * 0.7)
       planted++
@@ -2450,37 +2494,25 @@ function plantForests() {
       const x = stand.x + Math.cos(ang) * rad
       const z = stand.z + Math.sin(ang) * rad
       if (riverDist(x, z) < 6 || pathDist(x, z) < 2.8) continue
+      if (nearExitLane(x, z, 2.4)) continue
       if (BUILDINGS.some((b) => rectDist(x, z, b) < 1.6)) continue
-      sprout('grass', x, z, 0.85 + rnd(i + 2) * 0.9, rnd(i + 4) * 6)
-      if (i % 3 === 0) sprout('flower', x + 0.2, z + 0.15, 0.7 + rnd(i) * 0.5, i)
-      if (i % 4 === 0) sprout('shrub', x - 0.15, z + 0.2, 0.75 + rnd(i + 6) * 0.55, rnd(i + 8) * 6)
+      // Tall grass / shrubs — crouch cover; soft (no collision).
+      sprout('grass', x, z, 2.2 + rnd(i + 2) * 1.4, rnd(i + 4) * 6)
+      if (i % 3 === 0) sprout('flower', x + 0.2, z + 0.15, 1.1 + rnd(i) * 0.7, i)
+      if (i % 3 === 0) sprout('shrub', x - 0.15, z + 0.2, 2.6 + rnd(i + 6) * 1.4, rnd(i + 8) * 6)
       tufts++
     }
-    const bushSize = KIT.canopy?.size
-    if (bushSize) {
-      let bushes = 0
-      for (let i = 0; i < stand.count * 4 && bushes < Math.floor(stand.count * 0.55); i++) {
-        const ang = rnd(stand.x * 11 + i + 5) * Math.PI * 2
-        const rad = Math.sqrt(rnd(stand.z * 13 + i + 1)) * stand.r * 0.9
-        const x = stand.x + Math.cos(ang) * rad
-        const z = stand.z + Math.sin(ang) * rad
-        if (riverDist(x, z) < 6.5 || pathDist(x, z) < 3.0) continue
-        if (BUILDINGS.some((b) => rectDist(x, z, b) < 1.8)) continue
-        const s = 0.38 + rnd(i + 19) * 0.42
-        const y = groundY(x, z)
-        place(
-          'canopy',
-          x,
-          y + bushSize[1] * s * 0.42,
-          z,
-          bushSize[0] * s,
-          bushSize[1] * s * 0.85,
-          bushSize[2] * s,
-          { ry: rnd(x + z) * 6 },
-          'none',
-        )
-        bushes++
-      }
+    let bushes = 0
+    for (let i = 0; i < stand.count * 5 && bushes < Math.floor(stand.count * 0.7); i++) {
+      const ang = rnd(stand.x * 11 + i + 5) * Math.PI * 2
+      const rad = Math.sqrt(rnd(stand.z * 13 + i + 1)) * stand.r * 0.9
+      const x = stand.x + Math.cos(ang) * rad
+      const z = stand.z + Math.sin(ang) * rad
+      if (riverDist(x, z) < 6.5 || pathDist(x, z) < 3.0) continue
+      if (nearExitLane(x, z, 2.6)) continue
+      if (BUILDINGS.some((b) => rectDist(x, z, b) < 1.8)) continue
+      softBush(x, z, 1.55 + rnd(i + 19) * 0.85, rnd(x + z) * 6)
+      bushes++
     }
   }
 }
@@ -2822,21 +2854,16 @@ function buildDressing() {
     tree(x, z, (rim ? 0.95 : 0.85) + rnd(i + 7) * (rim ? 0.7 : 0.55))
     planted++
   }
-  const bushSize = KIT.canopy?.size
-  if (bushSize) {
-    let bushes = 0
-    for (let i = 0; i < 320 && bushes < 96; i++) {
-      const x = -112 + rnd(i + 91) * 210
-      const z = -112 + rnd(i + 133) * 210
-      if (Math.abs(x) < 16 && z > 4 && z < 48) continue
-      if (avoid(x, z)) continue
-      const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r * 1.05)
-      if (!onForest && Math.max(Math.abs(x), Math.abs(z)) < 70 && i % 3 !== 0) continue
-      const s = 0.42 + rnd(i + 17) * 0.38
-      const y = groundY(x, z)
-      place('canopy', x, y + bushSize[1] * s * 0.42, z, bushSize[0] * s, bushSize[1] * s * 0.85, bushSize[2] * s, { ry: rnd(x + z) * 6 }, 'none')
-      bushes++
-    }
+  let bushes = 0
+  for (let i = 0; i < 360 && bushes < 120; i++) {
+    const x = -112 + rnd(i + 91) * 210
+    const z = -112 + rnd(i + 133) * 210
+    if (Math.abs(x) < 16 && z > 4 && z < 48) continue
+    if (avoid(x, z)) continue
+    const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r * 1.05)
+    if (!onForest && Math.max(Math.abs(x), Math.abs(z)) < 70 && i % 3 !== 0) continue
+    softBush(x, z, 1.5 + rnd(i + 17) * 0.9, rnd(x + z) * 6)
+    bushes++
   }
   let reeds = 0
   for (let i = 0; i < RIVER.length && reeds < 28; i += 2) {
@@ -2845,8 +2872,8 @@ function buildDressing() {
       const z = RIVER[i][1] + side * 0.8
       if (Math.abs(x) > 112 || Math.abs(z) > 112) continue
       if (pathDist(x, z) < 2.2 || onBridge(x, z)) continue
-      sprout('reed', x, z, 0.75 + (i % 4) * 0.12, i * 0.55)
-      if (reeds % 3 === 0) sprout('flower', x + side * 0.45, z + 0.3, 0.7 + (i % 3) * 0.25, i)
+      sprout('reed', x, z, 1.6 + (i % 4) * 0.35, i * 0.55)
+      if (reeds % 3 === 0) sprout('flower', x + side * 0.45, z + 0.3, 1.0 + (i % 3) * 0.35, i)
       reeds++
     }
   }
@@ -2858,8 +2885,10 @@ function buildDressing() {
     if (Math.abs(x) < 9 && z > 2 && z < 52) continue
     const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r)
     if (!onForest && i % 2 === 0 && Math.max(Math.abs(x), Math.abs(z)) < 65) continue
-    sprout('grass', x, z, 0.65 + rnd(i + 2) * 0.7, rnd(i + 4) * 6)
-    if (i % 4 === 0) sprout('flower', x + 0.22, z + 0.16, 0.55 + rnd(i + 8) * 0.7, i * 0.3)
+    // Forest grass stands taller for camouflage; yard pockets stay lower.
+    const tall = onForest ? 2.4 + rnd(i + 2) * 1.3 : 0.9 + rnd(i + 2) * 0.7
+    sprout('grass', x, z, tall, rnd(i + 4) * 6)
+    if (i % 4 === 0) sprout('flower', x + 0.22, z + 0.16, onForest ? 1.2 + rnd(i + 8) * 0.6 : 0.55 + rnd(i + 8) * 0.7, i * 0.3)
     tufts++
   }
   // Soft yard grass in blank pockets between village shells (not on roads or the paved core).
@@ -2899,14 +2928,15 @@ function buildDressing() {
     }
   }
   let shrubs = 0
-  for (let i = 0; i < 420 && shrubs < 88; i++) {
+  for (let i = 0; i < 420 && shrubs < 96; i++) {
     const x = -110 + rnd(i + 61) * 216
     const z = -110 + rnd(i + 88) * 216
     if (avoid(x, z)) continue
     if (Math.abs(x) < 12 && z > 4 && z < 48) continue
     const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r * 1.1)
     if (!onForest && i % 3 !== 0) continue
-    sprout('shrub', x, z, 0.7 + rnd(i + 9) * 0.55, rnd(i + 11) * 6)
+    // ~2–3.5× native shrub → roughly 1.3–2.3 m of soft cover.
+    sprout('shrub', x, z, onForest ? 2.8 + rnd(i + 9) * 1.5 : 1.8 + rnd(i + 9) * 0.9, rnd(i + 11) * 6)
     shrubs++
   }
   const ridge = KIT.mountain?.size
@@ -2987,9 +3017,9 @@ export const BELLHOLLOW_EXITS: Record<string, { x: number; z: number }[]> = {
     { x: -24, z: -40 },
   ],
   quarry: [
-    // South-west toward the village fringe, clear of the loadout crates.
-    { x: 70, z: -30 },
-    { x: 82, z: -36 },
+    // South-west / south toward the village fringe — clear of the NE overlook thicket.
+    { x: 68, z: -34 },
+    { x: 86, z: -34 },
   ],
   millbank: [
     { x: 28, z: 48 },
@@ -3003,8 +3033,8 @@ export const BELLHOLLOW_EXITS: Record<string, { x: number; z: number }[]> = {
 
 export const BELLHOLLOW_LOADOUTS = [
   { id: 'forest-edge', x: -44, z: -40 },
-  { id: 'quarry-terrace', x: 86, z: -52 },
-  { id: 'garden-court', x: 16, z: -22 },
+  { id: 'quarry-terrace', x: 78, z: -64 },
+  { id: 'garden-court', x: 12, z: -16 },
   { id: 'farm-edge', x: -50, z: 36 },
 ]
 
@@ -3142,8 +3172,12 @@ const KIND_RGB: Record<string, [number, number, number]> = {
 /** Splat weights for the terrain shader: paving, grass, dirt. Rock comes from slope. */
 export function terrainWeights(x: number, z: number): [number, number, number] {
   // Soft stone fade off the cobble ribbons — roads read as rocky pavement, not brown dirt.
-  const wet = riverDist(x, z) < RIVER_HALF + 0.35 && !onBridge(x, z)
-  // No road ribbon through the wash — the bridge deck carries the crossing.
+  const nearBridgeApproach = BRIDGES.some(
+    (b) => Math.hypot(x - b.x, z - b.z) < Math.max(b.w, b.d) / 2 + 5 && roadDist(x, z) < 3.8,
+  )
+  // Keep road splat onto bridge bank ends; only wipe the open wash mid-channel.
+  const wet = riverDist(x, z) < RIVER_HALF + 0.35 && !onBridge(x, z) && !nearBridgeApproach
+  // No road ribbon through the open wash — the bridge deck carries the crossing.
   const main = wet ? 0 : 1 - smooth(1.2, 5.6, roadDist(x, z))
   const lane = wet ? 0 : 1 - smooth(0.55, 2.9, alleyDist(x, z))
   const path = Math.max(main, lane * 0.95)
