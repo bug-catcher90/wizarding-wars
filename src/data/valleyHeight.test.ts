@@ -23,3 +23,15 @@ test('village shelves step up away from the river wash', () => {
   assert.ok(square > inn + 0.4 || honey > inn + 0.8, 'northeast shelves should rise above the inn wash')
   assert.ok(dogweed > inn + 2.5, `dogweed only ${(dogweed - inn).toFixed(2)}m above the inn`)
 })
+
+test('the map rim rises into broken high ground', () => {
+  const wash = valleyHeightAt(12, -36)
+  const northRim = valleyHeightAt(0, -110)
+  const southRim = valleyHeightAt(50, 105)
+  const eastRim = valleyHeightAt(110, 20)
+  const westRim = valleyHeightAt(-108, 30)
+  assert.ok(northRim - wash > 8, `north rim only ${(northRim - wash).toFixed(2)}m above wash`)
+  assert.ok(southRim - wash > 5, `south rim only ${(southRim - wash).toFixed(2)}m above wash`)
+  assert.ok(eastRim - wash > 5, `east rim only ${(eastRim - wash).toFixed(2)}m above wash`)
+  assert.ok(westRim - wash > 5, `west rim only ${(westRim - wash).toFixed(2)}m above wash`)
+})

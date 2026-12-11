@@ -528,33 +528,43 @@ export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
 
 /** Dense forest stands (Forbidden Forest edge and village fringe). */
 export const VILLAGE_FORESTS: Array<{ x: number; z: number; r: number; count: number }> = [
-  { x: 40, z: -80, r: 30, count: 38 },
-  { x: -20, z: -95, r: 26, count: 30 },
-  { x: 80, z: -40, r: 24, count: 26 },
-  { x: -90, z: -40, r: 22, count: 24 },
-  { x: 70, z: 40, r: 20, count: 18 },
-  { x: -70, z: 55, r: 18, count: 16 },
-  { x: 10, z: -105, r: 22, count: 20 },
-  { x: 95, z: -70, r: 20, count: 16 },
-  { x: -55, z: -80, r: 18, count: 14 },
+  { x: 40, z: -80, r: 32, count: 52 },
+  { x: -20, z: -95, r: 30, count: 48 },
+  { x: 80, z: -40, r: 28, count: 44 },
+  { x: -90, z: -40, r: 28, count: 42 },
+  { x: 78, z: 48, r: 26, count: 40 },
+  { x: -78, z: 58, r: 26, count: 38 },
+  { x: 10, z: -105, r: 26, count: 36 },
+  { x: 98, z: -72, r: 24, count: 34 },
+  { x: -58, z: -85, r: 24, count: 32 },
+  { x: 95, z: 20, r: 22, count: 30 },
+  { x: -100, z: 10, r: 22, count: 28 },
+  { x: 55, z: 95, r: 24, count: 34 },
+  { x: -40, z: 98, r: 24, count: 32 },
+  { x: 100, z: 85, r: 20, count: 26 },
+  { x: -95, z: 90, r: 20, count: 26 },
 ]
 
-/** Rocky high ground west and northwest of the village. */
+/** Rocky high ground on the map rim. */
 export const VILLAGE_RIDGES: Array<{ x: number; z: number; w: number; d: number; h: number }> = [
-  { x: -90, z: -70, w: 28, d: 22, h: 9 },
-  { x: -95, z: -20, w: 18, d: 30, h: 7 },
-  { x: -85, z: 40, w: 16, d: 20, h: 6 },
-  { x: 95, z: -90, w: 20, d: 18, h: 8 },
-  { x: 20, z: -110, w: 40, d: 12, h: 10 },
+  { x: -90, z: -70, w: 30, d: 24, h: 11 },
+  { x: -98, z: -20, w: 20, d: 32, h: 9 },
+  { x: -88, z: 42, w: 18, d: 22, h: 8 },
+  { x: 96, z: -88, w: 22, d: 20, h: 10 },
+  { x: 20, z: -108, w: 44, d: 14, h: 12 },
+  { x: 100, z: 30, w: 16, d: 28, h: 9 },
+  { x: -100, z: 75, w: 18, d: 22, h: 8 },
+  { x: 70, z: 100, w: 28, d: 16, h: 9 },
+  { x: -30, z: 105, w: 26, d: 14, h: 8 },
+  { x: 105, z: -30, w: 14, d: 24, h: 8 },
 ]
 
-/** Hand-placed boulders — clear of main doors, used as cover and silhouette. */
+/** Hand-placed boulders — cover and silhouette, denser on the rim. */
 export const VILLAGE_BOULDERS: Array<{ x: number; z: number; w: number; d: number; h: number }> = [
   { x: 26, z: -32, w: 3.4, d: 2.6, h: 2.4 },
   { x: 56, z: 10, w: 2.8, d: 2.2, h: 1.9 },
   { x: -18, z: -30, w: 3.0, d: 2.4, h: 2.1 },
   { x: -38, z: -8, w: 2.4, d: 2.0, h: 1.7 },
-  { x: 2, z: 2, w: 2.2, d: 1.8, h: 1.5 },
   { x: 22, z: 44, w: 2.6, d: 2.2, h: 1.8 },
   { x: -12, z: 52, w: 2.4, d: 2.0, h: 1.6 },
   { x: 68, z: -28, w: 3.6, d: 2.8, h: 2.6 },
@@ -567,6 +577,46 @@ export const VILLAGE_BOULDERS: Array<{ x: number; z: number; w: number; d: numbe
   { x: 52, z: -48, w: 2.4, d: 2.0, h: 1.7 },
   { x: -8, z: -52, w: 14, d: 12, h: 10 },
   { x: 28, z: -56, w: 12, d: 10, h: 10 },
+  // Rim cover clusters
+  { x: 92, z: -20, w: 3.4, d: 2.8, h: 2.6 },
+  { x: 98, z: 55, w: 4.0, d: 3.2, h: 3.1 },
+  { x: 72, z: 88, w: 3.2, d: 2.6, h: 2.4 },
+  { x: 40, z: 100, w: 3.6, d: 2.8, h: 2.8 },
+  { x: -55, z: 95, w: 3.4, d: 2.8, h: 2.5 },
+  { x: -92, z: 60, w: 3.8, d: 3.0, h: 2.9 },
+  { x: -105, z: 25, w: 3.2, d: 2.6, h: 2.4 },
+  { x: -96, z: -55, w: 4.2, d: 3.4, h: 3.2 },
+  { x: -70, z: -98, w: 3.0, d: 2.4, h: 2.2 },
+  { x: 15, z: -100, w: 3.4, d: 2.8, h: 2.6 },
+  { x: 60, z: -95, w: 3.6, d: 2.8, h: 2.7 },
+  { x: 105, z: -45, w: 3.2, d: 2.6, h: 2.5 },
+  { x: 85, z: 12, w: 2.8, d: 2.4, h: 2.1 },
+  { x: -85, z: 5, w: 3.0, d: 2.4, h: 2.2 },
+]
+
+/**
+ * Fringe POIs — shacks, cave mouths, abandoned camps on the raised rim.
+ * Dressing only (not combat shells); kept clear of the village street grid.
+ */
+export const VILLAGE_EDGE_SITES: Array<{
+  id: string
+  kind: 'shack' | 'cave' | 'camp'
+  x: number
+  z: number
+  yaw: number
+}> = [
+  { id: 'ne-shack', kind: 'shack', x: 94, z: -52, yaw: -0.7 },
+  { id: 'n-shack', kind: 'shack', x: -32, z: -100, yaw: 0.25 },
+  { id: 's-shack', kind: 'shack', x: 52, z: 96, yaw: -1.1 },
+  { id: 'nw-shack', kind: 'shack', x: -78, z: -96, yaw: 1.0 },
+  { id: 'nw-cave', kind: 'cave', x: -94, z: -68, yaw: 0.85 },
+  { id: 'e-cave', kind: 'cave', x: 104, z: 18, yaw: Math.PI },
+  { id: 'se-cave', kind: 'cave', x: 98, z: 72, yaw: -2.4 },
+  { id: 'sw-camp', kind: 'camp', x: -88, z: 80, yaw: -0.35 },
+  { id: 'se-camp', kind: 'camp', x: 82, z: 88, yaw: 2.5 },
+  { id: 'ne-camp', kind: 'camp', x: 72, z: -92, yaw: 0.55 },
+  { id: 'w-camp', kind: 'camp', x: -102, z: 22, yaw: 1.15 },
+  { id: 's-camp', kind: 'camp', x: -20, z: 102, yaw: 3.0 },
 ]
 
 export const VILLAGE_SQUARE = { x: 34, z: -11, r: 7.5 }

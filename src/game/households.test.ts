@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BUILDINGS, INSTANCES, VILLAGE_LANDMARKS, groundY, pathDist, riverDist } from '../data/valley.ts'
+import { BUILDINGS, INSTANCES, VILLAGE_EDGE_SITES, VILLAGE_LANDMARKS, groundY, pathDist, riverDist } from '../data/valley.ts'
 import { GameEngine } from './engine.ts'
 
 function sandbox() {
@@ -133,4 +133,15 @@ test('terrace shops share party walls; outskirts stay detached', () => {
   assert.ok(gap('dogweed', 'brood') > 8, 'Dogweed stays detached up the north shelf')
   assert.ok(BUILDINGS.some((item) => item.id === 'honeydukes-wing-0'), 'Honeydukes keeps an L-wing')
   assert.ok(BUILDINGS.some((item) => item.id === 'hogs-head-wing-0'), 'Hog\'s Head keeps a docks wing')
+})
+
+test('the map rim keeps fringe shacks, caves, and abandoned camps', () => {
+  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'shack').length >= 3)
+  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'cave').length >= 2)
+  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'camp').length >= 3)
+  for (const site of VILLAGE_EDGE_SITES) {
+    assert.ok(Math.max(Math.abs(site.x), Math.abs(site.z)) > 70, `${site.id} sits too close to the village`)
+    assert.ok(riverDist(site.x, site.z) > 10, `${site.id} sits in the river`)
+    assert.ok(groundY(site.x, site.z) > groundY(12, -36) + 3, `${site.id} should sit up on the rim`)
+  }
 })

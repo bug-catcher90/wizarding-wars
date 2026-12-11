@@ -150,9 +150,9 @@ function shelfLift(x: number, z: number) {
   )
 }
 
-/** South gate is the valley mouth — pull hard toward the wash. */
-function southPull(_x: number, z: number) {
-  return smooth(4, 62, z)
+/** South gate is the valley mouth — pull hard toward the wash, but spare the rim corners. */
+function southPull(x: number, z: number) {
+  return smooth(4, 62, z) * (1 - smooth(48, 105, Math.abs(x)) * 0.7)
 }
 
 export function valleyHeightAt(x: number, z: number) {
@@ -187,16 +187,22 @@ export function valleyHeightAt(x: number, z: number) {
     h = washFloor + terrace(above, 0.68) * shelfFade + (h - washFloor) * (1 - shelfFade)
   }
 
-  // South mouth compression.
-  const pull = southPull(x, z)
+  // South mouth compression — fade out toward the map rim so the fringe can climb.
+  const rimDist = Math.max(Math.abs(x), Math.abs(z))
+  const rimWeight = smooth(68, 114, rimDist)
+  const pull = southPull(x, z) * (1 - rimWeight * 0.9)
   h = h * (1 - pull * 0.95) + washFloor * pull * 0.95
 
   // Flank grit.
   const grit = (fbm(wx * 0.085 + 5, wz * 0.085 - 2, 3) - 0.5) * 2
   h += grit * DETAIL_RELIEF * massifMask * (1 - pull)
 
-  const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - 108)
-  h += edge * 0.38
+  // Rim massifs — hills and broken ground on all four edges for cover and POIs.
+  const rimNoise = ridgedFbm(nx * 1.15 + 9.2, nz * 1.15 - 4.4, 4)
+  const rimRoll = fbm(nx * 1.5 - 2.1, nz * 1.5 + 5.3, 3)
+  h += rimWeight * (6.2 + rimNoise * 10.5 + rimRoll * 3.8)
+  const lip = Math.max(0, rimDist - 102)
+  h += lip * 0.62
 
   return h
 }

@@ -14,6 +14,7 @@ import {
   VILLAGE_ALLEYS,
   VILLAGE_BOULDERS,
   VILLAGE_BRIDGES,
+  VILLAGE_EDGE_SITES,
   VILLAGE_FORD,
   VILLAGE_FORESTS,
   VILLAGE_LANDMARKS,
@@ -25,7 +26,7 @@ import {
 } from './villageLayout'
 import { valleyHeightAt } from './valleyHeight'
 
-export { VILLAGE_LOTS, VILLAGE_ORIGIN, VILLAGE_LANDMARKS, lotById, lotBySource } from './villageLayout'
+export { VILLAGE_LOTS, VILLAGE_ORIGIN, VILLAGE_LANDMARKS, VILLAGE_EDGE_SITES, lotById, lotBySource } from './villageLayout'
 export { valleyHeightAt, VALLEY_FLOOR_Y } from './valleyHeight'
 
 export const VALLEY_SIZE = 240
@@ -253,6 +254,11 @@ function terraced(x: number, z: number) {
   for (const ridge of VILLAGE_RIDGES) {
     const rr = Math.max(ridge.w, ridge.d) * 0.65
     y = blendDisc(x, z, ridge.x, ridge.z, rr, y + ridge.h * 0.28, y, 10)
+  }
+  // Mantle grab pad — flatten approach and lip so the climb test stays fair on the rim.
+  {
+    const pad = valleyHeightAt(MANTLE_LEDGE.x - 2.4, MANTLE_LEDGE.z)
+    y = blendDisc(x, z, MANTLE_LEDGE.x - 1.2, MANTLE_LEDGE.z, 5.5, pad, y, 3)
   }
   return y
 }
@@ -2035,6 +2041,7 @@ function buildVillage() {
 
   plantForests()
   placeBoulders()
+  buildEdgeSites()
 
   // Market stalls on the square and outside the inn.
   const stall = (x: number, z: number, w = 2.2) => {
@@ -2120,21 +2127,129 @@ function placeBoulders() {
     rock(boulder.x, boulder.z, boulder.w, boulder.d, boulder.h)
   }
   for (const ridge of VILLAGE_RIDGES) rock(ridge.x, ridge.z, ridge.w * 0.55, ridge.d * 0.55, ridge.h * 0.7)
-  // Extra scatter rocks on hill shoulders and forest fringe.
+  // Extra scatter rocks — prefer the raised rim and forest fringe for hide cover.
   let placed = 0
-  for (let i = 0; i < 260 && placed < 42; i++) {
-    const x = -110 + rnd(i + 17) * 220
-    const z = -110 + rnd(i + 41) * 220
+  for (let i = 0; i < 480 && placed < 96; i++) {
+    const x = -112 + rnd(i + 17) * 224
+    const z = -112 + rnd(i + 41) * 224
     if (pathDist(x, z) < 3.5 || riverDist(x, z) < 8) continue
     if (BUILDINGS.some((b) => rectDist(x, z, b) < 3.5)) continue
     if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < 10) continue
     if (Math.hypot(x - MANTLE_LEDGE.x, z - MANTLE_LEDGE.z) < 6) continue
+    if (VILLAGE_EDGE_SITES.some((site) => Math.hypot(x - site.x, z - site.z) < 5)) continue
+    const rim = Math.max(Math.abs(x), Math.abs(z)) > 72
     const onFlank = riverDist(x, z) > 22
     const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r)
-    if (!onFlank && !onForest && Math.abs(x) < 70 && Math.abs(z) < 70) continue
-    const s = 1.2 + rnd(i + 3) * 2.4
-    rock(x, z, s, s * (0.7 + rnd(i) * 0.4), 0.9 + rnd(i + 5) * 1.8)
+    if (!rim && !onFlank && !onForest && Math.abs(x) < 70 && Math.abs(z) < 70) continue
+    const s = 1.1 + rnd(i + 3) * (rim ? 2.8 : 2.2)
+    rock(x, z, s, s * (0.65 + rnd(i) * 0.45), 0.85 + rnd(i + 5) * (rim ? 2.4 : 1.7))
     placed++
+  }
+}
+
+/** Fringe shacks, cave mouths, and abandoned camps — graybox dressing only. */
+function buildEdgeSites() {
+  for (const site of VILLAGE_EDGE_SITES) {
+    if (site.kind === 'shack') edgeShack(site.x, site.z, site.yaw)
+    else if (site.kind === 'cave') edgeCave(site.x, site.z, site.yaw)
+    else edgeCamp(site.x, site.z, site.yaw)
+  }
+}
+
+function edgeShack(x: number, z: number, yaw: number) {
+  const y = groundY(x, z)
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
+  const local = (lx: number, lz: number) => ({ x: x + c * lx - s * lz, z: z + s * lx + c * lz })
+  // 4×3.2 timber shell, open on +local-X (door face).
+  const wall = (lx: number, lz: number, w: number, d: number) => {
+    const p = local(lx, lz)
+    box('timber', p.x, y + 1.15, p.z, w, 2.3, d)
+    solid(p.x, p.z, Math.max(w, 0.35), Math.max(d, 0.35), y, y + 2.3)
+  }
+  wall(0, -1.55, 4.2, 0.28)
+  wall(0, 1.55, 4.2, 0.28)
+  wall(-1.95, 0, 0.28, 3.1)
+  // Split front wall around the doorway.
+  wall(1.95, -1.05, 0.28, 1.1)
+  wall(1.95, 1.05, 0.28, 1.1)
+  box('slate', x, y + 2.55, z, 4.6, 0.35, 3.6)
+  const stoop = local(2.5, 0)
+  box('stone', stoop.x, y + 0.08, stoop.z, 1.2, 0.16, 1.4)
+  solid(stoop.x, stoop.z, 1.1, 1.3, y, y + 0.14, { climb: true, stair: true })
+  const gear = local(2.8, 1.4)
+  kitProp('barrel', gear.x, groundY(gear.x, gear.z), gear.z, yaw + 0.4, true)
+  const crate = local(3.1, -1.2)
+  kitProp('crate', crate.x, groundY(crate.x, crate.z), crate.z, yaw - 0.5, true)
+}
+
+function edgeCave(x: number, z: number, yaw: number) {
+  const y = groundY(x, z)
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
+  const local = (lx: number, lz: number) => ({ x: x + c * lx - s * lz, z: z + s * lx + c * lz })
+  // Horseshoe of rock with a mouth facing +local-X.
+  const hunk = (lx: number, lz: number, w: number, d: number, h: number) => {
+    const p = local(lx, lz)
+    rock(p.x, p.z, w, d, h)
+  }
+  hunk(-2.2, 0, 4.5, 5.5, 4.8)
+  hunk(0.6, -2.8, 3.2, 2.4, 3.6)
+  hunk(0.6, 2.8, 3.2, 2.4, 3.6)
+  hunk(-0.4, 0, 2.2, 2.8, 2.2)
+  // Interior shelf slightly below the lip for a hide pocket.
+  const pit = local(-0.8, 0)
+  const pitY = y - 0.35
+  box('stone', pit.x, pitY + 0.08, pit.z, 2.6, 0.16, 2.4)
+  solid(pit.x, pit.z, 2.4, 2.2, pitY - 0.2, pitY + 0.12, { climb: true })
+  const stash = local(-1.4, 0.8)
+  kitProp('crate', stash.x, pitY + 0.1, stash.z, yaw + 1.1, true)
+  kitProp('sack', stash.x - c * 0.6, pitY + 0.1, stash.z - s * 0.6, yaw, false)
+}
+
+function edgeCamp(x: number, z: number, yaw: number) {
+  const y = groundY(x, z)
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
+  const local = (lx: number, lz: number) => ({ x: x + c * lx - s * lz, z: z + s * lx + c * lz })
+  // Fire ring
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2
+    const p = local(Math.cos(a) * 1.1, Math.sin(a) * 1.1)
+    box('stone', p.x, y + 0.18, p.z, 0.45, 0.36, 0.4)
+  }
+  box('timber', x, y + 0.22, z, 0.7, 0.35, 0.7)
+  PROPS.push({ k: 'glow', x, y: y + 0.55, z, sx: 0.5, sy: 0.5, sz: 0.5, draw: false })
+  LIGHTS.push({ x, y: y + 0.7, z, color: '#ff9a4a', intensity: 4.5, distance: 9 })
+  // Lean-to shelters from stall canvas / timber.
+  for (const [lx, lz, ry] of [
+    [-2.4, -1.6, 0.4],
+    [2.2, -1.2, -0.5],
+    [0.2, 2.6, 2.8],
+  ] as Array<[number, number, number]>) {
+    const p = local(lx, lz)
+    const py = groundY(p.x, p.z)
+    const size = KIT.stall?.size ?? [2.3, 2.0, 1.45]
+    place('stall', p.x, py + size[1] * 0.42, p.z, size[0] * 0.85, size[1] * 0.85, size[2] * 0.85, { ry: yaw + ry }, 'none')
+    solid(p.x, p.z, 1.6, 1.1, py, py + 1.2)
+  }
+  const gear = [
+    [2.8, 1.4, 'crate'],
+    [-2.6, 1.8, 'barrel'],
+    [1.6, 2.8, 'sack'],
+  ] as const
+  for (const [lx, lz, asset] of gear) {
+    const p = local(lx, lz)
+    if (asset === 'sack') kitProp('sack', p.x, groundY(p.x, p.z), p.z, yaw, false)
+    else kitProp(asset, p.x, groundY(p.x, p.z), p.z, yaw + lx * 0.1, true)
+  }
+  // Broken post ring — suggests an abandoned fence.
+  for (let i = 0; i < 5; i++) {
+    const a = 0.4 + i * 1.1
+    const p = local(Math.cos(a) * 4.2, Math.sin(a) * 4.2)
+    const py = groundY(p.x, p.z)
+    box('timber', p.x, py + 0.55, p.z, 0.18, 1.1, 0.18)
+    solid(p.x, p.z, 0.25, 0.25, py, py + 1.05)
   }
 }
 
@@ -2173,19 +2288,22 @@ function buildDressing() {
       for (const exit of exits) if (segNear(x, z, home.x, home.z, exit.x, exit.z, 3.2)) return true
     }
     if (Math.hypot(x - MANTLE_LEDGE.x, z - MANTLE_LEDGE.z) < 4 || Math.hypot(x, z - 54) < 4) return true
+    if (VILLAGE_EDGE_SITES.some((site) => Math.hypot(x - site.x, z - site.z) < 4.5)) return true
     return false
   }
-  // Extra trees in the west fringe / orchard pockets beyond the named forest stands.
+  // Extra trees on the rim and fringe pockets beyond the named forest stands.
   let planted = 0
-  for (let i = 0; i < 280 && planted < 56; i++) {
-    const x = -115 + rnd(i) * 150
-    const z = -115 + rnd(i + 40) * 150
+  for (let i = 0; i < 520 && planted < 120; i++) {
+    const x = -115 + rnd(i) * 230
+    const z = -115 + rnd(i + 40) * 230
+    const rim = Math.max(Math.abs(x), Math.abs(z)) > 78
     const forest = x < -8 && z < 12
     const bank = x > 8 && x < 36 && z > -36 && z < 8
     const orchard = x < -40 && z > 40 && z < 80
-    if (!forest && !bank && !orchard) continue
+    if (!rim && !forest && !bank && !orchard) continue
     if (avoid(x, z)) continue
-    tree(x, z, 0.85 + rnd(i + 7) * 0.55)
+    if (VILLAGE_EDGE_SITES.some((site) => Math.hypot(x - site.x, z - site.z) < 4.5)) continue
+    tree(x, z, (rim ? 0.95 : 0.85) + rnd(i + 7) * (rim ? 0.7 : 0.55))
     planted++
   }
   const bushSize = KIT.canopy?.size
@@ -2410,7 +2528,8 @@ export const BELLHOLLOW_STATIONS = [
 ]
 
 /** Climb ledge on the south-east fringe — flat pad so the grab test stays fair. */
-export const MANTLE_LEDGE = { x: 88, z: 55, w: 2.6, d: 2.6, h: 4.4 }
+/** Climb ledge on the south-east fringe — kept inside the rim so the grab pad stays fair. */
+export const MANTLE_LEDGE = { x: 72, z: 42, w: 2.6, d: 2.6, h: 4.4 }
 export const VAULT_CART = { x: 0, z: 64, w: 2.2, d: 1.3, h: 3.4 }
 
 export const DISTRICTS = [
