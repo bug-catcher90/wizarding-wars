@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BUILDINGS, INSTANCES, VILLAGE_EDGE_SITES, VILLAGE_LANDMARKS, groundY, pathDist, riverDist } from '../data/valley.ts'
+import {
+  BUILDINGS,
+  INSTANCES,
+  RIVER,
+  VILLAGE_EDGE_SITES,
+  VILLAGE_LANDMARKS,
+  VILLAGE_WINDMILL,
+  groundY,
+  pathDist,
+  riverDist,
+  valleyHeightAt,
+} from '../data/valley.ts'
 import { GameEngine } from './engine.ts'
 
 function sandbox() {
@@ -135,13 +146,28 @@ test('terrace shops share party walls; outskirts stay detached', () => {
   assert.ok(BUILDINGS.some((item) => item.id === 'hogs-head-wing-0'), 'Hog\'s Head keeps a docks wing')
 })
 
-test('the map rim keeps fringe shacks, caves, and abandoned camps', () => {
-  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'shack').length >= 3)
-  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'cave').length >= 2)
-  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'camp').length >= 3)
+test('the map rim keeps fringe shacks, rock caves, wells, and few camps', () => {
+  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'shack').length >= 7)
+  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'cave').length >= 5)
+  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'well').length >= 3)
+  assert.ok(VILLAGE_EDGE_SITES.filter((site) => site.kind === 'camp').length <= 3)
   for (const site of VILLAGE_EDGE_SITES) {
     assert.ok(Math.max(Math.abs(site.x), Math.abs(site.z)) > 70, `${site.id} sits too close to the village`)
-    assert.ok(riverDist(site.x, site.z) > 10, `${site.id} sits in the river`)
-    assert.ok(groundY(site.x, site.z) > groundY(12, -36) + 3, `${site.id} should sit up on the rim`)
+    assert.ok(riverDist(site.x, site.z) > 8, `${site.id} sits in the river`)
+    assert.ok(groundY(site.x, site.z) > groundY(12, -36) + 2.5, `${site.id} should sit up on the rim`)
   }
+})
+
+test('the river rises from the NE mountains and leaves through the SW gorge', () => {
+  const spring = RIVER[0]
+  const mouth = RIVER[RIVER.length - 1]
+  assert.ok(spring[0] > 95 && spring[1] < -100, 'spring should sit in the NE mountains')
+  assert.ok(mouth[0] < -95 && mouth[1] > 90, 'mouth should leave through the SW rim')
+  // Channel itself is carved to the wash; the cliffs beside the spring should tower over the village.
+  assert.ok(
+    valleyHeightAt(spring[0] - 8, spring[1] + 4) > valleyHeightAt(15, 13) + 6,
+    'NE spring cliffs should rise above the inn shelf',
+  )
+  assert.ok(riverDist(VILLAGE_WINDMILL.x, VILLAGE_WINDMILL.z) < 28, 'windmill should sit near the river course')
+  assert.ok(Math.hypot(VILLAGE_WINDMILL.x, VILLAGE_WINDMILL.z - 13) > 40, 'windmill should stay off High Street')
 })

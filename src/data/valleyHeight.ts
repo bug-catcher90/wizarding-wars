@@ -200,9 +200,13 @@ export function valleyHeightAt(x: number, z: number) {
   // Rim massifs — hills and broken ground on all four edges for cover and POIs.
   const rimNoise = ridgedFbm(nx * 1.15 + 9.2, nz * 1.15 - 4.4, 4)
   const rimRoll = fbm(nx * 1.5 - 2.1, nz * 1.5 + 5.3, 3)
-  h += rimWeight * (6.2 + rimNoise * 10.5 + rimRoll * 3.8)
-  const lip = Math.max(0, rimDist - 102)
-  h += lip * 0.62
+  h += rimWeight * (7.5 + rimNoise * 12.0 + rimRoll * 4.2)
+  const lip = Math.max(0, rimDist - 98)
+  h += lip * 0.85
+  // Extra rise at the NE spring peak and SW gorge exit.
+  const nePeak = 1 - clamp(Math.hypot(x - 108, z + 112) / 28, 0, 1)
+  const swGorge = 1 - clamp(Math.hypot(x + 108, z - 100) / 30, 0, 1)
+  h += nePeak * nePeak * 7.5 + swGorge * swGorge * 5.5
 
   return h
 }

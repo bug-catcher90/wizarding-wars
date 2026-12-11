@@ -390,20 +390,30 @@ export const VILLAGE_LOTS: VillageLot[] = [
   },
 ]
 
-/** River arc north of the village, then west past the Hog's Head docks. */
+/**
+ * River course: spring high in the NE mountains, through the village arc,
+ * then out a SW gorge that merges into the rim cliffs.
+ */
 export const VILLAGE_RIVER: Array<[number, number]> = [
-  [90, -100],
-  [70, -70],
+  [108, -112],
+  [100, -104],
+  [90, -96],
+  [78, -78],
+  [62, -62],
   [48, -48],
   [20, -36],
   [-10, -34],
   [-40, -30],
   [-62, -10],
   [-70, 16],
-  [-66, 48],
-  [-50, 80],
-  [-30, 110],
+  [-74, 40],
+  [-88, 68],
+  [-100, 88],
+  [-110, 104],
 ]
+
+/** Quiet mill site on the west bank, south of the Magic Neep / away from the High Street. */
+export const VILLAGE_WINDMILL = { x: -52, z: 58, yaw: 0.35 }
 
 export const VILLAGE_FORD = { x: -70, z: 16, r: 8 }
 
@@ -595,28 +605,41 @@ export const VILLAGE_BOULDERS: Array<{ x: number; z: number; w: number; d: numbe
 ]
 
 /**
- * Fringe POIs — shacks, cave mouths, abandoned camps on the raised rim.
- * Dressing only (not combat shells); kept clear of the village street grid.
+ * Fringe POIs — shacks and wells on the approachable rim; caves punched into ridge rock;
+ * only a couple of abandoned camps. Dressing only (not combat shells).
  */
 export const VILLAGE_EDGE_SITES: Array<{
   id: string
-  kind: 'shack' | 'cave' | 'camp'
+  kind: 'shack' | 'cave' | 'camp' | 'well'
   x: number
   z: number
   yaw: number
 }> = [
-  { id: 'ne-shack', kind: 'shack', x: 94, z: -52, yaw: -0.7 },
-  { id: 'n-shack', kind: 'shack', x: -32, z: -100, yaw: 0.25 },
-  { id: 's-shack', kind: 'shack', x: 52, z: 96, yaw: -1.1 },
-  { id: 'nw-shack', kind: 'shack', x: -78, z: -96, yaw: 1.0 },
-  { id: 'nw-cave', kind: 'cave', x: -94, z: -68, yaw: 0.85 },
-  { id: 'e-cave', kind: 'cave', x: 104, z: 18, yaw: Math.PI },
-  { id: 'se-cave', kind: 'cave', x: 98, z: 72, yaw: -2.4 },
-  { id: 'sw-camp', kind: 'camp', x: -88, z: 80, yaw: -0.35 },
-  { id: 'se-camp', kind: 'camp', x: 82, z: 88, yaw: 2.5 },
-  { id: 'ne-camp', kind: 'camp', x: 72, z: -92, yaw: 0.55 },
-  { id: 'w-camp', kind: 'camp', x: -102, z: 22, yaw: 1.15 },
-  { id: 's-camp', kind: 'camp', x: -20, z: 102, yaw: 3.0 },
+  // Shacks — scattered foothill pockets inside the rim.
+  { id: 'ne-shack', kind: 'shack', x: 86, z: -58, yaw: -0.7 },
+  { id: 'ne-shack-b', kind: 'shack', x: 98, z: -38, yaw: -1.2 },
+  { id: 'n-shack', kind: 'shack', x: -28, z: -96, yaw: 0.25 },
+  { id: 'n-shack-b', kind: 'shack', x: 22, z: -98, yaw: -0.4 },
+  { id: 'nw-shack', kind: 'shack', x: -82, z: -88, yaw: 1.0 },
+  { id: 'w-shack', kind: 'shack', x: -96, z: -8, yaw: 1.4 },
+  { id: 'sw-shack', kind: 'shack', x: -96, z: 48, yaw: -0.2 },
+  { id: 's-shack', kind: 'shack', x: 48, z: 92, yaw: -1.1 },
+  { id: 'se-shack', kind: 'shack', x: 88, z: 78, yaw: 2.2 },
+  // Caves — mouths face inward; builders nest them into the ridge rock.
+  { id: 'nw-cave', kind: 'cave', x: -90, z: -70, yaw: 0.9 },
+  { id: 'n-cave', kind: 'cave', x: 18, z: -108, yaw: 0.05 },
+  { id: 'ne-cave', kind: 'cave', x: 96, z: -88, yaw: -2.2 },
+  { id: 'e-cave', kind: 'cave', x: 105, z: 28, yaw: Math.PI },
+  { id: 'se-cave', kind: 'cave', x: 100, z: 70, yaw: -2.5 },
+  { id: 'sw-cave', kind: 'cave', x: -105, z: 55, yaw: 0.55 },
+  // Sparse camps.
+  { id: 'sw-camp', kind: 'camp', x: -70, z: 88, yaw: -0.35 },
+  { id: 'ne-camp', kind: 'camp', x: 68, z: -88, yaw: 0.55 },
+  // Fringe wells.
+  { id: 'ne-well', kind: 'well', x: 78, z: -48, yaw: 0 },
+  { id: 'nw-well', kind: 'well', x: -72, z: -78, yaw: 0 },
+  { id: 's-well', kind: 'well', x: 28, z: 88, yaw: 0 },
+  { id: 'w-well', kind: 'well', x: -92, z: 48, yaw: 0 },
 ]
 
 export const VILLAGE_SQUARE = { x: 34, z: -11, r: 7.5 }

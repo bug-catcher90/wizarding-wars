@@ -23,10 +23,19 @@ import {
   VILLAGE_RIVER,
   VILLAGE_ROADS,
   VILLAGE_SQUARE,
+  VILLAGE_WINDMILL,
 } from './villageLayout'
 import { valleyHeightAt } from './valleyHeight'
 
-export { VILLAGE_LOTS, VILLAGE_ORIGIN, VILLAGE_LANDMARKS, VILLAGE_EDGE_SITES, lotById, lotBySource } from './villageLayout'
+export {
+  VILLAGE_LOTS,
+  VILLAGE_ORIGIN,
+  VILLAGE_LANDMARKS,
+  VILLAGE_EDGE_SITES,
+  VILLAGE_WINDMILL,
+  lotById,
+  lotBySource,
+} from './villageLayout'
 export { valleyHeightAt, VALLEY_FLOOR_Y } from './valleyHeight'
 
 export const VALLEY_SIZE = 240
@@ -2042,6 +2051,9 @@ function buildVillage() {
   plantForests()
   placeBoulders()
   buildEdgeSites()
+  buildWindmill(VILLAGE_WINDMILL.x, VILLAGE_WINDMILL.z, VILLAGE_WINDMILL.yaw)
+  buildRimBarrier()
+  buildRiverEnds()
 
   // Market stalls on the square and outside the inn.
   const stall = (x: number, z: number, w = 2.2) => {
@@ -2147,12 +2159,13 @@ function placeBoulders() {
   }
 }
 
-/** Fringe shacks, cave mouths, and abandoned camps — graybox dressing only. */
+/** Fringe shacks, rock-cut caves, sparse camps, and wells — graybox dressing only. */
 function buildEdgeSites() {
   for (const site of VILLAGE_EDGE_SITES) {
     if (site.kind === 'shack') edgeShack(site.x, site.z, site.yaw)
     else if (site.kind === 'cave') edgeCave(site.x, site.z, site.yaw)
-    else edgeCamp(site.x, site.z, site.yaw)
+    else if (site.kind === 'camp') edgeCamp(site.x, site.z, site.yaw)
+    else plazaWell(site.x, site.z)
   }
 }
 
@@ -2183,28 +2196,44 @@ function edgeShack(x: number, z: number, yaw: number) {
   kitProp('crate', crate.x, groundY(crate.x, crate.z), crate.z, yaw - 0.5, true)
 }
 
+/** Cave cut into a mountain face — thick rock shell, walkable chamber, mouth toward the valley. */
 function edgeCave(x: number, z: number, yaw: number) {
   const y = groundY(x, z)
   const c = Math.cos(yaw)
   const s = Math.sin(yaw)
   const local = (lx: number, lz: number) => ({ x: x + c * lx - s * lz, z: z + s * lx + c * lz })
-  // Horseshoe of rock with a mouth facing +local-X.
-  const hunk = (lx: number, lz: number, w: number, d: number, h: number) => {
-    const p = local(lx, lz)
-    rock(p.x, p.z, w, d, h)
+  // Outer mountain mass behind the mouth (no climb — cliff).
+  const mass = local(-3.2, 0)
+  rock(mass.x, mass.z, 7.5, 8.5, 7.2)
+  solid(mass.x, mass.z, 7.2, 8.2, y - 0.5, y + 7.5)
+  // Side buttresses framing the mouth.
+  for (const lz of [-3.4, 3.4]) {
+    const p = local(-0.4, lz)
+    rock(p.x, p.z, 3.6, 3.2, 5.4)
+    solid(p.x, p.z, 3.4, 3.0, y - 0.2, y + 5.4)
   }
-  hunk(-2.2, 0, 4.5, 5.5, 4.8)
-  hunk(0.6, -2.8, 3.2, 2.4, 3.6)
-  hunk(0.6, 2.8, 3.2, 2.4, 3.6)
-  hunk(-0.4, 0, 2.2, 2.8, 2.2)
-  // Interior shelf slightly below the lip for a hide pocket.
-  const pit = local(-0.8, 0)
-  const pitY = y - 0.35
-  box('stone', pit.x, pitY + 0.08, pit.z, 2.6, 0.16, 2.4)
-  solid(pit.x, pit.z, 2.4, 2.2, pitY - 0.2, pitY + 0.12, { climb: true })
-  const stash = local(-1.4, 0.8)
-  kitProp('crate', stash.x, pitY + 0.1, stash.z, yaw + 1.1, true)
-  kitProp('sack', stash.x - c * 0.6, pitY + 0.1, stash.z - s * 0.6, yaw, false)
+  // Overhang lintel.
+  const lintel = local(0.6, 0)
+  rock(lintel.x, lintel.z, 2.8, 5.2, 2.4)
+  solid(lintel.x, lintel.z, 2.6, 5.0, y + 3.4, y + 5.6)
+  // Chamber floor recessed into the rock.
+  const pit = local(-1.6, 0)
+  const pitY = y - 0.45
+  box('stone', pit.x, pitY + 0.08, pit.z, 3.4, 0.18, 3.2)
+  solid(pit.x, pit.z, 3.2, 3.0, pitY - 0.15, pitY + 0.14, { climb: true })
+  // Chamber walls leave a mouth on +local-X.
+  const chamber = (lx: number, lz: number, w: number, d: number, h: number) => {
+    const p = local(lx, lz)
+    solid(p.x, p.z, w, d, pitY, pitY + h)
+    box('stone', p.x, pitY + h / 2, p.z, w, h, d)
+  }
+  chamber(-3.2, 0, 1.2, 3.6, 3.2)
+  chamber(-1.6, -2.0, 3.2, 1.0, 3.2)
+  chamber(-1.6, 2.0, 3.2, 1.0, 3.2)
+  const stash = local(-2.2, 0.7)
+  kitProp('crate', stash.x, pitY + 0.12, stash.z, yaw + 1.1, true)
+  kitProp('sack', stash.x - c * 0.55, pitY + 0.12, stash.z - s * 0.55, yaw, false)
+  kitProp('barrel', stash.x + c * 0.4, pitY + 0.12, stash.z + s * 0.9, yaw - 0.4, true)
 }
 
 function edgeCamp(x: number, z: number, yaw: number) {
@@ -2250,6 +2279,136 @@ function edgeCamp(x: number, z: number, yaw: number) {
     const py = groundY(p.x, p.z)
     box('timber', p.x, py + 0.55, p.z, 0.18, 1.1, 0.18)
     solid(p.x, p.z, 0.25, 0.25, py, py + 1.05)
+  }
+}
+
+/** Quiet riverside windmill — tower + cap + wheel, clear of the High Street terrace. */
+function buildWindmill(x: number, z: number, yaw: number) {
+  const y = groundY(x, z)
+  const tower = KIT.tower?.size ?? [2.4, 6.4, 2.4]
+  const cap = KIT.roof_tower?.size ?? [5.6, 7.4, 5.4]
+  const wheel = KIT.wheel?.size ?? [0.36, 2.66, 2.66]
+  const tu = 1.15
+  place('tower', x, y + (tower[1] * tu) / 2, z, tower[0] * tu, tower[1] * tu, tower[2] * tu, { ry: yaw }, 'none')
+  solid(x, z, tower[0] * tu * 0.85, tower[2] * tu * 0.85, y, y + tower[1] * tu * 0.92)
+  const capU = 0.55
+  place(
+    'roof_tower',
+    x,
+    y + tower[1] * tu * 0.72 + (cap[1] * capU) / 2,
+    z,
+    cap[0] * capU,
+    cap[1] * capU,
+    cap[2] * capU,
+    { ry: yaw + 0.2 },
+    'none',
+  )
+  // Mill wheel facing the river (west bank → wheel toward −X / river).
+  const wx = x + Math.cos(yaw) * 1.55
+  const wz = z + Math.sin(yaw) * 1.55
+  const hubY = y + tower[1] * tu * 0.55
+  place('wheel', wx, hubY, wz, wheel[0] * 1.4, wheel[1] * 1.35, wheel[2] * 1.35, { ry: yaw + Math.PI / 2 }, 'none')
+  // Second wheel crossed for a fuller sail silhouette.
+  place('wheel', wx, hubY, wz, wheel[0] * 1.4, wheel[1] * 1.35, wheel[2] * 1.35, { ry: yaw }, 'none')
+  // Small mill yard props.
+  kitProp('sack', x + 2.2, y, z + 1.1, yaw, false)
+  kitProp('crate', x + 2.6, y, z - 1.0, yaw + 0.4, true)
+  kitProp('barrel', x - 1.8, y, z + 1.6, yaw - 0.3, true)
+  box('stone', x, y + 0.08, z, 5.2, 0.16, 5.2)
+  solid(x, z, 5.0, 5.0, y, y + 0.12, { climb: true, stair: true })
+}
+
+/**
+ * Unclimbable rim cliffs — solid walls (no climb/stair) just inside the bound,
+ * dressed with mountain meshes and rock so players cannot walk off the map.
+ */
+function buildRimBarrier() {
+  const ring = 114
+  const thick = 7
+  const step = 9
+  for (let t = -120; t <= 120; t += step) {
+    for (const [cx, cz, w, d] of [
+      [t, -ring, step + 1.5, thick],
+      [t, ring, step + 1.5, thick],
+      [-ring, t, thick, step + 1.5],
+      [ring, t, thick, step + 1.5],
+    ] as Array<[number, number, number, number]>) {
+      if (Math.abs(cx) > 118 && Math.abs(cz) > 118) continue
+      // Leave a river mouth gap at the SW gorge exit and NE spring cleft.
+      if (riverDist(cx, cz) < 9) continue
+      const foot = groundY(clamp(cx, -110, 110), clamp(cz, -110, 110))
+      const top = foot + 16
+      solid(cx, cz, w, d, foot - 1, top)
+      rock(cx, cz, Math.min(w, 8), Math.min(d, 8), 5 + (Math.abs(t) % 5))
+    }
+  }
+  // Inward-facing cliff buttresses so the wall reads as mountain, not a fence.
+  const butts: Array<[number, number, number]> = [
+    [0, -108, 0],
+    [40, -108, 0.1],
+    [-40, -108, -0.1],
+    [0, 108, Math.PI],
+    [50, 108, Math.PI],
+    [-50, 108, Math.PI],
+    [108, 0, -Math.PI / 2],
+    [108, 40, -Math.PI / 2],
+    [108, -40, -Math.PI / 2],
+    [-108, 0, Math.PI / 2],
+    [-108, 45, Math.PI / 2],
+    [-108, -40, Math.PI / 2],
+  ]
+  for (const [x, z, yaw] of butts) {
+    if (riverDist(x, z) < 12) continue
+    const y = groundY(x, z)
+    rock(x, z, 10, 8, 8)
+    solid(x, z, 9.5, 7.5, y - 0.5, y + 12)
+    const ridge = KIT.mountain?.size
+    if (ridge) {
+      const sy = ridge[1] * 1.6
+      place('mountain', x, y + sy * 0.08, z, ridge[0] * 0.7, sy, ridge[2] * 0.55, { ry: yaw }, 'none')
+    }
+  }
+}
+
+/** Spring pool at the NE source and a cliff mouth where the river leaves the SW rim. */
+function buildRiverEnds() {
+  const spring = RIVER[0]
+  const mouth = RIVER[RIVER.length - 1]
+  const springY = groundY(spring[0], spring[1])
+  // High spring pool carved into the NE mountain.
+  box('stone', spring[0], springY + 0.35, spring[1], 6.5, 0.7, 6.5)
+  solid(spring[0], spring[1], 6.2, 6.2, springY - 0.4, springY + 0.2, { climb: true })
+  for (const [dx, dz] of [
+    [-3.5, 0],
+    [3.2, 1.2],
+    [0.5, -3.4],
+    [-2.2, 3.0],
+  ] as Array<[number, number]>) {
+    rock(spring[0] + dx, spring[1] + dz, 3.4, 3.0, 4.2)
+  }
+  // Cascade rocks just downhill of the spring.
+  const cascade = RIVER[1]
+  rock(cascade[0] + 2, cascade[1] - 1, 4.2, 3.2, 3.6)
+  rock(cascade[0] - 2.5, cascade[1] + 1.5, 3.6, 3.0, 3.2)
+
+  const mouthY = groundY(mouth[0], mouth[1])
+  // SW gorge mouth — river disappears into the rim cliffs.
+  rock(mouth[0] - 2, mouth[1] + 2, 8, 7, 7.5)
+  rock(mouth[0] + 3, mouth[1] - 1, 6, 6, 6.5)
+  solid(mouth[0] - 1, mouth[1] + 1, 7.5, 6.5, mouthY - 0.5, mouthY + 9)
+  const arch = KIT.mountain?.size
+  if (arch) {
+    place(
+      'mountain',
+      mouth[0] - 4,
+      mouthY + arch[1] * 0.1,
+      mouth[1] + 3,
+      arch[0] * 0.55,
+      arch[1] * 1.4,
+      arch[2] * 0.45,
+      { ry: Math.PI / 2 + 0.3 },
+      'none',
+    )
   }
 }
 
@@ -2376,24 +2535,26 @@ function buildDressing() {
   }
   const ridge = KIT.mountain?.size
   if (ridge) {
-    // Long axis stays tangential. Centers sit past the playable bound so a ridge cannot swallow the valley.
+    // Tangential ridges just outside the playable square — visible wall of peaks.
     const ranges: Array<[number, number, number, number, number]> = [
-      [-78, -228, 0.04, 1.2, 3.8],
-      [18, -214, -0.06, 1.35, 4.4],
-      [118, -222, 0.1, 1.05, 3.2],
-      [-24, -300, 0.02, 1.55, 3.5],
-      [96, -308, -0.08, 1.25, 2.9],
-      [236, -16, Math.PI / 2, 1.15, 3.4],
-      [248, 78, Math.PI / 2 + 0.08, 1.05, 2.7],
-      [-240, 12, Math.PI / 2, 1.2, 3.6],
-      [-252, -74, Math.PI / 2 - 0.1, 1.0, 2.8],
-      [-46, 236, Math.PI, 1.15, 3.1],
-      [86, 248, Math.PI + 0.08, 1.1, 2.6],
+      [-40, -148, 0.04, 1.35, 4.2],
+      [40, -152, -0.05, 1.4, 4.6],
+      [110, -140, 0.2, 1.1, 3.6],
+      [-110, -138, -0.15, 1.15, 3.8],
+      [148, -20, Math.PI / 2, 1.25, 4.0],
+      [150, 40, Math.PI / 2 + 0.08, 1.15, 3.5],
+      [145, 90, Math.PI / 2 - 0.1, 1.05, 3.2],
+      [-148, 10, Math.PI / 2, 1.3, 4.1],
+      [-152, -50, Math.PI / 2 - 0.12, 1.1, 3.4],
+      [-145, 70, Math.PI / 2 + 0.1, 1.15, 3.6],
+      [-30, 148, Math.PI, 1.25, 3.8],
+      [50, 150, Math.PI + 0.08, 1.2, 3.5],
+      [100, 142, Math.PI - 0.1, 1.05, 3.2],
     ]
     for (const [x, z, ry, wide, tall] of ranges) {
       const sy = ridge[1] * tall
-      const foot = groundY(clamp(x, -110, 110), clamp(z, -110, 110))
-      place('mountain', x, foot + sy * 0.12, z, ridge[0] * wide, sy, ridge[2] * (0.85 + wide * 0.35), { ry }, 'none')
+      const foot = groundY(clamp(x * 0.75, -110, 110), clamp(z * 0.75, -110, 110))
+      place('mountain', x, foot + sy * 0.1, z, ridge[0] * wide, sy, ridge[2] * (0.8 + wide * 0.3), { ry }, 'none')
     }
   }
 
