@@ -2327,11 +2327,12 @@ function furnishOllivanders(b: Building) {
   prop('bay_wand_lamp', -3.05, y + 1.08, 13.35, 0.2, false)
   prop('bay_ledger_open', -3.15, y + 1.08, 13.65, 0.15, false)
   // Dense wand walls behind counter (south of door lane) + west wall + south wall.
-  wandShelfRun(y, 'z', -3.95, 14.15, 3.45, -Math.PI / 2)
-  wandShelfRun(y, 'z', west + 0.22, 14.2, 3.3, Math.PI / 2)
-  wandShelfRun(y, 'x', -5.4, south - 0.22, 3.2, Math.PI)
-  prop('bay_wand_rack', -3.95, y, 12.55, -Math.PI / 2, true)
-  prop('bay_wand_ladder', -4.25, y, 13.7, -Math.PI / 2 + 0.08, false)
+  // Shelf mesh front is −Y; yaw 0 faces +Z. Face shelves toward the customer (+X / east).
+  wandShelfRun(y, 'z', -3.95, 14.15, 3.45, Math.PI / 2)
+  wandShelfRun(y, 'z', west + 0.22, 14.2, 3.3, -Math.PI / 2)
+  wandShelfRun(y, 'x', -5.4, south - 0.22, 3.2, 0)
+  prop('bay_wand_rack', -3.95, y, 12.55, Math.PI / 2, true)
+  prop('bay_wand_ladder', -4.25, y, 13.7, Math.PI / 2 + 0.08, false)
   for (const [bx, bz, yaw] of [
     [-3.65, 14.6, 0.2],
     [-3.55, 14.85, -0.4],
@@ -2368,8 +2369,8 @@ function furnishOllivanders(b: Building) {
   table(-5.5, up, 13.5, 1.1, 0.55)
   prop('bay_chair', -5.5, up, 12.9, Math.PI, false)
   prop('bay_wand_lamp', -5.3, up + 0.72, 13.45, 0.1, false)
-  wandShelfRun(up, 'z', west + 0.22, 14.25, 3.0, Math.PI / 2)
-  wandShelfRun(up, 'z', -3.85, 14.4, 2.3, -Math.PI / 2)
+  wandShelfRun(up, 'z', west + 0.22, 14.25, 3.0, -Math.PI / 2)
+  wandShelfRun(up, 'z', -3.85, 14.4, 2.3, Math.PI / 2)
   hang('bay_wand_cage', -4.0, up + 2.6, 13.0, 0.3)
   hang('bay_wand_pot', -4.4, up + 2.7, 13.3, 0.35)
   glow(-4.8, up + 1.7, 14.0, { color: '#ffc48a', intensity: 3.6, distance: 7 })
