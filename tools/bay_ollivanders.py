@@ -1,7 +1,7 @@
-"""Ollivanders exterior Hero 1c — leaded glass, plant dress, wonky eaves.
+"""Ollivanders exterior — lean twisted Hogsmeade shell + oriel upper windows.
 
-Footprint from docs/bellhollow/ollivanders/PLAN.md (−8..0 × 10..17, door E/W @ 11.2).
-Target: mid-poly + bevels + village maps (ValleyMesh). Ground authored at 0; game lifts by Building.y.
+Footprint PLAN (−8..0 × 10..17, door E/W @ 11.2). Vertical, jettied, sagging roof.
+Ground authored at 0; game lifts by Building.y.
 """
 
 from __future__ import annotations
@@ -23,9 +23,11 @@ X0, Z0, X1, Z1 = -8.0, 10.0, 0.0, 17.0
 DOOR_Z = 11.2
 DOOR_HALF = 0.58
 DOOR_H = 2.35
-JET = 0.92
+JET = 1.15
 LOFT = GROUND + STOREY
 WALL_TOP = GROUND + 2 * STOREY
+# Visual lean: south ground mass pulls in so the street silhouette reads taller/narrower.
+LEAN_SOUTH = Z1 - 0.55
 
 
 def _gbox(bm, x, z, y, sx, sz, sy):
@@ -215,6 +217,36 @@ def _hanging_basket(iron, leaf, bloom, x, z, y):
     _foliage_clump(leaf, bloom, x, z, y + 0.05, sx=0.32, sz=0.32, sy=0.28, seed=int(z * 13))
 
 
+def _oriel(timber, plaster, glass, iron, slate, wood, leaf, bloom, x_face, z_mid, loft, *, depth=0.95, half=0.72, height=2.15):
+    """Projecting semi-round Hogsmeade bay window on the upper street face."""
+    y0 = loft + 0.45
+    y1 = loft + height
+    cy = (y0 + y1) / 2
+    # Five facets approximate a bowed oriel.
+    for ang in (-0.85, -0.42, 0.0, 0.42, 0.85):
+        fx = x_face + depth * (0.55 + 0.45 * math.cos(ang * 0.95))
+        fz = z_mid + half * math.sin(ang)
+        _gbox(timber, fx, fz, cy, 0.14, 0.26, height - 0.2)
+        _gbox(glass, fx + 0.07, fz, cy, 0.045, 0.2, height - 0.42)
+        _leaded(iron, fx + 0.09, fz, y0 + 0.18, y1 - 0.18, 0.09)
+    _gbox(timber, x_face + depth * 0.4, z_mid, y0 - 0.05, depth * 0.95, half * 2.15, 0.12)
+    _gbox(plaster, x_face + depth * 0.35, z_mid, cy, depth * 0.55, half * 1.7, height - 0.25)
+    # Little slate hood
+    _pitched_solid(
+        slate,
+        x_face + 0.05,
+        x_face + depth + 0.15,
+        z_mid - half - 0.15,
+        z_mid + half + 0.15,
+        y1 + 0.55,
+        y1 - 0.05,
+        x_face + depth * 0.55,
+        thick=0.07,
+    )
+    _window_box(wood, leaf, bloom, x_face + depth * 0.55, z_mid, y0 - 0.12, run=half * 1.5, depth=0.28)
+    _foliage_clump(leaf, bloom, x_face + depth * 0.7, z_mid + half * 0.6, y0 + 0.1, sx=0.25, sz=0.25, sy=0.3, seed=int(z_mid * 9))
+
+
 def _street_gable(slate, plaster, timber, glass, iron, moss, x_face, door_z, wall_top):
     span = 3.7
     z0, z1 = door_z - span / 2, door_z + span / 2
@@ -262,11 +294,10 @@ def _shopfront(paint, timber, glass, iron, wood, leaf, bloom, x1, door_z):
         if z_b - z_a < 0.35:
             continue
         _gbox(paint, x1 + 0.55, (z_a + z_b) / 2, GROUND + 1.25, 1.0, z_b - z_a, 2.45)
+    # Lean shopfront — two deep bays flanking the door (not a wide four-bay box).
     bays = [
-        (door_z - 2.35, 1.35, 1.2, 0.08),
-        (door_z - 1.2, 1.0, 1.4, 0.12),
-        (door_z + 1.2, 1.0, 1.45, 0.12),
-        (door_z + 2.45, 1.4, 1.6, 0.14),
+        (door_z - 1.45, 1.15, 1.45, 0.14),
+        (door_z + 1.5, 1.25, 1.55, 0.16),
     ]
     for z_mid, span, depth, bow in bays:
         if abs(z_mid - door_z) < DOOR_HALF + span / 2 - 0.05:
@@ -465,11 +496,11 @@ def build_ollivanders():
             _gbox(wood, (px0 + px1) / 2, (pz0 + pz1) / 2, LOFT + 0.04, px1 - px0, pz1 - pz0, 0.08)
     # Interior furniture is placed in valley.ts (bay_wand_* heroes) — no shell plugs.
 
-    # Wonky roofs — sagging main run + steep secondary + street gable
-    eave_y = WALL_TOP + 0.12
-    ridge_y = WALL_TOP + 3.45
-    ridge_x = cx + 0.55
-    _pitched_wonky(slate, jet_west - 0.55, jet_east + 0.65, Z0 - 0.4, Z1 + 0.45, ridge_y, eave_y, ridge_x, thick=0.1, segments=5, sag=0.48)
+    # Tall lean roof — steeper ridge, stronger sag (twisted Hogsmeade read)
+    eave_y = WALL_TOP + 0.05
+    ridge_y = WALL_TOP + 4.15
+    ridge_x = cx + 0.75
+    _pitched_wonky(slate, jet_west - 0.55, jet_east + 0.85, Z0 - 0.35, LEAN_SOUTH + 0.35, ridge_y, eave_y, ridge_x, thick=0.1, segments=6, sag=0.58)
     _pitched_wonky(
         slate,
         jet_west + 0.45,
@@ -509,14 +540,10 @@ def build_ollivanders():
     _gbox(paint, chim_x + 0.24, chim_z - 0.16, WALL_TOP + 4.6, 0.36, 0.36, 0.42)
     _foliage_clump(leaf, bloom, chim_x + 0.55, chim_z - 0.3, WALL_TOP + 0.2, sx=0.4, sz=0.35, sy=0.4, seed=44)
 
-    # Upper east windows — recessed + leaded + flower boxes
-    for wi, wz in enumerate((DOOR_Z - 2.2, DOOR_Z + 2.3)):
-        if Z0 + 0.9 < wz < Z1 - 0.9:
-            _gbox(timber, jet_east - 0.02, wz, LOFT + 1.55, 0.24, 1.2, 1.5)
-            _gbox(glass, jet_east + 0.08, wz, LOFT + 1.55, 0.045, 0.82, 1.05)
-            _leaded(iron, jet_east + 0.11, wz, LOFT + 1.05, LOFT + 2.05, 0.36)
-            _window_box(wood, leaf, bloom, jet_east + 0.22, wz, LOFT + 0.78, run=1.0, depth=0.3)
-            _hanging_basket(iron, leaf, bloom, jet_east + 0.35, wz + (0.55 if wi == 0 else -0.55), LOFT + 2.15)
+    # Upper east — projecting oriel / semi-round shop windows (lean Hogsmeade).
+    _oriel(timber, plaster, glass, iron, slate, wood, leaf, bloom, jet_east, DOOR_Z - 1.85, LOFT, depth=1.0, half=0.7)
+    _oriel(timber, plaster, glass, iron, slate, wood, leaf, bloom, jet_east, DOOR_Z + 2.05, LOFT, depth=1.05, half=0.78, height=2.25)
+    # West bedroom lights
     for wz in (DOOR_Z - 1.75, DOOR_Z + 2.15):
         if Z0 + 1.0 < wz < Z1 - 1.0:
             _gbox(timber, jet_west + 0.08, wz, LOFT + 1.5, 0.2, 1.05, 1.3)

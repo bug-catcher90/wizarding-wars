@@ -1,12 +1,12 @@
 # Ollivanders (wand shop) — measured plan
 
-Map lot: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Exterior brief: [EXTERIOR.md](./EXTERIOR.md). Interior design: [INTERIOR.md](./INTERIOR.md).
+Map: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Style: [VERNACULAR.md](../VERNACULAR.md). Exterior: [EXTERIOR.md](./EXTERIOR.md). Interior: [INTERIOR.md](./INTERIOR.md).
 
-North is **−Z**. Metres. Lot id `ollivanders`. Drawn mesh: `bay_ollivanders` (provisional until EXTERIOR acceptance). Collision stays in `valley.ts`.
+North is **−Z**. Lot id `ollivanders`. Mesh: `bay_ollivanders`. Collision in `valley.ts`.
 
-West High Street terrace, middle of the N–S stack (Pippin south, Cauldrons north). Street face = **east**, toward the inn / High Street.
+Street face = **east**. Program: **lean twisted Hogsmeade shop** — tiny customer bay, wand wall **behind** the counter, keeper office + stairs west, full-floor bedroom above.
 
-## Footprint
+## Footprint (map AABB — collision)
 
 | | |
 | --- | --- |
@@ -15,48 +15,50 @@ West High Street terrace, middle of the N–S stack (Pippin south, Cauldrons nor
 | Storey | **3.125** |
 | Wall thick | **0.406** |
 | Inner | west −7.594, east −0.406, north 10.406, south 16.594 |
-| Pad Y | terraced (`Building.y`); Blender ground authored at **0** |
+| Visual | Lean / twisted shell inside AABB — vertical, jettied, oriel upper windows |
 
 ## Doors (frozen)
 
 | Door | Side | at (z) | Notes |
 | --- | --- | --- | --- |
-| Street | **E** | **11.2** | Toward High Street / inn |
-| Back | **W** | **11.2** | Alley |
+| Street | **E** | **11.2** | High Street |
+| Back | **W** | **11.2** | Alley (office) |
 
-SW stair well: `wellAgainst(w, s)` — owns ~x −7.08..−4.68, z 12.34..16.08. Door lane keep-out: **z 10.9–11.5**, x −7.6..−0.4, empty of furniture solids from floor+0.4 to floor+1.5.
+Door lane keep-out: **z 10.9–11.5**, empty of furniture solids floor+0.4→floor+1.5.
 
-## Exterior (concept: crooked music-shop / jettied silhouettes)
+## Stairs
 
-1. **Ground** — irregular fieldstone; **east** face has a **bowed navy shopfront** (3 bays, depth 0.9–1.25 m) with leaded glass and a cloth valance. Door leaf sits in the street bay at z=11.2.
-2. **Upper** — limewash + dark half-timber; **jetty 0.70 m** over the east street face; timber sole plate at loft line.
-3. **Roof** — steep multi-gable slate; secondary street gable over the door; one dormer on the west pitch; **crooked chimney** near SW ridge.
-4. **Dressing** — iron bracket + hanging sign on east; twin lanterns; curb barrels clear of the door swing.
+**SW office well** `wellAgainst(w, s)` — ~x −7.08..−4.68, z 12.34..16.08. Lives in the **keeper office** (behind counter), not in the customer bay. Apron 0.9 m clear at mouth.
 
-## Interior — ground
+## Exterior (lean & twisted)
 
-Enter from east facing west. Left = south, right = north.
+1. **Ground** — fieldstone; **narrow** navy bowed shopfront on east (lean massing, not a wide box). Door at z=11.2.
+2. **Upper** — jetty, half-timber, **leaning** posts; **oriel / semi-round bay windows** on the east street face (Hogsmeade shop windows).
+3. **Roof** — steep multi-gable, sagging ridge, crooked chimney, moss.
+4. Dressing — hanging sign, lanterns, curb clutter clear of door swing.
+
+## Interior — ground (lean)
+
+Enter east → small **customer bay** only. Counter faces the door. **All wand shelves sit behind the counter** (west). Past the counter = **office** (desk, more shelves, stairs).
 
 | Zone | Bounds (approx) | Contents |
 | --- | --- | --- |
-| Door lane | z 10.9–11.5 | Empty |
-| Counter | centre ~ (−3.2, 14.2) | `bay_bar` facing north toward lane; stool on lane side |
-| Wand racks | north wall z≈10.6; south wall z≈16.4 | Tall shelves, boxes, labels |
-| Desk | ~(−2.4, 13.0) | Ledger, key, lamp — south of lane |
-| Stair apron | SW well | Empty 0.9 m in front of mouth |
+| Customer bay | x −2.8..−0.4, z ~10.6..13.2 | Door lane, stool, empty floor — lean |
+| Counter | x ≈ −3.2, faces **east** | `bay_wand_counter` |
+| Wand wall | x −7.5..−3.6 (behind counter) | Dense `bay_wand_shelf` + ladder + boxes |
+| Office | west of counter, south/west | Desk, lamp, ledger, tools; SW stairs |
+| Back door | W @ 11.2 | Clear through office lane |
 
-Warm fill over the counter. No combat props in the lane.
+## Interior — loft (bedroom)
 
-## Interior — loft
+Whole floor = shopkeeper lodging. Stair arrives SW. Bed, personal shelves, lamp. East wall reads exterior **oriel** windows. No public shop on loft.
 
-Floor at pad + 3.125. Stair arrives SW. Study desk toward north, bed toward south, shelves on north wall. Stair apron clear.
+## Tests
 
-## Tests that freeze this plan
+- `households.test.ts` — floors, shut doors, counter + shelves in footprint
+- `traversal.test.ts` — both ground doors; stairs climb
+- Stair SW; door `at` 11.2
 
-- `households.test.ts` — lot floors, shut doors, counter instance inside footprint
-- `traversal.test.ts` — both ground doors walk both ways; interiors connect
-- Stair corner SW; door `at` 11.2
+## Concept
 
-## Concept art
-
-See `concept/` and README captions.
+`concept/01` exterior · `03` counter + stuffed wand walls · `05` lean silhouettes.

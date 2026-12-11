@@ -1,33 +1,20 @@
-# Ollivanders — building finalize status
+# Ollivanders — lean shop program
 
-Style: [VERNACULAR.md](./VERNACULAR.md). Pack: [ollivanders/](./ollivanders/).
+Style: [VERNACULAR.md](./VERNACULAR.md). Plan: [ollivanders/PLAN.md](./ollivanders/PLAN.md).
 
-## Studio completion (this building)
+## Program (locked)
 
-| Step | Status |
+| Floor | Layout |
 | --- | --- |
-| Style bible | VERNACULAR.md |
-| Exterior shell mid-poly + navy shopfront + leaded + plants + wonky roof | **In** (`bay_ollivanders`, `?v=ollivanders-final2`) |
-| Door aperture clear | **In** |
-| Visible stairs + loft floors | **In** |
-| Authored wand shelves (`bay_wand_shelf`) | **In** |
-| Authored counter (`bay_wand_counter`) | **In** |
-| Ladder, lamp, pots, rack, tools, wand box | **In** |
-| Interior dress + curb barrels/crates | **In** |
-| Inspect cameras | `#inspect-ollivanders`, `#inspect-ollivanders-inside` |
+| Ground | **Tiny customer bay** → counter facing door → **wand shelves behind counter** → office + **SW stairs** |
+| Loft | **Whole-floor bedroom** with east **oriel** windows |
 
-### Judge (acceptance)
+Cache: `bay.glb?v=ollivanders-lean1`
 
-1. Hard-refresh `:5173` → `#inspect-ollivanders` (street vernacular).
-2. Open east door (F) → `#inspect-ollivanders-inside` (wand walls, counter, lamp, ladder).
-3. Climb SW stairs → loft shelves + bed.
+### Judge
 
-If street/interior still fail vernacular at 4 m, iterate heroes — do **not** start Pippin until this pack is accepted.
+1. `#inspect-ollivanders` — lean twisted street silhouette + oriels
+2. Open door → `#inspect-ollivanders-inside` — small customer space; shelves **behind** counter only
+3. Walk into office (west) → climb SW stairs → bedroom loft
 
-## Authored assets (`tools/bay_wand_shop.py`)
-
-`bay_wand_box` · `bay_wand_shelf` · `bay_wand_counter` · `bay_wand_ladder` · `bay_wand_lamp` · `bay_wand_pot` · `bay_wand_rack` · `bay_wand_tools`
-
-## After accept
-
-Copy this pack method to [pippin/](./pippin/).
+Do **not** start Pippin until this building accepts.

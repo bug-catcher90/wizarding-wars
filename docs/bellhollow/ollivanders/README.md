@@ -5,8 +5,8 @@
 | Lot id | `ollivanders` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | Mid-poly vernacular shell (`bay_ollivanders`, final2) |
-| Interior status | Authored shelves/counter/ladder/lamp/pots — judge for building accept |
+| **Exterior status** | Lean twisted shell + oriels (`lean1`) |
+| Interior status | Customer bay → counter → shelves behind → office/stairs → bedroom loft |
 | Inspect | `#inspect-ollivanders` · `#inspect-ollivanders-inside` · climb SW stairs |
 
 ## Pack

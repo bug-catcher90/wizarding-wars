@@ -8,7 +8,7 @@ Map position is **not** decided here. Read [VILLAGE-MAP.md](./VILLAGE-MAP.md) fi
 | Lot | Pack | Exterior | Interior |
 | --- | --- | --- | --- |
 | Inn (`inn`) | [inn/](./inn/) | Drawn `bay_inn` — furthest along; still judged against vernacular | Mapped + furnished |
-| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | Mid-poly shell final2 — judge vs vernacular | Authored interior heroes — building accept pending ([NEXT.md](./NEXT.md)) |
+| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | Lean twisted shell + oriels (`lean1`) | Customer bay / shelves behind counter / office / bedroom ([NEXT.md](./NEXT.md)) |
 | Potions (`apothecary`) | [pippin/](./pippin/) | **Blockout** — after Ollivanders building accepted | Mapped + furnished placeholders |
 
 **Do not** treat flat `game_box` stacks as progress. Style bible: [VERNACULAR.md](./VERNACULAR.md). Next: [NEXT.md](./NEXT.md).

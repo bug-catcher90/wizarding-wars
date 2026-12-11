@@ -2309,56 +2309,59 @@ function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgu
   glow(gableX, wallTop + 0.4, gableZ, { color: '#ffc48a', intensity: 1.6, distance: 4 })
 }
 
-/** Wand shop — authored shelves/counter/ladder/lamp (concept 03), loft via SW stairs. */
+/** Lean wand shop: tiny customer bay, shelves behind counter, office+stairs, loft bedroom. */
 function furnishOllivanders(b: Building) {
   const y = b.y
   const up = y + b.storey
   const west = b.x0 + THICK
   const east = b.x1 - THICK
-  const north = b.z0 + THICK
-  const south = b.z1 - THICK
-  // Door lane z 10.9–11.5 empty. SW stair ~x −7.08..−4.68, z 12.34..16.08.
-  // North wall shelves (yaw 0 faces into room from north).
-  wandShelfRun(y, 'x', -3.5, north + 0.22, 5.5, 0)
-  // South wall — leave SW stair apron.
-  wandShelfRun(y, 'x', -2.2, south - 0.22, 4.0, Math.PI)
-  // West back wall north of stair mouth.
-  wandShelfRun(y, 'z', west + 0.22, 12.4, 3.4, Math.PI / 2)
-  prop('bay_wand_rack', -5.5, y, north + 0.22, 0, true)
-  prop('bay_wand_ladder', -1.15, y, north + 0.55, 0.12, false)
-  // Ornate counter — customer face toward door lane (−Z).
-  prop('bay_wand_counter', -3.2, y, 14.15, Math.PI, true)
-  prop('bay_chair', -3.2, y, 13.25, Math.PI, false)
-  table(-2.35, y, 12.75, 1.1, 0.62)
-  prop('bay_wand_lamp', -2.55, y + 0.72, 12.75, 0.3, false)
-  prop('bay_ledger_open', -2.2, y + 0.72, 12.7, 0.15, false)
-  prop('bay_wand_tools', -2.05, y + 0.72, 12.9, -0.4, false)
-  prop('bay_key', -1.95, y + 0.74, 12.85, 0.5, false)
-  kitProp('crate', -1.55, y, 15.35, 0.35, true)
-  kitProp('crate', -2.4, y, 15.5, -0.55, true)
-  kitProp('barrel', -1.3, y, 15.85, -0.25, true)
-  prop('bay_wand_box', -1.7, y + 0.55, 15.2, 0.4, false)
-  prop('bay_wand_box', -1.55, y + 0.55, 15.35, -0.2, false)
-  // Hanging pots from loft beam line (concept 04 mood).
-  hang('bay_wand_pot', -4.2, y + 2.95, 13.2, 0.2)
-  hang('bay_wand_pot', -2.0, y + 2.95, 12.4, -0.3)
-  glow(-4, y + 2.4, 13.5, { color: '#ffc48a', intensity: 5.5, distance: 9 })
-  glow(-3.2, y + 1.6, 14.0, { color: '#ffb060', intensity: 3.2, distance: 5.5 })
-  glow(-2.55, y + 1.15, 12.75, { color: '#ffd090', intensity: 2.4, distance: 4 })
-  glow(east - 0.8, y + 2.1, 11.2, { color: '#ffc48a', intensity: 2.4, distance: 5 })
-  // Loft study.
-  table(-2.6, up, 12.5, 1.3, 0.68)
-  prop('bay_chair', -2.6, up, 11.7, Math.PI, false)
-  wandShelfRun(up, 'x', -3.3, north + 0.22, 3.2, 0)
-  prop('bay_wand_lamp', -2.4, up + 0.72, 12.5, 0.1, false)
-  kitProp('crate', -1.65, up, 13.1, 0.2, true)
-  bed(-2.0, up, 15.1)
-  hang('bay_wand_pot', -4.0, up + 2.85, 12.8, 0.4)
-  glow(-2.6, up + 1.6, 12.5, { color: '#ffc48a', intensity: 3.6, distance: 6 })
-  // Street curb dress.
-  kitProp('barrel', 0.85, groundY(0.85, 10.4), 10.4, 0.3, true)
-  kitProp('crate', 1.1, groundY(1.1, 12.5), 12.5, -0.4, true)
-  kitProp('barrel', 0.7, groundY(0.7, 12.7), 12.7, 0.8, true)
+  // Customer bay (east) — lean. Door lane z 10.9–11.5 empty E→W.
+  // Counter faces east toward the street door (yaw −π/2 → customer on +X).
+  prop('bay_wand_counter', -3.15, y, 13.45, -Math.PI / 2, true)
+  prop('bay_chair', -2.05, y, 13.2, Math.PI / 2, false)
+  // Wand wall BEHIND the counter (west), south of door lane only — stuffed boxes.
+  wandShelfRun(y, 'z', -3.9, 14.05, 3.4, -Math.PI / 2)
+  wandShelfRun(y, 'z', west + 0.22, 14.15, 3.2, Math.PI / 2)
+  prop('bay_wand_rack', -3.9, y, 12.55, -Math.PI / 2, true)
+  prop('bay_wand_ladder', -4.2, y, 13.55, -Math.PI / 2 + 0.08, false)
+  for (const [bx, bz, yaw] of [
+    [-3.6, 14.55, 0.2],
+    [-3.55, 14.75, -0.4],
+    [-3.65, 13.15, 0.5],
+    [-5.25, 13.35, -0.2],
+    [-5.4, 13.55, 0.3],
+    [-5.15, 15.05, -0.5],
+    [-4.05, 15.2, 0.15],
+    [-6.55, 13.4, -0.35],
+  ] as const) {
+    prop('bay_wand_box', bx, y + 0.02, bz, yaw, false)
+  }
+  // Keeper office (west / south-west) — desk, tools; SW stair apron clear.
+  table(-5.55, y, 14.85, 1.15, 0.6)
+  prop('bay_chair', -5.55, y, 15.5, 0, false)
+  prop('bay_wand_lamp', -5.35, y + 0.72, 14.8, 0.25, false)
+  prop('bay_ledger_open', -5.65, y + 0.72, 14.75, 0.1, false)
+  prop('bay_wand_tools', -5.3, y + 0.72, 15.0, -0.35, false)
+  prop('bay_key', -5.2, y + 0.74, 14.9, 0.4, false)
+  kitProp('crate', -6.15, y, 15.55, 0.4, true)
+  kitProp('barrel', -4.75, y, 15.75, -0.3, true)
+  hang('bay_wand_pot', -5.0, y + 2.9, 13.7, 0.15)
+  glow(-5.5, y + 2.3, 14.0, { color: '#ffc48a', intensity: 4.8, distance: 8 })
+  glow(-3.2, y + 1.55, 13.5, { color: '#ffb060', intensity: 3.0, distance: 5 })
+  glow(-5.35, y + 1.15, 14.8, { color: '#ffd090', intensity: 2.2, distance: 3.5 })
+  glow(east - 0.7, y + 2.05, 11.2, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
+  // Loft = whole-floor bedroom (stair arrives SW). Keep door-lane z clear upstairs too.
+  bed(-3.2, up, 14.9)
+  table(-5.4, up, 13.6, 1.15, 0.6)
+  prop('bay_chair', -5.4, up, 12.95, Math.PI, false)
+  prop('bay_wand_lamp', -5.2, up + 0.72, 13.55, 0.1, false)
+  wandShelfRun(up, 'z', west + 0.22, 14.2, 3.0, Math.PI / 2)
+  kitProp('crate', -2.2, up, 13.0, 0.3, true)
+  hang('bay_wand_pot', -4.2, up + 2.8, 13.2, 0.35)
+  glow(-3.5, up + 1.7, 13.8, { color: '#ffc48a', intensity: 3.4, distance: 7 })
+  // Curb dress — clear of door swing.
+  kitProp('barrel', 0.85, groundY(0.85, 10.35), 10.35, 0.3, true)
+  kitProp('crate', 1.05, groundY(1.05, 12.55), 12.55, -0.4, true)
   prop('bay_sign', 0.55, y + 2.85, 11.2, Math.PI / 2, false)
   prop('bay_bracket', 0.35, y + 3.15, 11.2, Math.PI / 2, false)
 }
@@ -3730,8 +3733,8 @@ function finishViews() {
     street: view(4, 18, -2.15, -0.02),
     // High Street, facing west into Ollivanders' east navy shopfront.
     ollivanders: view(3.2, 13.5, -Math.PI / 2, -0.06),
-    // Inside Ollivanders — door lane looking west at counter + wand walls.
-    'ollivanders-inside': view(-1.1, 11.2, -Math.PI / 2 + 0.08, -0.04),
+    // Customer bay looking west at counter; wand wall sits behind it.
+    'ollivanders-inside': view(-1.35, 12.6, -Math.PI / 2, -0.05),
     // High Street, facing west into Pippin's east green shopfront.
     pippin: view(3.2, 5.5, -Math.PI / 2, -0.06),
     greenhouse: view(-40, -56, 0.2, -0.08),
