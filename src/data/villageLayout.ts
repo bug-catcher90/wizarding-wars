@@ -460,29 +460,6 @@ export const VILLAGE_BRIDGES: Array<{ id: string; x: number; z: number; yaw: num
   { id: 'docks', x: -70, z: 16, yaw: Math.PI / 2 },
 ]
 
-/**
- * Hills inside the village so lots sit on different shelves.
- * Heights are added on top of the valley floor (~1.7 m).
- * Honeydukes / the square sit highest; the south gate stays lowest.
- */
-export const VILLAGE_HILLS: Array<{ id: string; x: number; z: number; r: number; h: number }> = [
-  { id: 'honeydukes', x: 44, z: -14, r: 24, h: 5.4 },
-  { id: 'square-shelf', x: 30, z: -8, r: 16, h: 3.8 },
-  { id: 'steepley', x: 48, z: 4, r: 14, h: 3.2 },
-  { id: 'gladrags', x: 2, z: -18, r: 15, h: 3.5 },
-  { id: 'zonkos', x: 14, z: -8, r: 12, h: 2.8 },
-  { id: 'inn-shelf', x: 14, z: 14, r: 16, h: 2.4 },
-  { id: 'pippin', x: -24, z: 10, r: 14, h: 2.1 },
-  { id: 'hogs-head', x: -50, z: 14, r: 18, h: 1.6 },
-  { id: 'north-bank', x: 12, z: -52, r: 26, h: 4.6 },
-  { id: 'dogweed', x: 15, z: -86, r: 22, h: 7.2 },
-  { id: 'magic-neep', x: -50, z: -52, r: 20, h: 3.6 },
-  { id: 'old-fool', x: -68, z: -56, r: 16, h: 4.2 },
-  { id: 'south-gate', x: 12, z: 52, r: 18, h: 1.1 },
-  { id: 'spintwitches', x: 14, z: 32, r: 12, h: 1.8 },
-  { id: 'east-heights', x: 82, z: -50, r: 28, h: 5.5 },
-]
-
 /** Tight side lanes — narrower than the main roads, often steeper between shelves. */
 export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
   // Behind the inn, climbing north toward Zonko

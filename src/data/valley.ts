@@ -16,7 +16,6 @@ import {
   VILLAGE_BRIDGES,
   VILLAGE_FORD,
   VILLAGE_FORESTS,
-  VILLAGE_HILLS,
   VILLAGE_LANDMARKS,
   VILLAGE_LOTS,
   VILLAGE_RIDGES,
@@ -24,8 +23,10 @@ import {
   VILLAGE_ROADS,
   VILLAGE_SQUARE,
 } from './villageLayout'
+import { valleyHeightAt } from './valleyHeight'
 
-export { VILLAGE_LOTS, VILLAGE_ORIGIN, VILLAGE_LANDMARKS, VILLAGE_HILLS, lotById, lotBySource } from './villageLayout'
+export { VILLAGE_LOTS, VILLAGE_ORIGIN, VILLAGE_LANDMARKS, lotById, lotBySource } from './villageLayout'
+export { valleyHeightAt, VALLEY_FLOOR_Y } from './valleyHeight'
 
 export const VALLEY_SIZE = 240
 export const VALLEY_HALF = 120
@@ -186,15 +187,6 @@ function segNear(x: number, z: number, x0: number, z0: number, x1: number, z1: n
   return Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < pad
 }
 
-/** Soft value noise for cleavages and ground irregularities. */
-function hummock(x: number, z: number) {
-  const a = Math.sin(x * 0.038) * Math.cos(z * 0.033)
-  const b = Math.sin(x * 0.09 + z * 0.07) * Math.cos(x * 0.04 - z * 0.08)
-  const c = Math.sin(x * 0.21 - z * 0.17) * Math.cos(z * 0.19)
-  const cell = rnd(Math.floor(x * 0.45) * 13 + Math.floor(z * 0.45) * 29)
-  return a * 0.55 + b * 0.38 + c * 0.22 + (cell - 0.5) * 0.42
-}
-
 function blendDisc(x: number, z: number, cx: number, cz: number, r: number, target: number, y: number, soft = 8) {
   const d = Math.hypot(x - cx, z - cz)
   if (d >= r) return y
@@ -202,12 +194,8 @@ function blendDisc(x: number, z: number, cx: number, cz: number, r: number, targ
   return target * (1 - t) + y * t
 }
 
-/**
- * Raw valley relief before streets and lot pads.
- * Hills stack so Honeydukes / the north bank sit well above the inn shelf.
- */
 function lotPad(lot: (typeof VILLAGE_LOTS)[number]) {
-  return hillField((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2)
+  return valleyHeightAt((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2)
 }
 
 function rectDistLot(x: number, z: number, lot: (typeof VILLAGE_LOTS)[number]) {
@@ -216,9 +204,9 @@ function rectDistLot(x: number, z: number, lot: (typeof VILLAGE_LOTS)[number]) {
   return Math.hypot(dx, dz)
 }
 
-/** Road height at a centerline point: climb with the hills, but meet nearby lot pads. */
+/** Road height at a centerline point: follow the valley, but meet nearby lot pads. */
 function streetGrade(x: number, z: number) {
-  let g = hillField(x, z)
+  let g = valleyHeightAt(x, z)
   let nearest = 10
   let pad = g
   for (const lot of VILLAGE_LOTS) {
@@ -235,47 +223,12 @@ function streetGrade(x: number, z: number) {
   return g
 }
 
-function hillField(x: number, z: number) {
-  let y = 1.9
-  // Mild valley bowl — keep the street climbable without sinking door approaches.
-  const basin = clamp(1 - Math.hypot(x - 8, z - 18) / 95, 0, 1)
-  y -= basin * basin * 0.22
-  const north = clamp((-z - 20) / 90, 0, 1)
-  y += north * north * 3.4
-  if (x < -40) y += clamp((-x - 40) / 50, 0, 1) * 1.8
-  if (x > 55) y += clamp((x - 55) / 45, 0, 1) * 2.4
-  for (const hill of VILLAGE_HILLS) {
-    const d = Math.hypot(x - hill.x, z - hill.z)
-    if (d >= hill.r) continue
-    const w = 1 - smooth(0, hill.r, d)
-    y += hill.h * w * w
-    // Cleavage on the downhill shoulder so shelves read as steps, not one mound.
-    if (d > hill.r * 0.45 && d < hill.r * 0.95) {
-      const lip = (1 - smooth(hill.r * 0.45, hill.r * 0.95, d)) * smooth(hill.r * 0.45, hill.r * 0.7, d)
-      y -= lip * hill.h * 0.12
-    }
-  }
-  y += hummock(x, z)
-  const edge = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - 108)
-  y += edge * 0.48
-  for (const ridge of VILLAGE_RIDGES) {
-    const rr = Math.max(ridge.w, ridge.d) * 0.7
-    y = blendDisc(x, z, ridge.x, ridge.z, rr, y + ridge.h * 0.35, y, 12)
-    const d = Math.hypot(x - ridge.x, z - ridge.z)
-    if (d > rr * 0.5 && d < rr * 1.25) {
-      const lip = 1 - smooth(rr * 0.5, rr * 1.25, d)
-      y -= lip * ridge.h * 0.16
-    }
-  }
-  return y
-}
-
 /**
- * Streets stay flat across their width but climb along the road (Hogsmeade grades).
- * Lot pads sit on the local hill shelf so houses step above each other.
+ * Procedural valley heightfield, then street shelves and lot pads for play.
+ * Base relief comes from valleyHeight.ts (FBM + ridged massifs + river carve + terraces).
  */
 function terraced(x: number, z: number) {
-  let y = hillField(x, z)
+  let y = valleyHeightAt(x, z)
   const main = nearestOnPolylines(x, z, ROADS)
   if (main.dist < 5.2) {
     const grade = streetGrade(main.x, main.z)
@@ -284,20 +237,22 @@ function terraced(x: number, z: number) {
   }
   const alley = nearestOnPolylines(x, z, ALLEYS)
   if (alley.dist < 2.6) {
-    // Tight lanes: narrower shelf, steeper climb — still meet the nearest pad.
     const grade = streetGrade(alley.x, alley.z)
     const across = 1 - smooth(0.7, 2.6, alley.dist)
     y = grade * across + y * (1 - across)
   }
-  // Plaza shelf — flat enough for the fountain, still sitting on the Honeydukes rise.
-  const squarePad = hillField(VILLAGE_SQUARE.x, VILLAGE_SQUARE.z)
+  const squarePad = valleyHeightAt(VILLAGE_SQUARE.x, VILLAGE_SQUARE.z)
   y = blendDisc(x, z, VILLAGE_SQUARE.x, VILLAGE_SQUARE.z, VILLAGE_SQUARE.r + 2.5, squarePad, y, 3)
   for (const lot of VILLAGE_LOTS) {
     const cx = (lot.x0 + lot.x1) / 2
     const cz = (lot.z0 + lot.z1) / 2
-    // Tight pad: flatten the footprint only, leave the yards and alleys sloping.
     const r = Math.max(lot.x1 - lot.x0, lot.z1 - lot.z0) * 0.55 + 1.8
     y = blendDisc(x, z, cx, cz, r, lotPad(lot), y, 2.4)
+  }
+  // Authored ridge pads still punch silhouette on the rim.
+  for (const ridge of VILLAGE_RIDGES) {
+    const rr = Math.max(ridge.w, ridge.d) * 0.65
+    y = blendDisc(x, z, ridge.x, ridge.z, rr, y + ridge.h * 0.28, y, 10)
   }
   return y
 }
@@ -2145,9 +2100,9 @@ function placeBoulders() {
     if (BUILDINGS.some((b) => rectDist(x, z, b) < 3.5)) continue
     if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < 10) continue
     if (Math.hypot(x - MANTLE_LEDGE.x, z - MANTLE_LEDGE.z) < 6) continue
-    const onHill = VILLAGE_HILLS.some((hill) => Math.hypot(x - hill.x, z - hill.z) < hill.r * 0.85)
+    const onFlank = riverDist(x, z) > 22
     const onForest = VILLAGE_FORESTS.some((stand) => Math.hypot(x - stand.x, z - stand.z) < stand.r)
-    if (!onHill && !onForest && Math.abs(x) < 70 && Math.abs(z) < 70) continue
+    if (!onFlank && !onForest && Math.abs(x) < 70 && Math.abs(z) < 70) continue
     const s = 1.2 + rnd(i + 3) * 2.4
     rock(x, z, s, s * (0.7 + rnd(i) * 0.4), 0.9 + rnd(i + 5) * 1.8)
     placed++

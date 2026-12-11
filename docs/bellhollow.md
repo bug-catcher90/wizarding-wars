@@ -2,7 +2,7 @@
 
 War, sandbox, duel, and the menu backdrop all load Bellhollow Valley.
 
-North is negative Z. The playable ground runs from −120 to +120 on both X and Z. Y is elevation. Water sits near Y = 0. Village lots sit on pads about 2.35–2.55 m above the channel. The Forbidden Forest fringe rises north of the river. The bound clamp stops Gale Leap and Rift Step at the edge.
+North is negative Z. The playable ground runs from −120 to +120 on both X and Z. Y is elevation. Water sits near Y = 0. The wash floor is about 2.25 m; lots step up from there on a procedural valley heightfield (`src/data/valleyHeight.ts`). The Forbidden Forest fringe rises north of the river. The bound clamp stops Gale Leap and Rift Step at the edge.
 
 Village lots, the river arc, roads, bridges, forests, ridges, and outdoor landmarks live in `src/data/villageLayout.ts`, traced from the Hogwarts Legacy Hogsmeade map. `src/data/valley.ts` builds the live world from that layout: terrain, shells, collision, loot, spawns, and minimap colours. `src/data/bellhollow.ts` re-exports it. The earlier farm / mill / cloister / greenhouse plan is gone; only this village map remains.
 
@@ -12,7 +12,7 @@ The live world is built in Three.js from that manifest (`src/game/scene/ValleyMe
 
 Every named Hogsmeade lot is a shell on the street grid. The Three Broomsticks lot is the inn greybox (`8..22 × 6..20`) and is the only furnished interior for now. Other lots stay open shells until their building pass. Outdoor placeholders already include the square fountain, wells, the docks pump, notice board, hitching rails, Magic Neep garden beds, market stalls, and the Hog's Head dock deck.
 
-The river runs the Hogsmeade arc (northeast → west → southwest) with three bridges (north, west, docks) and a shallow ford at the docks. Roads follow the village Y: south gate → inn, north over the river to Brood / Dogweed, west to Pippin's and the Hog's Head, northeast to the square and Honeydukes, plus the west-bridge spur to the Magic Neep. Terrain carries soft hummocks, ridge shoulder cleavages, steeper river banks, and packed road beds slightly below the lot pads.
+The river runs the Hogsmeade arc (northeast → west → southwest) with three bridges (north, west, docks) and a shallow ford at the docks. Roads follow the village Y: south gate → inn, north over the river to Brood / Dogweed, west to Pippin's and the Hog's Head, northeast to the square and Honeydukes, plus the west-bridge spur to the Magic Neep. Terrain is a procedural valley: domain-warped FBM foothills, ridged massifs on the flanks, a carved wash along the river, soft terraces on the walls, and directed amphitheatre shelves (NE Honeydukes / north Dogweed high, south gate the mouth). Streets and lot pads grade on top of that heightfield.
 
 The player capsule is `BALANCE.body`: radius 0.30 m, standing height 1.80 m, crouch height 1.20 m. `#collision` draws nearby solids. Enclosed combat interiors register two entrances on `ENTRANCES`. Furniture does not collide. Walls, stairs, bridge rails, trunks, and cover do.
 
