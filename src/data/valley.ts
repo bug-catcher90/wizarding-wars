@@ -2043,12 +2043,8 @@ function furnishInn(b: Building, y: number, up: number) {
   prop('bay_chandelier', 16.6, y + 2.2, 16.4, 0, false)
   prop('lantern', 8.55, y + 1.55, 14.2, Math.PI / 2, false)
 
-  // Street dressing — barrels, crates, hanging sign, ivy-side clutter.
-  prop('bay_sign', 7.35, y + 2.4, 13.0, Math.PI / 2, false)
-  prop('bay_bracket', 7.55, y + 2.7, 13.0, Math.PI / 2, false)
-  kitProp('barrel', 7.4, groundY(7.4, 10.2), 10.2, 0.3, true)
-  kitProp('barrel', 7.55, groundY(7.55, 15.8), 15.8, -0.4, true)
-  kitProp('crate', 7.3, groundY(7.3, 16.6), 16.6, 0.5, true)
+  // West High Street outline — vernacular silhouette facing Ollivanders / Pippin's.
+  dressShopfront(b, 'w', 'burgundy', Math.PI / 2)
   prop('bay_porch', 7.7, y, 11.2, Math.PI / 2, false)
   prop('bay_porch', 7.7, y, 14.8, Math.PI / 2, false)
 
@@ -2077,7 +2073,11 @@ function furnishInn(b: Building, y: number, up: number) {
   }
 }
 
-/** Jewel-toned shopfront bay, hanging sign, and street clutter on the door face. */
+/**
+ * Vernacular outline on a combat shell — concept-art silhouette without changing the AABB.
+ * Adds bowed jewel shopfront, jettied upper storey, secondary gable/dormer, crooked chimney.
+ * Decorative only (no new collision) so door lanes stay clear.
+ */
 function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgundy' | 'green' | 'navy', labelYaw = 0) {
   const y = b.y
   const cx = (b.x0 + b.x1) / 2
@@ -2087,42 +2087,203 @@ function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgu
   const door = ENTRANCES.find((d) => d.building === b.id && d.side === side)
   const hx = door?.x ?? (alongX ? cx : side === 'e' ? b.x1 : b.x0)
   const hz = door?.z ?? (alongX ? (side === 's' ? b.z1 : b.z0) : cz)
-  // Bowed shopfront bay — painted timber box proud of the stone shell.
-  const bayX = alongX ? hx : hx + out * 0.55
-  const bayZ = alongX ? hz + out * 0.55 : hz
-  const paint = accent === 'burgundy' ? 'clay' : accent === 'green' ? 'herb' : 'slate'
-  PROPS.push({
-    k: paint,
-    x: bayX,
-    y: y + 1.15,
-    z: bayZ,
-    sx: alongX ? 2.4 : 0.55,
-    sy: 2.2,
-    sz: alongX ? 0.55 : 2.4,
-    draw: true,
-  })
-  // Jetty cue — timber plates under the upper storey overhang.
-  if (b.floors > 1) {
+  const faceX = alongX ? cx : side === 'e' ? b.x1 : b.x0
+  const faceZ = alongX ? (side === 's' ? b.z1 : b.z0) : cz
+  const faceW = alongX ? b.x1 - b.x0 : b.z1 - b.z0
+  const paint = accent === 'burgundy' ? 'cloth' : accent === 'green' ? 'herb' : 'slate'
+  const wallTop = y + b.floors * b.storey
+
+  // Bowed shopfront — three stepped bays so the street face reads curved, not a flat stamp.
+  const bayDepths = [0.95, 1.25, 0.95]
+  const baySpans = [0.85, 1.35, 0.85]
+  let along = -1.55
+  for (let i = 0; i < 3; i++) {
+    const depth = bayDepths[i]
+    const span = baySpans[i]
+    const mid = along + span / 2
+    along += span + 0.08
+    const bx = alongX ? hx + mid : hx + out * (depth / 2 + 0.08)
+    const bz = alongX ? hz + out * (depth / 2 + 0.08) : hz + mid
     PROPS.push({
-      k: 'timber',
-      x: alongX ? cx : (side === 'e' ? b.x1 : b.x0) + out * 0.2,
-      y: y + b.storey - 0.08,
-      z: alongX ? (side === 's' ? b.z1 : b.z0) + out * 0.2 : cz,
-      sx: alongX ? (b.x1 - b.x0) * 0.85 : 0.35,
-      sy: 0.14,
-      sz: alongX ? 0.35 : (b.z1 - b.z0) * 0.85,
+      k: paint,
+      x: bx,
+      y: y + 1.35,
+      z: bz,
+      sx: alongX ? span : depth,
+      sy: 2.55,
+      sz: alongX ? depth : span,
+      draw: true,
+    })
+    // Leaded glass panes.
+    PROPS.push({
+      k: 'glass',
+      x: alongX ? bx : bx + out * (depth * 0.35),
+      y: y + 1.45,
+      z: alongX ? bz + out * (depth * 0.35) : bz,
+      sx: alongX ? span * 0.72 : 0.06,
+      sy: 1.55,
+      sz: alongX ? 0.06 : span * 0.72,
       draw: true,
     })
   }
-  prop('bay_sign', bayX + (alongX ? 0 : out * 0.35), y + 2.55, bayZ + (alongX ? out * 0.35 : 0), labelYaw, false)
-  prop('bay_bracket', bayX + (alongX ? 0 : out * 0.15), y + 2.85, bayZ + (alongX ? out * 0.15 : 0), labelYaw, false)
-  prop('lantern', bayX + (alongX ? -1.1 : out * 0.25), y + 1.7, bayZ + (alongX ? out * 0.25 : -1.1), labelYaw, false)
-  prop('lantern', bayX + (alongX ? 1.1 : out * 0.25), y + 1.7, bayZ + (alongX ? out * 0.25 : 1.1), labelYaw, false)
-  const curbX = alongX ? hx - 1.4 : hx + out * 1.1
-  const curbZ = alongX ? hz + out * 1.1 : hz - 1.35
+  // Cloth valance under the bay cornice.
+  PROPS.push({
+    k: 'cloth',
+    x: alongX ? hx : hx + out * 0.7,
+    y: y + 2.55,
+    z: alongX ? hz + out * 0.7 : hz,
+    sx: alongX ? 3.4 : 0.12,
+    sy: 0.28,
+    sz: alongX ? 0.12 : 3.4,
+    draw: true,
+  })
+
+  // Jettied upper storey — overhanging plaster + timber brackets (top-heavy silhouette).
+  if (b.floors > 1) {
+    const jet = 0.72
+    const jetY = y + b.storey + b.storey * 0.48
+    const jetH = b.storey * 0.92
+    PROPS.push({
+      k: 'plaster',
+      x: alongX ? cx : faceX + out * (jet / 2),
+      y: jetY,
+      z: alongX ? faceZ + out * (jet / 2) : cz,
+      sx: alongX ? faceW * 0.92 : jet,
+      sy: jetH,
+      sz: alongX ? jet : faceW * 0.92,
+      draw: true,
+    })
+    // Dark timber framing strips on the jetty face.
+    for (const t of [-0.32, 0, 0.32]) {
+      PROPS.push({
+        k: 'timber',
+        x: alongX ? cx + t * faceW : faceX + out * (jet - 0.06),
+        y: jetY,
+        z: alongX ? faceZ + out * (jet - 0.06) : cz + t * faceW,
+        sx: alongX ? 0.14 : 0.1,
+        sy: jetH * 0.92,
+        sz: alongX ? 0.1 : 0.14,
+        draw: true,
+      })
+    }
+    // Horizontal jetty sole / corbel plate.
+    PROPS.push({
+      k: 'timber',
+      x: alongX ? cx : faceX + out * (jet / 2),
+      y: y + b.storey - 0.06,
+      z: alongX ? faceZ + out * (jet / 2) : cz,
+      sx: alongX ? faceW * 0.94 : jet + 0.1,
+      sy: 0.16,
+      sz: alongX ? jet + 0.1 : faceW * 0.94,
+      draw: true,
+    })
+    // Side returns so the overhang reads in three-quarter view.
+    for (const sign of [-1, 1] as const) {
+      const rx = alongX ? (sign < 0 ? b.x0 : b.x1) + sign * 0.2 : faceX + out * (jet / 2)
+      const rz = alongX ? faceZ + out * (jet / 2) : (sign < 0 ? b.z0 : b.z1) + sign * 0.2
+      PROPS.push({
+        k: 'timber',
+        x: rx,
+        y: jetY,
+        z: rz,
+        sx: alongX ? 0.35 : jet,
+        sy: jetH * 0.9,
+        sz: alongX ? jet : 0.35,
+        draw: true,
+      })
+    }
+  }
+
+  // Secondary steep gable + dormer — breaks the flat kit roof rectangle.
+  const gableOut = out * 1.15
+  const gableX = alongX ? cx + faceW * 0.12 : faceX + gableOut
+  const gableZ = alongX ? faceZ + gableOut : cz - faceW * 0.08
+  PROPS.push({
+    k: b.roof === 'slate' ? 'slate' : 'clay',
+    x: gableX,
+    y: wallTop + 1.35,
+    z: gableZ,
+    sx: alongX ? 3.2 : 2.4,
+    sy: 2.5,
+    sz: alongX ? 2.4 : 3.2,
+    ry: alongX ? 0 : Math.PI / 2,
+    draw: true,
+  })
+  // Peak finial / ridge stub.
+  PROPS.push({
+    k: 'timber',
+    x: gableX,
+    y: wallTop + 2.75,
+    z: gableZ,
+    sx: 0.18,
+    sy: 0.9,
+    sz: 0.18,
+    draw: true,
+  })
+  // Nested dormer on the opposite roof pitch.
+  const dormX = alongX ? cx - faceW * 0.22 : cx - out * 0.4
+  const dormZ = alongX ? cz - out * 0.35 : cz + faceW * 0.18
+  PROPS.push({
+    k: 'plaster',
+    x: dormX,
+    y: wallTop + 0.55,
+    z: dormZ,
+    sx: 1.4,
+    sy: 1.3,
+    sz: 1.5,
+    draw: true,
+  })
+  PROPS.push({
+    k: b.roof === 'slate' ? 'slate' : 'clay',
+    x: dormX,
+    y: wallTop + 1.35,
+    z: dormZ,
+    sx: 1.7,
+    sy: 0.85,
+    sz: 1.7,
+    draw: true,
+  })
+
+  // Crooked chimney stack — tall stone + terracotta pot cue.
+  const chimX = alongX ? b.x0 + 1.1 : cx + (side === 'e' ? -1.4 : 1.4)
+  const chimZ = alongX ? cz + (side === 's' ? -1.2 : 1.2) : b.z1 - 1.1
+  chimney(b, chimX, chimZ)
+  PROPS.push({
+    k: 'stone',
+    x: chimX + 0.12,
+    y: wallTop + 2.1,
+    z: chimZ - 0.08,
+    sx: 0.55,
+    sy: 2.4,
+    sz: 0.55,
+    ry: 0.18,
+    draw: true,
+  })
+  PROPS.push({
+    k: 'clay',
+    x: chimX + 0.12,
+    y: wallTop + 3.45,
+    z: chimZ - 0.08,
+    sx: 0.28,
+    sy: 0.55,
+    sz: 0.28,
+    draw: true,
+  })
+
+  // Sign, lanterns, curb clutter.
+  const bayX = alongX ? hx : hx + out * 1.05
+  const bayZ = alongX ? hz + out * 1.05 : hz
+  prop('bay_sign', bayX + (alongX ? 0 : out * 0.45), y + 2.85, bayZ + (alongX ? out * 0.45 : 0), labelYaw, false)
+  prop('bay_bracket', bayX + (alongX ? 0 : out * 0.2), y + 3.15, bayZ + (alongX ? out * 0.2 : 0), labelYaw, false)
+  prop('lantern', bayX + (alongX ? -1.35 : out * 0.35), y + 1.85, bayZ + (alongX ? out * 0.35 : -1.35), labelYaw, false)
+  prop('lantern', bayX + (alongX ? 1.35 : out * 0.35), y + 1.85, bayZ + (alongX ? out * 0.35 : 1.35), labelYaw, false)
+  const curbX = alongX ? hx - 1.55 : hx + out * 1.55
+  const curbZ = alongX ? hz + out * 1.55 : hz - 1.55
   kitProp('barrel', curbX, groundY(curbX, curbZ), curbZ, 0.35, true)
-  kitProp('crate', curbX + (alongX ? 0.9 : out * 0.15), groundY(curbX, curbZ + 0.7), curbZ + (alongX ? 0.15 : 0.7), -0.4, true)
-  glow(bayX, y + 1.4, bayZ, { color: '#ffb060', intensity: 2.4, distance: 5 })
+  kitProp('crate', curbX + (alongX ? 0.95 : out * 0.2), groundY(curbX, curbZ + 0.75), curbZ + (alongX ? 0.2 : 0.75), -0.4, true)
+  kitProp('barrel', curbX + (alongX ? -0.7 : out * 0.35), groundY(curbX, curbZ + 0.9), curbZ + (alongX ? 0.55 : 0.9), 0.8, true)
+  glow(bayX, y + 1.5, bayZ, { color: '#ffb060', intensity: 3.2, distance: 6.5 })
+  glow(gableX, wallTop + 0.4, gableZ, { color: '#ffc48a', intensity: 1.6, distance: 4 })
 }
 
 /** Wand shop — counter facing the High Street door, shelves behind, loft study. */
