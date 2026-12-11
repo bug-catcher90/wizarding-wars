@@ -1,11 +1,11 @@
-import { BUILDINGS, type Building, groundY, terrainWeights } from './valley'
+import { BUILDINGS, type Building, terrainSurfaceY, terrainWeights } from './valley'
 
 type Vert = { x: number; y: number; z: number; w: [number, number, number] }
 
 export type TerrainChunk = { positions: number[]; weights: number[]; indices: number[] }
 
 function sample(x: number, z: number): Vert {
-  return { x, y: groundY(x, z), z, w: terrainWeights(x, z) }
+  return { x, y: terrainSurfaceY(x, z), z, w: terrainWeights(x, z) }
 }
 
 /** Enclosed footprints only. Open shells (every lot except the furnished inn) stay open. */

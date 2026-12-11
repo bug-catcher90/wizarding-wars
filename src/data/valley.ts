@@ -557,9 +557,11 @@ export function onFord(x: number, z: number) {
   return Math.hypot(x - FORD.x, z - FORD.z) <= FORD.r
 }
 
-export function groundY(x: number, z: number) {
-  const bridge = BRIDGES.find((b) => Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2)
-  if (bridge) return bridge.y
+/**
+ * Rendered heightfield — river stays carved under bridges (no deck fill).
+ * Gameplay walking uses groundY, which seats feet on bridge decks via solids + override.
+ */
+export function terrainSurfaceY(x: number, z: number) {
   let y = terraced(x, z)
   const d = riverDist(x, z)
   if (d < 14) {
@@ -578,9 +580,9 @@ export function groundY(x: number, z: number) {
   }
   // Carve road / alley beds under the cobble so brown terrain never sits on top of pavement.
   const road = roadDist(x, z)
-  if (road < 4.6) y -= (1 - smooth(0.5, 4.6, road)) * 0.42
+  if (road < 4.8) y -= (1 - smooth(0.35, 4.8, road)) * 0.5
   const alley = alleyDist(x, z)
-  if (alley < 2.6) y -= (1 - smooth(0.4, 2.6, alley)) * 0.28
+  if (alley < 2.8) y -= (1 - smooth(0.35, 2.8, alley)) * 0.32
   // Door / wall apron AFTER road carve — shell floors and lintels stay above grade.
   let nearestShell: { b: Building; dist: number } | null = null
   for (const b of BUILDINGS) {
@@ -611,6 +613,12 @@ export function groundY(x: number, z: number) {
     if (x > b.x0 + 0.02 && x < b.x1 - 0.02 && z > b.z0 + 0.02 && z < b.z1 - 0.02) return b.y + 0.02
   }
   return y
+}
+
+export function groundY(x: number, z: number) {
+  const bridge = BRIDGES.find((b) => Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2)
+  if (bridge) return bridge.y
+  return terrainSurfaceY(x, z)
 }
 
 export function lakeDist(x: number, z: number) {
@@ -2160,20 +2168,80 @@ function buildBridges() {
     // West span is longer so the Magic Neep road clears the river bend on the deck.
     // Docks span reaches the Hog's Head approach so the far bank is not a cliff off the deck.
     const span = spec.id === 'west' ? 26 : spec.id === 'docks' ? 22 : 16
-    const width = 5.2
+    const width = 5.4
     const half = span / 2
-    const y = (terraced(spec.x - (alongZ ? 0 : half), spec.z - (alongZ ? half : 0)) + terraced(spec.x + (alongZ ? 0 : half), spec.z + (alongZ ? half : 0))) / 2
+    const endA = {
+      x: spec.x - (alongZ ? 0 : half),
+      z: spec.z - (alongZ ? half : 0),
+    }
+    const endB = {
+      x: spec.x + (alongZ ? 0 : half),
+      z: spec.z + (alongZ ? half : 0),
+    }
+    // Deck seats on the dry banks — channel under the middle stays open for the river.
+    const bankA = terraced(endA.x, endA.z)
+    const bankB = terraced(endB.x, endB.z)
+    const y = Math.max(bankA, bankB, 1.65) + 0.12
     const bridge: Bridge = { id: spec.id, x: spec.x, z: spec.z, w: alongZ ? width : span, d: alongZ ? span : width, y }
     BRIDGES.push(bridge)
-    box('timber', spec.x, y - 0.06, spec.z, alongZ ? width : span, 0.16, alongZ ? span : width)
-    if (alongZ) {
-      wall(spec.x - width / 2 + 0.2, spec.z, 0.3, span - 2, y, y + 0.85, 'timber')
-      wall(spec.x + width / 2 - 0.2, spec.z, 0.3, span - 2, y, y + 0.85, 'timber')
-    } else {
-      wall(spec.x, spec.z - width / 2 + 0.2, span - 2, 0.3, y, y + 0.85, 'timber')
-      wall(spec.x, spec.z + width / 2 - 0.2, span - 2, 0.3, y, y + 0.85, 'timber')
+
+    // Walkable deck (terrain mesh keeps the river hole; feet use this solid + groundY).
+    solid(spec.x, spec.z, bridge.w, bridge.d, y - 0.22, y, { climb: true, inset: 0.02 })
+    box('timber', spec.x, y - 0.08, spec.z, bridge.w, 0.18, bridge.d)
+
+    // Stone abutments on each bank — hold the deck and meet the road cobble.
+    for (const end of [endA, endB]) {
+      const gy = terraced(end.x, end.z)
+      const pierH = Math.max(0.9, y - gy + 0.15)
+      const along = alongZ ? 2.4 : width * 0.92
+      const across = alongZ ? width * 0.92 : 2.4
+      const aw = alongZ ? across : along
+      const ad = alongZ ? along : across
+      // Force a drawn stone block (kitFor would otherwise swap tall piers for rock props).
+      PROPS.push({ k: 'stone', x: end.x, y: gy + pierH / 2, z: end.z, sx: aw, sy: pierH, sz: ad, draw: true })
+      solid(end.x, end.z, aw, ad, gy - 0.1, y, { climb: true })
+      // Cobble apron tying the deck into the road bed.
+      for (let s = 0; s < 3; s++) {
+        const ax = end.x + (alongZ ? 0 : (end === endA ? -1 : 1) * (1.1 + s * 1.15))
+        const az = end.z + (alongZ ? (end === endA ? -1 : 1) * (1.1 + s * 1.15) : 0)
+        if (riverDist(ax, az) < RIVER_HALF + 0.4) continue
+        const ay = terraced(ax, az)
+        box('cobble', ax, ay + 0.16, az, alongZ ? width * 0.9 : 1.5, 0.14, alongZ ? 1.5 : width * 0.9)
+      }
     }
-    lamp(spec.x - 3, spec.z + 1.6, y)
+
+    // Mid-span posts on the channel edges only — leave a clear hole for water under the deck.
+    const clearance = RIVER_HALF + 0.6
+    for (const side of [-1, 1] as const) {
+      const px = alongZ ? spec.x + side * (width / 2 - 0.35) : spec.x
+      const pz = alongZ ? spec.z : spec.z + side * (width / 2 - 0.35)
+      for (const along of [-clearance, clearance]) {
+        const qx = alongZ ? px : spec.x + along
+        const qz = alongZ ? spec.z + along : pz
+        if (riverDist(qx, qz) > RIVER_HALF + 1.8) continue
+        const base = 0.08
+        const postH = y - base - 0.05
+        if (postH < 0.6) continue
+        box('timber', qx, base + postH / 2, qz, 0.32, postH, 0.32)
+        solid(qx, qz, 0.34, 0.34, base, y - 0.02)
+      }
+    }
+
+    // Beam under the deck across the open span.
+    if (alongZ) {
+      box('timber', spec.x, y - 0.28, spec.z, width * 0.7, 0.22, span * 0.72)
+    } else {
+      box('timber', spec.x, y - 0.28, spec.z, span * 0.72, 0.22, width * 0.7)
+    }
+
+    if (alongZ) {
+      wall(spec.x - width / 2 + 0.18, spec.z, 0.28, span - 1.6, y, y + 0.9, 'timber')
+      wall(spec.x + width / 2 - 0.18, spec.z, 0.28, span - 1.6, y, y + 0.9, 'timber')
+    } else {
+      wall(spec.x, spec.z - width / 2 + 0.18, span - 1.6, 0.28, y, y + 0.9, 'timber')
+      wall(spec.x, spec.z + width / 2 - 0.18, span - 1.6, 0.28, y, y + 0.9, 'timber')
+    }
+    lamp(spec.x - 2.6, spec.z + 1.4, y)
   }
   for (let i = -2; i <= 2; i++) {
     box('stone', FORD.x + i * 1.2, 0.18, FORD.z + (i % 2) * 0.7, 0.9, 0.22, 0.7)
@@ -2332,23 +2400,23 @@ function buildPavement() {
             groundY(x, z + 0.6),
             groundY(x, z - 0.6),
           )
-          const slab = useStep * (steep ? 0.95 : 1.2)
+          const slab = useStep * (steep ? 0.95 : 1.05)
           const rise = prevY - y
           if (steep && rise > 0.12) {
             // Stair tread + short riser so steep house approaches climb naturally.
-            box('stone', x, y + 0.16, z, width * 0.98, 0.18, Math.min(slab, 0.9), { ry: yaw })
+            box('cobble', x, y + 0.18, z, width * 0.98, 0.16, Math.min(slab, 0.9), { ry: yaw })
             solid(x, z, width * 0.72, Math.min(slab, 0.75), y - 0.02, y + 0.18, { climb: true, stair: true })
           } else {
-            // Sit cobble clearly above the carved dirt bed.
-            box('stone', x, y + 0.14, z, width * 1.05, 0.14, slab, { ry: yaw })
+            // Rocky cobble carpet above the carved bed — not brown dirt.
+            box('cobble', x, y + 0.17, z, width * 1.08, 0.15, slab * 1.05, { ry: yaw })
           }
           prevY = y
         }
       }
     }
   }
-  lay(ROADS, 4.0, 1.7)
-  lay(ALLEYS, 2.2, 1.35)
+  lay(ROADS, 4.2, 1.35)
+  lay(ALLEYS, 2.3, 1.15)
   // Plaza cobble ring + soft inner apron around the fountain (no oversized plate).
   const sq = VILLAGE_SQUARE
   const squareY = groundY(sq.x, sq.z)
@@ -2361,7 +2429,7 @@ function buildPavement() {
     const z = sq.z + Math.sin((a0 + a1) / 2) * ringR
     const y = groundY(x, z)
     const yaw = Math.atan2(Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2))
-    box('stone', x, y + 0.045, z, 2.4, 0.09, (Math.PI * 2 * ringR) / ringN + 0.15, { ry: yaw })
+    box('cobble', x, y + 0.06, z, 2.4, 0.1, (Math.PI * 2 * ringR) / ringN + 0.15, { ry: yaw })
   }
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2
@@ -2369,9 +2437,9 @@ function buildPavement() {
     const x = sq.x + Math.cos(a) * rad
     const z = sq.z + Math.sin(a) * rad
     const y = groundY(x, z)
-    box('stone', x, y + 0.035, z, 1.8, 0.07, 1.8, { ry: a })
+    box('cobble', x, y + 0.05, z, 1.8, 0.09, 1.8, { ry: a })
   }
-  box('stone', sq.x, squareY + 0.03, sq.z, 3.2, 0.06, 3.2)
+  box('cobble', sq.x, squareY + 0.04, sq.z, 3.2, 0.08, 3.2)
 }
 
 function plantForests() {
@@ -3056,11 +3124,12 @@ const KIND_RGB: Record<string, [number, number, number]> = {
 /** Splat weights for the terrain shader: paving, grass, dirt. Rock comes from slope. */
 export function terrainWeights(x: number, z: number): [number, number, number] {
   // Soft stone fade off the cobble ribbons — roads read as rocky pavement, not brown dirt.
-  const main = 1 - smooth(1.5, 5.4, roadDist(x, z))
-  const lane = 1 - smooth(0.7, 2.8, alleyDist(x, z))
-  const path = Math.max(main, lane * 0.9)
-  const river = 1 - smooth(5.1, 12.5, riverDist(x, z))
-  const y = groundY(x, z)
+  const main = 1 - smooth(1.2, 5.6, roadDist(x, z))
+  const lane = 1 - smooth(0.55, 2.9, alleyDist(x, z))
+  const path = Math.max(main, lane * 0.95)
+  const wet = riverDist(x, z) < RIVER_HALF + 0.2 && !onBridge(x, z)
+  const riverBank = 1 - smooth(RIVER_HALF + 0.2, 11, riverDist(x, z))
+  const y = terrainSurfaceY(x, z)
   const farm = z > 72 && x < -28 ? 0.7 : 0
   let worn = 0
   for (const door of ENTRANCES) {
@@ -3068,10 +3137,12 @@ export function terrainWeights(x: number, z: number): [number, number, number] {
     if (d < 3.4) worn = Math.max(worn, 1 - smooth(0.6, 3.4, d))
   }
   const plaza = 1 - smooth(VILLAGE_SQUARE.r - 0.5, VILLAGE_SQUARE.r + 5, Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z))
-  // Dirt never wins on a road — pavement splat stays rocky even where the mesh peeks through.
+  // Dirt never wins on a road — even on river approaches the ribbon stays rocky cobble.
   const onWay = Math.max(path, plaza)
-  const dirt = clamp(river * 0.85 + farm * 0.5 + (y < 1.15 ? 0.35 : 0) + worn * 0.45, 0, 1) * (1 - onWay)
-  const pave = Math.max(onWay, path * 1.05) * (1 - river * 0.85)
+  const dirt = wet
+    ? 0
+    : clamp(riverBank * 0.55 + farm * 0.5 + (y < 1.15 ? 0.35 : 0) + worn * 0.45, 0, 1) * (1 - onWay)
+  const pave = wet ? 0 : Math.max(onWay, path)
   const grass = clamp((1 - Math.max(pave, onWay)) * (1 - dirt * 0.65), 0, 1)
   return [pave, grass, dirt]
 }
@@ -3098,8 +3169,8 @@ export function sampleColor(x: number, z: number): [number, number, number] {
   }
   if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < VILLAGE_SQUARE.r + 2) return [168, 158, 142]
   const y = groundY(x, z)
-  // Roads match the stone cobble ribbons (not brown dirt tracks).
-  if (roadDist(x, z) < 2.6 || alleyDist(x, z) < 1.4) return [162, 152, 138]
+  // Roads match the rocky cobble ribbons (not brown dirt tracks).
+  if (roadDist(x, z) < 2.8 || alleyDist(x, z) < 1.5) return [168, 160, 148]
   if (y > 9) return [154, 152, 146]
   if (y < 1.1) return [122, 112, 78]
   // Forbidden Forest fringe north and northwest of the river.
@@ -3188,7 +3259,8 @@ buildBridges()
 buildVillage()
 buildDressing()
 finishViews()
-bindTerrain(groundY)
+// Terrain mesh keeps the river hole under bridges; decks are solids + groundY override.
+bindTerrain(terrainSurfaceY)
 bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
 
 const LEAF_W = KIT.door_leaf?.size[0] ?? 1.12
