@@ -186,6 +186,9 @@ test('a jump at the ledge grabs it and pulls the player on top', () => {
   const engine = sandbox()
   engine.player.x = MANTLE_LEDGE.x - MANTLE_LEDGE.w / 2 - 0.7
   engine.player.z = MANTLE_LEDGE.z
+  // Seat on local ground — sandbox spawn height is the inn shelf, not this fringe pad.
+  engine.player.airY = groundY(engine.player.x, engine.player.z)
+  engine.player.vy = 0
   engine.inputKey('KeyD', true)
   engine.inputKey('Space', true)
   for (let i = 0; i < 70; i++) engine.step(1 / 60)

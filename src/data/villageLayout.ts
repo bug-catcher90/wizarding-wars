@@ -208,10 +208,11 @@ export const VILLAGE_LOTS: VillageLot[] = [
     id: 'brood',
     source: 'Brood and Peck',
     kind: 'shop',
+    // Kept north of the north-bridge deck so the south door is not under the span.
     x0: 6,
-    z0: -52,
+    z0: -60,
     x1: 18,
-    z1: -40,
+    z1: -48,
     floors: 1,
     wall: 'timber',
     roof: 'slate',
@@ -407,7 +408,7 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
   // Across the north bridge to Brood and Peck, then Dogweed
   [
     [12, -38],
-    [12, -46],
+    [12, -48],
     [12, -70],
     [15, -85],
   ],
@@ -459,13 +460,76 @@ export const VILLAGE_BRIDGES: Array<{ id: string; x: number; z: number; yaw: num
   { id: 'docks', x: -70, z: 16, yaw: Math.PI / 2 },
 ]
 
+/**
+ * Hills inside the village so lots sit on different shelves.
+ * Heights are added on top of the valley floor (~1.7 m).
+ * Honeydukes / the square sit highest; the south gate stays lowest.
+ */
+export const VILLAGE_HILLS: Array<{ id: string; x: number; z: number; r: number; h: number }> = [
+  { id: 'honeydukes', x: 44, z: -14, r: 24, h: 5.4 },
+  { id: 'square-shelf', x: 30, z: -8, r: 16, h: 3.8 },
+  { id: 'steepley', x: 48, z: 4, r: 14, h: 3.2 },
+  { id: 'gladrags', x: 2, z: -18, r: 15, h: 3.5 },
+  { id: 'zonkos', x: 14, z: -8, r: 12, h: 2.8 },
+  { id: 'inn-shelf', x: 14, z: 14, r: 16, h: 2.4 },
+  { id: 'pippin', x: -24, z: 10, r: 14, h: 2.1 },
+  { id: 'hogs-head', x: -50, z: 14, r: 18, h: 1.6 },
+  { id: 'north-bank', x: 12, z: -52, r: 26, h: 4.6 },
+  { id: 'dogweed', x: 15, z: -86, r: 22, h: 7.2 },
+  { id: 'magic-neep', x: -50, z: -52, r: 20, h: 3.6 },
+  { id: 'old-fool', x: -68, z: -56, r: 16, h: 4.2 },
+  { id: 'south-gate', x: 12, z: 52, r: 18, h: 1.1 },
+  { id: 'spintwitches', x: 14, z: 32, r: 12, h: 1.8 },
+  { id: 'east-heights', x: 82, z: -50, r: 28, h: 5.5 },
+]
+
+/** Tight side lanes — narrower than the main roads, often steeper between shelves. */
+export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
+  // Behind the inn, climbing north toward Zonko
+  [
+    [20, 16],
+    [20, 6],
+    [20, -2],
+    [18, -8],
+  ],
+  // East climb from the post spur up onto Honeydukes
+  [
+    [36, 2],
+    [40, -4],
+    [44, -10],
+    [48, -14],
+  ],
+  // Between Gladrags and the riverbank
+  [
+    [4, -16],
+    [0, -22],
+    [-6, -26],
+  ],
+  // South gate cottage lane
+  [
+    [2, 40],
+    [-2, 42],
+    [-4, 48],
+  ],
+  // West lane up behind Pippin's toward the cottage
+  [
+    [-28, 8],
+    [-34, 4],
+    [-38, 0],
+  ],
+]
+
 /** Dense forest stands (Forbidden Forest edge and village fringe). */
 export const VILLAGE_FORESTS: Array<{ x: number; z: number; r: number; count: number }> = [
-  { x: 40, z: -80, r: 28, count: 22 },
-  { x: -20, z: -95, r: 24, count: 16 },
-  { x: 80, z: -40, r: 22, count: 14 },
-  { x: -90, z: -40, r: 20, count: 12 },
-  { x: 70, z: 40, r: 18, count: 10 },
+  { x: 40, z: -80, r: 30, count: 38 },
+  { x: -20, z: -95, r: 26, count: 30 },
+  { x: 80, z: -40, r: 24, count: 26 },
+  { x: -90, z: -40, r: 22, count: 24 },
+  { x: 70, z: 40, r: 20, count: 18 },
+  { x: -70, z: 55, r: 18, count: 16 },
+  { x: 10, z: -105, r: 22, count: 20 },
+  { x: 95, z: -70, r: 20, count: 16 },
+  { x: -55, z: -80, r: 18, count: 14 },
 ]
 
 /** Rocky high ground west and northwest of the village. */
@@ -475,6 +539,27 @@ export const VILLAGE_RIDGES: Array<{ x: number; z: number; w: number; d: number;
   { x: -85, z: 40, w: 16, d: 20, h: 6 },
   { x: 95, z: -90, w: 20, d: 18, h: 8 },
   { x: 20, z: -110, w: 40, d: 12, h: 10 },
+]
+
+/** Hand-placed boulders — clear of main doors, used as cover and silhouette. */
+export const VILLAGE_BOULDERS: Array<{ x: number; z: number; w: number; d: number; h: number }> = [
+  { x: 26, z: -32, w: 3.4, d: 2.6, h: 2.4 },
+  { x: 56, z: 10, w: 2.8, d: 2.2, h: 1.9 },
+  { x: -18, z: -30, w: 3.0, d: 2.4, h: 2.1 },
+  { x: -38, z: -8, w: 2.4, d: 2.0, h: 1.7 },
+  { x: 2, z: 2, w: 2.2, d: 1.8, h: 1.5 },
+  { x: 22, z: 44, w: 2.6, d: 2.2, h: 1.8 },
+  { x: -12, z: 52, w: 2.4, d: 2.0, h: 1.6 },
+  { x: 68, z: -28, w: 3.6, d: 2.8, h: 2.6 },
+  { x: 88, z: -58, w: 4.2, d: 3.2, h: 3.0 },
+  { x: -78, z: -28, w: 3.8, d: 3.0, h: 2.8 },
+  { x: -62, z: -68, w: 3.2, d: 2.6, h: 2.4 },
+  { x: 8, z: -72, w: 2.8, d: 2.4, h: 2.0 },
+  { x: 36, z: 68, w: 3.0, d: 2.4, h: 2.1 },
+  { x: -28, z: 68, w: 2.6, d: 2.2, h: 1.8 },
+  { x: 52, z: -48, w: 2.4, d: 2.0, h: 1.7 },
+  { x: -8, z: -52, w: 14, d: 12, h: 10 },
+  { x: 28, z: -56, w: 12, d: 10, h: 10 },
 ]
 
 export const VILLAGE_SQUARE = { x: 34, z: -12, r: 8 }

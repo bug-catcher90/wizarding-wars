@@ -103,3 +103,14 @@ test('plaza landmarks and village roads sit on dry ground', () => {
   assert.ok(pathDist(34, -12) < 6, 'square is near the square loop')
   assert.ok(groundY(22, -36) < 0.4, 'river channel stays low')
 })
+
+test('village lots sit on stepped shelves, not one flat pad', () => {
+  const inn = BUILDINGS.find((item) => item.id === 'inn')!
+  const honey = BUILDINGS.find((item) => item.id === 'honeydukes')!
+  const dogweed = BUILDINGS.find((item) => item.id === 'dogweed')!
+  const tomes = BUILDINGS.find((item) => item.id === 'tomes')!
+  assert.ok(honey.y - inn.y > 2.2, `honeydukes only ${((honey.y - inn.y).toFixed(2))}m above the inn`)
+  assert.ok(dogweed.y - inn.y > 4.5, `dogweed only ${((dogweed.y - inn.y).toFixed(2))}m above the inn`)
+  assert.ok(inn.y - tomes.y > 0.4, 'south gate should sit below the inn shelf')
+  assert.ok(groundY(34, -12) - groundY(5.5, 13) > 1.0, 'square shelf should rise above the inn street')
+})
