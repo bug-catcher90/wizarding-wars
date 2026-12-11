@@ -439,7 +439,7 @@ export function ValleyMesh() {
           'bay_inn__teal': '#3e5c66',
           'bay_ollivanders__plaster': '#f0e6d4',
           'bay_ollivanders__timber': '#3a2412',
-          'bay_ollivanders__paint': '#2a3550',
+          'bay_ollivanders__paint': '#1a356e',
           'bay_pippin__plaster': '#efe4d0',
           'bay_pippin__timber': '#3a2412',
           'bay_pippin__paint': '#2f5a38',

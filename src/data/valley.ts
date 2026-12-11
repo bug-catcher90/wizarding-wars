@@ -1120,7 +1120,8 @@ function dogleg(well: StairWell, base: number, building: string, opts?: { mouthR
     if (xb - xa < 0.05 || zb - za < 0.05) return
     solid((xa + xb) / 2, (za + zb) / 2, xb - xa, zb - za, top - 0.16, top, { stair: true })
   }
-  const showMesh = true
+  // Meshed lots own exterior/floors in bay_*; kit stair planks read as graybox clutter.
+  const showMesh = building !== 'ollivanders' && building !== 'apothecary' && building !== 'inn'
   const stepMesh = (x: number, top: number, z: number, w: number, d: number) => {
     if (!showMesh) return
     place('plank', x, top - board / 2, z, w, board, d, {}, 'none')
@@ -1591,12 +1592,12 @@ function house(
             innWell,
           ]
         : stairs.map((stair) => dogleg(stair, y, id))
-    if (meshed) layFloor(x0, z0, x1, z1, y + 0.02, [])
-    else layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
+    // Meshed lots: drawn bay_* shell owns floors — do not stamp kit floor modules over them.
+    if (!meshed) layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
     floorSolids(x0, z0, x1, z1, y + 0.02, [])
     for (let level = 1; level < floors; level++) {
       const top = y + level * STOREY
-      layFloor(x0, z0, x1, z1, top, holes)
+      if (!meshed) layFloor(x0, z0, x1, z1, top, holes)
       floorSolids(x0, z0, x1, z1, top, holes)
     }
     if (meshed) {
@@ -3686,6 +3687,10 @@ function finishViews() {
     'apo-study': view(-23, 12, -2.7, -0.3, terraced(-23, 12) + 1.6),
     'apo-front': view(-14, 12, 0.9, -0.04),
     street: view(4, 18, -2.15, -0.02),
+    // High Street, facing west into Ollivanders' east navy shopfront.
+    ollivanders: view(3.2, 13.5, -Math.PI / 2, -0.06),
+    // High Street, facing west into Pippin's east green shopfront.
+    pippin: view(3.2, 5.5, -Math.PI / 2, -0.06),
     greenhouse: view(-40, -56, 0.2, -0.08),
     farm: view(-55, 40, -2.4, -0.05),
     mill: view(40, 55, 0.65, -0.06),

@@ -1,42 +1,29 @@
-# Ollivanders — exterior 3D brief
+# Ollivanders — exterior
 
-Lot: `ollivanders` on [VILLAGE-MAP.md](../VILLAGE-MAP.md). Measures: [PLAN.md](./PLAN.md). Concept: [concept/](./concept/).
+**Hero 1b (shopfront pass).** `tools/bay_ollivanders.py` builds `bay_ollivanders` with bevelled mid-poly parts, village stone/slate/plaster/timber maps in `ValleyMesh`, and a **full-width navy east shopfront** so High Street cannot mistake it for Quaternius kit stone.
 
-## Status
+Judge on `#inspect-ollivanders` (hard-refresh `bay.glb?v=ollivanders-hero1b`). Compare to `concept/01-exterior-music-shop.jpg`.
 
-**Hero 1 in progress / shipped for review.** `tools/bay_ollivanders.py` builds `bay_ollivanders` with bevelled mid-poly parts and village stone/slate/plaster/timber maps in `ValleyMesh`. Judge on `#inspect-street` (hard-refresh `bay.glb?v=ollivanders-hero1`).
+## Honest gap vs concept / shared HL refs
 
-Still not final acceptance — next heroes: shopfront glass detail, jetty timber, chimney/sign (see [NEXT.md](../NEXT.md)).
-
-## Target read (from High Street ~12 m)
-
-- East street face: bowed **navy** shopfront, leaded glass, cloth valance, clear door at z=11.2.
-- Jettied upper storey (~0.70 m) with limewash + dark half-timber.
-- Steep multi-gable **slate**, secondary gable over the door, west dormer, crooked SW chimney.
-- Fieldstone ground course; iron bracket + hanging sign; lanterns. Asymmetric, top-heavy, not a shoe box.
-
-Reference stills: `concept/01-exterior-music-shop.jpg`, `02-exterior-layouts.jpg`, `05-silhouette-sketches.jpg`.
-
-## Authoring
-
-| | |
+| Concept / refs | Hero 1b today |
 | --- | --- |
-| Mesh id | `bay_ollivanders` |
-| Script | `tools/bay_ollivanders.py` |
-| Ground | Author at Y=0; game lifts by `Building.y` |
-| Centre | Capture before `keep()` → `shopAssembly.ts` `OLLIVANDERS_SHELL` |
-| Facade mode | `facade: 'mesh'` (never `'inn'`) |
-| Collision | TypeScript solids only |
+| Organic sagging eaves, wonky ridge | Pitched slate planes + one street gable |
+| Deep bay windows, leaded glass, recessed frames | Painted bay volumes + flat glass panes |
+| Half-timber vernacular, weathered plaster | Bevelled plaster slab + thicker timber grid |
+| Plants, hanging signs clutter, lived-in dress | Sign + lantern stubs only (no plant props yet) |
+| High-poly sculpted masonry | Procedural rubble courses + quoins |
 
-Skills: `blender-hardsurface-modeling`, `blender-pbr-materials`, `blender-export-pipelines`, `blender-asset-qa`.
+This is still **authored mid-poly**, not a finished art pass. Kit walls are suppressed on this lot; if you still see beige/stone boxes with **no navy shopfront**, you are not on `#inspect-ollivanders` or the client cache is stale.
 
-## Heroes (judge each at ~4 m in `#sandbox`)
+## Build / export
 
-1. East bowed navy shopfront + door aperture (no mesh plug)
-2. Jetty + half-timber loft
-3. Multi-gable slate + crooked chimney
-4. Sign + lanterns
+```bash
+blender --background --python tools/bay_kit.py
+```
 
-## Acceptance
+Writes `public/models/bay.glb`, patches `OLLIVANDERS_SHELL` in `shopAssembly.ts`, regenerates `bayManifest.ts`.
 
-Street silhouette matches concept language. East and west doors walk both ways. No Quaternius kit modules on this lot once the shell is placed.
+## Footprint
+
+From [PLAN.md](./PLAN.md): x −8..0, z 10..17, doors E/W @ z 11.2. Shell centre from Blender keep() recenter.

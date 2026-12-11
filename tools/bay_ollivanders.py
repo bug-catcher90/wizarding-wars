@@ -200,38 +200,41 @@ def _street_gable(slate, plaster, timber, glass, x_face, door_z, wall_top):
 
 
 def _shopfront(paint, timber, glass, x1, door_z):
-    """Bowed east shopfront — segmented mid-poly bays, door clear."""
+    """Full-width east navy shopfront — must read from High Street, not as bare stone."""
+    # Continuous painted cladding on the whole east ground storey (door keep-out later).
+    _gbox(paint, x1 + 0.55, (Z0 + Z1) / 2, GROUND + 1.25, 1.0, (Z1 - Z0) - 0.5, 2.45)
     bays = [
-        (door_z - 2.15, 1.2, 0.9, 0.05),
-        (door_z - 1.15, 0.9, 1.15, 0.08),
-        (door_z + 1.15, 0.9, 1.2, 0.08),
-        (door_z + 2.25, 1.25, 1.35, 0.1),
+        (door_z - 2.35, 1.35, 1.15, 0.08),
+        (door_z - 1.2, 1.0, 1.35, 0.12),
+        (door_z + 1.2, 1.0, 1.4, 0.12),
+        (door_z + 2.45, 1.4, 1.55, 0.14),
     ]
     for z_mid, span, depth, bow in bays:
         if abs(z_mid - door_z) < DOOR_HALF + span / 2 - 0.05:
             continue
-        # Three depth steps for a soft bow
-        for i, t in enumerate((0.35, 0.7, 1.0)):
+        if z_mid - span / 2 < Z0 + 0.35 or z_mid + span / 2 > Z1 - 0.35:
+            continue
+        for i, t in enumerate((0.4, 0.75, 1.0)):
             d = depth * t + bow * i
-            h0 = GROUND + 0.28
-            h1 = GROUND + 2.45
-            _gbox(paint, x1 + d / 2, z_mid, (h0 + h1) / 2, d, span * (1.0 - i * 0.02), h1 - h0)
-        gx = x1 + depth * 0.95
-        _gbox(glass, gx, z_mid, GROUND + 1.4, 0.045, span * 0.7, 1.6)
-        # Mullion grid
-        for mz in (-span * 0.22, 0.0, span * 0.22):
-            _gbox(timber, gx - 0.01, z_mid + mz, GROUND + 1.4, 0.05, 0.045, 1.55)
-        for my in (GROUND + 1.05, GROUND + 1.55, GROUND + 2.05):
-            _gbox(timber, gx - 0.01, z_mid, my, 0.05, span * 0.68, 0.045)
-        _gbox(timber, x1 + depth / 2, z_mid, GROUND + 0.32, depth + 0.1, span + 0.12, 0.14)
-        _gbox(timber, x1 + depth / 2, z_mid, GROUND + 2.52, depth + 0.14, span + 0.14, 0.16)
-    # Door pod
-    _gbox(paint, x1 + 0.32, door_z, GROUND + 1.2, 0.55, DOOR_HALF * 2 + 0.5, 2.5)
-    _gbox(timber, x1 + 0.16, door_z, GROUND + 1.15, 0.2, DOOR_HALF * 2 + 0.28, 2.35)
-    _gbox(timber, x1 + 0.16, door_z, GROUND + 2.42, 0.24, DOOR_HALF * 2 + 0.42, 0.18)
-    # Valance
-    _gbox(paint, x1 + 0.82, door_z - 1.75, GROUND + 2.58, 0.12, 1.55, 0.24)
-    _gbox(paint, x1 + 0.9, door_z + 1.8, GROUND + 2.58, 0.12, 2.15, 0.24)
+            h0 = GROUND + 0.22
+            h1 = GROUND + 2.55
+            _gbox(paint, x1 + d / 2, z_mid, (h0 + h1) / 2, d, span * (1.0 - i * 0.015), h1 - h0)
+        gx = x1 + depth * 0.96
+        _gbox(glass, gx, z_mid, GROUND + 1.45, 0.05, span * 0.72, 1.7)
+        for mz in (-span * 0.24, -span * 0.08, span * 0.08, span * 0.24):
+            _gbox(timber, gx - 0.01, z_mid + mz, GROUND + 1.45, 0.055, 0.05, 1.65)
+        for my in (GROUND + 1.0, GROUND + 1.5, GROUND + 2.0):
+            _gbox(timber, gx - 0.01, z_mid, my, 0.055, span * 0.7, 0.05)
+        _gbox(timber, x1 + depth / 2, z_mid, GROUND + 0.28, depth + 0.12, span + 0.14, 0.16)
+        _gbox(timber, x1 + depth / 2, z_mid, GROUND + 2.62, depth + 0.16, span + 0.16, 0.18)
+    # Door pod — painted, clear aperture
+    _gbox(paint, x1 + 0.4, door_z, GROUND + 1.2, 0.7, DOOR_HALF * 2 + 0.55, 2.55)
+    _gbox(timber, x1 + 0.18, door_z, GROUND + 1.15, 0.22, DOOR_HALF * 2 + 0.3, 2.4)
+    _gbox(timber, x1 + 0.18, door_z, GROUND + 2.48, 0.26, DOOR_HALF * 2 + 0.45, 0.2)
+    # Cloth valance across the street face
+    _gbox(paint, x1 + 0.95, door_z - 1.9, GROUND + 2.68, 0.14, 1.8, 0.28)
+    _gbox(paint, x1 + 1.05, door_z + 1.95, GROUND + 2.68, 0.14, 2.4, 0.28)
+    _gbox(paint, x1 + 0.9, (Z0 + Z1) / 2, GROUND + 2.72, 0.12, (Z1 - Z0) * 0.85, 0.2)
 
 
 def _midpoly(obj, width=0.014):
@@ -283,7 +286,8 @@ def build_ollivanders():
     timber_m = _mat("bay_ollivanders_timber", (0.28, 0.16, 0.09), 0.8)
     stone_m = _mat("bay_ollivanders_stone", (0.55, 0.52, 0.48), 0.94)
     slate_m = _mat("bay_ollivanders_slate", (0.35, 0.38, 0.42), 0.78)
-    paint_m = _mat("bay_ollivanders_paint", (0.18, 0.24, 0.38), 0.65)
+    # Saturated navy — must read as shop paint from High Street, not mud-brown kit timber.
+    paint_m = _mat("bay_ollivanders_paint", (0.12, 0.22, 0.48), 0.55)
     glass_m = _mat("bay_ollivanders_glass", (0.55, 0.7, 0.78), 0.08, 0.0, 0.0, 0.3)
     iron_m = _mat("bay_ollivanders_iron", (0.15, 0.15, 0.17), 0.4, 0.55)
     wood_m = _mat("bay_ollivanders_wood", (0.42, 0.28, 0.16), 0.85)
@@ -333,19 +337,26 @@ def build_ollivanders():
     for i in range(7):
         t = -0.42 + i * 0.14
         _beam(timber, (X1 + 0.08, cz + t * d, LOFT - 0.62), (jet_east - 0.1, cz + t * d, LOFT), 0.11, 0.13)
-    # Half-timber + diagonals
+    # Half-timber + diagonals — thicker so the jetty does not read as a flat beige box.
     h = WALL_TOP - LOFT
-    for t in (-0.4, -0.2, 0.0, 0.2, 0.4):
-        _gbox(timber, jet_east - 0.05, cz + t * d, LOFT + h / 2, 0.12, 0.14, h * 0.94)
-    for level in (0.1, 0.5, 0.9):
-        _gbox(timber, jet_east - 0.05, cz, LOFT + h * level, 0.1, d * 0.92, 0.12)
+    for t in (-0.42, -0.21, 0.0, 0.21, 0.42):
+        _gbox(timber, jet_east - 0.02, cz + t * d, LOFT + h / 2, 0.16, 0.18, h * 0.96)
+    for level in (0.08, 0.5, 0.92):
+        _gbox(timber, jet_east - 0.02, cz, LOFT + h * level, 0.14, d * 0.94, 0.16)
     for side in (-1, 1):
         _beam(
             timber,
-            (jet_east - 0.05, cz + side * d * 0.34, LOFT + 0.25),
-            (jet_east - 0.05, cz + side * d * 0.06, WALL_TOP - 0.28),
+            (jet_east - 0.02, cz + side * d * 0.36, LOFT + 0.2),
+            (jet_east - 0.02, cz + side * d * 0.05, WALL_TOP - 0.22),
+            0.12,
+            0.14,
+        )
+        _beam(
+            timber,
+            (jet_east - 0.02, cz + side * d * 0.05, LOFT + 0.2),
+            (jet_east - 0.02, cz + side * d * 0.36, WALL_TOP - 0.22),
             0.1,
-            0.11,
+            0.12,
         )
     for t in (-0.32, 0.0, 0.32):
         _gbox(timber, jet_west + 0.08, cz + t * d, LOFT + h / 2, 0.1, 0.12, h * 0.9)

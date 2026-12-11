@@ -16,12 +16,12 @@ Open **http://127.0.0.1:5173** (`host: true`, `strictPort` on 5173). Prefer this
 | [AGENTS.md](../AGENTS.md) | Agent entry rules |
 | Packs | [inn/](./bellhollow/inn/), [ollivanders/](./bellhollow/ollivanders/), [pippin/](./bellhollow/pippin/) |
 
-`?present=1` hides the pointer-lock invitation. `#sandbox` starts with loadout. Fixed cameras: `#inspect-inn`, `#inspect-street`, `#inspect-apothecary`, `#inspect-square`, `#overview`, and other `#inspect-*` names from the map doc.
+`?present=1` hides the pointer-lock invitation. `#sandbox` starts with loadout. Fixed cameras: `#inspect-inn`, `#inspect-ollivanders`, `#inspect-pippin`, `#inspect-street`, `#inspect-apothecary`, `#inspect-square`, `#overview`, and other `#inspect-*` names from the map doc.
 
 ## What you will see today
 
 - **Inn:** drawn `bay_inn` shell (furthest along).
-- **Ollivanders:** Hero 1 mid-poly + stone/slate maps — hard-refresh `bay.glb?v=ollivanders-hero1`, then `#inspect-street`.
+- **Ollivanders:** Hero 1b — hard-refresh `bay.glb?v=ollivanders-hero1b`, then **`#inspect-ollivanders`** (east navy shopfront). Pack + concept: [bellhollow/ollivanders/](./bellhollow/ollivanders/).
 - **Pippin's:** still blockout until Ollivanders heroes pass — [bellhollow/NEXT.md](./bellhollow/NEXT.md).
 - **Other lots:** Quaternius kit graybox only until they get packs.
 

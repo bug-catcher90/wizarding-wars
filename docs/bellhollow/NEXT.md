@@ -10,18 +10,19 @@ We will **not** rip HL meshes. We rebuild original Bellhollow art to that vernac
 
 ## Next step (do this, in order)
 
-### 1. Ollivanders — exterior Hero 1 (street silhouette) — **shipped for review**
+### 1. Ollivanders — exterior Hero 1b (street silhouette) — **in game, still below concept**
 
 | | |
 | --- | --- |
 | Code | `tools/bay_ollivanders.py` → `bay_ollivanders` |
-| What landed | Bevelled mid-poly shell, pitched slate volume, rubble + quoins, bowed navy shopfront, jetty timber; stone/slate/plaster/timber maps in `ValleyMesh.tsx` |
-| Cache | `bay.glb?v=ollivanders-hero1` |
-| Judge now | Hard-refresh `:5173` → `#inspect-street` vs `concept/01-exterior-music-shop.jpg` |
+| What landed | Mid-poly shell + **full-width navy east shopfront**, thicker jetty timber, pitched slate, rubble/quoins; stone/slate/plaster/timber maps in `ValleyMesh.tsx` |
+| Cache | `bay.glb?v=ollivanders-hero1b` |
+| Judge now | Hard-refresh `:5173` → `#inspect-ollivanders` vs `concept/01-exterior-music-shop.jpg` |
+| Honest | Still mid-poly boxes with maps — not HL-close. Navy must be obvious from High Street. |
 
 ### 2. Ollivanders — remaining exterior heroes
 
-Shopfront glass/valance → jetty timber → chimney/sign (each judged at 4 m). Then accept or revise Hero 1.
+Leaded glass depth → plant dress → wonkier ridge/eaves (each judged at 4 m). Then accept or revise Hero 1b.
 
 ### 3. Pippin's — same method
 
