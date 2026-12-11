@@ -498,7 +498,7 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [6, 24],
     [5.5, 13],
   ],
-  // Inn north to the Gladrags bank, then east onto the north bridge
+  // Inn north through the Zonko/Gladrags courtyard toward the north bridge approach
   [
     [5.5, 13],
     [5, 2],
@@ -506,11 +506,11 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [4, -18],
     [5, -28],
     [12, -28],
-    [12, -38],
+    [12, -32],
   ],
-  // North bridge → Brood spur → Dogweed
+  // North bridge far side → Brood spur → Dogweed (crossing is the stone bridge deck)
   [
-    [12, -38],
+    [12, -44],
     [12, -48],
     [12, -56],
     [13, -86],
@@ -529,28 +529,34 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [-14, 13.5],
     [-28, 14],
   ],
-  // Junction → NW west bridge → dry far-bank landing → Magic Neep
+  // Junction → NW west-bridge approach (stop on the east bank)
   [
     [-28, 14],
     [-30, 4],
     [-34, -6],
     [-40, -14],
-    [-48, -18],
-    [-58, -18],
+    [-42, -16],
+  ],
+  // West bridge far bank → Magic Neep (crossing is the stone bridge deck)
+  [
+    [-56, -18],
+    [-58, -22],
     [-58, -26],
     [-56, -36],
     [-54, -46],
     [-50, -54],
     [-46, -56],
   ],
-  // Junction → docks bridge → Hog's Head on the far bank
+  // Junction → docks-bridge approach (stop on the east bank)
   [
     [-28, 14],
     [-42, 15],
     [-58, 16],
-    [-70, 16],
-    [-76, 16],
-    [-80, 15],
+    [-64, 16],
+  ],
+  // Docks bridge far bank → Hog's Head (crossing is the stone bridge deck)
+  [
+    [-80, 16],
     [-82, 15],
   ],
   // Inn climb to the plaza west apron

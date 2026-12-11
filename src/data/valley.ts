@@ -266,27 +266,39 @@ function streetGrade(x: number, z: number) {
  * Procedural valley heightfield, then street shelves and lot pads for play.
  * Base relief comes from valleyHeight.ts (FBM + ridged massifs + river carve + terraces).
  */
+/** Soft paved courtyard covering the Zonko ↔ Gladrags ↔ inn core. */
+function villageCoreDist(x: number, z: number) {
+  // Axis-aligned core of the main town, then distance outside that pad.
+  const x0 = -9
+  const x1 = 21
+  const z0 = -23
+  const z1 = 18
+  const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0
+  const dz = z < z0 ? z0 - z : z > z1 ? z - z1 : 0
+  return Math.hypot(dx, dz)
+}
+
 function terraced(x: number, z: number) {
   let y = valleyHeightAt(x, z)
+  // Roads never grade through the river channel — crossings ride the bridge deck.
+  const overWash = riverDist(x, z) < RIVER_HALF + 1.2
   const main = nearestOnPolylines(x, z, ROADS)
-  if (main.dist < 5.2) {
+  if (!overWash && main.dist < 5.2) {
     const grade = streetGrade(main.x, main.z)
     const across = 1 - smooth(1.4, 5.2, main.dist)
     y = grade * across + y * (1 - across)
   }
   const alley = nearestOnPolylines(x, z, ALLEYS)
-  if (alley.dist < 2.6) {
+  if (!overWash && alley.dist < 2.6) {
     const grade = streetGrade(alley.x, alley.z)
     const across = 1 - smooth(0.7, 2.6, alley.dist)
     y = grade * across + y * (1 - across)
   }
-  // High Street shared bed between the inn and the west terrace shops (soft edges — no lip).
+  // High Street + Zonko/Gladrags courtyard — one shared paved shelf.
   {
     const hs = valleyHeightAt(5.5, 13)
-    const wx = 1 - smooth(8, 14, Math.abs(x - 1.5))
-    const wz = 1 - smooth(6.5, 12.5, Math.abs(z - 13.2))
-    const w = wx * wz
-    if (w > 0.01) y = hs * w + y * (1 - w)
+    const core = 1 - smooth(0.5, 7, villageCoreDist(x, z))
+    if (core > 0.01) y = hs * core + y * (1 - core)
   }
   // Plaza green + soft apron out to the ring of doors (wider than the cobble disc).
   const squarePad = valleyHeightAt(VILLAGE_SQUARE.x, VILLAGE_SQUARE.z)
@@ -1590,25 +1602,56 @@ function house(
   return b
 }
 
-/** Dirt/stone plinth under a shell so grade dips never flash a white floor edge. */
+/**
+ * Rocky undercroft for shells on irregular grade — stone piers + low skirt that meet
+ * local terrain, not a brown dirt box. Uses valleyHeightAt so supports sit on raw ground.
+ */
 function buryFootprint(b: Building) {
-  const depth = 2.2
   const cx = (b.x0 + b.x1) / 2
   const cz = (b.z0 + b.z1) / 2
   const w = b.x1 - b.x0
   const d = b.z1 - b.z0
-  // Direct drawn boxes — kitFor('stone') would swap large pads for cliff meshes (white lips).
-  const slab = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
-    PROPS.push({ k: 'dirt', x, y, z, sx, sy, sz, draw: true })
+  const stone = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    if (sy < 0.12) return
+    PROPS.push({ k: 'stone', x, y, z, sx, sy, sz, draw: true })
   }
-  slab(cx, b.y - depth / 2, cz, w + 0.9, depth, d + 0.9)
-  const t = 0.85
-  const skirtY = b.y - 0.35
-  const skirtH = 1.35
-  slab(cx, skirtY, b.z0 - t * 0.5, w + t * 1.6, skirtH, t)
-  slab(cx, skirtY, b.z1 + t * 0.5, w + t * 1.6, skirtH, t)
-  slab(b.x0 - t * 0.5, skirtY, cz, t, skirtH, d + t * 0.6)
-  slab(b.x1 + t * 0.5, skirtY, cz, t, skirtH, d + t * 0.6)
+  const grade = (x: number, z: number) => valleyHeightAt(x, z)
+  // Perimeter piers where the floor sits above local ground.
+  const ring: Array<[number, number]> = [
+    [b.x0 + 0.6, b.z0 + 0.6],
+    [cx, b.z0 + 0.45],
+    [b.x1 - 0.6, b.z0 + 0.6],
+    [b.x1 - 0.45, cz],
+    [b.x1 - 0.6, b.z1 - 0.6],
+    [cx, b.z1 - 0.45],
+    [b.x0 + 0.6, b.z1 - 0.6],
+    [b.x0 + 0.45, cz],
+  ]
+  let lowest = b.y
+  for (const [px, pz] of ring) {
+    const gy = grade(px, pz)
+    lowest = Math.min(lowest, gy)
+    const rise = b.y - gy
+    if (rise < 0.2) continue
+    const h = rise + 0.15
+    const s = 0.7 + (Math.abs(Math.round(px * 3 + pz)) % 3) * 0.12
+    stone(px, gy + h / 2 - 0.05, pz, s, h, s * 0.9)
+    // Nested toe rock so the pier blends into the slope.
+    if (rise > 0.7) {
+      const toe = Math.min(0.55, rise * 0.35)
+      stone(px + (px < cx ? -0.35 : 0.35), gy + toe / 2, pz + (pz < cz ? -0.2 : 0.2), s * 1.15, toe, s * 1.05)
+    }
+  }
+  // Low continuous skirt from the lowest grade up under the pad (closes white floor edge).
+  const skirtH = Math.max(0.45, b.y - lowest + 0.2)
+  const skirtY = b.y - skirtH / 2
+  const t = 0.55
+  stone(cx, skirtY, b.z0 - t * 0.35, w + t, skirtH, t)
+  stone(cx, skirtY, b.z1 + t * 0.35, w + t, skirtH, t)
+  stone(b.x0 - t * 0.35, skirtY, cz, t, skirtH, d + t * 0.2)
+  stone(b.x1 + t * 0.35, skirtY, cz, t, skirtH, d + t * 0.2)
+  // Thin under-slab so the floor never reads as a floating white plate.
+  stone(cx, b.y - 0.2, cz, Math.max(1.2, w - 0.8), 0.45, Math.max(1.2, d - 0.8))
 }
 
 function chimney(b: Building, x: number, z: number) {
@@ -1619,15 +1662,6 @@ function chimney(b: Building, x: number, z: number) {
   const seat = base + size[1] / 2
   place('chimney', x, seat, z, size[0], size[1], size[2], {}, 'none')
   PROPS.push({ k: 'stone', x, y: seat, z, sx: size[0], sy: size[1], sz: size[2], draw: false })
-}
-
-function lamp(x: number, z: number, y: number) {
-  const post = KIT.post?.size ?? [0.22, 3, 0.22]
-  const lantern = KIT.lantern?.size ?? [0.28, 0.55, 0.28]
-  place('post', x, y + post[1] / 2, z, post[0], post[1], post[2], {}, 'none')
-  place('lantern', x, y + post[1] + lantern[1] / 2, z, lantern[0], lantern[1], lantern[2], {}, 'none')
-  PROPS.push({ k: 'glow', x, y: y + post[1], z, sx: lantern[0], sy: lantern[1], sz: lantern[2], draw: false })
-  LIGHTS.push({ x, y: y + post[1] - 0.2, z })
 }
 
 function nearDoor(x: number, z: number) {
@@ -2171,7 +2205,7 @@ function buildBridges() {
     // West span is longer so the Magic Neep road clears the river bend on the deck.
     // Docks span reaches the Hog's Head approach so the far bank is not a cliff off the deck.
     const span = spec.id === 'west' ? 26 : spec.id === 'docks' ? 22 : 16
-    const width = 5.4
+    const width = 5.6
     const half = span / 2
     const endA = {
       x: spec.x - (alongZ ? 0 : half),
@@ -2184,62 +2218,58 @@ function buildBridges() {
     // Deck seats on the dry banks — channel under the middle stays open for the river.
     const bankA = terraced(endA.x, endA.z)
     const bankB = terraced(endB.x, endB.z)
-    const y = Math.max(bankA, bankB, 1.65) + 0.12
+    const y = Math.max(bankA, bankB, 1.65) + 0.06
     const bridge: Bridge = { id: spec.id, x: spec.x, z: spec.z, w: alongZ ? width : span, d: alongZ ? span : width, y }
     BRIDGES.push(bridge)
 
-    // Walkable deck (terrain mesh keeps the river hole; feet use this solid + groundY).
-    solid(spec.x, spec.z, bridge.w, bridge.d, y - 0.22, y, { climb: true, inset: 0.02 })
-    box('timber', spec.x, y - 0.08, spec.z, bridge.w, 0.18, bridge.d)
-
-    // Stone abutments on each bank — hold the deck and meet the road cobble.
-    for (const end of [endA, endB]) {
-      const gy = terraced(end.x, end.z)
-      const pierH = Math.max(0.9, y - gy + 0.15)
-      const along = alongZ ? 2.4 : width * 0.92
-      const across = alongZ ? width * 0.92 : 2.4
-      const aw = alongZ ? across : along
-      const ad = alongZ ? along : across
-      // Force a drawn stone block (kitFor would otherwise swap tall piers for rock props).
-      PROPS.push({ k: 'stone', x: end.x, y: gy + pierH / 2, z: end.z, sx: aw, sy: pierH, sz: ad, draw: true })
-      solid(end.x, end.z, aw, ad, gy - 0.1, y, { climb: true })
+    // Rocky deck — same cobble language as the roads (no timber planks, no end blocks).
+    solid(spec.x, spec.z, bridge.w, bridge.d, y - 0.2, y, { climb: true, inset: 0.02 })
+    PROPS.push({ k: 'cobble', x: spec.x, y: y - 0.06, z: spec.z, sx: bridge.w, sy: 0.2, sz: bridge.d, draw: true })
+    // Under-deck stone arch beam — keeps a clear hole for the river.
+    if (alongZ) {
+      PROPS.push({ k: 'stone', x: spec.x, y: y - 0.42, z: spec.z, sx: width * 0.55, sy: 0.36, sz: span * 0.55, draw: true })
+    } else {
+      PROPS.push({ k: 'stone', x: spec.x, y: y - 0.42, z: spec.z, sx: span * 0.55, sy: 0.36, sz: width * 0.55, draw: true })
     }
-
-    // Mid-span posts on the channel edges only — leave a clear hole for water under the deck.
-    const clearance = RIVER_HALF + 0.6
-    for (const side of [-1, 1] as const) {
-      const px = alongZ ? spec.x + side * (width / 2 - 0.35) : spec.x
-      const pz = alongZ ? spec.z : spec.z + side * (width / 2 - 0.35)
-      for (const along of [-clearance, clearance]) {
-        const qx = alongZ ? px : spec.x + along
-        const qz = alongZ ? spec.z + along : pz
-        if (riverDist(qx, qz) > RIVER_HALF + 1.8) continue
-        const base = 0.08
-        const postH = y - base - 0.05
-        if (postH < 0.6) continue
-        box('timber', qx, base + postH / 2, qz, 0.32, postH, 0.32)
-        solid(qx, qz, 0.34, 0.34, base, y - 0.02)
+    // Slim stone piers at the waterline only (not bank-end blocks on the grass).
+    const pierAt = RIVER_HALF + 0.35
+    for (const along of [-pierAt, pierAt]) {
+      for (const side of [-1, 1] as const) {
+        const qx = alongZ ? spec.x + side * (width / 2 - 0.55) : spec.x + along
+        const qz = alongZ ? spec.z + along : spec.z + side * (width / 2 - 0.55)
+        if (riverDist(qx, qz) > RIVER_HALF + 1.6) continue
+        const base = 0.05
+        const h = y - base - 0.08
+        if (h < 0.5) continue
+        PROPS.push({ k: 'stone', x: qx, y: base + h / 2, z: qz, sx: 0.55, sy: h, sz: 0.55, draw: true })
+        solid(qx, qz, 0.5, 0.5, base, y - 0.02)
       }
     }
-
-    // Beam under the deck across the open span.
+    // Low stone curbs instead of timber railings.
+    const curbH = 0.55
     if (alongZ) {
-      box('timber', spec.x, y - 0.28, spec.z, width * 0.7, 0.22, span * 0.72)
+      PROPS.push({ k: 'stone', x: spec.x - width / 2 + 0.2, y: y + curbH / 2, z: spec.z, sx: 0.32, sy: curbH, sz: span - 1.2, draw: true })
+      PROPS.push({ k: 'stone', x: spec.x + width / 2 - 0.2, y: y + curbH / 2, z: spec.z, sx: 0.32, sy: curbH, sz: span - 1.2, draw: true })
+      solid(spec.x - width / 2 + 0.2, spec.z, 0.32, span - 1.2, y, y + curbH)
+      solid(spec.x + width / 2 - 0.2, spec.z, 0.32, span - 1.2, y, y + curbH)
     } else {
-      box('timber', spec.x, y - 0.28, spec.z, span * 0.72, 0.22, width * 0.7)
+      PROPS.push({ k: 'stone', x: spec.x, y: y + curbH / 2, z: spec.z - width / 2 + 0.2, sx: span - 1.2, sy: curbH, sz: 0.32, draw: true })
+      PROPS.push({ k: 'stone', x: spec.x, y: y + curbH / 2, z: spec.z + width / 2 - 0.2, sx: span - 1.2, sy: curbH, sz: 0.32, draw: true })
+      solid(spec.x, spec.z - width / 2 + 0.2, span - 1.2, 0.32, y, y + curbH)
+      solid(spec.x, spec.z + width / 2 - 0.2, span - 1.2, 0.32, y, y + curbH)
     }
-
-    if (alongZ) {
-      wall(spec.x - width / 2 + 0.18, spec.z, 0.28, span - 1.6, y, y + 0.9, 'timber')
-      wall(spec.x + width / 2 - 0.18, spec.z, 0.28, span - 1.6, y, y + 0.9, 'timber')
-    } else {
-      wall(spec.x, spec.z - width / 2 + 0.18, span - 1.6, 0.28, y, y + 0.9, 'timber')
-      wall(spec.x, spec.z + width / 2 - 0.18, span - 1.6, 0.28, y, y + 0.9, 'timber')
-    }
-    lamp(spec.x - 2.6, spec.z + 1.4, y)
   }
   for (let i = -2; i <= 2; i++) {
-    box('stone', FORD.x + i * 1.2, 0.18, FORD.z + (i % 2) * 0.7, 0.9, 0.22, 0.7)
+    PROPS.push({
+      k: 'stone',
+      x: FORD.x + i * 1.2,
+      y: 0.18,
+      z: FORD.z + (i % 2) * 0.7,
+      sx: 0.9,
+      sy: 0.22,
+      sz: 0.7,
+      draw: true,
+    })
   }
 }
 
@@ -2309,16 +2339,9 @@ function buildVillage() {
   buildLandmarks()
   buildPavement()
 
-  lamp(VILLAGE_SQUARE.x + 3, VILLAGE_SQUARE.z + 2, groundY(VILLAGE_SQUARE.x + 3, VILLAGE_SQUARE.z + 2))
-  lamp(5.2, 13, groundY(5.2, 13))
-  lamp(12, 54, groundY(12, 54))
-  lamp(12, -46, groundY(12, -46))
-  lamp(-70, 16, groundY(-70, 16))
-  lamp(-80, 15, groundY(-80, 15))
-
-  // Docks deck between the bridge and Hog's Head door.
+  // Stone apron between the docks bridge and Hog's Head door.
   const dockY = groundY(-78, 16)
-  box('timber', -78, dockY + 0.08, 15.5, 8, 0.16, 3.0)
+  PROPS.push({ k: 'cobble', x: -78, y: dockY + 0.06, z: 15.5, sx: 8, sy: 0.14, sz: 3.0, draw: true })
   solid(-78, 15.5, 8, 3.0, dockY - 0.05, dockY + 0.12, { climb: true, stair: true, inset: 0.02 })
 
   // Community garden beds east of the Magic Neep door (toward the west-bridge road).
@@ -2805,14 +2828,14 @@ function buildDressing() {
     if (i % 4 === 0) sprout('flower', x + 0.22, z + 0.16, 0.55 + rnd(i + 8) * 0.7, i * 0.3)
     tufts++
   }
-  // Soft yard grass in blank pockets between village shells (not on roads or the High Street).
+  // Soft yard grass in blank pockets between village shells (not on roads or the paved core).
   let yards = 0
   for (let i = 0; i < 260 && yards < 56; i++) {
     const x = -40 + rnd(i + 61) * 100
     const z = -40 + rnd(i + 77) * 90
     if (pathDist(x, z) < 2.6 || riverDist(x, z) < 7) continue
+    if (villageCoreDist(x, z) < 5) continue
     if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < VILLAGE_SQUARE.r + 1.5) continue
-    if (x > -1 && x < 9 && z > 8 && z < 22) continue // keep High Street clear
     if (BUILDINGS.some((b) => rectDist(x, z, b) < 1.2 || rectDist(x, z, b) > 7)) continue
     sprout('grass', x, z, 0.55 + rnd(i + 3) * 0.55, rnd(i + 9) * 6)
     if (i % 5 === 0) sprout('flower', x + 0.15, z - 0.1, 0.5 + rnd(i) * 0.45, i)
@@ -3083,11 +3106,12 @@ const KIND_RGB: Record<string, [number, number, number]> = {
 /** Splat weights for the terrain shader: paving, grass, dirt. Rock comes from slope. */
 export function terrainWeights(x: number, z: number): [number, number, number] {
   // Soft stone fade off the cobble ribbons — roads read as rocky pavement, not brown dirt.
-  const main = 1 - smooth(1.2, 5.6, roadDist(x, z))
-  const lane = 1 - smooth(0.55, 2.9, alleyDist(x, z))
+  const wet = riverDist(x, z) < RIVER_HALF + 0.35 && !onBridge(x, z)
+  // No road ribbon through the wash — the bridge deck carries the crossing.
+  const main = wet ? 0 : 1 - smooth(1.2, 5.6, roadDist(x, z))
+  const lane = wet ? 0 : 1 - smooth(0.55, 2.9, alleyDist(x, z))
   const path = Math.max(main, lane * 0.95)
-  const wet = riverDist(x, z) < RIVER_HALF + 0.2 && !onBridge(x, z)
-  const riverBank = 1 - smooth(RIVER_HALF + 0.2, 11, riverDist(x, z))
+  const riverBank = 1 - smooth(RIVER_HALF + 0.35, 11, riverDist(x, z))
   const y = terrainSurfaceY(x, z)
   const farm = z > 72 && x < -28 ? 0.7 : 0
   let worn = 0
@@ -3096,12 +3120,13 @@ export function terrainWeights(x: number, z: number): [number, number, number] {
     if (d < 3.4) worn = Math.max(worn, 1 - smooth(0.6, 3.4, d))
   }
   const plaza = 1 - smooth(VILLAGE_SQUARE.r - 0.5, VILLAGE_SQUARE.r + 5, Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z))
-  // Dirt never wins on a road — even on river approaches the ribbon stays rocky cobble.
-  const onWay = Math.max(path, plaza)
+  const core = 1 - smooth(0.2, 6.5, villageCoreDist(x, z))
+  // Dirt never wins on a road — village core + plaza stay rocky cobble.
+  const onWay = Math.max(path, plaza, core)
   const dirt = wet
     ? 0
-    : clamp(riverBank * 0.55 + farm * 0.5 + (y < 1.15 ? 0.35 : 0) + worn * 0.45, 0, 1) * (1 - onWay)
-  const pave = wet ? 0 : Math.max(onWay, path)
+    : clamp(riverBank * 0.55 + farm * 0.5 + (y < 1.15 ? 0.35 : 0) + worn * 0.35, 0, 1) * (1 - onWay)
+  const pave = wet ? 0 : Math.max(onWay, path, core)
   const grass = clamp((1 - Math.max(pave, onWay)) * (1 - dirt * 0.65), 0, 1)
   return [pave, grass, dirt]
 }
@@ -3111,7 +3136,7 @@ export function propColor(kind: string): [number, number, number] {
 }
 
 export function sampleColor(x: number, z: number): [number, number, number] {
-  if (onBridge(x, z)) return [176, 142, 96]
+  if (onBridge(x, z)) return [168, 160, 148]
   for (const b of BUILDINGS) {
     if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue
     if (b.open) return [138, 132, 120]
@@ -3128,8 +3153,8 @@ export function sampleColor(x: number, z: number): [number, number, number] {
   }
   if (Math.hypot(x - VILLAGE_SQUARE.x, z - VILLAGE_SQUARE.z) < VILLAGE_SQUARE.r + 2) return [168, 158, 142]
   const y = groundY(x, z)
-  // Roads match the rocky cobble ribbons (not brown dirt tracks).
-  if (roadDist(x, z) < 2.8 || alleyDist(x, z) < 1.5) return [168, 160, 148]
+  // Roads + village core match rocky cobble (not brown dirt tracks).
+  if (villageCoreDist(x, z) < 4 || roadDist(x, z) < 2.8 || alleyDist(x, z) < 1.5) return [168, 160, 148]
   if (y > 9) return [154, 152, 146]
   if (y < 1.1) return [122, 112, 78]
   // Forbidden Forest fringe north and northwest of the river.
