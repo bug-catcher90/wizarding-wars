@@ -251,8 +251,17 @@ def _street_gable(slate, plaster, timber, glass, iron, moss, x_face, door_z, wal
 
 
 def _shopfront(paint, timber, glass, iron, wood, leaf, bloom, x1, door_z):
-    """Full-width navy shopfront with recessed leaded bays + sill planters."""
-    _gbox(paint, x1 + 0.55, (Z0 + Z1) / 2, GROUND + 1.25, 1.0, (Z1 - Z0) - 0.5, 2.45)
+    """Full-width navy shopfront with recessed leaded bays + sill planters.
+
+    Door keep-out: never fill z∈[door±DOOR_HALF] with paint/timber plugs — the hinged
+    leaf owns that aperture. Cladding is split north/south of the clear opening.
+    """
+    clear0, clear1 = door_z - DOOR_HALF - 0.08, door_z + DOOR_HALF + 0.08
+    # Split cladding so the doorway stays visually open (was a navy "blue block").
+    for z_a, z_b in ((Z0 + 0.35, clear0), (clear1, Z1 - 0.35)):
+        if z_b - z_a < 0.35:
+            continue
+        _gbox(paint, x1 + 0.55, (z_a + z_b) / 2, GROUND + 1.25, 1.0, z_b - z_a, 2.45)
     bays = [
         (door_z - 2.35, 1.35, 1.2, 0.08),
         (door_z - 1.2, 1.0, 1.4, 0.12),
@@ -278,18 +287,24 @@ def _shopfront(paint, timber, glass, iron, wood, leaf, bloom, x1, door_z):
         _gbox(timber, x1 + depth / 2, z_mid, GROUND + 2.62, depth + 0.16, span + 0.16, 0.18)
         # Sill planter overflowing the bay
         _window_box(wood, leaf, bloom, x1 + depth * 0.55, z_mid, GROUND + 0.18, run=span * 0.7, depth=depth * 0.45)
-    _gbox(paint, x1 + 0.4, door_z, GROUND + 1.2, 0.7, DOOR_HALF * 2 + 0.55, 2.55)
-    _gbox(timber, x1 + 0.18, door_z, GROUND + 1.15, 0.22, DOOR_HALF * 2 + 0.3, 2.4)
-    _gbox(timber, x1 + 0.18, door_z, GROUND + 2.48, 0.26, DOOR_HALF * 2 + 0.45, 0.2)
-    # Small leaded lite in the door head
-    _gbox(glass, x1 + 0.28, door_z, GROUND + 2.05, 0.04, 0.55, 0.35)
-    _leaded(iron, x1 + 0.3, door_z, GROUND + 1.9, GROUND + 2.2, 0.22)
-    _gbox(paint, x1 + 0.95, door_z - 1.9, GROUND + 2.68, 0.14, 1.8, 0.28)
-    _gbox(paint, x1 + 1.05, door_z + 1.95, GROUND + 2.68, 0.14, 2.4, 0.28)
-    _gbox(paint, x1 + 0.9, (Z0 + Z1) / 2, GROUND + 2.72, 0.12, (Z1 - Z0) * 0.85, 0.2)
-    # Hanging baskets flanking the door
-    _hanging_basket(iron, leaf, bloom, x1 + 0.95, door_z - 1.35, GROUND + 2.15)
-    _hanging_basket(iron, leaf, bloom, x1 + 1.05, door_z + 1.4, GROUND + 2.2)
+    # Door surround only — jambs + lintel + head lite (aperture empty for hinged leaf).
+    jamb_d = 0.18
+    for side in (-1, 1):
+        jz = door_z + side * (DOOR_HALF + jamb_d / 2 + 0.02)
+        _gbox(paint, x1 + 0.35, jz, GROUND + 1.2, 0.6, jamb_d, 2.45)
+        _gbox(timber, x1 + 0.16, jz, GROUND + 1.15, 0.2, jamb_d * 0.85, 2.35)
+    _gbox(paint, x1 + 0.35, door_z, GROUND + DOOR_H + 0.12, 0.6, DOOR_HALF * 2 + jamb_d * 2 + 0.2, 0.28)
+    _gbox(timber, x1 + 0.16, door_z, GROUND + DOOR_H + 0.08, 0.22, DOOR_HALF * 2 + 0.35, 0.18)
+    _gbox(glass, x1 + 0.28, door_z, GROUND + DOOR_H - 0.2, 0.04, 0.55, 0.28)
+    _leaded(iron, x1 + 0.3, door_z, GROUND + DOOR_H - 0.34, GROUND + DOOR_H - 0.06, 0.22)
+    # Valance above lintel — skip over the clear door span
+    for z_a, z_b in ((Z0 + 0.5, clear0), (clear1, Z1 - 0.5)):
+        if z_b - z_a < 0.4:
+            continue
+        _gbox(paint, x1 + 0.95, (z_a + z_b) / 2, GROUND + 2.72, 0.14, z_b - z_a, 0.22)
+    # Hanging baskets flanking the door (clear of swing)
+    _hanging_basket(iron, leaf, bloom, x1 + 0.95, door_z - 1.45, GROUND + 2.15)
+    _hanging_basket(iron, leaf, bloom, x1 + 1.05, door_z + 1.5, GROUND + 2.2)
 
 
 def _midpoly(obj, width=0.014):
@@ -385,8 +400,12 @@ def build_ollivanders():
             if y > LOFT - 0.15:
                 break
     for fx in (X0 + THICK / 2, X1 - THICK / 2):
+        # Lintel only — do not plug the clear with a timber slab (reads as a door block).
         _gbox(stone, fx, DOOR_Z, GROUND + DOOR_H - 0.1, THICK * 1.25, DOOR_HALF * 2 + 0.32, 0.38)
-        _gbox(timber, fx + (0.06 if fx > cx else -0.06), DOOR_Z, GROUND + 1.15, 0.1, DOOR_HALF * 1.95, 2.25)
+        out = 0.06 if fx > cx else -0.06
+        for side in (-1, 1):
+            jz = DOOR_Z + side * (DOOR_HALF + 0.08)
+            _gbox(timber, fx + out, jz, GROUND + 1.15, 0.12, 0.14, 2.25)
 
     # Upper jettied plaster
     _wall_slab(plaster, "z", jet_west + THICK / 2, Z0, Z1, LOFT, WALL_TOP, [], THICK)

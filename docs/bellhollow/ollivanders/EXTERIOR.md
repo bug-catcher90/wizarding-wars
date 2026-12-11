@@ -1,13 +1,14 @@
 # Ollivanders — exterior
 
-**Hero 1c (glass / plants / wonky eaves).** `tools/bay_ollivanders.py` builds `bay_ollivanders` with:
+**Street passed (Hero 1d).** `tools/bay_ollivanders.py` builds `bay_ollivanders` with:
 
 - Recessed **leaded** shop + upper windows (iron muntin grids)
 - **Plant dress** — sill boxes, hanging baskets, climbing ivy clumps, roof moss
 - **Wonky multi-bay roof** — sagging ridge segments, steeper street gable + crooked finial
-- Full-width navy east shopfront + village stone/slate/plaster/timber maps in `ValleyMesh`
+- Full-width navy east shopfront with **door aperture cut out** (1c had painted over the clear — read as a blue block)
+- Village stone/slate/plaster/timber maps in `ValleyMesh`
 
-Judge on `#inspect-ollivanders` (hard-refresh `bay.glb?v=ollivanders-hero1c`). Compare to `concept/01-exterior-music-shop.jpg` and `concept/05-silhouette-sketches.jpg`.
+Judge on `#inspect-ollivanders` (hard-refresh `bay.glb?v=ollivanders-hero1d`). Open the east door (F) and walk in. Compare street to `concept/01-exterior-music-shop.jpg`.
 
 ## Honest gap vs concept / shared HL refs
 

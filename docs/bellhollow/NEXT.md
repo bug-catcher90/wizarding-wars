@@ -1,36 +1,43 @@
-# Next step — close the Hogsmeade gap
+# Next step — finish Ollivanders, then replicate
 
-## Why the shops still look far from the refs
+Street exterior for Ollivanders **passed** review. Do **not** start Pippin yet. Finish this building end-to-end so the pack method is proven, then copy it.
 
-The concept stills (and HL Hogsmeade) are **shaped mid-poly buildings with real materials**: wonky silhouettes, beveled stone, overlapping slate, leaded shop glass, painted timber with grain.  
+## Method (one building)
 
-What we shipped as exterior v1 is still **`game_box` stacks + flat tint** in `tools/bay_shops.py`. That reads as blocks from the street no matter how many boxes we add. The inn studio already states this: *the shell cannot reach a Hogwarts Legacy read while it is made of boxes.*
+Pack under `docs/bellhollow/<name>/`: PLAN → concept → EXTERIOR heroes → door walk → INTERIOR heroes → loft → acceptance stills. See [BUILDING-PIPELINE.md](./BUILDING-PIPELINE.md).
 
-We will **not** rip HL meshes. We rebuild original Bellhollow art to that vernacular.
+## Ollivanders — remaining work
 
-## Next step (do this, in order)
+| Step | What | Status |
+| --- | --- | --- |
+| Exterior street | Hero 1c mid-poly + plants/leaded/wonky roof | **Passed** |
+| Door aperture | Mesh must not plug E/W clears (navy paint was the “blue block”) | **Hero 1d — fixing** |
+| Interior Hero A | Dense wand-box walls from `concept/03` | **Next** |
+| Interior Hero B | Counter + lamp from `03` | Queued |
+| Interior Hero C | Ladder, crates, optional hanging pots (`04` mood) | Queued |
+| Loft | Study / bed dress | After ground |
+| Accept building | Inside + outside stills; doors walk both ways | Then Pippin |
 
-### 1. Ollivanders — exterior Hero 1c — **shipped for street review**
+### Judge now
+
+Hard-refresh `:5173` → `#inspect-ollivanders` (`bay.glb?v=ollivanders-hero1d`). Open the east door (F / interact) and walk in — aperture should be empty navy surround, not a blue plug.
+
+### Interior docs / concept
 
 | | |
 | --- | --- |
-| Code | `tools/bay_ollivanders.py` → `bay_ollivanders` |
-| What landed | Navy shopfront + **leaded recessed glass**, **plant dress** (boxes/baskets/ivy/moss), **wonky sagging roof** + crooked finial |
-| Cache | `bay.glb?v=ollivanders-hero1c` |
-| Judge now | Hard-refresh `:5173` → `#inspect-ollivanders` vs `concept/01-exterior-music-shop.jpg` |
-| Honest | Mid-poly clumps, not HL sculpt — but street face should no longer read as bare kit boxes. |
+| Plan | [ollivanders/PLAN.md](./ollivanders/PLAN.md) |
+| Interior brief | [ollivanders/INTERIOR.md](./ollivanders/INTERIOR.md) |
+| Primary still | `ollivanders/concept/03-interior-counter-shelves.jpg` |
+| Secondary mood | `ollivanders/concept/04-interior-isometrics.jpg` (plants here; optional for wand shop) |
 
-### 2. Accept or revise Ollivanders street hero
+In-game interior today is still **placeholder furnish** — not concept-dense.
 
-If street read still fails at 4 m: deepen glass/eaves further. If it passes → Pippin.
+## After Ollivanders is accepted
 
-### 3. Pippin's — same method
+### Pippin's — same method
 
-Only after Ollivanders street hero passes. Reuse the material/UV pipeline; change paint/planters per [pippin/EXTERIOR.md](./pippin/EXTERIOR.md).
-
-### 4. Interior heroes
-
-After exteriors read as houses from the street — [INTERIOR.md](./ollivanders/INTERIOR.md) / [pippin/INTERIOR.md](./pippin/INTERIOR.md).
+Reuse exterior + interior pipeline; green paint / potion props per [pippin/EXTERIOR.md](./pippin/EXTERIOR.md) + [pippin/INTERIOR.md](./pippin/INTERIOR.md).
 
 ## Status labels
 
@@ -38,4 +45,5 @@ After exteriors read as houses from the street — [INTERIOR.md](./ollivanders/I
 | --- | --- |
 | Blockout / v1 boxes | Footprint + massing only — **not** HL-close |
 | Hero in progress | Mid-poly + maps for one named piece |
-| Exterior accepted | Street read passes EXTERIOR checklist + evidence stills |
+| Exterior accepted | Street read passes EXTERIOR checklist |
+| Building accepted | Exterior + interior + doors + stills (ready to replicate) |

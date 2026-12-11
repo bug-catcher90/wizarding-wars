@@ -5,9 +5,9 @@
 | Lot id | `ollivanders` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | **Hero 1c** — leaded glass + plants + wonky eaves (`bay_ollivanders.py`) |
-| Interior status | Mapped + placeholder furnish |
-| Inspect | `#inspect-ollivanders` (east navy face from High Street) |
+| **Exterior status** | **Street passed** (Hero 1d — door aperture clear) |
+| Interior status | Mapped + concept (`03`/`04`); **placeholder furnish** — next heroes |
+| Inspect | `#inspect-ollivanders` · open east door (F) and walk in |
 
 ## Pack
 

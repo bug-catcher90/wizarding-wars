@@ -11,17 +11,18 @@ Map: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Pack standard: [BUILDING-PIPELINE.md](
 | Role | Reads / edits |
 | --- | --- |
 | Map | VILLAGE-MAP only — do not move this lot |
-| Exterior | [EXTERIOR.md](./EXTERIOR.md), [PLAN.md](./PLAN.md), `concept/`, `tools/bay_shops.py` → `bay_ollivanders` |
-| Interior | [INTERIOR.md](./INTERIOR.md), `furnishOllivanders` in `valley.ts` |
-| QA | Door walk tests, `#inspect-street` stills |
+| Exterior | [EXTERIOR.md](./EXTERIOR.md), [PLAN.md](./PLAN.md), `concept/`, `tools/bay_ollivanders.py` |
+| Interior | [INTERIOR.md](./INTERIOR.md), `furnishOllivanders` in `valley.ts`, `concept/03` + `04` |
+| QA | Door walk both ways, `#inspect-ollivanders` stills |
 
 ## Order
 
 1. Confirm footprint (−8..0)×(10..17), doors E/W @ 11.2.
 2. Refresh PLAN if measures change (with tests).
-3. Model exterior to EXTERIOR heroes — **replace provisional boxes**.
-4. Dress interior per INTERIOR.
-5. Export `bay_kit.py`, place mesh, capture acceptance stills.
+3. Exterior heroes → street accept (**done**).
+4. **Keep door mesh aperture empty** (no paint/timber plug).
+5. Interior heroes A→C per [INTERIOR.md](./INTERIOR.md) / [NEXT.md](../NEXT.md) — **do not start Pippin until this building accepts**.
+6. Export `bay_kit.py`, place mesh, capture acceptance stills.
 
 ## Acceptance
 

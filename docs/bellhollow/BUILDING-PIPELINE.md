@@ -7,8 +7,8 @@ Map position is **not** decided here. Read [VILLAGE-MAP.md](./VILLAGE-MAP.md) fi
 | Lot | Pack | Exterior | Interior |
 | --- | --- | --- | --- |
 | Inn (`inn`) | [inn/](./inn/) | Drawn `bay_inn` — furthest along; still judged against HL street read | Mapped + furnished |
-| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | **Hero 1 for review** — mid-poly + PBR ([NEXT.md](./NEXT.md)) | Mapped + furnished placeholders |
-| Potions (`apothecary`) | [pippin/](./pippin/) | **Blockout only** — after Ollivanders hero passes | Mapped + furnished placeholders |
+| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | Street **passed**; door aperture Hero 1d | Mapped + concept; **interior heroes next** ([NEXT.md](./NEXT.md)) |
+| Potions (`apothecary`) | [pippin/](./pippin/) | **Blockout** — after Ollivanders building accepted | Mapped + furnished placeholders |
 
 **Do not** treat another `game_box` pass as progress toward the concept refs. Next work: [NEXT.md](./NEXT.md).
 
