@@ -1,6 +1,8 @@
 # Ollivanders (wand shop) — measured plan
 
-North is **−Z**. Metres. Lot id `ollivanders`. Drawn mesh: `bay_ollivanders`. Collision stays in `valley.ts`.
+Map lot: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Exterior brief: [EXTERIOR.md](./EXTERIOR.md). Interior design: [INTERIOR.md](./INTERIOR.md).
+
+North is **−Z**. Metres. Lot id `ollivanders`. Drawn mesh: `bay_ollivanders` (provisional until EXTERIOR acceptance). Collision stays in `valley.ts`.
 
 West High Street terrace, middle of the N–S stack (Pippin south, Cauldrons north). Street face = **east**, toward the inn / High Street.
 

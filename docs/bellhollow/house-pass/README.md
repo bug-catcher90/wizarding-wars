@@ -1,5 +1,8 @@
 # House pass
 
+> **ARCHIVED — not the live village.**  
+> These stills and notes describe an **older farm / mill / cloister / greenhouse** layout (apothecary near ~88,10, etc.). The live map is Hogsmeade-traced Bellhollow: see [VILLAGE-MAP.md](../VILLAGE-MAP.md). Do **not** use this folder for lot positions, art direction, or agent instructions. Kept only as historical capture evidence.
+
 Build `237b004c07ab81c44a74be40efe6bffdd98d4d43` on `cursor/bellhollow-assembly-3b40`. Captured 9 Dec 2026, 10:56 WET, from the normal match (`?present=1#match`).
 
 The camera is the third-person gameplay camera. FOV 45, quality medium, exposure 1.05, viewport 1280×720. The sun stays fixed relative to the camera. There is no day clock. Bots were parked off the map for the route so the wizard stays readable. The performance sample turned all 16 actors back on.

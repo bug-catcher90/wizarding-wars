@@ -1,35 +1,38 @@
 # Bellhollow Valley
 
-War, sandbox, duel, and the menu backdrop all load Bellhollow Valley.
+War, sandbox, duel, and the menu backdrop load this valley. North is **−Z**. Playable ground −120..+120. Y is elevation.
 
-North is negative Z. The playable ground runs from −120 to +120 on both X and Z. Y is elevation. Water sits near Y = 0. The wash floor is about 2.25 m; lots step up from there on a procedural valley heightfield (`src/data/valleyHeight.ts`). The Forbidden Forest fringe rises north of the river. The bound clamp stops Gale Leap and Rift Step at the edge.
+## Start here (single sources of truth)
 
-Village lots, the river arc, roads, bridges, forests, ridges, and outdoor landmarks live in `src/data/villageLayout.ts`, traced from the Hogwarts Legacy Hogsmeade map. `src/data/valley.ts` builds the live world from that layout: terrain, shells, collision, loot, spawns, and minimap colours. `src/data/bellhollow.ts` re-exports it. The earlier farm / mill / cloister / greenhouse plan is gone; only this village map remains.
+| Doc | Owns |
+| --- | --- |
+| **[bellhollow/VILLAGE-MAP.md](./bellhollow/VILLAGE-MAP.md)** | Overall map: every lot, terrain, roads, river, plazas, what is retired |
+| **[bellhollow/BUILDING-PIPELINE.md](./bellhollow/BUILDING-PIPELINE.md)** | How to design one house: pack layout, acceptance, export |
+| **`src/data/villageLayout.ts`** | Machine-readable footprints (wins on number conflicts) |
+| **`src/data/valley.ts`** | Live world build: solids, furnish, shell placement |
 
-## What is on screen
+## Building packs (High Street pilots)
 
-The live world is built in Three.js from that manifest (`src/game/scene/ValleyMesh.tsx`). Gameplay colliders stay the simplified boxes in `BELLHOLLOW_SOLIDS`. Visuals are instances of `public/models/kit.glb`, built by `tools/import_kit.py` (Blender 5.2.5, no Draco). Wall, door, window, floor, and shutter modules are the CC0 Quaternius Medieval Village MegaKit. Trees, rocks, and the bush canopy are the CC0 Stylized Nature MegaKit.
+| Building | Pack | Status |
+| --- | --- | --- |
+| Inn (Three Broomsticks) | [bellhollow/inn/](./bellhollow/inn/) | Drawn shell furthest along |
+| Wand shop (Ollivanders) | [bellhollow/ollivanders/](./bellhollow/ollivanders/) | Pack ready; exterior **not accepted** (provisional massing) |
+| Potions shop (Pippin's) | [bellhollow/pippin/](./bellhollow/pippin/) | Pack ready; exterior **not accepted** (provisional massing) |
 
-Every named Hogsmeade lot is a shell on the street grid, stepped onto the valley shelves: terrace rows share party walls on High Street / the riverbank / the square climb, while the Hog's Head, Brood, Dogweed, and other outskirts stand free. Crowded shops beside the inn rise two and three storeys (Zonko's and Gladrags to three; Ollivanders, Pippin's, post, quill, and the plaza ring cottages to two). A small Overlook Cottage hides on the NE hill north of the river with a west window on the square. Honeydukes and the Hog's Head use L-wings. The Three Broomsticks lot is the inn greybox (`8..22 × 6..20`) with concept-art taproom / gallery placeholders (bar, tables, hearth settle, kitchen props). **Ollivanders** and **Pippin's** sit on the west High Street terrace (x −8..0, stacked N–S west of the inn). The three pilot lots draw authored `bay_inn` / `bay_ollivanders` / `bay_pippin` Blender shells. Build process and packs: `docs/bellhollow/BUILDING-PIPELINE.md`, `docs/bellhollow/{inn,ollivanders,pippin}/`. Inspect cameras: `#inspect-street`, `#inspect-apothecary`, `#inspect-inn`. Other lots stay open shells until their building pass. Outdoor placeholders already include the square fountain, wells, the docks pump, notice board, hitching rails, Magic Neep garden beds, market stalls, and the Hog's Head dock deck. Forest stands are denser with tall soft undergrowth (walk-through bushes/shrubs high enough to crouch-hide). Bridge decks use tiled cobble matching road splat, with road ribbons meeting the bank ends.
+Each pack has: `README`, `PLAN`, `concept/`, `EXTERIOR`, `INTERIOR`, `STUDIO`.
 
-The river springs from a high pool in the NE mountains, runs the Hogsmeade arc through the village (three bridges + docks ford), then empties downhill into a south rim lake. A windmill stands on the quiet west bank south of the Magic Neep. Connected streets hub on a plaza ring around the fountain (no dead run to the lake; the west bridge ties into High Street). High Street keeps a shared grade between the inn and Ollivanders; cobble ribbons fade to stone splat, with stair treads on steep approaches. Brood and Peck sits east of the north road; many shells use mild yaw. Terrain is a procedural valley with amphitheatre shelves; the map rim is an unclimbable mountain wall. Fringe POIs favour rock-cut caves, shacks, and wells over camps.
+## Runtime (not art direction)
 
-The player capsule is `BALANCE.body`: radius 0.30 m, standing height 1.80 m, crouch height 1.20 m. `#collision` draws nearby solids. Enclosed combat interiors register two entrances on `ENTRANCES`. Furniture does not collide. Walls, stairs, bridge rails, trunks, and cover do.
+- Colliders: simplified solids in `valley.ts` (`BELLHOLLOW_SOLIDS`).
+- Drawn architecture for accepted lots: `public/models/bay.glb`.
+- Temporary graybox for other lots + nature: `public/models/kit.glb` (Quaternius CC0). Dress props: `dress.glb`.
+- Player metrics: `BALANCE.body` — radius 0.30 m, standing 1.80 m, crouch 1.20 m.
+- Localhost: `http://127.0.0.1:5173/` — see [local-demo.md](./local-demo.md).
 
-District labels on the tactical map: West Forest, North Ridge, East Heights, Hog's Head, Three Broomsticks, Village Square, South Gate, Honeydukes Road.
+## Retired
 
-The corner map and the M-key tactical map both use `public/minimap.png`, a 2048×2048 north-up image of X/Z −120..+120 generated by `npx tsx tools/minimap.ts` from the same manifest.
-
-The veil still pauses 40 s and shrinks for 8 s. The radii are 180, then 130, 88, 52, and 30.
+The farm / mill / cloister / greenhouse village plan is gone. Capture folders `bellhollow/house-pass/` and `bellhollow/households/` are **historical only** — they do not describe the live Hogsmeade-mapped village. Do not follow them for placement or art.
 
 ## Checks
 
-Eye-height views use `#inspect-<name>`. Overhead is `#overview`. Useful village cameras: `market`, `inn`, `street`, `square`, `bridge`, `riverbank`, `cloister` (Hog's Head docks), `greenhouse` / `magic-neep`, `honeydukes`, `ne-overlook`, `overview`.
-
-`npx tsx --test src/game/bellhollow.test.ts src/game/traversal.test.ts src/game/doors.test.ts src/game/playtest.test.ts src/game/locomotion.test.ts src/game/sandbox-controls.test.ts src/game/households.test.ts` covers spawns, exits, sightlines, loot, door traversal, the inn stair, and the village shell layout.
-
-## Limits
-
-Shell lots are placeholders until each building pass. The free nature trees are still more stylized than the plaster walls. Fog runs from 240 m to 860 m. See `docs/local-demo.md` for the match clock and what this machine could verify.
-
-There is no separate network session. Every fighter in a match shares one simulation.
+`npx tsx --test src/game/bellhollow.test.ts src/game/traversal.test.ts src/game/doors.test.ts src/game/playtest.test.ts src/game/locomotion.test.ts src/game/sandbox-controls.test.ts src/game/households.test.ts`

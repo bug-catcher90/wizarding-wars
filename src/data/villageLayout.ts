@@ -2,10 +2,13 @@
  * Bellhollow village lots, traced from the Hogwarts Legacy Hogsmeade map
  * (https://game-maps.com/HL/Map-Hogsmeade-Village.asp).
  *
+ * Human map doc (authority for agents): docs/bellhollow/VILLAGE-MAP.md
+ * Building art packs: docs/bellhollow/BUILDING-PIPELINE.md
+ *
  * North is −Z. East is +X. The playable square stays −120..+120.
- * The Three Broomsticks lot is our inn, kept at its current greybox footprint
- * so the inn work already approved does not move. Every other lot is placed
- * relative to that centre.
+ * The Three Broomsticks lot is our inn; its footprint does not move without
+ * updating VILLAGE-MAP + tests. Every other lot is relative to that centre.
+ * Exact numbers here win if a markdown table drifts.
  */
 
 export type LotKind = 'inn' | 'shop' | 'house' | 'pub' | 'outskirt' | 'landmark'

@@ -1,6 +1,12 @@
 # Bellhollow inn
 
-Shared High Street process: [`../BUILDING-PIPELINE.md`](../BUILDING-PIPELINE.md). Sister packs: [`../ollivanders/`](../ollivanders/), [`../pippin/`](../pippin/).
+| | |
+| --- | --- |
+| Lot id | `inn` |
+| Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
+| Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
+| Pack entry | [EXTERIOR.md](./EXTERIOR.md) · [INTERIOR.md](./INTERIOR.md) · [STUDIO.md](./STUDIO.md) · [PLAN via THREE-BROOMSTICKS.md](./THREE-BROOMSTICKS.md) |
+| Sisters | [ollivanders/](../ollivanders/), [pippin/](../pippin/) |
 
 The playable inn is the public room, the kitchen, two private chambers, and the east-yard privy. `as-built.md` is the plan in world metres, including where the build differs from the sheets. The saved west-door pose is unchanged: player (14.4, 13.15), feet y 2.37, yaw −π/2, pitch −0.04, FOV 45, exposure 1.05, medium, 1280×720.
 

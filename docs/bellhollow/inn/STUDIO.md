@@ -1,5 +1,7 @@
 # Bellhollow Inn studio
 
+Map authority: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Pack standard: [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md). Entry briefs: [EXTERIOR.md](./EXTERIOR.md), [INTERIOR.md](./INTERIOR.md).
+
 The inn is built by four roles. Each role loads the skills in `.cursor/skills` before it edits.
 
 ## Tools

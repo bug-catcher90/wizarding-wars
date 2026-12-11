@@ -2,6 +2,8 @@
 
 Browser demo of a third-person battle-royale in **Bellhollow Valley**, a 240 m village, forest, and ridge. Four squads, a shrinking Aegis Veil, loot, brewing, and original-IP spellcraft. War, sandbox, duel, and the menus use the same valley.
 
+Village map + house packs for agents: [`AGENTS.md`](./AGENTS.md), [`docs/bellhollow/VILLAGE-MAP.md`](./docs/bellhollow/VILLAGE-MAP.md), [`docs/bellhollow/BUILDING-PIPELINE.md`](./docs/bellhollow/BUILDING-PIPELINE.md).
+
 ## Play
 
 ```bash

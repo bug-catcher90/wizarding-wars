@@ -1,47 +1,15 @@
-# High Street pilot — index
+# High Street — pointer
 
-Per-building packs (plans, concept art, agent studio instructions) live here:
+**Superseded as a standalone plan.** Use:
 
-| Building | Lot id | Pack |
-| --- | --- | --- |
-| Three Broomsticks (inn) | `inn` | [`../inn/`](../inn/) |
-| Ollivanders (wand shop) | `ollivanders` | [`../ollivanders/`](../ollivanders/) |
-| Pippin's (potions) | `apothecary` | [`../pippin/`](../pippin/) |
+1. [VILLAGE-MAP.md](../VILLAGE-MAP.md) — lot positions for the whole village  
+2. [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) — pack standard  
+3. Per-building packs: [inn/](../inn/), [ollivanders/](../ollivanders/), [pippin/](../pippin/)
 
-Shared process: [`../BUILDING-PIPELINE.md`](../BUILDING-PIPELINE.md).
+Frozen High Street footprints (also in VILLAGE-MAP):
 
-## Street block (frozen)
-
-```
-         N (−Z)
-            ↑
-   z=25  ┌──────── cauldrons ────────┐
-   z=17  ├──────── Ollivanders ──────┤  x=-8..0
-   z=10  ├──────── Pippin's ─────────┤
-   z=2   └───────────────────────────┘
-                    │ High Street
-   z=6   ┌──────── Three Broomsticks ─┐
-         │         inn x=8..22         │
-   z=20  └─────────────────────────────┘
-            ← W (−X)          E (+X) →
-```
-
-| Lot | id | Footprint (x0,z0)–(x1,z1) | Floors | Street door | Back door |
-| --- | --- | --- | --- | --- | --- |
-| Three Broomsticks | `inn` | (8,6)–(22,20) | 3 | W @ z=13 | E @ z=17.6 |
-| Ollivanders | `ollivanders` | (−8,10)–(0,17) | 2 | E @ z=11.2 | W @ z=11.2 |
-| Pippin's | `apothecary` | (−8,2)–(0,9.8) | 2 | E @ z=3.5 | W @ z=3.5 |
-
-Storey height **3.125 m**. Wall thickness **0.406 m**. Shop shells authored at ground **0**; inn at **2.35**.
-
-## Build
-
-```bash
-blender --background --python tools/bay_kit.py
-```
-
-Exports `public/models/bay.glb`, regenerates `src/data/bayManifest.ts` and `src/data/shopAssembly.ts`.
-
-## License
-
-Original Bellhollow work only. No ripped Hogwarts Legacy assets.
+| Lot | id | Footprint | Street door |
+| --- | --- | --- | --- |
+| Three Broomsticks | `inn` | (8,6)–(22,20) | W @ 13 |
+| Ollivanders | `ollivanders` | (−8,10)–(0,17) | E @ 11.2 |
+| Pippin's | `apothecary` | (−8,2)–(0,9.8) | E @ 3.5 |

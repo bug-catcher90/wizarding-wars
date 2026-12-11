@@ -1,5 +1,8 @@
 # Households and the stair strafe
 
+> **ARCHIVED — not the live village.**  
+> North/south “mender” cottages and the old apothecary coordinates here are from a **superseded** layout. Live lots and packs: [VILLAGE-MAP.md](../VILLAGE-MAP.md), [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md). Keep this folder for historical stills only.
+
 Captured in headless Chrome with `--use-gl=swiftshader`, viewport 1280×720, FOV 45, medium quality. The renderer string is `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)`. A captured picture took about 12 s at the median and 17 s at the 90th percentile, because each frame is a full SwiftShader render. Playback rates below are of the encoded video, not of that render time.
 
 The previous fixed views stay in `docs/bellhollow/house-pass/` and are the before comparison. These files are the after.

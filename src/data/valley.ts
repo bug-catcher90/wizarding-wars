@@ -1,8 +1,9 @@
 /**
  * Bellhollow Valley. One manifest for terrain, buildings, collision, loot, and the minimap.
- * Village lots, river, and roads come from `villageLayout.ts` (Hogsmeade remap).
+ * Map authority: docs/bellhollow/VILLAGE-MAP.md (+ villageLayout.ts for exact footprints).
+ * Building packs: docs/bellhollow/BUILDING-PIPELINE.md.
  * North is −Z, east is +X, playable square −120..+120.
- * Pilot furnished lots: inn, Ollivanders, and Pippin's (apothecary).
+ * Pilot lots: inn, Ollivanders, Pippin's — shop exteriors provisional until pack acceptance.
  */
 import { Euler, Quaternion, Vector3 } from 'three'
 import type { Collider, LootSpot } from './map'

@@ -1,30 +1,34 @@
 # Ollivanders (wand shop)
 
-Bellhollow west High Street terrace, north of Pippin's, south of Cauldrons. Lot `ollivanders`. Street face = east.
+| | |
+| --- | --- |
+| Lot id | `ollivanders` |
+| Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
+| Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
+| **Exterior status** | **Not accepted** — provisional massing only |
+| Interior status | Mapped + placeholder furnish |
+| Inspect | `#inspect-street` |
 
-## Docs
+## Pack
 
 | File | What |
 | --- | --- |
 | [PLAN.md](./PLAN.md) | Measured exterior + interior |
-| [STUDIO.md](./STUDIO.md) | Agent instructions / export |
-| [../BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) | Shared process for all three buildings |
+| [EXTERIOR.md](./EXTERIOR.md) | 3D exterior brief / heroes / export |
+| [INTERIOR.md](./INTERIOR.md) | Room design, assets, keep-outs |
+| [STUDIO.md](./STUDIO.md) | Agent roles and order |
+| [concept/](./concept/) | Exterior + interior refs |
 
-## Concept art (`concept/`)
+### Concept captions
 
 | File | Use |
 | --- | --- |
-| `01-exterior-music-shop.jpg` | Primary exterior: jettied music-shop silhouette, bowed shopfront |
-| `02-exterior-layouts.jpg` | Secondary: crooked multi-gable vernacular layouts |
-| `05-silhouette-sketches.jpg` | Half-timber / jetty / roof silhouette studies |
-| `03-interior-counter-shelves.jpg` | Ground counter + wand shelves, warm tungsten |
-| `04-interior-isometrics.jpg` | Interior massing / shelf walls |
-
-Curated copies also live under the agent store `media/buildings/ollivanders/`.
+| `01-exterior-music-shop.jpg` | Primary exterior silhouette / shopfront |
+| `02-exterior-layouts.jpg` | Multi-gable vernacular layouts |
+| `05-silhouette-sketches.jpg` | Jetty / roof studies |
+| `03-interior-counter-shelves.jpg` | Counter + shelves |
+| `04-interior-isometrics.jpg` | Interior massing |
 
 ## Game hooks
 
-- Assembly: `shopAssembly.ts` → `OLLIVANDERS_SHELL`
-- Mesh: `bay_ollivanders` in `bay.glb` (from `tools/bay_shops.py`)
-- Furnish: `furnishOllivanders` in `valley.ts`
-- Inspect: `#inspect-street`
+`bay_ollivanders` · `OLLIVANDERS_SHELL` · `furnishOllivanders` · `facade: 'mesh'`

@@ -1,50 +1,68 @@
-# How we build a High Street building
+# Building packs — how a Bellhollow house is designed
 
-This is the only process for the **inn**, **wand shop (Ollivanders)**, and **potions shop (Pippin's)**. No box silhouettes, no prop-stamps, no ripped Hogwarts Legacy meshes.
+Map position is **not** decided here. Read [VILLAGE-MAP.md](./VILLAGE-MAP.md) first. This doc is the pack standard for one building’s art and interior.
 
-## Street block (frozen)
+## Honest status
 
-```
-         N (−Z)
-            ↑
-   z=25  ┌──────── cauldrons ────────┐
-   z=17  ├──────── Ollivanders ──────┤  x=-8..0
-   z=10  ├──────── Pippin's ─────────┤
-   z=2   └───────────────────────────┘
-                    │ High Street
-   z=6   ┌──────── Three Broomsticks ─┐
-         │         inn x=8..22         │
-   z=20  └─────────────────────────────┘
-```
-
-## Audit (what must exist before Blender)
-
-| Pack | Inn | Ollivanders | Pippin's |
+| Lot | Pack | Exterior | Interior |
 | --- | --- | --- | --- |
-| Measured plan (exterior + interior metres) | `inn/THREE-BROOMSTICKS.md` + `inn/as-built.md` | `ollivanders/PLAN.md` | `pippin/PLAN.md` |
-| Agent studio instructions | `inn/STUDIO.md` + `inn/HEROES.md` | `ollivanders/STUDIO.md` | `pippin/STUDIO.md` |
-| Concept art (exterior + interior) | `inn/concept/` + `inn/inn-art-*.jpg` | `ollivanders/concept/` | `pippin/concept/` |
-| README index | `inn/README.md` | `ollivanders/README.md` | `pippin/README.md` |
-| Blender authoring | `tools/bay_assembly.py` | `tools/bay_shops.py` | `tools/bay_shops.py` |
-| Drawn mesh in game | `bay_inn` | `bay_ollivanders` | `bay_pippin` |
+| Inn (`inn`) | [inn/](./inn/) | Drawn `bay_inn` — furthest along; still judged against HL street read | Mapped + furnished |
+| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | **Provisional** stacked-mass shell — **not accepted** as Hogsmeade | Mapped + furnished placeholders |
+| Potions (`apothecary`) | [pippin/](./pippin/) | **Provisional** stacked-mass shell — **not accepted** as Hogsmeade | Mapped + furnished placeholders |
 
-If any row is missing for a building, **do not place a drawn mesh** for that building. Keep the combat graybox only.
+Provisional shells may stay in the build for massing/collision checks. They are **not** “done.” Next design work replaces them with real vernacular exteriors from each pack’s concept art.
 
-## Order (every building)
+## Required pack layout
 
-1. **Freeze combat** — footprint, doors, stair corner, fight/door lanes in `valley.ts` / tests. Do not move them for art.
-2. **Write PLAN.md** — exterior silhouette + every interior room in metres, keep-outs, furniture list with (x,z).
-3. **Curate concept/** — at least 2 exterior refs and 2 interior refs, captioned in README.
-4. **Write STUDIO.md** — agent roles, hero order, export command, acceptance shots.
-5. **Model in Blender** — one shell mesh (`bay_*`), collision stays on solids. Judge heroes at ~4 m in `#sandbox`.
-6. **Export** — `blender --background --python tools/bay_kit.py`, cache-bust `BAY_FILE`.
-7. **Place** — one instance at the assembly centre; suppress kit facade for that lot (`facade: 'mesh'` for shops, `'inn'` for the inn).
-8. **Evidence** — stills from `#inspect-*` before calling it done.
+Every building lives under `docs/bellhollow/<folder>/`:
 
-## Shared style brief
+```
+<folder>/
+  README.md      — status, links, inspect camera, game hooks
+  PLAN.md        — measured exterior + interior (one plan; interiors match the shell)
+  concept/       — ≥2 exterior + ≥2 interior refs, captioned in README
+  EXTERIOR.md    — 3D exterior brief: silhouette, materials, heroes, Blender path, export
+  INTERIOR.md    — room-by-room design: furniture list (x,z), assets, lighting, keep-outs
+  STUDIO.md      — agent roles, order of work, acceptance shots, skills to load
+```
 
-Whimsical 19th-c. Scottish Highlands vernacular + Tudor/Gothic: asymmetric top-heavy silhouettes, jettied upper floors, steep multi-gable slate/thatch, crooked chimneys, fieldstone base, limewash + half-timber above, jewel shopfronts, warm tungsten interiors. Original Bellhollow art only.
+The inn keeps historical names (`THREE-BROOMSTICKS.md`, `as-built.md`, `HEROES.md`) and points to them from `EXTERIOR.md` / `INTERIOR.md` so agents have one entry path.
 
-## Localhost
+## What “done” means
 
-Vite: `http://127.0.0.1:5173/`. Cameras: `#inspect-inn`, `#inspect-street`, `#inspect-apothecary`.
+A building is **accepted** only when all of these are true:
+
+1. Pack files above exist and match [VILLAGE-MAP.md](./VILLAGE-MAP.md) footprints/doors.
+2. **Exterior** from ~12 m on the street reads as a Hogsmeade vernacular house (asymmetric roof, jetty or real shopfront depth, material break stone/plaster/timber/slate) — **not** a stack of axis-aligned boxes or Quaternius kit modules.
+3. Door apertures in the mesh match frozen door centres; doors walk both ways in tests.
+4. **Interior** plan matches the exterior shell; furniture keep-outs leave door lanes and stair aprons clear.
+5. `STUDIO.md` acceptance stills captured from `#inspect-*` / `#sandbox`.
+6. Collision remains on TypeScript solids, not the render mesh.
+
+## Order of work (agents)
+
+1. Confirm lot on [VILLAGE-MAP.md](./VILLAGE-MAP.md) — do not move it.
+2. Lock / update `PLAN.md` (exterior measures + every interior room).
+3. Curate `concept/` from approved vernacular refs (original art / licensed stills we own — never HL rips).
+4. Write / refresh `EXTERIOR.md` and model the shell in Blender (mid-poly, bevels, real materials). Load `.cursor/skills` blender hard-surface + PBR + export.
+5. Write / refresh `INTERIOR.md` and place props via `valley.ts` furnish + `bay_*` / dress assets.
+6. Export: `blender --background --python tools/bay_kit.py` (cache-bust `BAY_FILE`).
+7. Place one mesh instance; suppress kit facade (`facade: 'mesh'` for shops, `'inn'` for inn only).
+8. Evidence stills before claiming acceptance.
+
+## Hard rules
+
+- **No ripped Hogwarts Legacy meshes** or trademarked fan rips in the repo.
+- **Do not** call `game_box` / stacked primitives a finished exterior.
+- **Do not** use `facade: 'inn'` on shops (inn breach solids leak).
+- **Do not** move door `at`, stair corner, or lot AABB without map + plan + tests together.
+- Combat graybox (`kit.glb` modules) is allowed **only** for lots without an accepted shell.
+
+## Export
+
+```bash
+cd wizarding-wars
+blender --background --python tools/bay_kit.py
+```
+
+Writes `public/models/bay.glb`, `src/data/bayManifest.ts`, and shop centres in `shopAssembly.ts`.

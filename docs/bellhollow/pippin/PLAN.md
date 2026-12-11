@@ -1,6 +1,8 @@
 # Pippin's (potions / apothecary) — measured plan
 
-North is **−Z**. Metres. Lot id `apothecary`. Drawn mesh: `bay_pippin`. Collision stays in `valley.ts`.
+Map lot: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Exterior brief: [EXTERIOR.md](./EXTERIOR.md). Interior design: [INTERIOR.md](./INTERIOR.md).
+
+North is **−Z**. Metres. Lot id `apothecary`. Drawn mesh: `bay_pippin` (provisional until EXTERIOR acceptance). Collision stays in `valley.ts`.
 
 West High Street terrace, **south** of Ollivanders (same x stack). Street face = **east**, toward High Street.
 
