@@ -25,7 +25,7 @@ Read these before changing the village map or any building.
 - Wand shop: `docs/bellhollow/ollivanders/`
 - Potions shop: `docs/bellhollow/pippin/`
 
-**Next:** [docs/bellhollow/NEXT.md](docs/bellhollow/NEXT.md) — Ollivanders final1 ready for building accept; do not start Pippin until accepted.
+**Next:** [docs/bellhollow/NEXT.md](docs/bellhollow/NEXT.md) — Ollivanders final2 ready for building accept; do not start Pippin until accepted.
 
 ## Export
 
