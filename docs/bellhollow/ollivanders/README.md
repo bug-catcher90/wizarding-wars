@@ -5,7 +5,7 @@
 | Lot id | `ollivanders` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | **Hero 1b** — navy full-width shopfront + mid-poly (`bay_ollivanders.py`) |
+| **Exterior status** | **Hero 1c** — leaded glass + plants + wonky eaves (`bay_ollivanders.py`) |
 | Interior status | Mapped + placeholder furnish |
 | Inspect | `#inspect-ollivanders` (east navy face from High Street) |
 

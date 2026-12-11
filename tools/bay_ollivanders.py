@@ -1,8 +1,7 @@
-"""Ollivanders exterior Hero 1 — mid-poly street silhouette.
+"""Ollivanders exterior Hero 1c — leaded glass, plant dress, wonky eaves.
 
 Footprint from docs/bellhollow/ollivanders/PLAN.md (−8..0 × 10..17, door E/W @ 11.2).
-Target: mid-poly + bevels + village stone/slate maps (ValleyMesh), not game_box finish.
-Ground authored at 0; game lifts by Building.y.
+Target: mid-poly + bevels + village maps (ValleyMesh). Ground authored at 0; game lifts by Building.y.
 """
 
 from __future__ import annotations
@@ -151,63 +150,114 @@ def _rubble(bm, axis, fixed, a0, a1, y0, y1, outward, holes, seed):
 def _pitched_solid(bm, x_w, x_e, z0, z1, ridge_y, eave_y, ridge_x, thick=0.09):
     """Closed pitched roof volume (outer + underside + gable ends)."""
     ry, ey = ridge_y - thick, eave_y - thick
-    # Outer pitches
     _quad(bm, [(ridge_x, z0, ridge_y), (ridge_x, z1, ridge_y), (x_w, z1, eave_y), (x_w, z0, eave_y)])
     _quad(bm, [(ridge_x, z0, ridge_y), (x_e, z0, eave_y), (x_e, z1, eave_y), (ridge_x, z1, ridge_y)])
-    # Underside
     _quad(bm, [(ridge_x, z0, ry), (x_w, z0, ey), (x_w, z1, ey), (ridge_x, z1, ry)], flip=True)
     _quad(bm, [(ridge_x, z0, ry), (ridge_x, z1, ry), (x_e, z1, ey), (x_e, z0, ey)], flip=True)
-    # North gable end
     _quad(bm, [(x_w, z0, eave_y), (ridge_x, z0, ridge_y), (ridge_x, z0, ry), (x_w, z0, ey)])
     _quad(bm, [(ridge_x, z0, ridge_y), (x_e, z0, eave_y), (x_e, z0, ey), (ridge_x, z0, ry)])
-    # South gable end
     _quad(bm, [(x_w, z1, eave_y), (x_w, z1, ey), (ridge_x, z1, ry), (ridge_x, z1, ridge_y)])
     _quad(bm, [(ridge_x, z1, ridge_y), (ridge_x, z1, ry), (x_e, z1, ey), (x_e, z1, eave_y)])
-    # Eave strips
     _quad(bm, [(x_w, z0, eave_y), (x_w, z0, ey), (x_w, z1, ey), (x_w, z1, eave_y)])
     _quad(bm, [(x_e, z0, eave_y), (x_e, z1, eave_y), (x_e, z1, ey), (x_e, z0, ey)])
     _gbox(bm, ridge_x, (z0 + z1) / 2, ridge_y + 0.03, 0.14, z1 - z0 + 0.08, 0.08)
 
 
-def _street_gable(slate, plaster, timber, glass, x_face, door_z, wall_top):
-    span = 3.5
+def _pitched_wonky(bm, x_w, x_e, z0, z1, ridge_y, eave_y, ridge_x, thick=0.1, segments=5, sag=0.42):
+    """Sagging multi-bay pitch — ridge dips mid-run, eaves stagger."""
+    span = z1 - z0
+    for i in range(segments):
+        t0 = i / segments
+        t1 = (i + 1) / segments
+        mid = (t0 + t1) / 2
+        dip = sag * (1.0 - (2.0 * mid - 1.0) ** 2)
+        lean = 0.08 * math.sin(i * 1.7)
+        rz = ridge_y - dip
+        ew = eave_y - dip * 0.35 + (0.1 if i % 2 == 0 else -0.08)
+        ee = eave_y - dip * 0.28 + (0.06 if i % 2 else -0.1)
+        za, zb = z0 + span * t0, z0 + span * t1
+        rx = ridge_x + lean
+        _pitched_solid(bm, x_w - 0.05 * (i % 2), x_e + 0.08 * ((i + 1) % 2), za - 0.02, zb + 0.02, rz, (ew + ee) / 2, rx, thick=thick)
+
+
+def _leaded(iron, x, z, y0, y1, half):
+    """Iron muntin grid in front of glass."""
+    span = y1 - y0
+    cy = (y0 + y1) / 2
+    for index in range(-3, 4):
+        _gbox(iron, x, z + index * (half / 3.3), cy, 0.028, 0.022, span * 0.96)
+    for step in range(1, 5):
+        _gbox(iron, x, z, y0 + span * step / 5, 0.028, half * 2, 0.022)
+
+
+def _foliage_clump(leaf, bloom, x, z, y, sx=0.35, sz=0.35, sy=0.28, seed=0):
+    """Mid-poly plant mass — overlapping leaf blobs + a few bloom pops."""
+    for i in range(5):
+        ox = ((seed * 3 + i * 7) % 11 - 5) * 0.018
+        oz = ((seed * 5 + i * 3) % 9 - 4) * 0.02
+        oy = ((seed + i * 2) % 5) * 0.025
+        s = 0.55 + (i % 3) * 0.12
+        _gbox(leaf, x + ox, z + oz, y + oy + sy * 0.35, sx * s, sz * s, sy * s)
+    if (seed + int(z * 10)) % 2 == 0:
+        _gbox(bloom, x + 0.04, z - 0.03, y + sy * 0.55, sx * 0.28, sz * 0.28, sy * 0.22)
+    if (seed + int(x * 10)) % 3 == 0:
+        _gbox(bloom, x - 0.05, z + 0.04, y + sy * 0.48, sx * 0.22, sz * 0.22, sy * 0.18)
+
+
+def _window_box(wood, leaf, bloom, x, z, y, run=0.9, depth=0.28):
+    _gbox(wood, x, z, y, depth, run, 0.16)
+    _foliage_clump(leaf, bloom, x + depth * 0.15, z, y + 0.22, sx=depth * 0.9, sz=run * 0.55, sy=0.32, seed=int(z * 17 + x * 9))
+
+
+def _hanging_basket(iron, leaf, bloom, x, z, y):
+    _gbox(iron, x, z, y + 0.35, 0.04, 0.04, 0.55)
+    _gbox(iron, x, z, y + 0.08, 0.22, 0.22, 0.12)
+    _foliage_clump(leaf, bloom, x, z, y + 0.05, sx=0.32, sz=0.32, sy=0.28, seed=int(z * 13))
+
+
+def _street_gable(slate, plaster, timber, glass, iron, moss, x_face, door_z, wall_top):
+    span = 3.7
     z0, z1 = door_z - span / 2, door_z + span / 2
-    peak_x = x_face + 1.35
-    peak_y = wall_top + 3.05
-    eave_y = wall_top + 0.4
+    peak_x = x_face + 1.55
+    peak_y = wall_top + 3.55
+    eave_y = wall_top + 0.28
+    # Asymmetric pitches — north eave lower, south kicked out
     _quad(
         slate,
-        [(x_face, z0, eave_y), (peak_x, door_z, peak_y), (x_face + 2.1, z0 + 0.15, eave_y + 0.25), (x_face + 0.15, z0, eave_y)],
+        [(x_face - 0.05, z0, eave_y - 0.12), (peak_x, door_z - 0.15, peak_y), (x_face + 2.35, z0 + 0.2, eave_y + 0.35), (x_face + 0.1, z0 - 0.05, eave_y)],
     )
     _quad(
         slate,
-        [(x_face, z1, eave_y), (x_face + 0.15, z1, eave_y), (x_face + 2.1, z1 - 0.15, eave_y + 0.25), (peak_x, door_z, peak_y)],
+        [(x_face - 0.05, z1, eave_y + 0.08), (x_face + 0.1, z1 + 0.08, eave_y), (x_face + 2.2, z1 - 0.25, eave_y + 0.2), (peak_x + 0.1, door_z + 0.2, peak_y - 0.15)],
     )
-    # Plaster triangle
     plaster.faces.new(
         (
-            plaster.verts.new((x_face + 0.05, -(z0 + 0.15), wall_top)),
-            plaster.verts.new((x_face + 0.05, -(z1 - 0.15), wall_top)),
-            plaster.verts.new((x_face + 0.05, -door_z, peak_y - 0.15)),
+            plaster.verts.new((x_face + 0.05, -(z0 + 0.1), wall_top)),
+            plaster.verts.new((x_face + 0.05, -(z1 - 0.1), wall_top)),
+            plaster.verts.new((x_face + 0.05, -door_z, peak_y - 0.2)),
         )
     )
-    wy = wall_top + 1.15
-    _gbox(timber, x_face + 0.1, door_z, wy, 0.16, 1.05, 1.25)
-    _gbox(glass, x_face + 0.16, door_z, wy, 0.04, 0.8, 0.95)
-    for mz in (-0.22, 0.22):
-        _gbox(timber, x_face + 0.16, door_z + mz, wy, 0.05, 0.05, 0.9)
-    _beam(timber, (peak_x, door_z, peak_y), (peak_x, door_z, peak_y + 0.5), 0.07, 0.07)
+    wy = wall_top + 1.2
+    # Recessed gable window + leaded
+    _gbox(timber, x_face + 0.08, door_z, wy, 0.22, 1.15, 1.35)
+    _gbox(glass, x_face + 0.18, door_z, wy, 0.045, 0.82, 1.0)
+    _leaded(iron, x_face + 0.2, door_z, wy - 0.48, wy + 0.48, 0.38)
+    # Crooked finial
+    _beam(timber, (peak_x, door_z - 0.05, peak_y), (peak_x + 0.15, door_z, peak_y + 0.55), 0.08, 0.08)
+    _beam(timber, (peak_x + 0.15, door_z, peak_y + 0.55), (peak_x + 0.42, door_z + 0.05, peak_y + 0.35), 0.07, 0.07)
+    # Moss patches on gable slate
+    _gbox(moss, x_face + 0.9, door_z - 0.8, eave_y + 0.55, 0.55, 0.7, 0.08)
+    _gbox(moss, x_face + 1.2, door_z + 0.9, eave_y + 0.85, 0.45, 0.55, 0.07)
 
 
-def _shopfront(paint, timber, glass, x1, door_z):
-    """Full-width east navy shopfront — must read from High Street, not as bare stone."""
-    # Continuous painted cladding on the whole east ground storey (door keep-out later).
+def _shopfront(paint, timber, glass, iron, wood, leaf, bloom, x1, door_z):
+    """Full-width navy shopfront with recessed leaded bays + sill planters."""
     _gbox(paint, x1 + 0.55, (Z0 + Z1) / 2, GROUND + 1.25, 1.0, (Z1 - Z0) - 0.5, 2.45)
     bays = [
-        (door_z - 2.35, 1.35, 1.15, 0.08),
-        (door_z - 1.2, 1.0, 1.35, 0.12),
-        (door_z + 1.2, 1.0, 1.4, 0.12),
-        (door_z + 2.45, 1.4, 1.55, 0.14),
+        (door_z - 2.35, 1.35, 1.2, 0.08),
+        (door_z - 1.2, 1.0, 1.4, 0.12),
+        (door_z + 1.2, 1.0, 1.45, 0.12),
+        (door_z + 2.45, 1.4, 1.6, 0.14),
     ]
     for z_mid, span, depth, bow in bays:
         if abs(z_mid - door_z) < DOOR_HALF + span / 2 - 0.05:
@@ -219,22 +269,27 @@ def _shopfront(paint, timber, glass, x1, door_z):
             h0 = GROUND + 0.22
             h1 = GROUND + 2.55
             _gbox(paint, x1 + d / 2, z_mid, (h0 + h1) / 2, d, span * (1.0 - i * 0.015), h1 - h0)
-        gx = x1 + depth * 0.96
-        _gbox(glass, gx, z_mid, GROUND + 1.45, 0.05, span * 0.72, 1.7)
-        for mz in (-span * 0.24, -span * 0.08, span * 0.08, span * 0.24):
-            _gbox(timber, gx - 0.01, z_mid + mz, GROUND + 1.45, 0.055, 0.05, 1.65)
-        for my in (GROUND + 1.0, GROUND + 1.5, GROUND + 2.0):
-            _gbox(timber, gx - 0.01, z_mid, my, 0.055, span * 0.7, 0.05)
+        # Deep reveal: glass sits behind a thick timber frame
+        gx = x1 + depth * 0.78
+        _gbox(timber, x1 + depth * 0.88, z_mid, GROUND + 1.45, 0.14, span * 0.78, 1.85)
+        _gbox(glass, gx, z_mid, GROUND + 1.45, 0.05, span * 0.62, 1.55)
+        _leaded(iron, gx + 0.04, z_mid, GROUND + 0.72, GROUND + 2.18, span * 0.28)
         _gbox(timber, x1 + depth / 2, z_mid, GROUND + 0.28, depth + 0.12, span + 0.14, 0.16)
         _gbox(timber, x1 + depth / 2, z_mid, GROUND + 2.62, depth + 0.16, span + 0.16, 0.18)
-    # Door pod — painted, clear aperture
+        # Sill planter overflowing the bay
+        _window_box(wood, leaf, bloom, x1 + depth * 0.55, z_mid, GROUND + 0.18, run=span * 0.7, depth=depth * 0.45)
     _gbox(paint, x1 + 0.4, door_z, GROUND + 1.2, 0.7, DOOR_HALF * 2 + 0.55, 2.55)
     _gbox(timber, x1 + 0.18, door_z, GROUND + 1.15, 0.22, DOOR_HALF * 2 + 0.3, 2.4)
     _gbox(timber, x1 + 0.18, door_z, GROUND + 2.48, 0.26, DOOR_HALF * 2 + 0.45, 0.2)
-    # Cloth valance across the street face
+    # Small leaded lite in the door head
+    _gbox(glass, x1 + 0.28, door_z, GROUND + 2.05, 0.04, 0.55, 0.35)
+    _leaded(iron, x1 + 0.3, door_z, GROUND + 1.9, GROUND + 2.2, 0.22)
     _gbox(paint, x1 + 0.95, door_z - 1.9, GROUND + 2.68, 0.14, 1.8, 0.28)
     _gbox(paint, x1 + 1.05, door_z + 1.95, GROUND + 2.68, 0.14, 2.4, 0.28)
     _gbox(paint, x1 + 0.9, (Z0 + Z1) / 2, GROUND + 2.72, 0.12, (Z1 - Z0) * 0.85, 0.2)
+    # Hanging baskets flanking the door
+    _hanging_basket(iron, leaf, bloom, x1 + 0.95, door_z - 1.35, GROUND + 2.15)
+    _hanging_basket(iron, leaf, bloom, x1 + 1.05, door_z + 1.4, GROUND + 2.2)
 
 
 def _midpoly(obj, width=0.014):
@@ -291,6 +346,9 @@ def build_ollivanders():
     glass_m = _mat("bay_ollivanders_glass", (0.55, 0.7, 0.78), 0.08, 0.0, 0.0, 0.3)
     iron_m = _mat("bay_ollivanders_iron", (0.15, 0.15, 0.17), 0.4, 0.55)
     wood_m = _mat("bay_ollivanders_wood", (0.42, 0.28, 0.16), 0.85)
+    leaf_m = _mat("bay_ollivanders_leaf", (0.22, 0.42, 0.18), 0.88)
+    moss_m = _mat("bay_ollivanders_moss", (0.28, 0.48, 0.2), 0.95)
+    bloom_m = _mat("bay_ollivanders_bloom", (0.72, 0.28, 0.32), 0.7)
 
     plaster = bmesh.new()
     timber = bmesh.new()
@@ -300,6 +358,9 @@ def build_ollivanders():
     glass = bmesh.new()
     iron = bmesh.new()
     wood = bmesh.new()
+    leaf = bmesh.new()
+    moss = bmesh.new()
+    bloom = bmesh.new()
 
     # Foundation
     _gbox(stone, cx, cz, GROUND - 0.28, w + 0.55, d + 0.55, 0.58)
@@ -361,7 +422,7 @@ def build_ollivanders():
     for t in (-0.32, 0.0, 0.32):
         _gbox(timber, jet_west + 0.08, cz + t * d, LOFT + h / 2, 0.1, 0.12, h * 0.9)
 
-    _shopfront(paint, timber, glass, X1, DOOR_Z)
+    _shopfront(paint, timber, glass, iron, wood, leaf, bloom, X1, DOOR_Z)
 
     # Floors
     _gbox(wood, cx, cz, GROUND + 0.04, w - THICK * 2, d - THICK * 2, 0.08)
@@ -379,19 +440,40 @@ def build_ollivanders():
     _gbox(timber, west + 0.38, 16.25, GROUND + 1.35, 0.38, 1.8, 2.5)
     _gbox(wood, -3.2, 14.2, GROUND + 0.55, 2.5, 0.55, 1.05)
 
-    # Roofs
-    eave_y = WALL_TOP + 0.22
-    ridge_y = WALL_TOP + 2.95
-    ridge_x = cx + 0.4
-    _pitched_solid(slate, jet_west - 0.4, jet_east + 0.5, Z0 - 0.3, Z1 + 0.3, ridge_y, eave_y, ridge_x, thick=0.1)
-    _pitched_solid(slate, jet_west + 0.6, jet_east - 0.2, Z0 + 0.4, DOOR_Z - 0.35, WALL_TOP + 1.95, WALL_TOP + 0.12, cx - 0.55, thick=0.08)
-    _street_gable(slate, plaster, timber, glass, jet_east, DOOR_Z, WALL_TOP)
-    # West dormer
+    # Wonky roofs — sagging main run + steep secondary + street gable
+    eave_y = WALL_TOP + 0.12
+    ridge_y = WALL_TOP + 3.45
+    ridge_x = cx + 0.55
+    _pitched_wonky(slate, jet_west - 0.55, jet_east + 0.65, Z0 - 0.4, Z1 + 0.45, ridge_y, eave_y, ridge_x, thick=0.1, segments=5, sag=0.48)
+    _pitched_wonky(
+        slate,
+        jet_west + 0.45,
+        jet_east - 0.15,
+        Z0 + 0.35,
+        DOOR_Z - 0.2,
+        WALL_TOP + 2.35,
+        WALL_TOP + 0.05,
+        cx - 0.7,
+        thick=0.085,
+        segments=3,
+        sag=0.28,
+    )
+    _street_gable(slate, plaster, timber, glass, iron, moss, jet_east, DOOR_Z, WALL_TOP)
+    # Moss clumps along main ridge eaves
+    for i, t in enumerate((0.12, 0.32, 0.55, 0.72, 0.88)):
+        mz = Z0 + (Z1 - Z0) * t
+        _gbox(moss, jet_east + 0.2 + (i % 2) * 0.15, mz, eave_y + 0.55 - (i % 3) * 0.12, 0.5, 0.65, 0.09)
+        _gbox(moss, jet_west - 0.15, mz + 0.1, eave_y + 0.4, 0.4, 0.5, 0.08)
+
+    # West dormer + window box
     dx, dz = cx - 1.55, cz - d * 0.1
     _gbox(plaster, dx, dz, WALL_TOP + 0.55, 1.5, 1.6, 1.4)
-    _pitched_solid(slate, dx - 1.05, dx + 1.05, dz - 1.0, dz + 1.0, WALL_TOP + 1.95, WALL_TOP + 0.65, dx, thick=0.08)
-    _gbox(timber, dx, dz - 0.72, WALL_TOP + 0.95, 0.95, 0.14, 0.9)
-    _gbox(glass, dx, dz - 0.78, WALL_TOP + 0.95, 0.72, 0.04, 0.7)
+    _pitched_solid(slate, dx - 1.1, dx + 1.15, dz - 1.05, dz + 1.05, WALL_TOP + 2.15, WALL_TOP + 0.55, dx + 0.12, thick=0.08)
+    _gbox(timber, dx, dz - 0.72, WALL_TOP + 0.95, 0.22, 1.0, 1.05)
+    _gbox(glass, dx, dz - 0.82, WALL_TOP + 0.95, 0.72, 0.05, 0.75)
+    _leaded(iron, dx, dz - 0.86, WALL_TOP + 0.6, WALL_TOP + 1.3, 0.32)
+    _window_box(wood, leaf, bloom, dx, dz - 0.95, WALL_TOP + 0.42, run=0.85, depth=0.26)
+    _gbox(moss, dx + 0.3, dz + 0.4, WALL_TOP + 1.55, 0.4, 0.45, 0.07)
 
     # Crooked chimney
     chim_x, chim_z = X0 + 1.45, Z1 - 1.4
@@ -400,18 +482,33 @@ def build_ollivanders():
         _gbox(stone, chim_x + 0.2 * t, chim_z - 0.14 * t, WALL_TOP + 0.35 + i * 0.85, 0.7 - i * 0.04, 0.7 - i * 0.04, 0.9)
     _gbox(stone, chim_x + 0.2, chim_z - 0.14, WALL_TOP + 4.4, 0.88, 0.88, 0.2)
     _gbox(paint, chim_x + 0.24, chim_z - 0.16, WALL_TOP + 4.6, 0.36, 0.36, 0.42)
+    _foliage_clump(leaf, bloom, chim_x + 0.55, chim_z - 0.3, WALL_TOP + 0.2, sx=0.4, sz=0.35, sy=0.4, seed=44)
 
-    # Windows
-    for wz in (DOOR_Z - 2.2, DOOR_Z + 2.3):
+    # Upper east windows — recessed + leaded + flower boxes
+    for wi, wz in enumerate((DOOR_Z - 2.2, DOOR_Z + 2.3)):
         if Z0 + 0.9 < wz < Z1 - 0.9:
-            _gbox(timber, jet_east - 0.05, wz, LOFT + 1.55, 0.18, 1.15, 1.4)
-            _gbox(glass, jet_east + 0.02, wz, LOFT + 1.55, 0.04, 0.88, 1.1)
-            for mz in (-0.28, 0.28):
-                _gbox(timber, jet_east + 0.02, wz + mz, LOFT + 1.55, 0.05, 0.05, 1.05)
+            _gbox(timber, jet_east - 0.02, wz, LOFT + 1.55, 0.24, 1.2, 1.5)
+            _gbox(glass, jet_east + 0.08, wz, LOFT + 1.55, 0.045, 0.82, 1.05)
+            _leaded(iron, jet_east + 0.11, wz, LOFT + 1.05, LOFT + 2.05, 0.36)
+            _window_box(wood, leaf, bloom, jet_east + 0.22, wz, LOFT + 0.78, run=1.0, depth=0.3)
+            _hanging_basket(iron, leaf, bloom, jet_east + 0.35, wz + (0.55 if wi == 0 else -0.55), LOFT + 2.15)
     for wz in (DOOR_Z - 1.75, DOOR_Z + 2.15):
         if Z0 + 1.0 < wz < Z1 - 1.0:
-            _gbox(timber, jet_west + 0.1, wz, LOFT + 1.5, 0.16, 1.0, 1.25)
-            _gbox(glass, jet_west + 0.04, wz, LOFT + 1.5, 0.04, 0.75, 0.95)
+            _gbox(timber, jet_west + 0.08, wz, LOFT + 1.5, 0.2, 1.05, 1.3)
+            _gbox(glass, jet_west + 0.02, wz, LOFT + 1.5, 0.04, 0.7, 0.95)
+            _leaded(iron, jet_west - 0.01, wz, LOFT + 1.05, LOFT + 1.95, 0.3)
+
+    # Climbing ivy on stone corners / party wall
+    for i, (ix, iz, iy) in enumerate(
+        (
+            (X1 - 0.15, Z0 + 0.55, GROUND + 1.4),
+            (X1 - 0.2, Z1 - 0.5, GROUND + 1.8),
+            (X1 + 0.15, Z0 + 1.2, GROUND + 0.6),
+            (X0 + 0.25, Z1 - 0.4, GROUND + 1.1),
+            (jet_east - 0.1, Z1 - 0.35, LOFT + 0.8),
+        )
+    ):
+        _foliage_clump(leaf, bloom, ix, iz, iy, sx=0.45, sz=0.4, sy=0.7 + (i % 3) * 0.15, seed=50 + i)
 
     # Sign + lanterns
     _gbox(iron, X1 + 1.5, DOOR_Z + 1.55, GROUND + 3.15, 0.07, 0.07, 1.05)
@@ -430,9 +527,12 @@ def build_ollivanders():
         mesh_of("bay_ollivanders__glass", glass, glass_m, grain=0),
         mesh_of("bay_ollivanders__iron", iron, iron_m, grain=0.02, seed=26),
         mesh_of("bay_ollivanders__wood", wood, wood_m, grain=0.045, seed=27),
+        mesh_of("bay_ollivanders__leaf", leaf, leaf_m, grain=0.04, seed=28),
+        mesh_of("bay_ollivanders__moss", moss, moss_m, grain=0.05, seed=29),
+        mesh_of("bay_ollivanders__bloom", bloom, bloom_m, grain=0.03, seed=30),
     ]
-    # Mid-poly finish on opaque architecture (skip glass)
-    for obj, width in zip(parts, (0.012, 0.01, 0.016, 0.011, 0.01, None, 0.006, 0.01)):
+    # Mid-poly finish on opaque architecture (skip glass + soft foliage)
+    for obj, width in zip(parts, (0.012, 0.01, 0.016, 0.011, 0.01, None, 0.006, 0.01, 0.008, 0.007, 0.006)):
         if width is not None:
             _midpoly(obj, width=width)
 

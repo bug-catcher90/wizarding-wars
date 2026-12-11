@@ -440,6 +440,9 @@ export function ValleyMesh() {
           'bay_ollivanders__plaster': '#f0e6d4',
           'bay_ollivanders__timber': '#3a2412',
           'bay_ollivanders__paint': '#1a356e',
+          'bay_ollivanders__leaf': '#3a7a32',
+          'bay_ollivanders__moss': '#4a8a3a',
+          'bay_ollivanders__bloom': '#c45a5a',
           'bay_pippin__plaster': '#efe4d0',
           'bay_pippin__timber': '#3a2412',
           'bay_pippin__paint': '#2f5a38',
@@ -483,6 +486,16 @@ export function ValleyMesh() {
           material.map = maps.timber
           material.color.set('#c48955')
           material.roughness = 0.8
+          material.needsUpdate = true
+        }
+        if (
+          (part.node.endsWith('__leaf') || part.node.endsWith('__moss')) &&
+          material.isMeshStandardMaterial
+        ) {
+          material = material.clone()
+          material.map = maps.grass
+          material.color.set(part.node.endsWith('__moss') ? '#5a9a45' : '#3f8a35')
+          material.roughness = 0.92
           material.needsUpdate = true
         }
         if (part.node.endsWith('__glass') && material.isMeshStandardMaterial) {

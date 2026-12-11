@@ -21,7 +21,7 @@ Open **http://127.0.0.1:5173** (`host: true`, `strictPort` on 5173). Prefer this
 ## What you will see today
 
 - **Inn:** drawn `bay_inn` shell (furthest along).
-- **Ollivanders:** Hero 1b — hard-refresh `bay.glb?v=ollivanders-hero1b`, then **`#inspect-ollivanders`** (east navy shopfront). Pack + concept: [bellhollow/ollivanders/](./bellhollow/ollivanders/).
+- **Ollivanders:** Hero 1c — hard-refresh `bay.glb?v=ollivanders-hero1c`, then **`#inspect-ollivanders`** (navy shopfront + plants + wonky roof). Pack: [bellhollow/ollivanders/](./bellhollow/ollivanders/).
 - **Pippin's:** still blockout until Ollivanders heroes pass — [bellhollow/NEXT.md](./bellhollow/NEXT.md).
 - **Other lots:** Quaternius kit graybox only until they get packs.
 
