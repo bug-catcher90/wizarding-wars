@@ -198,99 +198,99 @@ export const VILLAGE_LOTS: VillageLot[] = [
     id: 'steepley',
     source: 'Steepley and Sons',
     kind: 'shop',
-    // East of the plaza, twisted off the card grid.
-    x0: 50,
-    z0: -6,
-    x1: 58,
-    z1: 4,
+    // East rim of the plaza terrace — door opens onto the green.
+    x0: 46,
+    z0: -3,
+    x1: 54,
+    z1: 5,
     floors: 1,
     wall: 'plaster',
     roof: 'slate',
     door: { side: 'w', at: 0 },
     back: { side: 'e', at: 0 },
     windows: { w: [-2, 2] },
-    yaw: 0.58,
+    yaw: 0.18,
   },
   {
     id: 'honeydukes',
     source: 'Honeydukes',
     kind: 'shop',
-    // North edge of the plaza — south doors open onto the square.
-    x0: 31,
-    z0: -34,
-    x1: 45,
-    z1: -26,
+    // North rim of the same terrace as the fountain — south doors onto the green.
+    x0: 28,
+    z0: -28,
+    x1: 40,
+    z1: -20,
     floors: 2,
     wall: 'plaster',
     roof: 'clay',
-    door: { side: 's', at: 38 },
-    back: { side: 'n', at: 38 },
-    windows: { s: [34, 42], e: [-32, -28] },
-    wings: [{ x0: 45, z0: -32, x1: 51, z1: -26 }],
+    door: { side: 's', at: 34 },
+    back: { side: 'n', at: 34 },
+    windows: { s: [30, 38], e: [-26, -22] },
+    wings: [{ x0: 40, z0: -26, x1: 46, z1: -20 }],
   },
   {
     id: 'square-house-a',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    // West of the plaza, door facing the fountain.
-    x0: 18,
-    z0: -16,
-    x1: 26,
-    z1: -6,
+    // West rim — door faces the fountain.
+    x0: 20,
+    z0: -12,
+    x1: 27,
+    z1: -4,
     floors: 1,
     wall: 'plaster',
     roof: 'clay',
     door: { side: 'e', at: 0 },
     back: { side: 'w', at: 0 },
-    yaw: 0.38,
+    yaw: 0.12,
   },
   {
     id: 'square-house-b',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    // South of the plaza.
-    x0: 30,
-    z0: 4,
-    x1: 40,
-    z1: 12,
+    // South rim — door faces the fountain.
+    x0: 28,
+    z0: 3,
+    x1: 38,
+    z1: 10,
     floors: 1,
     wall: 'plaster',
     roof: 'clay',
     door: { side: 'n', at: 0 },
     back: { side: 's', at: 0 },
-    yaw: -0.22,
+    yaw: -0.1,
   },
   {
     id: 'square-house-c',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    // East of the plaza.
-    x0: 50,
-    z0: -18,
-    x1: 58,
-    z1: -8,
+    // East rim — door faces the fountain.
+    x0: 44,
+    z0: -14,
+    x1: 52,
+    z1: -6,
     floors: 1,
     wall: 'timber',
     roof: 'clay',
     door: { side: 'w', at: 0 },
     back: { side: 'e', at: 0 },
-    yaw: 0.42,
+    yaw: 0.14,
   },
   {
     id: 'square-house-d',
     source: 'Hogsmeade Square cottage',
     kind: 'house',
-    // Southeast diagonal cottage closing the ring.
-    x0: 46,
-    z0: 8,
-    x1: 54,
-    z1: 16,
+    // Southeast corner of the terrace, slight twist toward the green.
+    x0: 42,
+    z0: 3,
+    x1: 50,
+    z1: 10,
     floors: 1,
     wall: 'plaster',
     roof: 'slate',
     door: { side: 'w', at: 0 },
     back: { side: 'e', at: 0 },
-    yaw: -0.72,
+    yaw: -0.28,
   },
   // --- South gate spine ---
   {
@@ -526,40 +526,40 @@ export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
     [22, 8],
     [26, 2],
     [30, -4],
-    [36, -10],
+    [34, -8],
   ],
-  // Square → Honeydukes north edge
+  // Square → Honeydukes north rim
   [
-    [36, -10],
-    [36, -18],
-    [38, -28],
+    [34, -8],
+    [34, -14],
+    [34, -22],
   ],
   // Square → east cottages / Steepley
   [
-    [36, -10],
-    [44, -10],
-    [50, -8],
-    [54, -2],
+    [34, -8],
+    [42, -8],
+    [46, -6],
+    [48, 0],
   ],
   // Square → south cottage ring, then back toward High Street
   [
-    [36, -10],
-    [36, -2],
-    [36, 6],
-    [42, 10],
-    [48, 12],
+    [34, -8],
+    [34, -2],
+    [34, 4],
+    [40, 6],
+    [44, 6],
   ],
   [
-    [36, 6],
-    [28, 10],
-    [20, 12],
+    [34, 4],
+    [26, 8],
+    [18, 12],
     [5.5, 13],
   ],
   // Square → west cottage door
   [
-    [36, -10],
-    [28, -10],
-    [22, -11],
+    [34, -8],
+    [28, -8],
+    [24, -9],
   ],
   // West bridge to Magic Neep — cross on the deck, then south on the dry bank
   [
@@ -593,9 +593,9 @@ export const VILLAGE_ALLEYS: Array<Array<[number, number]>> = [
   ],
   // Plaza ring between Honeydukes and the east cottages
   [
-    [42, -22],
-    [48, -16],
-    [50, -10],
+    [40, -18],
+    [44, -14],
+    [46, -10],
   ],
   // Between Gladrags terrace and the riverbank
   [
@@ -730,8 +730,8 @@ export const VILLAGE_EDGE_SITES: Array<{
   { id: 'w-well', kind: 'well', x: -92, z: 48, yaw: 0 },
 ]
 
-/** Village green — large enough for the fountain and the ring of shops. */
-export const VILLAGE_SQUARE = { x: 36, z: -10, r: 13 }
+/** Village green — one terrace shared with the ring of shops around it. */
+export const VILLAGE_SQUARE = { x: 34, z: -8, r: 11 }
 
 /** Outdoor props that are not buildings — fountains, wells, pumps. */
 export const VILLAGE_LANDMARKS: Array<{
@@ -740,12 +740,12 @@ export const VILLAGE_LANDMARKS: Array<{
   x: number
   z: number
 }> = [
-  { id: 'square-fountain', kind: 'fountain', x: 36, z: -10 },
+  { id: 'square-fountain', kind: 'fountain', x: 34, z: -8 },
   { id: 'inn-well', kind: 'well', x: 3.5, z: 18 },
   { id: 'south-well', kind: 'well', x: 8, z: 48 },
   { id: 'docks-pump', kind: 'pump', x: -72, z: 20 },
   { id: 'gate-notice', kind: 'notice', x: 9, z: 62 },
-  { id: 'square-hitch', kind: 'hitch', x: 28, z: -20 },
+  { id: 'square-hitch', kind: 'hitch', x: 28, z: -18 },
   { id: 'west-hitch', kind: 'hitch', x: -30, z: 14 },
 ]
 

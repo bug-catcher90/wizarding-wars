@@ -130,23 +130,25 @@ function shelfDisc(x: number, z: number, cx: number, cz: number, r: number) {
 
 /**
  * Directed climb for the Hogsmeade amphitheatre:
- * NE Honeydukes / square high, north Dogweed higher, south mouth low.
+ * one broad NE village terrace (square + Honeydukes + east shops), not a peaked hill;
+ * north Dogweed higher; south mouth low.
  */
 function shelfLift(x: number, z: number) {
   const northForest = smooth(8, 115, -z)
-  const honeyShelf =
-    shelfDisc(x, z, 38, -30, 36) * 1.35 +
-    shelfDisc(x, z, 36, -10, 30) * 0.85 +
-    shelfDisc(x, z, 52, -4, 22) * 0.5
+  // Wide, gentle NE shelf — square and its ring share one terrace ~2m above High Street.
+  const plazaTerrace =
+    shelfDisc(x, z, 34, -10, 40) * 0.55 +
+    shelfDisc(x, z, 34, -20, 28) * 0.4 +
+    shelfDisc(x, z, 46, -6, 22) * 0.25
   const eastHeights = shelfDisc(x, z, 92, -48, 42) + smooth(55, 120, x) * 0.35
   const westRim = shelfDisc(x, z, -88, -36, 40) + smooth(30, 120, -x) * 0.3
-  const midStreet = shelfDisc(x, z, 14, 14, 22) * 0.35
+  const midStreet = shelfDisc(x, z, 12, 14, 18) * 0.25
   return (
     northForest * 8.5 +
-    honeyShelf * 6.4 +
+    plazaTerrace * 4.0 +
     eastHeights * 5.0 +
     westRim * 3.8 +
-    midStreet * 0.9
+    midStreet * 0.7
   )
 }
 

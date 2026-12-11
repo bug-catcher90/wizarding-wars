@@ -17,7 +17,7 @@ test('the wash sits near the valley floor and the flanks rise into massifs', () 
 
 test('village shelves step up away from the river wash', () => {
   const inn = valleyHeightAt(15, 13)
-  const square = valleyHeightAt(36, -10)
+  const square = valleyHeightAt(34, -8)
   const honey = valleyHeightAt(46, -14)
   const dogweed = valleyHeightAt(15, -85)
   assert.ok(square > inn + 0.4 || honey > inn + 0.8, 'northeast shelves should rise above the inn wash')

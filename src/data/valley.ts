@@ -208,7 +208,18 @@ function blendDisc(x: number, z: number, cx: number, cz: number, r: number, targ
 }
 
 function lotPad(lot: (typeof VILLAGE_LOTS)[number]) {
-  return valleyHeightAt((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2)
+  const cx = (lot.x0 + lot.x1) / 2
+  const cz = (lot.z0 + lot.z1) / 2
+  const local = valleyHeightAt(cx, cz)
+  // Seat the plaza ring on the fountain terrace so shops aren't buried under a hill.
+  const d = Math.hypot(cx - VILLAGE_SQUARE.x, cz - VILLAGE_SQUARE.z)
+  const apron = VILLAGE_SQUARE.r + 16
+  if (d < apron) {
+    const plaza = valleyHeightAt(VILLAGE_SQUARE.x, VILLAGE_SQUARE.z)
+    const w = 1 - smooth(VILLAGE_SQUARE.r + 1, apron, d)
+    return plaza * w + local * (1 - w)
+  }
+  return local
 }
 
 function rectDistLot(x: number, z: number, lot: (typeof VILLAGE_LOTS)[number]) {
@@ -254,8 +265,9 @@ function terraced(x: number, z: number) {
     const across = 1 - smooth(0.7, 2.6, alley.dist)
     y = grade * across + y * (1 - across)
   }
+  // Plaza green + soft apron out to the ring of doors (wider than the cobble disc).
   const squarePad = valleyHeightAt(VILLAGE_SQUARE.x, VILLAGE_SQUARE.z)
-  y = blendDisc(x, z, VILLAGE_SQUARE.x, VILLAGE_SQUARE.z, VILLAGE_SQUARE.r + 2.5, squarePad, y, 3)
+  y = blendDisc(x, z, VILLAGE_SQUARE.x, VILLAGE_SQUARE.z, VILLAGE_SQUARE.r + 11, squarePad, y, 9)
   for (const lot of VILLAGE_LOTS) {
     const cx = (lot.x0 + lot.x1) / 2
     const cz = (lot.z0 + lot.z1) / 2
@@ -2109,7 +2121,8 @@ function buildVillage() {
     if (lot.back) doors.push({ side: lot.back.side, at: lot.back.at, open: openShell })
     const yaw = lot.yaw ?? 0
     let built: Building
-    if (Math.abs(yaw) > 0.12) {
+    // Any authored yaw uses the twisted shell; door.at is face-centre offset for those lots.
+    if (lot.yaw != null && Math.abs(yaw) > 0.01) {
       built = angledShell(lot.id, lot.x0, lot.z0, lot.x1, lot.z1, lot.wall, lot.roof, doors, lot.floors, yaw)
     } else {
       // Keep stair wells off the street door: Honeydukes faces south, Hog's Head faces east.
@@ -2206,8 +2219,8 @@ function buildVillage() {
     const u = w / size[0]
     place('stall', x, y + (size[1] * u) / 2, z, size[0] * u, size[1] * u, size[2] * u, {}, 'none')
   }
-  stall(30, -4)
-  stall(40, -14)
+  stall(30, -2)
+  stall(40, -12)
   stall(4, 18)
   kitProp('barrel', 3.6, groundY(3.6, 16.5), 16.5, 0.4, true)
   kitProp('crate', 28, groundY(28, -16), -16, 0.5, true)
@@ -2767,7 +2780,7 @@ export const BELLHOLLOW_EXITS: Record<string, { x: number; z: number }[]> = {
 export const BELLHOLLOW_LOADOUTS = [
   { id: 'forest-edge', x: -44, z: -40 },
   { id: 'quarry-terrace', x: 86, z: -52 },
-  { id: 'garden-court', x: 22, z: -18 },
+  { id: 'garden-court', x: 16, z: -22 },
   { id: 'farm-edge', x: -50, z: 36 },
 ]
 
@@ -3020,7 +3033,7 @@ function finishViews() {
     stair: view(10.1, 8.8, 0.7, 0.28, terraced(10.1, 8.8)),
     overview: view(15, 40, Math.PI, -0.35, 28),
     horizon: view(5, 40, Math.PI, -0.03),
-    square: view(36, -10, Math.PI, -0.08),
+    square: view(34, -8, Math.PI, -0.08),
     'magic-neep': view(-45, -56, 0.2, -0.06),
     honeydukes: view(40, -11.5, Math.PI / 2, -0.06),
   })

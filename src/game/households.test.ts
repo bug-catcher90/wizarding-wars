@@ -99,7 +99,7 @@ test('the Hog\'s Head docks stay west of the village on the water', () => {
 
 test('Honeydukes sits on the northeast square road', () => {
   const sweets = BUILDINGS.find((item) => item.id === 'honeydukes')!
-  assert.ok(sweets.x0 > 30 && sweets.z1 < 0)
+  assert.ok(sweets.x0 > 25 && sweets.z1 < -10)
   assert.ok(BUILDINGS.some((item) => item.id === 'steepley'))
 })
 
@@ -113,7 +113,7 @@ test('plaza landmarks and village roads sit on dry ground', () => {
   }
   assert.ok(pathDist(5.5, 13) < 1.2, 'inn west door is on the road')
   assert.ok(pathDist(12, -38) < 1.2, 'north bridge approach is on the road')
-  assert.ok(pathDist(36, -10) < 2.5, 'roads meet at the fountain square')
+  assert.ok(pathDist(34, -8) < 2.5, 'roads meet at the fountain square')
   assert.ok(groundY(28, -44) < 0.4, 'river channel stays low')
 })
 
@@ -122,10 +122,14 @@ test('village lots sit on stepped shelves, not one flat pad', () => {
   const honey = BUILDINGS.find((item) => item.id === 'honeydukes')!
   const dogweed = BUILDINGS.find((item) => item.id === 'dogweed')!
   const tomes = BUILDINGS.find((item) => item.id === 'tomes')!
-  assert.ok(honey.y - inn.y > 2.2, `honeydukes only ${((honey.y - inn.y).toFixed(2))}m above the inn`)
+  const west = BUILDINGS.find((item) => item.id === 'square-house-a')!
+  assert.ok(honey.y - inn.y > 1.4, `honeydukes only ${((honey.y - inn.y).toFixed(2))}m above the inn`)
   assert.ok(dogweed.y - inn.y > 4.5, `dogweed only ${((dogweed.y - inn.y).toFixed(2))}m above the inn`)
   assert.ok(inn.y - tomes.y > 0.4, 'south gate should sit below the inn shelf')
-  assert.ok(groundY(36, -10) - groundY(5.5, 13) > 1.0, 'square shelf should rise above the inn street')
+  assert.ok(groundY(34, -8) - groundY(5.5, 13) > 0.8, 'square shelf should rise above the inn street')
+  // Plaza ring shares the terrace — no buried cottages under a fountain hill.
+  assert.ok(Math.abs(honey.y - groundY(34, -8)) < 1.2, 'Honeydukes should sit on the plaza terrace')
+  assert.ok(Math.abs(west.y - groundY(34, -8)) < 1.2, 'west cottage should sit on the plaza terrace')
 })
 
 test('terrace shops share party walls; outskirts stay detached', () => {
@@ -140,7 +144,7 @@ test('terrace shops share party walls; outskirts stay detached', () => {
   assert.ok(gap('ollivanders', 'cauldrons') < 0.35, 'cauldrons should continue the west terrace')
   assert.ok(gap('snelling', 'gladrags') < 0.35, 'riverbank shops should terrace')
   assert.ok(gap('post', 'quill') < 0.35, 'post and quill should terrace')
-  assert.ok(gap('honeydukes', 'square-house-a') > 4, 'plaza opens between Honeydukes and the west cottage')
+  assert.ok(gap('honeydukes', 'square-house-a') > 3, 'plaza opens between Honeydukes and the west cottage')
   assert.ok(BUILDINGS.some((item) => item.id === 'square-house-c'), 'east square cottage rings the plaza')
   assert.ok(BUILDINGS.some((item) => item.id === 'square-house-d'), 'southeast square cottage rings the plaza')
   assert.ok(gap('inn', 'zonkos') > 3.5, 'Zonko keeps a court north of the inn')
