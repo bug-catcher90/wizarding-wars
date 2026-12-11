@@ -6,6 +6,7 @@ War, sandbox, duel, and the menu backdrop load this valley. North is **−Z**. P
 
 | Doc | Owns |
 | --- | --- |
+| **[bellhollow/VERNACULAR.md](./bellhollow/VERNACULAR.md)** | Visual style & architecture bible — guides **every** building |
 | **[bellhollow/VILLAGE-MAP.md](./bellhollow/VILLAGE-MAP.md)** | Overall map: every lot, terrain, roads, river, plazas, what is retired |
 | **[bellhollow/BUILDING-PIPELINE.md](./bellhollow/BUILDING-PIPELINE.md)** | How to design one house: pack layout, acceptance, export |
 | **`src/data/villageLayout.ts`** | Machine-readable footprints (wins on number conflicts) |
@@ -16,8 +17,8 @@ War, sandbox, duel, and the menu backdrop load this valley. North is **−Z**. P
 | Building | Pack | Status |
 | --- | --- | --- |
 | Inn (Three Broomsticks) | [bellhollow/inn/](./bellhollow/inn/) | Drawn shell furthest along |
-| Wand shop (Ollivanders) | [bellhollow/ollivanders/](./bellhollow/ollivanders/) | **Hero 1 for review** — [NEXT.md](./bellhollow/NEXT.md) |
-| Potions shop (Pippin's) | [bellhollow/pippin/](./bellhollow/pippin/) | Pack ready; exterior still **blockout** — after Ollivanders hero |
+| Wand shop (Ollivanders) | [bellhollow/ollivanders/](./bellhollow/ollivanders/) | Street passed; finishing interior — [NEXT.md](./bellhollow/NEXT.md) |
+| Potions shop (Pippin's) | [bellhollow/pippin/](./bellhollow/pippin/) | Blockout — after Ollivanders **building** accepted |
 
 Each pack has: `README`, `PLAN`, `concept/`, `EXTERIOR`, `INTERIOR`, `STUDIO`.
 

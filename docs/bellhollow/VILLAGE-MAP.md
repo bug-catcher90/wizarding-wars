@@ -38,7 +38,7 @@ Stacked axis-aligned boxes, flat kit wall modules, and “silhouette props” on
 | Forest / rim | Forbidden Forest fringe north; unclimbable mountain wall at map edge | terrain + nature kit |
 | Fringe POIs | Rock-cut caves, shacks, wells — graybox dressing only | `VILLAGE_FRINGE` |
 
-Cameras: `#inspect-<name>`, `#overview`. High Street pilots: `#inspect-inn`, `#inspect-ollivanders`, `#inspect-pippin`, `#inspect-street`, `#inspect-apothecary`. Localhost `:5173`.
+Style bible: [VERNACULAR.md](./VERNACULAR.md). Cameras: `#inspect-<name>`, `#overview`. High Street pilots: `#inspect-inn`, `#inspect-ollivanders`, `#inspect-ollivanders-inside`, `#inspect-pippin`, `#inspect-street`, `#inspect-apothecary`. Localhost `:5173`.
 
 ## Named lots (live map)
 

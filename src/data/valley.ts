@@ -1120,8 +1120,10 @@ function dogleg(well: StairWell, base: number, building: string, opts?: { mouthR
     if (xb - xa < 0.05 || zb - za < 0.05) return
     solid((xa + xb) / 2, (za + zb) / 2, xb - xa, zb - za, top - 0.16, top, { stair: true })
   }
-  // Meshed lots own exterior/floors in bay_*; kit stair planks read as graybox clutter.
-  const showMesh = building !== 'ollivanders' && building !== 'apothecary' && building !== 'inn'
+  // Always draw stair treads/rails when the PLAN has a well — a 2-storey shell with
+  // invisible stairs fails vernacular consistency (see docs/bellhollow/VERNACULAR.md).
+  // Kit wall modules stay suppressed via facade 'mesh'; stairs are not kit walls.
+  const showMesh = true
   const stepMesh = (x: number, top: number, z: number, w: number, d: number) => {
     if (!showMesh) return
     place('plank', x, top - board / 2, z, w, board, d, {}, 'none')
@@ -1592,12 +1594,13 @@ function house(
             innWell,
           ]
         : stairs.map((stair) => dogleg(stair, y, id))
-    // Meshed lots: drawn bay_* shell owns floors — do not stamp kit floor modules over them.
-    if (!meshed) layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
+    // Floor tiles + climb solids on every storey. Meshed shells also draw wood boards;
+    // kit tiles stay so stairs/loft match collision (VERNACULAR consistency).
+    layFloor(x0, z0, x1, z1, y + 0.02, [], 0.28)
     floorSolids(x0, z0, x1, z1, y + 0.02, [])
     for (let level = 1; level < floors; level++) {
       const top = y + level * STOREY
-      if (!meshed) layFloor(x0, z0, x1, z1, top, holes)
+      layFloor(x0, z0, x1, z1, top, holes)
       floorSolids(x0, z0, x1, z1, top, holes)
     }
     if (meshed) {
@@ -1708,6 +1711,67 @@ function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles 
     prop(kinds[(i + 1) % 4], px, y + SHELF_BOARDS[1], pz, i * 0.7)
     if (i % 2 === 0) prop(kinds[(i + 2) % 4], px, y + SHELF_BOARDS[2], pz, i)
     else prop('book', px, y + SHELF_BOARDS[2], pz, 0.4)
+  }
+}
+
+/**
+ * Floor-to-near-ceiling wand-box wall (Ollivanders). Dense thin timber boxes — never bottles.
+ * `along` is the wall run axis; the shelf faces into the room on the other axis.
+ */
+function wandWall(cx: number, y: number, cz: number, along: 'x' | 'z', run: number, height = 2.9, depth = 0.42) {
+  if (run < 0.6) return
+  const midY = y + height / 2
+  if (along === 'x') {
+    box('timber', cx, midY, cz, run, height, depth)
+    cover(cx, cz, run * 0.92, depth * 0.85, y, y + height * 0.92)
+  } else {
+    box('timber', cx, midY, cz, depth, height, run)
+    cover(cx, cz, depth * 0.85, run * 0.92, y, y + height * 0.92)
+  }
+  const cols = Math.max(4, Math.floor(run / 0.15))
+  const rows = Math.max(6, Math.floor(height / 0.32))
+  const cellW = run / cols
+  const cellH = height / rows
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const jitter = ((r * 3 + c * 7) % 5) * 0.004
+      const alongPos = -run / 2 + cellW * (c + 0.5)
+      const by = y + cellH * (r + 0.5) + jitter
+      const bw = cellW * (0.72 + ((r + c) % 3) * 0.06)
+      const bh = cellH * (0.55 + ((r * 2 + c) % 4) * 0.05)
+      const bd = depth * (0.55 + ((c + r) % 3) * 0.08)
+      const mat = (r + c) % 5 === 0 ? 'wood' : 'timber'
+      if (along === 'x') box(mat, cx + alongPos, by, cz, bw, bh, bd)
+      else box(mat, cx, by, cz + alongPos, bd, bh, bw)
+    }
+  }
+  // Occasional ledgers / books on mid boards — lore clutter, not potion glass.
+  for (let i = 0; i < 3; i++) {
+    const t = 0.2 + i * 0.3
+    const alongPos = -run / 2 + run * t
+    const py = y + height * (0.35 + (i % 2) * 0.28)
+    if (along === 'x') prop('book', cx + alongPos, py, cz + (depth * 0.15) * (i % 2 === 0 ? 1 : -1), i * 0.5)
+    else prop('book', cx + (depth * 0.15) * (i % 2 === 0 ? 1 : -1), py, cz + alongPos, i * 0.5)
+  }
+}
+
+/** Simple rolling-ladder stand-in against a wand wall (rail + uprights). */
+function wandLadder(x: number, y: number, z: number, wallAlong: 'x' | 'z', lean = 0.12) {
+  const h = 2.7
+  if (wallAlong === 'x') {
+    box('timber', x, y + h / 2, z, 0.1, h, 0.1)
+    box('timber', x + 0.55, y + h / 2, z + lean, 0.1, h, 0.1)
+    for (let i = 0; i < 8; i++) {
+      const ty = y + 0.28 + i * 0.32
+      box('wood', x + 0.28, ty, z + lean * 0.5, 0.55, 0.05, 0.08)
+    }
+  } else {
+    box('timber', x, y + h / 2, z, 0.1, h, 0.1)
+    box('timber', x + lean, y + h / 2, z + 0.55, 0.1, h, 0.1)
+    for (let i = 0; i < 8; i++) {
+      const ty = y + 0.28 + i * 0.32
+      box('wood', x + lean * 0.5, ty, z + 0.28, 0.08, 0.05, 0.55)
+    }
   }
 }
 
@@ -2291,33 +2355,41 @@ function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgu
   glow(gableX, wallTop + 0.4, gableZ, { color: '#ffc48a', intensity: 1.6, distance: 4 })
 }
 
-/** Wand shop — counter facing the High Street door, shelves behind, loft study. */
+/** Wand shop — dense wand-box walls (concept 03), counter, loft via SW stairs. */
 function furnishOllivanders(b: Building) {
   const y = b.y
   const up = y + b.storey
   const west = b.x0 + THICK
+  const east = b.x1 - THICK
   const north = b.z0 + THICK
   const south = b.z1 - THICK
-  // Clear E–W lane through both doors at z≈11.2; SW stairs own the south-west corner.
-  // Counter and stock sit south of the door lane; north wall keeps a thin wand rack.
+  // Door lane z 10.9–11.5 empty. SW stair well ~x −7.08..−4.68, z 12.34..16.08 — apron clear.
+  // North wand wall (right when entering from east) — full run except a thin door-lane gap.
+  wandWall(-3.6, y, north + 0.22, 'x', 5.6, 2.95, 0.4)
+  // South wand wall — stop short of stair apron (stair owns SW).
+  wandWall(-2.4, y, south - 0.22, 'x', 4.2, 2.95, 0.4)
+  // West back wall — wand boxes behind the counter (leave stair mouth on far SW).
+  wandWall(west + 0.22, y, 12.5, 'z', 3.6, 2.95, 0.4)
+  wandLadder(-1.2, y, north + 0.55, 'x', 0.1)
+  // Counter faces the door lane; stool on the customer side.
   prop('bay_bar', -3.2, y, 14.2, 0, true)
   prop('bay_chair', -3.2, y, 13.35, Math.PI, false)
-  shelf(-3.5, y, north + 0.35, 2.0, 0.35, 5)
-  shelf(-3.5, y, south - 0.35, 2.0, 0.35, 5)
-  kitProp('crate', -2.0, y, 15.2, 0.4, true)
-  kitProp('barrel', -2.2, y, 15.8, -0.3, true)
-  table(-2.4, y, 13.0, 1.2, 0.7)
-  prop('bay_ledger_open', -2.4, y + 0.72, 13.0, 0.2, false)
-  prop('bay_key', -2.1, y + 0.74, 13.15, 0.5, false)
-  glow(-4, y + 2.3, 13.5, { color: '#ffc48a', intensity: 4.5, distance: 8 })
-  glow(west + 0.6, y + 1.8, 14.0, { color: '#ffb060', intensity: 2, distance: 4 })
-  // Loft study — desk, shelves, bed; keep SW stair apron clear.
-  table(-2.6, up, 12.6, 1.4, 0.7)
-  prop('bay_chair', -2.6, up, 11.8, Math.PI, false)
-  shelf(-3.2, up, north + 0.35, 1.8, 0.35, 4)
-  kitProp('crate', -1.8, up, 13.2, 0.2, true)
-  bed(-2.0, up, 15.2)
-  glow(-2.6, up + 1.7, 12.6, { color: '#ffc48a', intensity: 3.2, distance: 6 })
+  table(-2.4, y, 12.85, 1.15, 0.65)
+  prop('bay_ledger_open', -2.4, y + 0.72, 12.85, 0.2, false)
+  prop('bay_key', -2.1, y + 0.74, 13.0, 0.5, false)
+  kitProp('crate', -1.6, y, 15.4, 0.35, true)
+  kitProp('crate', -2.35, y, 15.55, -0.5, true)
+  kitProp('barrel', -1.35, y, 15.9, -0.2, true)
+  glow(-4, y + 2.35, 13.5, { color: '#ffc48a', intensity: 5.2, distance: 9 })
+  glow(-3.2, y + 1.55, 14.0, { color: '#ffb060', intensity: 2.8, distance: 5 })
+  glow(east - 0.8, y + 2.1, 11.2, { color: '#ffc48a', intensity: 2.2, distance: 5 })
+  // Loft study — reachable by SW dogleg; keep stair mouth clear.
+  table(-2.6, up, 12.55, 1.35, 0.7)
+  prop('bay_chair', -2.6, up, 11.75, Math.PI, false)
+  wandWall(-3.4, up, north + 0.22, 'x', 3.2, 2.4, 0.36)
+  kitProp('crate', -1.7, up, 13.15, 0.25, true)
+  bed(-2.0, up, 15.15)
+  glow(-2.6, up + 1.65, 12.55, { color: '#ffc48a', intensity: 3.4, distance: 6 })
   prop('bay_sign', 0.55, y + 2.85, 11.2, Math.PI / 2, false)
   prop('bay_bracket', 0.35, y + 3.15, 11.2, Math.PI / 2, false)
 }
@@ -3689,6 +3761,8 @@ function finishViews() {
     street: view(4, 18, -2.15, -0.02),
     // High Street, facing west into Ollivanders' east navy shopfront.
     ollivanders: view(3.2, 13.5, -Math.PI / 2, -0.06),
+    // Inside Ollivanders — door lane looking west at counter + wand walls.
+    'ollivanders-inside': view(-1.1, 11.2, -Math.PI / 2 + 0.08, -0.04),
     // High Street, facing west into Pippin's east green shopfront.
     pippin: view(3.2, 5.5, -Math.PI / 2, -0.06),
     greenhouse: view(-40, -56, 0.2, -0.08),

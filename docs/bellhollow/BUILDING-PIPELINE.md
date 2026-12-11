@@ -1,16 +1,17 @@
 # Building packs — how a Bellhollow house is designed
 
-Map position is **not** decided here. Read [VILLAGE-MAP.md](./VILLAGE-MAP.md) first. This doc is the pack standard for one building’s art and interior.
+Map position is **not** decided here. Read [VILLAGE-MAP.md](./VILLAGE-MAP.md) first.
+**Visual style** is **not** decided here — read **[VERNACULAR.md](./VERNACULAR.md)** first. This doc is the pack standard for one building’s art and interior.
 
 ## Honest status
 
 | Lot | Pack | Exterior | Interior |
 | --- | --- | --- | --- |
-| Inn (`inn`) | [inn/](./inn/) | Drawn `bay_inn` — furthest along; still judged against HL street read | Mapped + furnished |
-| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | Street **passed**; door aperture Hero 1d | Mapped + concept; **interior heroes next** ([NEXT.md](./NEXT.md)) |
+| Inn (`inn`) | [inn/](./inn/) | Drawn `bay_inn` — furthest along; still judged against vernacular | Mapped + furnished |
+| Wand shop (`ollivanders`) | [ollivanders/](./ollivanders/) | Street passed; still below vernacular ideal | Wand walls in; counter/ladder heroes next ([NEXT.md](./NEXT.md)) |
 | Potions (`apothecary`) | [pippin/](./pippin/) | **Blockout** — after Ollivanders building accepted | Mapped + furnished placeholders |
 
-**Do not** treat another `game_box` pass as progress toward the concept refs. Next work: [NEXT.md](./NEXT.md).
+**Do not** treat flat `game_box` stacks as progress. Style bible: [VERNACULAR.md](./VERNACULAR.md). Next: [NEXT.md](./NEXT.md).
 
 ## Required pack layout
 
@@ -33,22 +34,25 @@ The inn keeps historical names (`THREE-BROOMSTICKS.md`, `as-built.md`, `HEROES.m
 A building is **accepted** only when all of these are true:
 
 1. Pack files above exist and match [VILLAGE-MAP.md](./VILLAGE-MAP.md) footprints/doors.
-2. **Exterior** from ~12 m on the street reads as a Hogsmeade vernacular house (asymmetric roof, jetty or real shopfront depth, material break stone/plaster/timber/slate) — **not** a stack of axis-aligned boxes or Quaternius kit modules.
+2. Exterior judged against **[VERNACULAR.md](./VERNACULAR.md)** from ~12 m — not flat boxes / kit walls.
 3. Door apertures in the mesh match frozen door centres; doors walk both ways in tests.
-4. **Interior** plan matches the exterior shell; furniture keep-outs leave door lanes and stair aprons clear.
-5. `STUDIO.md` acceptance stills captured from `#inspect-*` / `#sandbox`.
-6. Collision remains on TypeScript solids, not the render mesh.
+4. **Every storey in PLAN is reachable** with **visible** stairs; loft/ground furnish present.
+5. **Interior props match building purpose + concept** (wand shop → wand boxes, not bottles).
+6. Keep-outs leave door lanes and stair aprons clear.
+7. `STUDIO.md` acceptance stills from `#inspect-*` / `#sandbox`.
+8. Collision on TypeScript solids, not the render mesh.
 
 ## Order of work (agents)
 
-1. Confirm lot on [VILLAGE-MAP.md](./VILLAGE-MAP.md) — do not move it.
-2. Lock / update `PLAN.md` (exterior measures + every interior room).
-3. Curate `concept/` from approved vernacular refs (original art / licensed stills we own — never HL rips).
-4. Write / refresh `EXTERIOR.md` and model the shell in Blender (mid-poly, bevels, real materials). Load `.cursor/skills` blender hard-surface + PBR + export.
-5. Write / refresh `INTERIOR.md` and place props via `valley.ts` furnish + `bay_*` / dress assets.
-6. Export: `blender --background --python tools/bay_kit.py` (cache-bust `BAY_FILE`).
-7. Place one mesh instance; suppress kit facade (`facade: 'mesh'` for shops, `'inn'` for inn only).
-8. Evidence stills before claiming acceptance.
+1. Read [VERNACULAR.md](./VERNACULAR.md).
+2. Confirm lot on [VILLAGE-MAP.md](./VILLAGE-MAP.md) — do not move it.
+3. Lock / update `PLAN.md` (exterior measures + every interior room + stairs).
+4. Curate `concept/` captions tied to building purpose.
+5. Write / refresh `EXTERIOR.md` and model the shell in Blender (mid-poly, bevels, real materials).
+6. Write / refresh `INTERIOR.md` and place purpose-aligned props via `valley.ts`.
+7. Export: `blender --background --python tools/bay_kit.py` (cache-bust `BAY_FILE`).
+8. Place one mesh instance; suppress kit facade (`facade: 'mesh'` for shops, `'inn'` for inn only).
+9. Walk every door and climb every storey; capture stills before claiming acceptance.
 
 ## Hard rules
 

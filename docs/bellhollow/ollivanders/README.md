@@ -5,9 +5,9 @@
 | Lot id | `ollivanders` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | **Street passed** (Hero 1d — door aperture clear) |
-| Interior status | Mapped + concept (`03`/`04`); **placeholder furnish** — next heroes |
-| Inspect | `#inspect-ollivanders` · open east door (F) and walk in |
+| **Exterior status** | Street passed (still improve vs [VERNACULAR.md](../VERNACULAR.md)) |
+| Interior status | Wand-box walls + stairs restored; counter hero next |
+| Inspect | `#inspect-ollivanders` · `#inspect-ollivanders-inside` · climb SW stairs |
 
 ## Pack
 

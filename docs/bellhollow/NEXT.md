@@ -1,49 +1,47 @@
-# Next step — finish Ollivanders, then replicate
+# Next step — finish Ollivanders (docs ↔ build consistency)
 
-Street exterior for Ollivanders **passed** review. Do **not** start Pippin yet. Finish this building end-to-end so the pack method is proven, then copy it.
+**Do not start Pippin** until this building is accepted end-to-end.
 
-## Method (one building)
+Style authority for every pass: **[VERNACULAR.md](./VERNACULAR.md)**.
 
-Pack under `docs/bellhollow/<name>/`: PLAN → concept → EXTERIOR heroes → door walk → INTERIOR heroes → loft → acceptance stills. See [BUILDING-PIPELINE.md](./BUILDING-PIPELINE.md).
+## What went wrong (fixed / fixing)
 
-## Ollivanders — remaining work
-
-| Step | What | Status |
+| Failure | Cause | Fix |
 | --- | --- | --- |
-| Exterior street | Hero 1c mid-poly + plants/leaded/wonky roof | **Passed** |
-| Door aperture | Mesh must not plug E/W clears (navy paint was the “blue block”) | **Hero 1d — fixing** |
-| Interior Hero A | Dense wand-box walls from `concept/03` | **Next** |
-| Interior Hero B | Counter + lamp from `03` | Queued |
-| Interior Hero C | Ladder, crates, optional hanging pots (`04` mood) | Queued |
-| Loft | Study / bed dress | After ground |
-| Accept building | Inside + outside stills; doors walk both ways | Then Pippin |
+| 2-storey shell, “no stairs” | Stair **visuals** suppressed on meshed lots | Stairs draw again (collision was always there) |
+| Potion bottles in a wand shop | `shelf()` always spawns glass bottles | `wandWall()` dense timber boxes from concept `03` |
+| Flat/square street read | Missing shared style bible | [VERNACULAR.md](./VERNACULAR.md) from locked brief |
+| Door “blue block” | Navy paint plugged mesh aperture | Hero 1d aperture cut |
+
+## Ollivanders checklist
+
+| Step | Status |
+| --- | --- |
+| Style bible exists | **VERNACULAR.md** |
+| Exterior street | Passed (still mid-poly vs bible — keep improving eaves/jetty) |
+| Door aperture | Hero 1d |
+| Visible stairs ground ↔ loft | **Restored** |
+| Interior Hero A — wand-box walls | **In** (`wandWall` / ladder) — judge `#inspect-ollivanders-inside` |
+| Interior Hero B — counter hero (carved, not only `bay_bar`) | Next |
+| Interior Hero C — ladder rail polish, crates, optional hanging pots | Queued |
+| Loft dress + climb stills | After B/C |
+| Building accepted → Pippin method copy | Not yet |
 
 ### Judge now
 
-Hard-refresh `:5173` → `#inspect-ollivanders` (`bay.glb?v=ollivanders-hero1d`). Open the east door (F / interact) and walk in — aperture should be empty navy surround, not a blue plug.
+1. Hard-refresh `:5173` → `#inspect-ollivanders` (street).
+2. Open east door (F) → walk in → `#inspect-ollivanders-inside` (wand walls, not bottles).
+3. Climb SW stairs to loft.
 
-### Interior docs / concept
+### Pack
 
-| | |
+| Doc | |
 | --- | --- |
+| Vernacular | [VERNACULAR.md](./VERNACULAR.md) |
 | Plan | [ollivanders/PLAN.md](./ollivanders/PLAN.md) |
-| Interior brief | [ollivanders/INTERIOR.md](./ollivanders/INTERIOR.md) |
-| Primary still | `ollivanders/concept/03-interior-counter-shelves.jpg` |
-| Secondary mood | `ollivanders/concept/04-interior-isometrics.jpg` (plants here; optional for wand shop) |
+| Interior | [ollivanders/INTERIOR.md](./ollivanders/INTERIOR.md) |
+| Concept | `03-interior-counter-shelves.jpg` (primary), `04` secondary |
 
-In-game interior today is still **placeholder furnish** — not concept-dense.
+## After building accept
 
-## After Ollivanders is accepted
-
-### Pippin's — same method
-
-Reuse exterior + interior pipeline; green paint / potion props per [pippin/EXTERIOR.md](./pippin/EXTERIOR.md) + [pippin/INTERIOR.md](./pippin/INTERIOR.md).
-
-## Status labels
-
-| Label | Meaning |
-| --- | --- |
-| Blockout / v1 boxes | Footprint + massing only — **not** HL-close |
-| Hero in progress | Mid-poly + maps for one named piece |
-| Exterior accepted | Street read passes EXTERIOR checklist |
-| Building accepted | Exterior + interior + doors + stills (ready to replicate) |
+Pippin copies the same pack method under [pippin/](./pippin/), guided by VERNACULAR.md.

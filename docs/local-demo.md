@@ -11,6 +11,7 @@ Open **http://127.0.0.1:5173** (`host: true`, `strictPort` on 5173). Prefer this
 
 | Doc | Role |
 | --- | --- |
+| [bellhollow/VERNACULAR.md](./bellhollow/VERNACULAR.md) | Visual style bible (every building) |
 | [bellhollow/VILLAGE-MAP.md](./bellhollow/VILLAGE-MAP.md) | Single map authority |
 | [bellhollow/BUILDING-PIPELINE.md](./bellhollow/BUILDING-PIPELINE.md) | House pack standard |
 | [AGENTS.md](../AGENTS.md) | Agent entry rules |
@@ -21,7 +22,7 @@ Open **http://127.0.0.1:5173** (`host: true`, `strictPort` on 5173). Prefer this
 ## What you will see today
 
 - **Inn:** drawn `bay_inn` shell (furthest along).
-- **Ollivanders:** street passed — hard-refresh `bay.glb?v=ollivanders-hero1d`, **`#inspect-ollivanders`**, open the east door (F) and walk in. Interior still placeholder; finish this building before Pippin — [bellhollow/NEXT.md](./bellhollow/NEXT.md).
+- **Ollivanders:** hard-refresh → `#inspect-ollivanders` → open door (F) → `#inspect-ollivanders-inside` (wand-box walls) → climb SW stairs to loft. Finish this building before Pippin — [bellhollow/NEXT.md](./bellhollow/NEXT.md).
 - **Pippin's:** blockout until Ollivanders is **building-accepted**.
 - **Other lots:** Quaternius kit graybox only until they get packs.
 
