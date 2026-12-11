@@ -79,9 +79,9 @@ test('Bellhollow spawns, exits, loot, and the veil are playable', () => {
   const starts = ['whisperwood', 'quarry', 'millbank', 'farm']
   const chests = starts.map((d) => BELLHOLLOW_LOOT.filter((s) => s.district === d && s.pool === 'chest').length)
   assert.ok(chests.every((n) => n === chests[0] && n >= 4), chests.join(','))
-  assert.ok(shotBlocked(PROBES.stone.x, PROBES.stone.z, PROBES.stone.y), 'cloister stone stops a bolt')
-  assert.equal(shotBlocked(PROBES.glass.x, PROBES.glass.z, PROBES.glass.y), false, 'greenhouse glass lets a bolt through')
-  assert.ok(standOn(PROBES.gallery.x, PROBES.gallery.z, PROBES.gallery.feet) >= PROBES.gallery.feet - 0.05, 'the cloister gallery can be stood on')
+  assert.ok(shotBlocked(PROBES.stone.x, PROBES.stone.z, PROBES.stone.y), 'inn stone stops a bolt')
+  assert.equal(shotBlocked(PROBES.glass.x, PROBES.glass.z, PROBES.glass.y), false, 'garden glass lets a bolt through')
+  assert.ok(standOn(PROBES.gallery.x, PROBES.gallery.z, PROBES.gallery.feet) >= PROBES.gallery.feet - 0.05, 'the inn gallery can be stood on')
   assert.equal(BRIDGES.length, 3)
   assert.equal(riverRoadFaults().length, 0)
   assert.ok(inWater(PROBES.river.x, PROBES.river.z))

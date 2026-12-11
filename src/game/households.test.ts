@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BUILDINGS, INSTANCES, groundY } from '../data/valley.ts'
+import { BUILDINGS, INSTANCES, VILLAGE_LANDMARKS, groundY, pathDist, riverDist } from '../data/valley.ts'
 import { GameEngine } from './engine.ts'
 
 function sandbox() {
@@ -88,4 +88,18 @@ test('Honeydukes sits on the northeast square road', () => {
   const sweets = BUILDINGS.find((item) => item.id === 'honeydukes')!
   assert.ok(sweets.x0 > 30 && sweets.z1 < 0)
   assert.ok(BUILDINGS.some((item) => item.id === 'steepley'))
+})
+
+test('plaza landmarks and village roads sit on dry ground', () => {
+  assert.ok(VILLAGE_LANDMARKS.some((mark) => mark.kind === 'fountain'))
+  assert.ok(VILLAGE_LANDMARKS.filter((mark) => mark.kind === 'well').length >= 2)
+  for (const mark of VILLAGE_LANDMARKS) {
+    // The docks pump is meant to sit on the wet apron; everything else stays dry.
+    if (mark.kind === 'pump') continue
+    assert.ok(riverDist(mark.x, mark.z) > 5.5, `${mark.id} sits in the river`)
+  }
+  assert.ok(pathDist(5.5, 13) < 1.2, 'inn west door is on the road')
+  assert.ok(pathDist(12, -38) < 1.2, 'north bridge approach is on the road')
+  assert.ok(pathDist(34, -12) < 6, 'square is near the square loop')
+  assert.ok(groundY(22, -36) < 0.4, 'river channel stays low')
 })

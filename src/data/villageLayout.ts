@@ -383,7 +383,7 @@ export const VILLAGE_RIVER: Array<[number, number]> = [
   [-30, 110],
 ]
 
-export const VILLAGE_FORD = { x: -64, z: 16, r: 8 }
+export const VILLAGE_FORD = { x: -70, z: 16, r: 8 }
 
 /** Streets that meet at the inn, matching the Hogsmeade Y. */
 export const VILLAGE_ROADS: Array<Array<[number, number]>> = [
@@ -455,7 +455,8 @@ export const VILLAGE_BRIDGES: Array<{ id: string; x: number; z: number; yaw: num
   { id: 'north', x: 12, z: -38, yaw: 0 },
   // Shifted west so the deck clears the river bend before the Magic Neep road turns south.
   { id: 'west', x: -48, z: -18, yaw: Math.PI / 2 },
-  { id: 'docks', x: -64, z: 16, yaw: Math.PI / 2 },
+  // West of the Hog's Head so the deck does not clip the pub shell.
+  { id: 'docks', x: -70, z: 16, yaw: Math.PI / 2 },
 ]
 
 /** Dense forest stands (Forbidden Forest edge and village fringe). */
@@ -477,6 +478,22 @@ export const VILLAGE_RIDGES: Array<{ x: number; z: number; w: number; d: number;
 ]
 
 export const VILLAGE_SQUARE = { x: 34, z: -12, r: 8 }
+
+/** Outdoor props that are not buildings — fountains, wells, pumps. */
+export const VILLAGE_LANDMARKS: Array<{
+  id: string
+  kind: 'fountain' | 'well' | 'pump' | 'notice' | 'hitch'
+  x: number
+  z: number
+}> = [
+  { id: 'square-fountain', kind: 'fountain', x: 34, z: -12 },
+  { id: 'inn-well', kind: 'well', x: 3.5, z: 18 },
+  { id: 'south-well', kind: 'well', x: 8, z: 48 },
+  { id: 'docks-pump', kind: 'pump', x: -72, z: 20 },
+  { id: 'gate-notice', kind: 'notice', x: 9, z: 62 },
+  { id: 'square-hitch', kind: 'hitch', x: 28, z: -16 },
+  { id: 'west-hitch', kind: 'hitch', x: -36, z: 14 },
+]
 
 export function lotById(id: string) {
   return VILLAGE_LOTS.find((lot) => lot.id === id)

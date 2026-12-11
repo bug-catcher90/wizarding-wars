@@ -8,7 +8,7 @@ function sample(x: number, z: number): Vert {
   return { x, y: groundY(x, z), z, w: terrainWeights(x, z) }
 }
 
-/** Enclosed footprints only. Courtyards, the greenhouse, and the watchtower stay open. */
+/** Enclosed footprints only. Open shells (every lot except the furnished inn) stay open. */
 function hostOf(x: number, z: number): Building | undefined {
   return BUILDINGS.find((b) => !b.open && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)
 }

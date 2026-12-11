@@ -4,9 +4,9 @@ import { BUILDINGS } from './valley.ts'
 import { renderedTerrainY } from './terrainSeal.ts'
 
 const spots = [
-  { name: 'shop', x: -17.35, z: 6.65 },
-  { name: 'lodge', x: -88.7, z: -89.35 },
-  { name: 'storehouse', x: 111.9, z: 70.65 },
+  { name: 'inn', x: 12.5, z: 10.5 },
+  { name: 'ollivanders', x: -9, z: 12 },
+  { name: 'honeydukes', x: 42, z: -10 },
 ]
 
 test('enclosed floors are not covered by terrain triangles', () => {
@@ -21,6 +21,6 @@ test('enclosed floors are not covered by terrain triangles', () => {
 })
 
 test('the street outside a door still has terrain', () => {
-  const y = renderedTerrainY(-12, 4.2)
-  assert.ok(y != null && y > 0.2, `shop approach terrain ${y}`)
+  const y = renderedTerrainY(5.5, 13)
+  assert.ok(y != null && y > 0.2, `inn approach terrain ${y}`)
 })
