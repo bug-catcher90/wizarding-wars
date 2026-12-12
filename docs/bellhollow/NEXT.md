@@ -1,20 +1,23 @@
-# Ollivanders — HL facade + ground floor
+# Ollivanders — grey stone facade + sage interior + loft
 
 Style: [VERNACULAR.md](./VERNACULAR.md). Pack: [ollivanders/](./ollivanders/).
-Primary refs: `concept/06` facade · `07`/`08`/`09` ground interior.
+Refs: concept `06`/`10`/`11` facade · `07`–`09` ground · loft living floor.
 
 ## Locked
 
 | | |
 | --- | --- |
-| Facade | Stone + tall south bow + north bay/dormer + gold fascia (`hl1`) |
-| Ground | Tiny customer bay → carved counter → stuffed shelves behind → SW stairs |
-| Cache | `bay.glb?v=ollivanders-hl1` |
+| Facade stone | Grey rocky **cobble** maps (match pavement) |
+| Interior walls | Light **sage** plaster lining |
+| Bow | Cooked / rounded wood mullions |
+| Ground | Customer bay → counter → stuffed shelves → SW stairs |
+| Loft | Shopkeeper living floor (bed, desk, settle, personal shelf) |
+| Cache | `bay.glb?v=ollivanders-hl6` |
 
 ### Judge
 
-1. `#inspect-ollivanders` vs concept 06
-2. Door → `#inspect-ollivanders-inside` vs concept 07/09
-3. `#inspect-ollivanders-counter` / climb SW stairs vs concept 08
+1. `#inspect-ollivanders` — grey stone + cooked bow
+2. `#inspect-ollivanders-inside` — sage walls + shelves behind counter
+3. SW stairs → `#inspect-ollivanders-loft` — living floor
 
 Do **not** start Pippin until this building accepts.

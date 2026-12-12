@@ -15,3 +15,6 @@
 `bay_wand_shelf` · `bay_wand_counter` · `bay_wand_ladder` · `bay_wand_lamp` · `bay_wand_box` · `bay_wand_rack` · `bay_wand_tools` · `bay_wand_pot` · `bay_wand_cage` · `bay_wand_coatrack` · `bay_wand_bulb` · `bay_wand_broom` · `bay_wand_parcel`
 
 Code: `furnishOllivanders`. Inspect: `#inspect-ollivanders-inside`.
+## Interior walls
+Light **sage** plaster lining (`bay_ollivanders__sage`) — plain greenish tone on shop + loft.
+

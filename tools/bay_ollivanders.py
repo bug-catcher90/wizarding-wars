@@ -283,38 +283,55 @@ def _street_gable(slate, plaster, timber, glass, iron, moss, x_face, door_z, wal
     _gbox(moss, x_face + 1.2, door_z + 0.9, eave_y + 0.85, 0.45, 0.55, 0.07)
 
 
+def _round_post(timber, x, z, y0, y1, radius=0.09):
+    """Cooked / rounded timber post — stacked boxes approximate a soft cylinder."""
+    cy = (y0 + y1) / 2
+    h = y1 - y0
+    _gbox(timber, x, z, cy, radius * 1.7, radius * 1.7, h)
+    _gbox(timber, x + radius * 0.35, z, cy, radius * 1.1, radius * 1.5, h * 0.98)
+    _gbox(timber, x - radius * 0.3, z + radius * 0.2, cy, radius * 1.1, radius * 1.2, h * 0.97)
+
+
 def _tall_bow(timber, glass, iron, wood, slate, x_face, z_mid, y0, y1, *, depth=1.35, half=1.15):
-    """Two-storey semi-round leaded bay (concept 06 right of door)."""
+    """Two-storey cooked semi-round leaded bay — rounded wood corners (HL facade)."""
     mid_rail = LOFT
     cy = (y0 + y1) / 2
     height = y1 - y0
-    # More facets + stronger radial push so the bay reads bowed, not a flat curtain wall.
-    for ang in (-1.05, -0.75, -0.45, -0.15, 0.15, 0.45, 0.75, 1.05):
-        fx = x_face + depth * (0.28 + 0.72 * math.cos(ang * 0.85))
-        fz = z_mid + half * math.sin(ang)
-        _gbox(timber, fx, fz, cy, 0.11, 0.2, height - 0.1)
-        for band_y0, band_y1 in ((y0 + 0.18, mid_rail - 0.08), (mid_rail + 0.1, y1 - 0.18)):
+    facets = []
+    for i, ang in enumerate((-1.1, -0.82, -0.55, -0.28, 0.0, 0.28, 0.55, 0.82, 1.1)):
+        # Slight cooked warp per mullion
+        cook = 0.04 * math.sin(i * 1.7 + 0.4)
+        fx = x_face + depth * (0.22 + 0.78 * math.cos(ang * 0.82)) + cook * 0.15
+        fz = z_mid + half * math.sin(ang) + cook * 0.08
+        facets.append((fx, fz, ang))
+        _round_post(timber, fx, fz, y0 + 0.06, y1 - 0.06, radius=0.08 + abs(ang) * 0.012)
+        for band_y0, band_y1 in ((y0 + 0.2, mid_rail - 0.1), (mid_rail + 0.12, y1 - 0.2)):
             bcy = (band_y0 + band_y1) / 2
             bh = band_y1 - band_y0
-            _gbox(glass, fx + 0.055, fz, bcy, 0.045, 0.14, bh - 0.05)
-            _leaded(iron, fx + 0.075, fz, band_y0 + 0.05, band_y1 - 0.05, 0.06)
-    # Sill, mid belt, head plate
-    _gbox(timber, x_face + depth * 0.45, z_mid, y0 + 0.08, depth * 0.95, half * 2.2, 0.14)
-    _gbox(timber, x_face + depth * 0.5, z_mid, mid_rail, depth * 0.9, half * 2.15, 0.16)
-    _gbox(timber, x_face + depth * 0.45, z_mid, y1 - 0.06, depth * 0.95, half * 2.2, 0.12)
-    # Slate hood over bow
+            _gbox(glass, fx + 0.06, fz, bcy, 0.05, 0.13, bh - 0.06)
+            _leaded(iron, fx + 0.08, fz, band_y0 + 0.06, band_y1 - 0.06, 0.055)
+    # Soft belt rails with rounded ends (cooked horizontal lines)
+    for rail_y, thick in ((y0 + 0.1, 0.16), (mid_rail, 0.18), (y1 - 0.08, 0.14)):
+        _gbox(timber, x_face + depth * 0.48, z_mid, rail_y, depth * 0.95, half * 2.25, thick)
+        for fx, fz, _ang in (facets[0], facets[-1]):
+            _gbox(timber, fx, fz, rail_y, 0.16, 0.16, thick * 1.15)
+    # Corner fillets at sill / head — rounded wood corners of the bay
+    for fx, fz, _ang in (facets[0], facets[1], facets[-2], facets[-1]):
+        _gbox(timber, fx, fz, y0 + 0.18, 0.14, 0.14, 0.14)
+        _gbox(timber, fx, fz, y1 - 0.16, 0.14, 0.14, 0.14)
+        _gbox(timber, fx, fz, mid_rail, 0.15, 0.15, 0.16)
     _pitched_solid(
         slate,
         x_face + 0.05,
-        x_face + depth + 0.2,
-        z_mid - half - 0.18,
-        z_mid + half + 0.18,
-        y1 + 0.72,
+        x_face + depth + 0.25,
+        z_mid - half - 0.22,
+        z_mid + half + 0.22,
+        y1 + 0.78,
         y1 - 0.02,
-        x_face + depth * 0.6,
+        x_face + depth * 0.62,
         thick=0.08,
     )
-    _gbox(wood, x_face + depth * 0.55, z_mid, y0 - 0.02, depth * 0.7, half * 1.6, 0.1)
+    _gbox(wood, x_face + depth * 0.55, z_mid, y0 - 0.02, depth * 0.75, half * 1.7, 0.1)
 
 
 def _small_bay(timber, glass, iron, wood, x_face, z_mid, *, depth=0.85, half=0.72, h0=None, h1=None):
@@ -500,6 +517,7 @@ def build_ollivanders():
     moss_m = _mat("bay_ollivanders_moss", (0.28, 0.48, 0.2), 0.95)
     bloom_m = _mat("bay_ollivanders_bloom", (0.55, 0.35, 0.7), 0.7)
     gold_m = _mat("bay_ollivanders_gold", (0.85, 0.68, 0.28), 0.35, 0.85)
+    sage_m = _mat("bay_ollivanders_sage", (0.72, 0.8, 0.72), 0.92)
 
     plaster = bmesh.new()
     timber = bmesh.new()
@@ -513,6 +531,7 @@ def build_ollivanders():
     moss = bmesh.new()
     bloom = bmesh.new()
     gold = bmesh.new()
+    sage = bmesh.new()
 
     # Foundation
     _gbox(stone, cx, cz, GROUND - 0.28, w + 0.55, d + 0.55, 0.58)
@@ -562,6 +581,13 @@ def build_ollivanders():
         _gbox(timber, X1 + 0.08 + lean, cz + t * d, LOFT + h / 2, 0.12, 0.14, h * 0.9)
 
     _shopfront(timber, glass, iron, wood, slate, leaf, bloom, gold, X1, DOOR_Z)
+
+    # Interior lining — light greenish plain plaster (shop + loft), keep door/bay holes
+    sage_holes_e = [(DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF), (left_z0, left_z1), (bow_z0, bow_z1)]
+    _wall_slab(sage, "z", west + 0.04, Z0 + THICK, Z1 - THICK, GROUND + 0.08, WALL_TOP - 0.1, [(DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF)], 0.07)
+    _wall_slab(sage, "z", east - 0.04, Z0 + THICK, Z1 - THICK, GROUND + 0.08, WALL_TOP - 0.1, sage_holes_e, 0.07)
+    _wall_slab(sage, "x", north + 0.04, X0 + THICK, X1 - THICK, GROUND + 0.08, WALL_TOP - 0.1, [], 0.07)
+    _wall_slab(sage, "x", south - 0.04, X0 + THICK, X1 - THICK, GROUND + 0.08, WALL_TOP - 0.1, [], 0.07)
 
     # Floors — stair well SW + open shop volume under mezzanine (concept 07)
     _gbox(wood, cx, cz, GROUND + 0.04, w - THICK * 2, d - THICK * 2, 0.08)
@@ -665,12 +691,13 @@ def build_ollivanders():
         mesh_of("bay_ollivanders__moss", moss, moss_m, grain=0.05, seed=29),
         mesh_of("bay_ollivanders__bloom", bloom, bloom_m, grain=0.03, seed=30),
         mesh_of("bay_ollivanders__gold", gold, gold_m, grain=0.02, seed=31),
+        mesh_of("bay_ollivanders__sage", sage, sage_m, grain=0.03, seed=32),
     ]
 
-    # Mid-poly finish on opaque architecture (skip glass + soft foliage)
+    # Mid-poly finish — timber gets a softer bevel for cooked/rounded wood read
     for obj, width in zip(
         parts,
-        (0.012, 0.01, 0.016, 0.011, 0.01, None, 0.006, 0.01, 0.008, 0.007, 0.006, 0.004),
+        (0.012, 0.018, 0.016, 0.011, 0.01, None, 0.006, 0.01, 0.008, 0.007, 0.006, 0.004, 0.01),
     ):
         if width is not None:
             _midpoly(obj, width=width)

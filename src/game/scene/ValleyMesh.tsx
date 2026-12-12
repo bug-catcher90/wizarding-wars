@@ -438,12 +438,14 @@ export function ValleyMesh() {
           'bay_inn__soot': '#24160f',
           'bay_inn__teal': '#3e5c66',
           'bay_ollivanders__plaster': '#f0e6d4',
+          'bay_ollivanders__sage': '#c5d4c6',
           'bay_ollivanders__timber': '#2a160c',
           'bay_ollivanders__paint': '#2a1a10',
           'bay_ollivanders__gold': '#d4a84a',
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
+          'bay_ollivanders__stone': '#8e9194',
           'bay_wand_counter__paint': '#1a2038',
           'bay_wand_shelf__label': '#c4a574',
           'bay_wand_shelf__burgundy': '#c44a3a',
@@ -464,9 +466,10 @@ export function ValleyMesh() {
           material.color.set(tint)
           material.needsUpdate = true
         }
-        const stoneNodes = new Set(['bay_inn__stone', 'bay_ollivanders__stone', 'bay_pippin__stone'])
+        const stoneNodes = new Set(['bay_inn__stone', 'bay_pippin__stone'])
+        const paveStoneNodes = new Set(['bay_ollivanders__stone'])
         const slateNodes = new Set(['bay_inn__slate', 'bay_ollivanders__slate', 'bay_pippin__slate'])
-        const plasterNodes = new Set(['bay_ollivanders__plaster', 'bay_pippin__plaster'])
+        const plasterNodes = new Set(['bay_ollivanders__plaster', 'bay_pippin__plaster', 'bay_ollivanders__sage'])
         const timberNodes = new Set([
           'bay_ollivanders__timber',
           'bay_pippin__timber',
@@ -493,6 +496,16 @@ export function ValleyMesh() {
           material.roughness = 0.92
           material.needsUpdate = true
         }
+        // Ollivanders street stone — grey rocky cobble like High Street pavement.
+        if (paveStoneNodes.has(part.node) && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.map = maps.cobble
+          material.normalMap = maps.cobbleNor
+          material.roughnessMap = maps.cobbleRough
+          material.color.set(innTint[part.node] ?? '#8e9194')
+          material.roughness = 0.94
+          material.needsUpdate = true
+        }
         if (slateNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
           material.map = maps.slate
@@ -504,7 +517,7 @@ export function ValleyMesh() {
         if (plasterNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
           material.map = maps.plaster
-          material.color.set('#f0e6d4')
+          material.color.set(innTint[part.node] ?? '#f0e6d4')
           material.roughness = 0.94
           material.needsUpdate = true
         }

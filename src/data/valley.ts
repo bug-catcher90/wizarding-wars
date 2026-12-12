@@ -2364,16 +2364,29 @@ function furnishOllivanders(b: Building) {
   glow(-2.6, y + 2.7, 12.9, { color: '#ffd090', intensity: 2.6, distance: 4 })
   glow(east - 0.55, y + 1.9, 12.9, { color: '#ffc070', intensity: 3.2, distance: 5 })
   glow(east - 0.55, y + 1.9, 13.8, { color: '#ffc070', intensity: 3.0, distance: 5 })
-  // Mezzanine / loft bedroom west of gallery well; shelves continue up.
-  bed(-5.2, up, 14.9)
-  table(-5.5, up, 13.5, 1.1, 0.55)
-  prop('bay_chair', -5.5, up, 12.9, Math.PI, false)
-  prop('bay_wand_lamp', -5.3, up + 0.72, 13.45, 0.1, false)
-  wandShelfRun(up, 'z', west + 0.22, 14.25, 3.0, -Math.PI / 2)
-  wandShelfRun(up, 'z', -3.85, 14.4, 2.3, Math.PI / 2)
-  hang('bay_wand_cage', -4.0, up + 2.6, 13.0, 0.3)
-  hang('bay_wand_pot', -4.4, up + 2.7, 13.3, 0.35)
-  glow(-4.8, up + 1.7, 14.0, { color: '#ffc48a', intensity: 3.6, distance: 7 })
+  // Loft = shopkeeper living floor (whole storey west of mezzanine well).
+  // Stair arrives SW; keep apron clear. Sleeping south, sitting by east well, desk west.
+  bed(-5.35, up, 15.05)
+  prop('bay_quilt', -5.35, up + 0.55, 15.05, 0.1, false)
+  table(-5.55, up, 13.35, 1.05, 0.55)
+  prop('bay_chair', -5.55, up, 12.75, Math.PI, false)
+  prop('bay_wand_lamp', -5.35, up + 0.72, 13.3, 0.12, false)
+  prop('bay_ledger_open', -5.6, up + 0.72, 13.25, -0.2, false)
+  prop('bay_key', -5.25, up + 0.74, 13.4, 0.3, false)
+  // Personal shelves + wardrobe strip on west wall (not shop stock density).
+  wandShelfRun(up, 'z', west + 0.22, 13.9, 2.3, -Math.PI / 2)
+  kitProp('crate', -6.2, up, 15.5, 0.35, true)
+  kitProp('sack', -4.4, up, 15.55, -0.4, false)
+  // Sitting nook overlooking the shop well (mezzanine edge ~x −3.55).
+  prop('bay_settle', -4.05, up, 12.35, Math.PI / 2, true)
+  prop('bay_chair', -2.55, up, 14.55, -0.4, false)
+  hang('bay_wand_cage', -4.15, up + 2.55, 12.9, 0.25)
+  hang('bay_wand_pot', -5.0, up + 2.65, 13.5, 0.3)
+  prop('bay_curtain', -2.35, up + 0.15, 11.05, Math.PI / 2, false)
+  prop('bay_runner', -4.8, up + 0.02, 13.8, 0.2, false)
+  glow(-5.2, up + 1.65, 14.2, { color: '#ffc48a', intensity: 3.8, distance: 7 })
+  glow(-3.9, up + 1.5, 12.5, { color: '#ffd090', intensity: 2.4, distance: 4.5 })
+  glow(-2.2, up + 1.8, 13.5, { color: '#ffc070', intensity: 2.2, distance: 4 })
   // Curb — parcels / broom read with shell; keep swing clear.
   prop('bay_wand_parcel', 0.75, groundY(0.75, 10.2), 10.2, 0.2, false)
   prop('bay_wand_broom', 0.55, groundY(0.55, 10.05), 10.05, 0.35, false)
@@ -3751,6 +3764,8 @@ function finishViews() {
     'ollivanders-inside': view(-1.4, 13.35, -Math.PI / 2, -0.05),
     // Keeper strip looking east across counter to customer bay (concept 08).
     'ollivanders-counter': view(-4.35, 14.0, Math.PI / 2 - 0.15, -0.04),
+    // Loft living floor — west bedroom / desk, looking toward mezzanine well.
+    'ollivanders-loft': view(-5.0, 13.6, Math.PI / 2, -0.06, terraced(-5.0, 13.6) + 3.125),
     // High Street, facing west into Pippin's east green shopfront.
     pippin: view(3.2, 5.5, -Math.PI / 2, -0.06),
     greenhouse: view(-40, -56, 0.2, -0.08),
