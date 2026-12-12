@@ -446,9 +446,9 @@ export function ValleyMesh() {
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
-          // HL rocky facade — lighter warm-grey / tan rubble, not dull dark cobble.
-          'bay_ollivanders__stone': '#e6e0d4',
-          'bay_ollivanders__slate': '#2e343c',
+          // HL rocky facade — grey pavement-like rubble (matches road cobble family).
+          'bay_ollivanders__stone': '#c8c2b6',
+          'bay_ollivanders__slate': '#3a424c',
           'bay_ollivanders__wood': '#4a3020',
           'bay_wand_counter__paint': '#1a2038',
           'bay_wand_shelf__label': '#c4a574',
@@ -500,15 +500,15 @@ export function ValleyMesh() {
           material.roughness = 0.92
           material.needsUpdate = true
         }
-        // Ollivanders street stone — chunky stone albedo (HL rubble), warmer than pavement cobble.
+        // Ollivanders street stone — same grey rocky cobble language as the pavement.
         if (paveStoneNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
-          material.map = maps.stone
-          material.normalMap = maps.stoneNor
-          material.roughnessMap = maps.stoneRough
-          material.color.set(innTint[part.node] ?? '#e6e0d4')
-          material.roughness = 0.9
-          if (material.normalScale) material.normalScale.set(1.35, 1.35)
+          material.map = maps.cobble
+          material.normalMap = maps.cobbleNor
+          material.roughnessMap = maps.cobbleRough
+          material.color.set(innTint[part.node] ?? '#c8c2b6')
+          material.roughness = 0.92
+          if (material.normalScale) material.normalScale.set(1.55, 1.55)
           material.needsUpdate = true
         }
         if (slateNodes.has(part.node) && material.isMeshStandardMaterial) {

@@ -46,11 +46,80 @@ def _load_kit_helpers():
     return g
 
 
+def _bind_mat_tex(mat_name, albedo, normal=None, scale=1.6):
+    """Hook game textures into Blender materials so stills match the in-game facade."""
+    mat = bpy.data.materials.get(mat_name)
+    if not mat or not mat.use_nodes or not os.path.isfile(albedo):
+        return
+    tree = mat.node_tree
+    bsdf = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if not bsdf:
+        return
+    img = bpy.data.images.load(albedo, check_existing=True)
+    tex = tree.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    tex.interpolation = "Smart"
+    mapping = tree.nodes.new("ShaderNodeMapping")
+    mapping.inputs["Scale"].default_value = (scale, scale, scale)
+    coord = tree.nodes.new("ShaderNodeTexCoord")
+    tree.links.new(coord.outputs["UV"], mapping.inputs["Vector"])
+    tree.links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
+    # Multiply albedo over existing tint×vertex-color mix if present
+    base_links = [lk for lk in tree.links if lk.to_socket == bsdf.inputs["Base Color"]]
+    if base_links:
+        prior = base_links[0].from_socket
+        mix = tree.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs["Factor"].default_value = 1.0
+        tree.links.new(prior, mix.inputs["A"])
+        tree.links.new(tex.outputs["Color"], mix.inputs["B"])
+        tree.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+    else:
+        tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if normal and os.path.isfile(normal):
+        nimg = bpy.data.images.load(normal, check_existing=True)
+        ntex = tree.nodes.new("ShaderNodeTexImage")
+        ntex.image = nimg
+        ntex.image.colorspace_settings.name = "Non-Color"
+        tree.links.new(mapping.outputs["Vector"], ntex.inputs["Vector"])
+        nmap = tree.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = 1.35
+        tree.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
+        tree.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+
+def _bind_still_textures():
+    tex = os.path.join(ROOT, "public", "textures")
+    _bind_mat_tex(
+        "bay_ollivanders_stone",
+        os.path.join(tex, "cobble_diff.jpg"),
+        os.path.join(tex, "cobble_nor.jpg"),
+        scale=1.35,
+    )
+    _bind_mat_tex(
+        "bay_ollivanders_slate",
+        os.path.join(tex, "slate_diff.jpg"),
+        os.path.join(tex, "slate_nor.jpg"),
+        scale=2.2,
+    )
+    _bind_mat_tex(
+        "bay_ollivanders_timber",
+        os.path.join(tex, "generated", "timber.jpg"),
+        scale=2.4,
+    )
+    _bind_mat_tex(
+        "bay_ollivanders_wood",
+        os.path.join(tex, "generated", "timber.jpg"),
+        scale=2.0,
+    )
+
+
 def _setup_render():
     scene = bpy.context.scene
     try:
         scene.render.engine = "CYCLES"
-        scene.cycles.samples = 24
+        scene.cycles.samples = 32
         scene.cycles.use_denoising = True
     except Exception:
         scene.render.engine = "BLENDER_EEVEE"
@@ -101,17 +170,18 @@ def _render_stills():
     _setup_render()
     # keep() recenters the shell on the origin — SE corner bow sits toward +X/−Y.
     # After keep(): SE corner bow sits toward +X / −Y; fascia near mid height 0.
+    # After keep(): shell centered at origin; SE bow toward +X/−Y; fascia ~y mid.
     shots = {
-        "01-street-3q": ((9.5, -5.5, 1.8), (2.5, -2.8, 0.0), 30),
-        "02-street-front": ((11.5, -1.5, 1.2), (2.0, -1.5, 0.0), 28),
-        "03-bow-close": ((6.5, -5.0, 0.8), (3.8, -3.5, 0.0), 34),
-        "04-door-fascia": ((6.5, 0.8, 0.3), (2.5, 0.5, 0.1), 38),
-        "05-high-3q": ((10.0, -6.5, 7.5), (1.5, -2.0, 0.8), 26),
-        "06-alley-west": ((-9.5, 0.0, 2.0), (-3.0, 0.0, 0.0), 30),
-        "07-roof": ((1.5, -2.5, 12.5), (0.0, -1.5, 2.5), 26),
-        "08-south-party": ((3.0, -9.5, 2.0), (2.0, -3.5, 0.0), 32),
-        "09-rear-north": ((-2.0, 9.0, 2.5), (-1.0, 1.5, 0.0), 28),
-        "10-low-street": ((8.0, -4.5, -1.8), (2.5, -2.5, -0.2), 32),
+        "01-street-3q": ((8.5, -6.0, 2.2), (1.2, -1.8, 0.4), 28),
+        "02-street-front": ((10.0, -2.2, 1.6), (1.0, -1.8, 0.2), 26),
+        "03-bow-close": ((5.8, -5.2, 0.4), (2.6, -3.2, -0.6), 32),
+        "04-door-fascia": ((7.2, 0.2, 0.2), (1.8, 0.0, -0.2), 34),
+        "05-high-3q": ((9.0, -7.0, 6.5), (0.8, -1.5, 0.5), 26),
+        "06-alley-west": ((-8.5, 0.5, 2.2), (-2.5, 0.0, 0.0), 30),
+        "07-roof": ((4.0, -5.0, 9.5), (0.0, -1.2, 2.0), 28),
+        "08-south-party": ((3.5, -9.0, 2.0), (1.8, -3.0, 0.0), 30),
+        "09-rear-north": ((-2.5, 8.5, 2.5), (-1.0, 1.2, 0.0), 28),
+        "10-low-street": ((7.5, -5.0, -1.2), (2.0, -2.5, -0.4), 30),
     }
     for name, (loc, look, lens) in shots.items():
         cam = _cam(name, loc, look, lens)
@@ -155,6 +225,7 @@ def main():
     )
     print("exported", OLLIE_GLB, flush=True)
 
+    _bind_still_textures()
     _render_stills()
     # Re-save blend with cameras/lights for inspection
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_OUT)

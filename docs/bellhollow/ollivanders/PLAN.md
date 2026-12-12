@@ -26,12 +26,12 @@ Door lane keep-out: **z 13.3–13.9** empty of furniture solids.
 
 ## Exterior facade (concept 06) — locked targets
 
-1. **Stone** street mass — light warm-grey rubble (not dull dark cobble).
+1. **Stone** street mass — grey pavement-like rocky rubble (cobble maps).
 2. **Centered door** — dark wood, upper glass, transom.
 3. **Left (north)** — small protruding multi-pane bay; dormer above.
-4. **Right (south / SE corner)** — tall **two-tier bow** (lower larger, upper smaller).
+4. **Right (south / SE corner)** — tall **two-tier bow** with cooked rounded frames (lower larger, upper smaller).
 5. **Full-width** dark wood **fascia** + original-IP gold lettering only (“MAKERS OF FINE WANDS” — never HL names/dates).
-6. Steep **shaggy** slate roof (HL wizarding pitch), bent/wonky massing.
+6. Steep **dense shaggy** slate roof (HL wizarding pitch), bent/wonky massing.
 7. Curb: parcels, broom, wall lantern.
 
 ## Ground interior (concept 07 / 08 / 09)
