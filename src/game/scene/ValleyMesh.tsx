@@ -439,14 +439,17 @@ export function ValleyMesh() {
           'bay_inn__teal': '#3e5c66',
           'bay_ollivanders__plaster': '#f0e6d4',
           'bay_ollivanders__sage': '#e0ecdc',
-          'bay_ollivanders__timber': '#2a160c',
+          // Cooked dark wood — fascia + bow mullions (HL shopfront).
+          'bay_ollivanders__timber': '#1e1008',
           'bay_ollivanders__paint': '#2a1a10',
-          'bay_ollivanders__gold': '#d4a84a',
+          'bay_ollivanders__gold': '#e0b24a',
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
           // Cool grey rock — cobble albedo runs warm; push cool/bright to match pavement.
-          'bay_ollivanders__stone': '#d2d6d8',
+          'bay_ollivanders__stone': '#c8ced2',
+          'bay_ollivanders__slate': '#3a4048',
+          'bay_ollivanders__wood': '#4a3020',
           'bay_wand_counter__paint': '#1a2038',
           'bay_wand_shelf__label': '#c4a574',
           'bay_wand_shelf__burgundy': '#c44a3a',
@@ -511,8 +514,8 @@ export function ValleyMesh() {
           material = material.clone()
           material.map = maps.slate
           material.normalMap = maps.slateNor
-          material.color.set('#ffffff')
-          material.roughness = 0.8
+          material.color.set(innTint[part.node] ?? '#ffffff')
+          material.roughness = 0.82
           material.needsUpdate = true
         }
         if (plasterNodes.has(part.node) && material.isMeshStandardMaterial) {
@@ -525,8 +528,9 @@ export function ValleyMesh() {
         if (timberNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
           material.map = maps.timber
-          material.color.set('#c48955')
-          material.roughness = 0.8
+          // Ollivanders cooked fascia/bow stays dark; other timber keeps warm stain.
+          material.color.set(part.node.startsWith('bay_ollivanders__') ? '#6a4430' : '#c48955')
+          material.roughness = part.node.startsWith('bay_ollivanders__') ? 0.86 : 0.8
           material.needsUpdate = true
         }
         if (

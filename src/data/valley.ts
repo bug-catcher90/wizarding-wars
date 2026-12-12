@@ -3759,7 +3759,8 @@ function finishViews() {
     'apo-front': view(-14, 12, 0.9, -0.04),
     street: view(4, 18, -2.15, -0.02),
     // High Street pull-back — full east elevation (stone, door, bow, fascia). Concept 06.
-    ollivanders: view(7.2, 11.5, -Math.PI / 2 + 0.18, 0.02),
+    // Street 3/4 toward SE corner bow + mid fascia lettering.
+    ollivanders: view(6.8, 15.8, -Math.PI / 2 + 0.55, 0.04),
     // Customer bay looking into counter + stuffed shelves (concept 07).
     'ollivanders-inside': view(-1.4, 13.35, -Math.PI / 2, -0.05),
     // Keeper strip looking east across counter to customer bay (concept 08).

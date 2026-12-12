@@ -50,7 +50,7 @@ Footprints are metres `(x0,z0)–(x1,z1)`. Street door side + `at` is the door c
 | --- | --- | --- | --- | --- | --- |
 | `inn` | The Three Broomsticks | (8,6)–(22,20) | 3 | W @ 13 (back E @ 17.6) | [inn/](./inn/) |
 | `ollivanders` | Ollivanders | (−8,10)–(0,17) | 2 | E @ 11.2 (back W @ 11.2) | [ollivanders/](./ollivanders/) |
-| `apothecary` | J. Pippin's Potions | (−8,2)–(0,9.8) | 2 | E @ 3.5 (back W @ 3.5) | [pippin/](./pippin/) |
+| `apothecary` | J. Pippin's Potions | (−8,2)–(0,7.5) | 2 | E @ 3.5 (back W @ 3.5) | [pippin/](./pippin/) |
 
 West terrace is stacked **N–S** on x −8..0 (Pippin south, Ollivanders, then Cauldrons). Both shops face **east** onto High Street toward the inn.
 
@@ -58,7 +58,7 @@ West terrace is stacked **N–S** on x −8..0 (Pippin south, Ollivanders, then 
 
 | id | Source | Footprint | Floors | Street door |
 | --- | --- | --- | --- | --- |
-| `cauldrons` | Ceridwen's Precarious Cauldrons | (−8,17.2)–(0,25) | 2 | E @ 18.8 |
+| `cauldrons` | Ceridwen's Precarious Cauldrons | (−8,19.5)–(0,27.3) | 2 | E @ 21.2 |
 | `zonkos` | Zonko's Joke Shop | (8,−6)–(20,0) | 3 | S @ 14 |
 | `snelling` | Madam Snelling's Tress Emporium | (−13,−22)–(−5.2,−15) | 2 | S @ −9 |
 | `gladrags` | Gladrags Wizardwear | (−5,−22)–(7,−15) | 3 | S @ 1 |

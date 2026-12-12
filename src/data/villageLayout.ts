@@ -78,7 +78,8 @@ export const VILLAGE_LOTS: VillageLot[] = [
     x0: -8,
     z0: 2,
     x1: 0,
-    z1: 9.8,
+    // Temporary isolation gap south of Ollivanders for facade testing.
+    z1: 7.5,
     floors: 2,
     wall: 'plaster',
     roof: 'slate',
@@ -86,7 +87,7 @@ export const VILLAGE_LOTS: VillageLot[] = [
     door: { side: 'e', at: 3.5 },
     back: { side: 'w', at: 3.5 },
     // Window south of the door lane; keep clear of the E–W door bay.
-    windows: { e: [7.2] },
+    windows: { e: [6.0] },
   },
   {
     id: 'ollivanders',
@@ -109,18 +110,18 @@ export const VILLAGE_LOTS: VillageLot[] = [
     id: 'cauldrons',
     source: "Ceridwen's Precarious Cauldrons",
     kind: 'shop',
-    // Party wall with Ollivanders' north face.
+    // Temporary isolation gap north of Ollivanders for facade testing (~2.5 m).
     x0: -8,
-    z0: 17.2,
+    z0: 19.5,
     x1: 0,
-    z1: 25,
+    z1: 27.3,
     floors: 2,
     wall: 'timber',
     roof: 'clay',
     // Doors sit in the north clear half; stair well owns the SW corner.
-    door: { side: 'e', at: 18.8 },
-    back: { side: 'w', at: 18.8 },
-    windows: { e: [17.8, 20] },
+    door: { side: 'e', at: 21.2 },
+    back: { side: 'w', at: 21.2 },
+    windows: { e: [20.2, 23.0] },
   },
   // --- Behind / north of the inn (sideways E–W court shop) ---
   {

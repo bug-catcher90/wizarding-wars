@@ -99,19 +99,19 @@ def _cam(name, loc, target, lens=32):
 def _render_stills():
     os.makedirs(STILL_DIR, exist_ok=True)
     _setup_render()
-    # keep() recenters the shell on the origin — cameras must look there.
-    target = (0.0, 0.0, 0.0)
+    # keep() recenters the shell on the origin — SE corner bow sits toward +X/−Y.
+    # After keep(): SE corner bow sits toward +X / −Y; fascia near mid height 0.
     shots = {
-        "01-street-3q": ((9.5, -7.5, 2.5), (0.5, 0.0, -0.5), 30),
-        "02-street-front": ((12.0, 0.5, 1.2), (1.5, 0.2, -0.5), 28),
-        "03-bow-close": ((7.5, -2.8, 0.2), (3.2, -1.2, -0.8), 38),
-        "04-door-fascia": ((7.0, 1.8, 0.0), (2.5, 1.4, -1.0), 40),
-        "05-high-3q": ((11.0, -6.0, 7.5), (0.0, 0.0, -0.5), 26),
-        "06-alley-west": ((-9.5, 0.0, 2.0), (-2.0, 0.0, -0.2), 30),
-        "07-roof": ((3.0, -1.0, 12.0), (0.0, 0.0, 1.0), 26),
-        "08-interior-east": ((1.5, 0.8, -1.5), (-1.5, -0.5, -1.2), 35),
-        "09-rear-north": ((0.0, 9.0, 2.5), (0.0, 1.0, -0.2), 28),
-        "10-low-street": ((8.0, -5.5, -2.5), (1.0, 0.0, -1.0), 32),
+        "01-street-3q": ((9.5, -5.5, 1.8), (2.5, -2.8, 0.0), 30),
+        "02-street-front": ((11.5, -1.5, 1.2), (2.0, -1.5, 0.0), 28),
+        "03-bow-close": ((6.5, -5.0, 0.8), (3.8, -3.5, 0.0), 34),
+        "04-door-fascia": ((6.5, 0.8, 0.3), (2.5, 0.5, 0.1), 38),
+        "05-high-3q": ((10.0, -6.5, 7.5), (1.5, -2.0, 0.8), 26),
+        "06-alley-west": ((-9.5, 0.0, 2.0), (-3.0, 0.0, 0.0), 30),
+        "07-roof": ((1.5, -2.5, 12.5), (0.0, -1.5, 2.5), 26),
+        "08-south-party": ((3.0, -9.5, 2.0), (2.0, -3.5, 0.0), 32),
+        "09-rear-north": ((-2.0, 9.0, 2.5), (-1.0, 1.5, 0.0), 28),
+        "10-low-street": ((8.0, -4.5, -1.8), (2.5, -2.5, -0.2), 32),
     }
     for name, (loc, look, lens) in shots.items():
         cam = _cam(name, loc, look, lens)

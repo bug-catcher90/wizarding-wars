@@ -187,8 +187,9 @@ test('terrace shops share party walls; outskirts stay detached', () => {
     const oz = a.z1 < b.z0 ? b.z0 - a.z1 : b.z1 < a.z0 ? a.z0 - b.z1 : 0
     return ox === 0 || oz === 0 ? Math.max(ox, oz) : Math.hypot(ox, oz)
   }
-  assert.ok(gap('ollivanders', 'apothecary') < 0.35, 'west High Street should terrace')
-  assert.ok(gap('ollivanders', 'cauldrons') < 0.35, 'cauldrons should continue the west terrace')
+  // Temporary isolation gaps so Ollivanders can be judged alone; re-terrace later.
+  assert.ok(gap('ollivanders', 'apothecary') > 2.0, 'temporary gap south of Ollivanders for facade testing')
+  assert.ok(gap('ollivanders', 'cauldrons') > 2.0, 'temporary gap north of Ollivanders for facade testing')
   assert.ok(gap('snelling', 'gladrags') < 0.35, 'riverbank shops should terrace')
   assert.ok(gap('post', 'quill') < 0.35, 'post and quill should terrace')
   assert.ok(gap('honeydukes', 'square-house-a') > 3, 'plaza opens between Honeydukes and the west cottage')
