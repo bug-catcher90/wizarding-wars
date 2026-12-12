@@ -29,10 +29,10 @@ Door lane keep-out: **z 13.3–13.9** empty of furniture solids.
 1. **Stone** street mass — grey pavement-like rocky rubble (cobble maps).
 2. **Centered door** — dark wood, upper glass, transom.
 3. **Left (north)** — small protruding multi-pane bay; dormer above.
-4. **Right (south / SE corner)** — tall **two-tier bow** with cooked rounded frames (lower larger, upper smaller).
+4. **Right (south / SE corner)** — the **two-tier bow IS the corner wall** (stone/sage open into that volume; floors extend into the bay). Not a glued-on greenhouse.
 5. **Full-width** dark wood **fascia** + original-IP gold lettering only (“MAKERS OF FINE WANDS” — never HL names/dates).
 6. Steep **dense shaggy** slate roof (HL wizarding pitch), bent/wonky massing.
-7. Curb: parcels, broom, wall lantern.
+7. Street dress: wall lantern + curb flowers only (no crate/barrel/parcel/broom at the door).
 
 ## Ground interior (concept 07 / 08 / 09)
 

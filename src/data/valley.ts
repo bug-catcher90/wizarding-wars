@@ -2326,19 +2326,18 @@ function furnishOllivanders(b: Building) {
   prop('bay_ledger_open', -2.25, y + 1.08, 14.5, 0.15, false)
   wandShelfRun(y, 'z', -2.85, 14.85, 2.4, Math.PI / 2)
   wandShelfRun(y, 'z', west + 0.22, 14.7, 2.2, -Math.PI / 2)
-  wandShelfRun(y, 'x', -3.4, south - 0.22, 2.2, 0)
+  // South wall shelves stop before the SE corner bow volume (bow owns z≳15.6).
+  wandShelfRun(y, 'x', -3.55, Math.min(south - 0.22, 15.35), 1.7, 0)
   prop('bay_wand_rack', -2.85, y, 13.85, Math.PI / 2, true)
   prop('bay_wand_ladder', -3.05, y, 14.55, Math.PI / 2 + 0.08, false)
   for (const [bx, bz, yaw] of [
-    [-2.55, 15.15, 0.2],
-    [-2.45, 15.35, -0.4],
+    [-2.55, 15.05, 0.2],
     [-2.6, 14.1, 0.5],
     [-3.7, 14.2, -0.2],
     [-3.85, 14.45, 0.3],
-    [-3.6, 15.5, -0.5],
-    [-2.9, 15.65, 0.15],
+    [-3.55, 15.25, -0.35],
     [-4.35, 14.3, -0.35],
-    [-4.2, 15.35, 0.4],
+    [-4.2, 15.15, 0.4],
   ] as const) {
     prop('bay_wand_box', bx, y + 0.02, bz, yaw, false)
   }
@@ -2376,9 +2375,8 @@ function furnishOllivanders(b: Building) {
   glow(-3.6, up + 1.65, 14.7, { color: '#ffc48a', intensity: 3.8, distance: 6 })
   glow(-2.7, up + 1.5, 13.6, { color: '#ffd090', intensity: 2.4, distance: 4 })
   glow(-1.4, up + 1.8, 14.4, { color: '#ffc070', intensity: 2.2, distance: 4 })
-  prop('bay_wand_parcel', 0.65, groundY(0.65, 12.35), 12.35, 0.2, false)
-  prop('bay_wand_broom', 0.5, groundY(0.5, 12.2), 12.2, 0.35, false)
-  kitProp('barrel', 0.85, groundY(0.85, 13.9), 13.9, -0.3, true)
+  // Street curb: wall lantern lives on the mesh; no barrel/crate/parcel/broom at the door.
+  glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */

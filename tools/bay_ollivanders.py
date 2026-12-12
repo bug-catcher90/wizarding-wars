@@ -32,8 +32,11 @@ DOOR_H = 2.35
 LOFT = GROUND + STOREY
 WALL_TOP = GROUND + 2 * STOREY
 LEFT_Z = DOOR_Z - 1.15
-# SE corner bow center (street east + south party)
-CORNER_X, CORNER_Z = X1, Z1
+# SE corner bow center — inset so the glazed arc IS the corner wall (not a glued-on greenhouse).
+# Outer glass still protrudes past the AABB; interior floors open into the same volume.
+CORNER_X, CORNER_Z = X1 - 0.25, Z1 - 0.25
+R_LO, R_HI = 1.72, 1.12
+BOW_ANG0, BOW_ANG1 = -0.38, math.pi / 2 + 0.48
 FASCIA_Y0 = LOFT - 0.28
 FASCIA_Y1 = LOFT + 0.42
 
@@ -310,12 +313,10 @@ def _tier_bay(name, radius, y0, y1, segs, timber_m, glass_m, iron_m, rows, ang0,
 
 
 def _corner_two_tier_bow(timber_m, glass_m, iron_m, wood_m, slate_m):
-    """SE corner hero: large lower bow, smaller upper bow, mid fascia between."""
-    # Wrap past pure quarter so the bay reads as a corner cylinder from the street
-    ang0, ang1 = -0.35, math.pi / 2 + 0.45
-    # Clear size step: lower bay bigger, upper bay clearly smaller
-    r_lo, r_hi = 1.65, 1.05
-    y_lo0, y_lo1 = GROUND + 0.2, FASCIA_Y0 - 0.04
+    """SE corner walls: two-tier glazed bow that forms the building corner (not an add-on)."""
+    ang0, ang1 = BOW_ANG0, BOW_ANG1
+    r_lo, r_hi = R_LO, R_HI
+    y_lo0, y_lo1 = GROUND + 0.08, FASCIA_Y0 - 0.04
     y_hi0, y_hi1 = FASCIA_Y1 + 0.06, WALL_TOP - 0.45
 
     lo_t, lo_g, lo_i = _tier_bay(
@@ -369,20 +370,13 @@ def _corner_two_tier_bow(timber_m, glass_m, iron_m, wood_m, slate_m):
         _bevel(hood, width=0.012, segments=3, angle=30)
         hoods.append(hood)
 
-    stoop = _cube(
-        "olli_bow_stoop",
-        (CORNER_X + r_lo * 0.45, -(CORNER_Z + r_lo * 0.45), y_lo0 - 0.06),
-        (r_lo * 0.9, r_lo * 0.9, 0.1),
-        wood_m,
-    )
-    _bevel(stoop, width=0.025, segments=3)
-
+    # No separate stoop — interior floor fan is the walkable bow volume.
     timber = _join([lo_t, hi_t, corner_fascia], "olli_bow_timber", timber_m)
     _bevel(timber, width=0.01, segments=3, angle=30)
     glass = _join([lo_g, hi_g], "olli_bow_glass", glass_m)
     iron = _join([lo_i, hi_i], "olli_bow_iron", iron_m)
     slate = _join(hoods, "olli_bow_slate", slate_m)
-    return timber, glass, iron, slate, stoop
+    return timber, glass, iron, slate
 
 
 def _left_bay(timber_m, glass_m, iron_m, wood_m, slate_m):
@@ -573,30 +567,35 @@ def _stone_shell(stone_m):
         (
             ((X1 + 0.2, -DOOR_Z, GROUND + DOOR_H / 2), (THICK * 3.5, DOOR_HALF * 2 + 0.1, DOOR_H + 0.12)),
             ((X0 - 0.2, -DOOR_Z, GROUND + DOOR_H / 2), (THICK * 3.5, DOOR_HALF * 2 + 0.1, DOOR_H + 0.12)),
-            # Left bay
+            # Left bay opening
             ((X1 + 0.4, -LEFT_Z, GROUND + 1.3), (1.4, 1.5, 2.2)),
-            # Corner bow — large SE cut (lower + upper)
+            # SE corner void — stone stops at bow jambs; timber/glass ARE the corner walls
             (
-                (CORNER_X + 0.9, -(CORNER_Z - 0.2), GROUND + WALL_TOP * 0.48),
-                (2.4, 2.4, WALL_TOP - 0.2),
+                (CORNER_X + R_LO * 0.35, -(CORNER_Z - R_LO * 0.35), GROUND + WALL_TOP * 0.5),
+                (R_LO * 2.6, R_LO * 2.6, WALL_TOP + 0.6),
             ),
         )
     ):
         _boolean_diff(shell, _cube(f"olli_cut_{i}", loc, scale, None))
-    # Masonry courses on street (+X) and open back (−X)
+    # Masonry courses on street (+X) and open back (−X) — skip SE bow span on the east face
     for face_x, sign in ((X1 + 0.02, 1), (X0 - 0.02, -1)):
         for i in range(1, 14):
             z = GROUND + 0.4 + i * 0.42
             if z > WALL_TOP - 0.35:
                 break
+            # East-face courses stop north of the bow jamb
+            course_d = (Z1 - Z0) - 0.6
+            course_cz = cz
+            if sign == 1:
+                course_d = max(1.2, (LEFT_Z + 0.4) - Z0)
+                course_cz = Z0 + course_d * 0.5
             g = _cube(
                 f"olli_course_{sign}_{i}",
-                (face_x, -cz, z),
-                (0.07, (Z1 - Z0) - 0.6, 0.032),
+                (face_x, -course_cz, z),
+                (0.07, course_d, 0.032),
                 None,
             )
             _boolean_diff(shell, g)
-    # Party sides (N/S) stay mostly blank — few small openings on south near corner already cut
     _bevel(shell, width=0.03, segments=3, angle=28)
     quoins = []
     for qx, qz in (
@@ -608,7 +607,17 @@ def _stone_shell(stone_m):
         q = _cube(f"olli_quoin_{qx}", (qx, -qz, GROUND + 2.5), (0.48, 0.48, 4.8), stone_m)
         _bevel(q, width=0.04, segments=2)
         quoins.append(q)
+    # Plinth wraps three sides; SE corner stays open under the bow floor
     plinth = _cube("olli_plinth", (cx, -cz, GROUND + 0.18), (w + 0.3, d + 0.3, 0.36), stone_m)
+    _boolean_diff(
+        plinth,
+        _cube(
+            "olli_plinth_se_cut",
+            (CORNER_X + R_LO * 0.35, -(CORNER_Z - R_LO * 0.35), GROUND + 0.18),
+            (R_LO * 2.5, R_LO * 2.5, 0.5),
+            None,
+        ),
+    )
     _bevel(plinth, width=0.03, segments=2)
     quoins.append(plinth)
     shell = _join([shell, *quoins], "bay_ollivanders__stone", stone_m)
@@ -640,7 +649,11 @@ def _sage_lining(sage_m):
             ((X1 - THICK, -DOOR_Z, GROUND + DOOR_H / 2), (0.5, DOOR_HALF * 2 + 0.1, DOOR_H + 0.15)),
             ((X0 + THICK, -DOOR_Z, GROUND + DOOR_H / 2), (0.5, DOOR_HALF * 2 + 0.1, DOOR_H + 0.15)),
             ((X1 - THICK + 0.1, -LEFT_Z, GROUND + 1.3), (0.7, 1.4, 2.1)),
-            ((CORNER_X - 0.3, -(CORNER_Z - 0.4), GROUND + 3.2), (1.2, 1.6, 5.5)),
+            # Open sage into the SE bow volume so interior matches exterior glass corner
+            (
+                (CORNER_X + R_LO * 0.45, -(CORNER_Z - R_LO * 0.1), GROUND + WALL_TOP * 0.5),
+                (R_LO * 2.2, R_LO * 2.2, WALL_TOP + 0.4),
+            ),
         )
     ):
         _boolean_diff(outer, _cube(f"olli_sage_cut_{i}", loc, scale, None))
@@ -781,6 +794,32 @@ def _hl_roof(slate_m, timber_m):
     return slate, eaves
 
 
+def _bow_floor_fan(name, y, radius, wood_m):
+    """Walkable floor into the SE corner bow — same volume as the exterior glass."""
+    bm = bmesh.new()
+    segs = 12
+    for i in range(segs):
+        t = (i + 0.5) / segs
+        ang = BOW_ANG0 + (BOW_ANG1 - BOW_ANG0) * t
+        for ring in range(4):
+            r = 0.25 + (radius - 0.2) * ((ring + 0.5) / 4)
+            fx, fz = _corner_point(r, ang)
+            _add_box_bm(bm, fx, -fz, y, 0.38, 0.38, 0.08)
+    # Fill the SE rectangle so the fan joins the main floor without a step gap
+    _add_box_bm(
+        bm,
+        (CORNER_X + X1) * 0.5 - 0.15,
+        -((CORNER_Z + Z1) * 0.5 - 0.15),
+        y,
+        max(0.9, X1 - CORNER_X + 0.6),
+        max(0.9, Z1 - CORNER_Z + 0.6),
+        0.08,
+    )
+    ob = _obj_from_bm(name, bm, wood_m)
+    _bevel(ob, width=0.01, segments=2)
+    return ob
+
+
 def _floors_and_back(wood_m, timber_m, plaster_m, stone_m):
     cx, cz = (X0 + X1) / 2, (Z0 + Z1) / 2
     ground = _cube(
@@ -796,11 +835,14 @@ def _floors_and_back(wood_m, timber_m, plaster_m, stone_m):
         wood_m,
     )
     _boolean_diff(loft, _cube("olli_well", (-1.35, -13.9, LOFT + 0.04), (2.4, 2.6, 0.3), None))
+    # Corner bow floors — interior stands in the same volume as the exterior bay
+    bow0 = _bow_floor_fan("olli_floor_bow0", GROUND + 0.04, R_LO - 0.18, wood_m)
+    bow1 = _bow_floor_fan("olli_floor_bow1", LOFT + 0.04, R_HI - 0.12, wood_m)
     rail = _cube("olli_rail", (-2.55, -13.9, LOFT + 0.55), (0.08, 2.4, 0.95), timber_m)
     for i in range(6):
         bal = _cube(f"olli_bal_{i}", (-2.55, -(12.7 + i * 0.4), LOFT + 0.55), (0.05, 0.05, 0.9), timber_m)
         rail = _join([rail, bal], "olli_gallery", timber_m)
-    wood = _join([ground, loft], "bay_ollivanders__wood", wood_m)
+    wood = _join([ground, loft, bow0, bow1], "bay_ollivanders__wood", wood_m)
     # Open back (west): plaster jetty + small rear windows cut into stone already;
     # add rear timber lintel strip and two warm rear panes for elevation completeness
     # Upper jetty overhang — disproportionate whimsical lean on the open back
@@ -817,31 +859,30 @@ def _floors_and_back(wood_m, timber_m, plaster_m, stone_m):
 
 
 def _dress(iron_m, leaf_m, moss_m, bloom_m, wood_m):
+    """Wall lanterns + curb flowers only — no crate/bucket/parcel at the door."""
+    del wood_m  # kept in signature for call-site stability
     lantern = _cube("olli_lantern", (X1 + 0.45, -(DOOR_Z - 0.9), GROUND + 2.0), (0.2, 0.2, 0.35), iron_m)
     _bevel(lantern, width=0.01, segments=2)
-    # Rear lantern on open back
     rear_lantern = _cube("olli_lantern_w", (X0 - 0.35, -DOOR_Z, GROUND + 2.1), (0.18, 0.18, 0.3), iron_m)
     iron = _join([lantern, rear_lantern], "bay_ollivanders__iron", iron_m)
     moss_bits = [
         _cube(f"olli_moss_{i}", (x, -z, GROUND + y), (0.35, 0.45, 0.1), moss_m)
         for i, (x, z, y) in enumerate(
             (
-                (X1 + 0.1, DOOR_Z - 2.2, 1.1),
-                (CORNER_X + 0.3, CORNER_Z - 0.5, 1.4),
-                (CORNER_X + 0.2, CORNER_Z - 0.3, 4.2),
+                (X1 + 0.1, LEFT_Z - 0.35, 0.15),
+                (CORNER_X + 0.55, CORNER_Z + 0.35, 0.12),
+                (CORNER_X + 0.35, CORNER_Z + 0.55, 0.12),
                 (X0 + 0.25, Z1 - 0.6, 1.3),
                 (X0 + 0.2, Z0 + 0.8, 2.0),
             )
         )
     ]
     moss = _join(moss_bits, "bay_ollivanders__moss", moss_m)
-    leaf = _cube("olli_leaf", (X1 + 0.2, -(LEFT_Z - 0.45), GROUND + 0.2), (0.3, 0.35, 0.2), leaf_m)
+    leaf = _cube("olli_leaf", (X1 + 0.22, -(LEFT_Z - 0.45), GROUND + 0.18), (0.28, 0.32, 0.18), leaf_m)
     leaf.name = "bay_ollivanders__leaf"
-    bloom = _cube("olli_bloom", (X1 + 0.25, -(LEFT_Z - 0.3), GROUND + 0.28), (0.15, 0.15, 0.12), bloom_m)
+    bloom = _cube("olli_bloom", (X1 + 0.26, -(LEFT_Z - 0.32), GROUND + 0.26), (0.14, 0.14, 0.11), bloom_m)
     bloom.name = "bay_ollivanders__bloom"
-    parcel = _cube("olli_parcel", (X1 + 0.55, -(DOOR_Z - 1.0), GROUND + 0.25), (0.35, 0.5, 0.4), wood_m)
-    _bevel(parcel, width=0.015, segments=2)
-    return iron, moss, leaf, bloom, parcel
+    return iron, moss, leaf, bloom
 
 
 def build_ollivanders():
@@ -862,13 +903,13 @@ def build_ollivanders():
 
     stone = _stone_shell(stone_m)
     sage = _sage_lining(sage_m)
-    bow_t, bow_g, bow_i, bow_s, bow_w = _corner_two_tier_bow(timber_m, glass_m, iron_m, wood_m, slate_m)
+    bow_t, bow_g, bow_i, bow_s = _corner_two_tier_bow(timber_m, glass_m, iron_m, wood_m, slate_m)
     left_t, left_g, left_s, left_i = _left_bay(timber_m, glass_m, iron_m, wood_m, slate_m)
     door_t, door_g, door_stoop = _door_surround(timber_m, glass_m, wood_m)
     fascia_t, gold = _mid_fascia_and_lettering(timber_m, gold_m)
     floors, gallery, plaster = _floors_and_back(wood_m, timber_m, plaster_m, stone_m)
     roof, eaves = _hl_roof(slate_m, timber_m)
-    iron_d, moss, leaf, bloom, parcel = _dress(iron_m, leaf_m, moss_m, bloom_m, wood_m)
+    iron_d, moss, leaf, bloom = _dress(iron_m, leaf_m, moss_m, bloom_m, wood_m)
 
     timber = _join(
         [bow_t, left_t, door_t, fascia_t, gallery, eaves],
@@ -877,7 +918,7 @@ def build_ollivanders():
     )
     glass = _join([bow_g, left_g, door_g], "bay_ollivanders__glass", glass_m)
     slate = _join([roof, bow_s, left_s], "bay_ollivanders__slate", slate_m)
-    wood = _join([floors, bow_w, door_stoop, parcel], "bay_ollivanders__wood", wood_m)
+    wood = _join([floors, door_stoop], "bay_ollivanders__wood", wood_m)
     iron = _join([ob for ob in (iron_d, bow_i, left_i) if ob], "bay_ollivanders__iron", iron_m)
     paint = _cube(
         "bay_ollivanders__paint",
@@ -927,5 +968,5 @@ def build_ollivanders():
     with open(SHOP_TS, "w", encoding="utf-8") as handle:
         handle.write(text)
     print("ollivanders center", center)
-    print("ollivanders HL corner two-tier bow + mid fascia + bent roof")
+    print("ollivanders corner-as-walls bow + floors into bay + mid fascia")
     return parts, center
