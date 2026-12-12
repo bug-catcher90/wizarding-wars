@@ -5,8 +5,8 @@
 | Lot id | `ollivanders` |
 | Map | [VILLAGE-MAP.md](../VILLAGE-MAP.md) |
 | Pipeline | [BUILDING-PIPELINE.md](../BUILDING-PIPELINE.md) |
-| **Exterior status** | Corner-as-walls bow + pavement stone + shaggy roof (`corner1`) |
-| Interior status | Floors/sage open into SE bow; shelves stop before corner; no curb parcel |
+| **Exterior status** | Sealed corner bow (plinth + glass wall) (`sealed1`) |
+| Interior status | Floor inside glass only; shelves clear of bow; no curb parcel |
 | Inspect | `#inspect-ollivanders` · `#inspect-ollivanders-inside` · climb SW stairs |
 
 ## Pack

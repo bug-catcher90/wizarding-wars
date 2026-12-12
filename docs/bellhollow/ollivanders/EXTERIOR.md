@@ -8,7 +8,7 @@
 | --- | --- |
 | Blender scene | `tools/sources/bellhollow-ollivanders.blend` |
 | Dedicated GLB | `public/models/bay-ollivanders.glb` |
-| Kit GLB | `public/models/bay.glb` (`?v=ollivanders-corner1`) |
+| Kit GLB | `public/models/bay.glb` (`?v=ollivanders-sealed1`) |
 | Stills | `docs/bellhollow/ollivanders/stills/` |
 
 ```bash
@@ -22,7 +22,7 @@ x **−5..0**, z **12..16.5** — thin tall shop (was 8×7). Door E/W @ **13.6**
 
 ## Heroes
 
-1. SE corner two-tier bow **as the corner walls** (stone/sage/floors open into that volume)
+1. SE corner two-tier bow = **sealed facade wall** (solid stone plinth + glass fills; not a walk-in cage)
 2. **Full-width** mid timber fascia + original-IP gold lettering (“MAKERS OF FINE WANDS” only)
 3. Bent / jetty massing (not straight boxes)
 4. Steep dense shaggy HL slate roof (overlapping plates, drip eaves)
