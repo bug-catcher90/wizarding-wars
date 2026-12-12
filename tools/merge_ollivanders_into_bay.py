@@ -57,7 +57,7 @@ def main():
 
         text = re.sub(
             r"export const BAY_FILE = '/models/bay\.glb\?v=[^']+'",
-            "export const BAY_FILE = '/models/bay.glb?v=ollivanders-attic3'",
+            "export const BAY_FILE = '/models/bay.glb?v=ollivanders-facade5'",
             text,
         )
         # Update ollivanders size if present
