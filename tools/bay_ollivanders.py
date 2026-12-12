@@ -423,10 +423,11 @@ def _safe_gold_text(body, loc, size, gold_m, rot=(math.pi / 2, 0.0, math.pi / 2)
     xs = [v.x for v in bb]
     ys = [v.y for v in bb]
     zs = [v.z for v in bb]
+    # Street fascia lettering runs along world −Y after (π/2,0,π/2); allow full bay depth.
     ok = (
-        max(xs) - min(xs) < 4.5
-        and max(ys) - min(ys) < 1.2
-        and max(zs) - min(zs) < 0.6
+        max(xs) - min(xs) < 1.0
+        and max(ys) - min(ys) < 4.2
+        and max(zs) - min(zs) < 0.8
         and abs((min(zs) + max(zs)) / 2 - loc[2]) < 1.0
     )
     if not ok:
@@ -457,41 +458,25 @@ def _mid_fascia_and_lettering(timber_m, gold_m):
     _bevel(plaque, width=0.012, segments=2)
     timber = _join([fascia, plaque], "olli_fascia_timber", timber_m)
 
+    # Original-IP wand-shop lettering only — never HL names/dates on buildings.
     gold_objs = []
     t1 = _safe_gold_text(
         "MAKERS OF FINE WANDS",
-        (X1 + 0.74, -(DOOR_Z - 0.15), FASCIA_Y1 - 0.12),
-        0.12,
-        gold_m,
-    )
-    t2 = _safe_gold_text(
-        "SINCE 382 B.C.",
-        (X1 + 0.74, -(DOOR_Z - 0.15), FASCIA_Y0 + 0.14),
-        0.085,
-        gold_m,
-    )
-    ang = math.pi / 4
-    r = 1.35
-    fx, fz = _corner_point(r, ang)
-    t3 = _safe_gold_text(
-        "OLLIVANDERS",
-        (fx + 0.1, -fz, (FASCIA_Y0 + FASCIA_Y1) / 2),
+        (X1 + 0.74, -mid_z, (FASCIA_Y0 + FASCIA_Y1) / 2),
         0.14,
         gold_m,
-        rot=(math.pi / 2, 0.0, math.pi / 2 + ang),
     )
-    for item in (t1, t2, t3):
-        if item:
-            gold_objs.append(item)
-    if len(gold_objs) < 2:
-        for name, loc, scale in (
-            ("olli_gold_bar_makers", (X1 + 0.72, -(DOOR_Z - 0.1), FASCIA_Y1 - 0.1), (0.04, span * 0.55, 0.09)),
-            ("olli_gold_bar_since", (X1 + 0.72, -(DOOR_Z - 0.1), FASCIA_Y0 + 0.12), (0.035, span * 0.35, 0.06)),
-            ("olli_gold_bar_name", (fx, -fz, (FASCIA_Y0 + FASCIA_Y1) / 2), (0.05, 1.2, 0.12)),
-        ):
-            bar = _cube(name, loc, scale, gold_m)
-            _bevel(bar, width=0.006, segments=2)
-            gold_objs.append(bar)
+    if t1:
+        gold_objs.append(t1)
+    else:
+        bar = _cube(
+            "olli_gold_bar_makers",
+            (X1 + 0.72, -mid_z, (FASCIA_Y0 + FASCIA_Y1) / 2),
+            (0.04, span * 0.55, 0.1),
+            gold_m,
+        )
+        _bevel(bar, width=0.006, segments=2)
+        gold_objs.append(bar)
     gold = _join(gold_objs, "bay_ollivanders__gold", gold_m)
     return timber, gold
 
