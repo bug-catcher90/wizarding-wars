@@ -91,12 +91,12 @@ def _bind_mat_tex(mat_name, albedo, normal=None, scale=1.6):
 
 def _bind_still_textures():
     tex = os.path.join(ROOT, "public", "textures")
-    # Mossy green-grey pavement cobble (ref lower storeys) — not warm orange rubble
+    # Same rocky wall stone on N/S/E (not cobble pavement — that reads as two materials)
     _bind_mat_tex(
         "bay_ollivanders_stone",
-        os.path.join(tex, "cobble_diff.jpg"),
-        os.path.join(tex, "cobble_nor.jpg"),
-        scale=1.35,
+        os.path.join(tex, "stone_diff.jpg"),
+        os.path.join(tex, "stone_nor.jpg"),
+        scale=1.15,
     )
     _bind_mat_tex(
         "bay_ollivanders_slate",

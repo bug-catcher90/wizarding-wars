@@ -470,8 +470,8 @@ export function ValleyMesh() {
           material.color.set(tint)
           material.needsUpdate = true
         }
-        const stoneNodes = new Set(['bay_inn__stone', 'bay_pippin__stone'])
-        const paveStoneNodes = new Set(['bay_ollivanders__stone'])
+        // Same rocky wall stone on Ollivanders N/S/E as the other shells (not cobble pavement)
+        const stoneNodes = new Set(['bay_inn__stone', 'bay_pippin__stone', 'bay_ollivanders__stone'])
         const slateNodes = new Set(['bay_inn__slate', 'bay_ollivanders__slate', 'bay_pippin__slate'])
         const plasterNodes = new Set(['bay_ollivanders__plaster', 'bay_pippin__plaster', 'bay_ollivanders__sage'])
         const timberNodes = new Set([
@@ -496,19 +496,12 @@ export function ValleyMesh() {
           material.map = maps.stone
           material.normalMap = maps.stoneNor
           material.roughnessMap = maps.stoneRough
-          material.color.set('#ffffff')
+          // Ollivanders: mossy green-grey rocky facade; others stay neutral
+          material.color.set(innTint[part.node] ?? '#ffffff')
           material.roughness = 0.92
-          material.needsUpdate = true
-        }
-        // Ollivanders street stone — same grey rocky cobble language as the pavement.
-        if (paveStoneNodes.has(part.node) && material.isMeshStandardMaterial) {
-          material = material.clone()
-          material.map = maps.cobble
-          material.normalMap = maps.cobbleNor
-          material.roughnessMap = maps.cobbleRough
-          material.color.set(innTint[part.node] ?? '#c8c2b6')
-          material.roughness = 0.92
-          if (material.normalScale) material.normalScale.set(1.55, 1.55)
+          if (part.node === 'bay_ollivanders__stone' && material.normalScale) {
+            material.normalScale.set(1.35, 1.35)
+          }
           material.needsUpdate = true
         }
         if (slateNodes.has(part.node) && material.isMeshStandardMaterial) {

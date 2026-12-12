@@ -8,7 +8,7 @@
 | --- | --- |
 | Blender scene | `tools/sources/bellhollow-ollivanders.blend` |
 | Dedicated GLB | `public/models/bay-ollivanders.glb` |
-| Kit GLB | `public/models/bay.glb` (`?v=ollivanders-ref1`) |
+| Kit GLB | `public/models/bay.glb` (`?v=ollivanders-attic3`) |
 | Stills | `docs/bellhollow/ollivanders/stills/` |
 
 ```bash
