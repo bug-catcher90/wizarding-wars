@@ -93,25 +93,36 @@ def _bind_still_textures():
     tex = os.path.join(ROOT, "public", "textures")
     _bind_mat_tex(
         "bay_ollivanders_stone",
-        os.path.join(tex, "cobble_diff.jpg"),
-        os.path.join(tex, "cobble_nor.jpg"),
-        scale=1.35,
+        os.path.join(tex, "stone_diff.jpg"),
+        os.path.join(tex, "stone_nor.jpg"),
+        scale=1.15,
     )
     _bind_mat_tex(
         "bay_ollivanders_slate",
         os.path.join(tex, "slate_diff.jpg"),
         os.path.join(tex, "slate_nor.jpg"),
-        scale=2.2,
+        scale=2.0,
     )
     _bind_mat_tex(
         "bay_ollivanders_timber",
         os.path.join(tex, "generated", "timber.jpg"),
-        scale=2.4,
+        scale=2.2,
     )
     _bind_mat_tex(
         "bay_ollivanders_wood",
         os.path.join(tex, "generated", "timber.jpg"),
-        scale=2.0,
+        scale=1.8,
+    )
+    _bind_mat_tex(
+        "bay_ollivanders_plaster",
+        os.path.join(tex, "generated", "plaster.jpg"),
+        scale=1.6,
+    )
+    # Cobble accent on bow mass reads pavement-like HL stone
+    _bind_mat_tex(
+        "bay_ollivanders_boxes",
+        os.path.join(tex, "generated", "timber.jpg"),
+        scale=3.0,
     )
 
 
@@ -143,26 +154,36 @@ def _setup_render(studio=True):
             bpy.data.objects.remove(ob, do_unlink=True)
     bpy.ops.object.light_add(type="AREA", location=(7, -8, 6))
     key = bpy.context.active_object
-    key.data.energy = 750
-    key.data.size = 7
+    key.data.energy = 1100
+    key.data.size = 8
     key.data.color = (1.0, 0.96, 0.9)
     key.rotation_euler = (math.radians(55), math.radians(5), math.radians(35))
     bpy.ops.object.light_add(type="AREA", location=(-5, -3, 4))
     fill = bpy.context.active_object
-    fill.data.energy = 320
-    fill.data.size = 8
+    fill.data.energy = 480
+    fill.data.size = 9
     fill.data.color = (0.78, 0.84, 1.0)
     bpy.ops.object.light_add(type="AREA", location=(2, 6, 5))
     rim = bpy.context.active_object
-    rim.data.energy = 380
-    rim.data.size = 6
+    rim.data.energy = 520
+    rim.data.size = 7
     rim.data.color = (1.0, 0.92, 0.82)
-    # Warm interior glow through glass
-    bpy.ops.object.light_add(type="POINT", location=(-0.5, 1.0, -0.5))
+    # Warm interior glow near SE bow (after keep: bow ≈ +3/−3, z ≈ -5..-1)
+    bpy.ops.object.light_add(type="POINT", location=(2.5, -2.8, -3.5))
     warm = bpy.context.active_object
-    warm.data.energy = 380
-    warm.data.color = (1.0, 0.62, 0.28)
-    warm.data.shadow_soft_size = 0.4
+    warm.data.energy = 900
+    warm.data.color = (1.0, 0.65, 0.3)
+    warm.data.shadow_soft_size = 0.5
+    bpy.ops.object.light_add(type="POINT", location=(1.0, -1.5, -4.5))
+    warm2 = bpy.context.active_object
+    warm2.data.energy = 600
+    warm2.data.color = (1.0, 0.7, 0.35)
+    warm2.data.shadow_soft_size = 0.35
+    # Brighter studio backdrop
+    if "World" in bpy.data.worlds:
+        bg = bpy.data.worlds["World"].node_tree.nodes.get("Background")
+        if bg:
+            bg.inputs[1].default_value = 0.75
 
 
 def _cam(name, loc, target, lens=32):
@@ -181,19 +202,21 @@ def _render_stills():
     os.makedirs(STILL_DIR, exist_ok=True)
     _setup_render(studio=True)
     # After keep(): shell centered; SE bow toward +X/−Y. Full-house three-quarter shots.
+    # Taller 3-storey mass — cameras framed for full HL facade height
     shots = {
-        "01-beauty-3q": ((9.5, -7.5, 3.2), (0.3, -1.2, 0.6), 32),
-        "02-beauty-front": ((11.0, -2.0, 2.0), (0.2, -1.5, 0.4), 30),
-        "03-beauty-bow": ((7.0, -6.5, 1.5), (2.2, -3.0, 0.2), 35),
-        "04-beauty-door": ((8.5, 0.5, 1.4), (1.2, 0.0, 0.2), 34),
-        "05-beauty-high": ((10.5, -8.0, 7.5), (0.0, -1.5, 1.0), 28),
-        "06-beauty-west": ((-9.0, 1.0, 2.5), (-2.0, 0.0, 0.5), 30),
-        "07-beauty-roof": ((5.0, -6.0, 10.0), (0.0, -1.0, 2.5), 28),
-        "08-beauty-south": ((4.0, -10.0, 2.5), (1.5, -3.0, 0.5), 32),
-        "09-beauty-north": ((-1.5, 9.5, 2.8), (-0.5, 1.0, 0.5), 30),
-        "10-beauty-low": ((8.0, -5.5, -0.2), (1.5, -2.5, 0.3), 32),
-        # Clay-style check: same 3q with flat grey override happens in clay pass below
-        "11-clay-3q": ((9.5, -7.5, 3.2), (0.3, -1.2, 0.6), 32),
+        # keep() centers XYZ — ground ≈ -7, fascia ≈ -4, mid ≈ -1, attic ≈ +2, ridge ≈ +7.
+        # SE bow outer face ≈ (+3, -3). Aim cameras at the STOREFRONT (negative Z), not the roof.
+        "01-beauty-3q": ((9.0, -7.0, -2.5), (1.5, -2.5, -2.0), 28),
+        "02-beauty-front": ((11.0, -2.0, -3.0), (0.5, -2.0, -2.5), 26),
+        "03-beauty-bow": ((6.5, -6.0, -4.0), (2.8, -3.5, -3.5), 34),
+        "04-beauty-door": ((8.5, 0.0, -4.5), (1.0, -0.5, -4.0), 34),
+        "05-beauty-high": ((10.0, -8.0, 4.0), (0.5, -2.0, -1.0), 26),
+        "06-beauty-west": ((-9.0, 1.0, -2.0), (-2.0, 0.0, -2.0), 28),
+        "07-beauty-roof": ((5.0, -6.0, 9.0), (0.0, -1.0, 2.0), 26),
+        "08-beauty-south": ((4.0, -10.0, -2.5), (2.0, -3.5, -2.0), 30),
+        "09-beauty-north": ((-1.0, 9.5, -2.0), (-0.5, 1.0, -2.0), 28),
+        "10-beauty-low": ((8.0, -5.5, -6.0), (2.0, -3.0, -4.5), 32),
+        "11-clay-3q": ((9.0, -7.0, -2.5), (1.5, -2.5, -2.0), 28),
     }
     for name, (loc, look, lens) in shots.items():
         if name.startswith("11-clay"):

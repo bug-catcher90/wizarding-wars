@@ -8,7 +8,7 @@ Primary refs: `concept/06` facade · `07` counter/mezzanine · `08` stairs behin
 | | |
 | --- | --- |
 | Outer | x **−5..0**, z **12..16.5** (5.0 × 4.5 m) |
-| Floors | **2** (mezzanine gallery + loft) |
+| Floors | **3** street storeys (HL facade) + loft interior |
 | Storey | **3.125** |
 | Wall | **0.406** |
 | Street face | **East** |
