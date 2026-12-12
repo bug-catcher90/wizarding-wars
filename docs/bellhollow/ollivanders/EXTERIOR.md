@@ -8,7 +8,7 @@
 | --- | --- |
 | Blender scene | `tools/sources/bellhollow-ollivanders.blend` |
 | Dedicated GLB | `public/models/bay-ollivanders.glb` |
-| Kit GLB | `public/models/bay.glb` (`?v=ollivanders-facade5`) |
+| Kit GLB | `public/models/bay.glb` (`?v=ollivanders-facade9`) |
 | Stills | `docs/bellhollow/ollivanders/stills/` |
 
 ```bash
@@ -22,11 +22,12 @@ x **−9..0**, z **12..16.5** — deeper sides, same door frontage. Door E/W @ *
 
 ## Heroes
 
-1. SE two-tier bow glass **is the corner wall** (no stone behind panes; low plinth under sill only)
-2. Floors 1–2 mossy green-grey stone; floor 3 cream half-timber jetty
-3. **Full-width** mid timber fascia + IP-safe gold (“MAKERS OF FINE WANDS” only)
-4. Steep dense shaggy HL slate roof
-5. Street dress: wall lantern + flowers only
-6. Open west back; isolation gaps to neighbors
+1. SE two-tier bow glass **is the corner wall** — arc center inset so glass is flush with E/S stone (not extruded); bow stops under jetty fascia
+2. Floors 1–2 mossy green-grey stone; continuous mid + jetty fascias; floor 3 cream half-timber
+3. South mid: three W timber braces; east mid oriel finished with glass
+4. Attic: east gable timber replica + three south roof dormers with pointy gabled caps
+5. **Full-width** mid timber fascia + IP-safe gold (“MAKERS OF FINE WANDS” only)
+6. Steep dense shaggy HL slate roof; street dress: wall lantern + flowers only
+7. Open west back; isolation gaps to neighbors
 
 Judge: `#inspect-ollivanders`.
