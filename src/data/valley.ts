@@ -2313,7 +2313,7 @@ function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgu
   glow(gableX, wallTop + 0.4, gableZ, { color: '#ffc48a', intensity: 1.6, distance: 4 })
 }
 
-/** Lean wand shop — thin footprint (−5..0)×(12..16.5); door lane z 13.3–13.9 empty E→W. */
+/** Lean wand shop — footprint (−9..0)×(12..16.5); door lane z 13.3–13.9 empty E→W. */
 function furnishOllivanders(b: Building) {
   const y = b.y
   const up = y + b.storey

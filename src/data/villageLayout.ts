@@ -91,8 +91,8 @@ export const VILLAGE_LOTS: VillageLot[] = [
     id: 'ollivanders',
     source: 'Ollivanders',
     kind: 'shop',
-    // Thin tall shop: 5.0 m deep × 4.5 m street frontage (was 8×7).
-    x0: -5.0,
+    // Deeper sides, same door frontage: 9.0 m deep × 4.5 m street (was 5×4.5).
+    x0: -9.0,
     z0: 12.0,
     x1: 0,
     z1: 16.5,

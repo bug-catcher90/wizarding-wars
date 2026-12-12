@@ -91,11 +91,12 @@ def _bind_mat_tex(mat_name, albedo, normal=None, scale=1.6):
 
 def _bind_still_textures():
     tex = os.path.join(ROOT, "public", "textures")
+    # Mossy green-grey pavement cobble (ref lower storeys) — not warm orange rubble
     _bind_mat_tex(
         "bay_ollivanders_stone",
-        os.path.join(tex, "stone_diff.jpg"),
-        os.path.join(tex, "stone_nor.jpg"),
-        scale=1.15,
+        os.path.join(tex, "cobble_diff.jpg"),
+        os.path.join(tex, "cobble_nor.jpg"),
+        scale=1.35,
     )
     _bind_mat_tex(
         "bay_ollivanders_slate",
@@ -213,18 +214,18 @@ def _render_stills():
     shots = {
         # keep() centers XYZ — ground ≈ -7, fascia ≈ -4, mid ≈ -1, attic ≈ +2, ridge ≈ +7.
         # Pull back for full 3-storey street read; SE bow ≈ (+3, -3).
-        "01-beauty-3q": ((11.0, -8.5, -1.5), (1.2, -2.2, -1.5), 26),
-        "02-beauty-front": ((12.0, -2.2, -2.0), (0.4, -2.0, -1.8), 24),
-        # Aim at SE quarter-cylinder glass (keep-centered ≈ +2.8/−3.2, fascia≈-4)
-        "03-beauty-bow": ((6.5, -7.2, -3.5), (2.8, -3.5, -3.2), 30),
-        "04-beauty-door": ((9.0, -0.2, -4.0), (0.9, -0.6, -3.5), 32),
-        "05-beauty-high": ((11.0, -8.5, 3.5), (0.5, -2.0, -0.5), 26),
-        "06-beauty-west": ((-9.0, 1.0, -2.0), (-2.0, 0.0, -2.0), 28),
-        "07-beauty-roof": ((5.0, -6.0, 9.0), (0.0, -1.0, 2.0), 26),
-        "08-beauty-south": ((4.0, -10.0, -2.0), (2.0, -3.5, -1.5), 30),
-        "09-beauty-north": ((-1.0, 9.5, -2.0), (-0.5, 1.0, -2.0), 28),
-        "10-beauty-low": ((8.5, -5.5, -5.5), (2.0, -3.0, -3.5), 30),
-        "11-clay-3q": ((11.0, -8.5, -1.5), (1.2, -2.2, -1.5), 26),
+        # Deeper X footprint — pull back so south side reads wide
+        "01-beauty-3q": ((12.5, -10.0, -1.2), (0.5, -1.5, -1.2), 24),
+        "02-beauty-front": ((13.0, -2.0, -1.8), (0.2, -1.8, -1.6), 24),
+        "03-beauty-bow": ((7.0, -8.0, -3.2), (3.0, -3.2, -2.8), 30),
+        "04-beauty-door": ((9.5, -0.2, -3.8), (0.8, -0.5, -3.2), 32),
+        "05-beauty-high": ((12.0, -9.5, 4.0), (0.2, -1.5, 0.0), 24),
+        "06-beauty-west": ((-11.0, 1.0, -1.5), (-3.5, 0.0, -1.5), 28),
+        "07-beauty-roof": ((5.0, -7.0, 10.0), (0.0, -1.0, 2.5), 26),
+        "08-beauty-south": ((3.5, -12.0, -1.5), (1.5, -3.0, -1.2), 28),
+        "09-beauty-north": ((-1.0, 10.5, -1.5), (-0.5, 1.5, -1.5), 28),
+        "10-beauty-low": ((9.0, -6.5, -5.2), (2.0, -2.8, -3.2), 30),
+        "11-clay-3q": ((12.5, -10.0, -1.2), (0.5, -1.5, -1.2), 24),
     }
     for name, (loc, look, lens) in shots.items():
         if name.startswith("11-clay"):

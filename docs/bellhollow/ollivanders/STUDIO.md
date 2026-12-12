@@ -17,7 +17,7 @@ Map: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Pack standard: [BUILDING-PIPELINE.md](
 
 ## Order
 
-1. Confirm footprint (−5..0)×(12..16.5), doors E/W @ 13.6.
+1. Confirm footprint (−9..0)×(12..16.5), doors E/W @ 13.6.
 2. Refresh PLAN if measures change (with tests).
 3. Exterior heroes → street accept (**done**).
 4. **Keep door mesh aperture empty** (no paint/timber plug).

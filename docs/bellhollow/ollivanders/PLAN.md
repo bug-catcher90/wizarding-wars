@@ -7,7 +7,7 @@ Primary refs: `concept/06` facade · `07` counter/mezzanine · `08` stairs behin
 
 | | |
 | --- | --- |
-| Outer | x **−5..0**, z **12..16.5** (5.0 × 4.5 m) |
+| Outer | x **−9..0**, z **12..16.5** (9.0 × 4.5 m — deeper sides, same door frontage) |
 | Floors | **3** street storeys (HL facade) + loft interior |
 | Storey | **3.125** |
 | Wall | **0.406** |
@@ -26,13 +26,13 @@ Door lane keep-out: **z 13.3–13.9** empty of furniture solids.
 
 ## Exterior facade (concept 06) — locked targets
 
-1. **Stone** street mass — grey pavement-like rocky rubble (cobble maps).
-2. **Centered door** — dark wood, upper glass, transom.
-3. **Left (north)** — small protruding multi-pane bay; dormer above.
-4. **Right (south / SE corner)** — **sealed** two-tier bow wall on a solid stone plinth (glass fills openings; nobody walks into the frames). Interior floor stops inside the glass.
-5. **Full-width** dark wood **fascia** + original-IP gold lettering only (“MAKERS OF FINE WANDS” — never HL names/dates).
-6. Steep **dense shaggy** slate roof (HL wizarding pitch), bent/wonky massing.
-7. Street dress: wall lantern + curb flowers only (no crate/barrel/parcel/broom at the door).
+1. **Stone** floors 1–2 — mossy green-grey cobble (not warm orange rubble).
+2. **Door** — dark aged wood, upper glass; sits between left flats and SE bow.
+3. **Left (north)** — flat multi-pane windows in stone (ground + mid).
+4. **Right (SE corner)** — two-tier bow glass **is the wall** (no stone behind panes). Low stone plinth under sill only.
+5. **Floor 3** — cream half-timber jetty + twin oriels (not mid-storey Tudor).
+6. **Full-width** dark wood **fascia** + IP-safe gold (“MAKERS OF FINE WANDS” only).
+7. Steep slate roof; street dress: lantern + curb flowers only.
 
 ## Ground interior (concept 07 / 08 / 09)
 

@@ -446,8 +446,8 @@ export function ValleyMesh() {
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
-          // HL rocky facade — grey pavement-like rubble (matches road cobble family).
-          'bay_ollivanders__stone': '#c8c2b6',
+          // Mossy green-grey stone (ref lower two floors).
+          'bay_ollivanders__stone': '#8f9588',
           'bay_ollivanders__slate': '#3a424c',
           'bay_ollivanders__wood': '#4a3020',
           'bay_wand_counter__paint': '#1a2038',
