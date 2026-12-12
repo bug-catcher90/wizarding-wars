@@ -215,7 +215,8 @@ def _render_stills():
         # Pull back for full 3-storey street read; SE bow ≈ (+3, -3).
         "01-beauty-3q": ((11.0, -8.5, -1.5), (1.2, -2.2, -1.5), 26),
         "02-beauty-front": ((12.0, -2.2, -2.0), (0.4, -2.0, -1.8), 24),
-        "03-beauty-bow": ((7.0, -6.5, -3.2), (2.6, -3.4, -2.8), 32),
+        # Aim at SE quarter-cylinder glass (keep-centered ≈ +2.8/−3.2, fascia≈-4)
+        "03-beauty-bow": ((6.5, -7.2, -3.5), (2.8, -3.5, -3.2), 30),
         "04-beauty-door": ((9.0, -0.2, -4.0), (0.9, -0.6, -3.5), 32),
         "05-beauty-high": ((11.0, -8.5, 3.5), (0.5, -2.0, -0.5), 26),
         "06-beauty-west": ((-9.0, 1.0, -2.0), (-2.0, 0.0, -2.0), 28),
