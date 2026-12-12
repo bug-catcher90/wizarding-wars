@@ -187,11 +187,18 @@ def _setup_render(studio=True):
     front.data.size = 10
     front.data.color = (1.0, 0.95, 0.88)
     front.rotation_euler = (math.radians(90), 0, math.radians(90))
+    # West fill — keep mid/jetty fascia readable where it meets corner posts
+    bpy.ops.object.light_add(type="AREA", location=(-10.0, -1.5, -1.0))
+    west_fill = bpy.context.active_object
+    west_fill.data.energy = 700
+    west_fill.data.size = 12
+    west_fill.data.color = (1.0, 0.96, 0.9)
+    west_fill.rotation_euler = (math.radians(90), 0, math.radians(-90))
     if "World" in bpy.data.worlds:
         bg = bpy.data.worlds["World"].node_tree.nodes.get("Background")
         if bg:
-            bg.inputs[0].default_value = (0.22, 0.22, 0.24, 1.0)
-            bg.inputs[1].default_value = 0.9
+            bg.inputs[0].default_value = (0.28, 0.28, 0.3, 1.0)
+            bg.inputs[1].default_value = 1.05
 
 
 def _cam(name, loc, target, lens=32):
@@ -225,6 +232,10 @@ def _render_stills():
         "08-beauty-south": ((3.5, -12.0, -1.5), (1.5, -3.0, -1.2), 28),
         "09-beauty-north": ((1.0, 12.0, -0.5), (-0.5, 1.0, -1.0), 26),
         "10-beauty-low": ((9.0, -6.5, -5.2), (2.0, -2.8, -3.2), 30),
+        # Dedicated attic + roof close-ups for feedback
+        "12-attic-east": ((10.5, -3.5, 3.5), (0.5, -1.5, 2.2), 30),
+        "13-attic-west": ((-12.0, -2.0, 3.0), (-4.0, -1.5, 2.0), 28),
+        "14-roof-ridge": ((0.5, -11.0, 9.0), (0.0, -1.0, 3.5), 28),
         "11-clay-3q": ((12.5, -10.0, -1.2), (0.5, -1.5, -1.2), 24),
     }
     for name, (loc, look, lens) in shots.items():

@@ -69,6 +69,19 @@ JETTY_Y1 = Y2 + 0.22
 def _mat(name, color, rough=0.72, metal=0.0, emit=0.0, alpha=1.0):
     existing = bpy.data.materials.get(name)
     if existing:
+        # Always refresh params — stale gold/metal values were reading as a black plaque
+        if existing.use_nodes:
+            bsdf = next((n for n in existing.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf:
+                bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+                bsdf.inputs["Roughness"].default_value = rough
+                bsdf.inputs["Metallic"].default_value = metal
+                if "Emission Strength" in bsdf.inputs:
+                    bsdf.inputs["Emission Strength"].default_value = emit
+                if emit > 0 and "Emission Color" in bsdf.inputs:
+                    bsdf.inputs["Emission Color"].default_value = (*color, 1.0)
+                if "Alpha" in bsdf.inputs:
+                    bsdf.inputs["Alpha"].default_value = alpha
         return existing
     return new_mat(name, color, rough, metal, emit, alpha)
 
@@ -316,32 +329,33 @@ def _stone_shell(stone_m):
     x_bow_meet = BOW_CX
     wall_t = 0.42
 
-    # East wall slab — north → bow meet (glass continues the corner)
-    east_z0, east_z1 = Z0 + 0.05, z_bow_meet + 0.04
+    # East wall: stop short of bow (timber jamb owns the meet); run under NE L-post
+    east_z0, east_z1 = Z0 + 0.02, z_bow_meet - 0.2
     east = _cube(
         "olli_stone_east",
-        (X1 + wall_t * 0.15, -((east_z0 + east_z1) / 2), GROUND + h / 2),
-        (wall_t, east_z1 - east_z0, h),
+        (X1 + wall_t * 0.02, -((east_z0 + east_z1) / 2), GROUND + h / 2),
+        (wall_t * 0.75, east_z1 - east_z0, h),
         stone_m,
     )
-    # South wall slab — west → bow meet
-    south_x0, south_x1 = X0 + 0.05, x_bow_meet + 0.04
+    # South wall: stop short of bow meet; run under SW L-post
+    south_x0, south_x1 = X0 + 0.02, x_bow_meet - 0.2
     south = _cube(
         "olli_stone_south",
-        ((south_x0 + south_x1) / 2, -(Z1 + wall_t * 0.15), GROUND + h / 2),
-        (south_x1 - south_x0, wall_t, h),
+        ((south_x0 + south_x1) / 2, -(Z1 + wall_t * 0.02), GROUND + h / 2),
+        (south_x1 - south_x0, wall_t * 0.75, h),
         stone_m,
     )
+    # North/west tuck under L-posts (timber remains the outer corner)
     north = _cube(
         "olli_stone_north",
-        ((X0 + X1) / 2, -(Z0 - 0.06), GROUND + h / 2),
-        (X1 - X0 - 0.2, 0.34, h),
+        ((X0 + X1) / 2, -(Z0 - 0.02), GROUND + h / 2),
+        (X1 - X0 - 0.12, 0.32, h),
         stone_m,
     )
     west = _cube(
         "olli_stone_west",
-        (X0 - 0.06, -((Z0 + Z1) / 2), GROUND + h / 2),
-        (0.34, Z1 - Z0 - 0.2, h),
+        (X0 - 0.02, -((Z0 + Z1) / 2), GROUND + h / 2),
+        (0.32, Z1 - Z0 - 0.12, h),
         stone_m,
     )
     # Interior mass — stop inside the bow radius
@@ -383,21 +397,7 @@ def _stone_shell(stone_m):
     # Cut only the interior of the arc — keep wall ends intact for a flush meet
     _cut_se_bow_opening(shell, GROUND - 0.05, Y2 + 0.05, R_BOW - 0.22)
 
-    # Seal blocks: stone reaches out to the glass plane so no interior hole shows
-    # East meet: glass at ang=0 sits at (X1+BOW_OUT, BOW_CZ)
-    east_end = _cube(
-        "olli_east_bow_end",
-        (X1 + BOW_OUT * 0.55, -(z_bow_meet + 0.02), GROUND + h / 2),
-        (wall_t + BOW_OUT * 0.9, 0.35, h),
-        stone_m,
-    )
-    south_end = _cube(
-        "olli_south_bow_end",
-        (x_bow_meet + 0.02, -(Z1 + BOW_OUT * 0.55), GROUND + h / 2),
-        (0.35, wall_t + BOW_OUT * 0.9, h),
-        stone_m,
-    )
-
+    # Bow meets are timber (added in _se_bow) — no rocky seal lips at the glass edge
     chim = _cube(
         "olli_chim_stone",
         (X0 + 0.7, -(Z0 + 1.1), (GROUND + RIDGE_H) / 2),
@@ -405,9 +405,10 @@ def _stone_shell(stone_m):
         stone_m,
     )
 
-    _bend_mesh(shell, amount=0.028, seed=11)
-    _bevel(shell, width=0.014, segments=2, angle=35)
-    stone = _join([shell, east_end, south_end, chim], "bay_ollivanders__stone", stone_m)
+    # Light bend only — strong bend opened NE/NW corner gaps
+    _bend_mesh(shell, amount=0.012, seed=11)
+    _bevel(shell, width=0.01, segments=2, angle=35)
+    stone = _join([shell, chim], "bay_ollivanders__stone", stone_m)
     _reuv_stone(stone)
     return stone
 
@@ -644,13 +645,19 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
         _add_oriented_box_bm(sbm, fx, -fz, SILL_H * 0.5, 0.05, 0.07, SILL_H - 0.1, yaw=-ang)
     # Dark backer inside the bow so gaps never flash white/sage
     _arc_panels(sbm, R_BOW - 0.22, GROUND + 0.05, bow_top - 0.05, BOW_ANG0, BOW_ANG1, 20, 0.22)
-    # Thin timber lips at the E/S meets — seal any remaining stone↔glass gap
-    for ang in (BOW_ANG0, BOW_ANG1):
-        fx, fz = _corner_point(R_BOW + 0.01, ang)
-        if ang < 0.5:
-            _add_box_bm(sbm, X1 + BOW_OUT * 0.5, -fz, (GROUND + bow_top) / 2, BOW_OUT + 0.2, 0.12, bow_top - GROUND)
-        else:
-            _add_box_bm(sbm, fx, -(Z1 + BOW_OUT * 0.5), (GROUND + bow_top) / 2, 0.12, BOW_OUT + 0.2, bow_top - GROUND)
+    # Wooden jambs at E/S meets — replace rocky wall edge with timber posts
+    jamb_h = bow_top - GROUND + 0.08
+    jamb_yc = (GROUND + bow_top) / 2
+    # East meet: flush to glass plane, covers the stone end (no rocky lip)
+    _add_box_bm(
+        sbm, X1 + BOW_OUT * 0.55, -(BOW_CZ - 0.08), jamb_yc,
+        BOW_OUT + 0.45, 0.58, jamb_h,
+    )
+    # South meet
+    _add_box_bm(
+        sbm, BOW_CX - 0.08, -(Z1 + BOW_OUT * 0.55), jamb_yc,
+        0.58, BOW_OUT + 0.45, jamb_h,
+    )
     skirt = _obj_from_bm("olli_bow_skirt", sbm, timber_m)
 
     # Mid fascia curve (lettering band) — continues onto flat walls at the meet
@@ -677,34 +684,52 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
     return timber, glass, slate, boxes
 
 
-def _jetty_fascia(timber_m):
-    """Top-of-mid-floor timber band: wraps E/S/N/W + bow crown."""
-    y_c = (JETTY_Y0 + JETTY_Y1) / 2
-    h = JETTY_Y1 - JETTY_Y0 + 0.06
+def _fascia_ring(timber_m, y0, y1, name_prefix, depth=0.5):
+    """Continuous floor-separator ring: E/S/N/W bands + outer corner caps through posts."""
+    y_c = (y0 + y1) / 2
+    h = y1 - y0 + 0.1
+    # Bands overshoot past every corner post so they visibly meet the verticals
+    over = 0.85
     east = _cube(
-        "olli_jetty_east",
-        (X1 + 0.38, -((Z0 + BOW_CZ) / 2), y_c),
-        (0.52, BOW_CZ - Z0 + 0.35, h),
+        f"{name_prefix}_east",
+        (X1 + depth * 0.65, -((Z0 + BOW_CZ) / 2), y_c),
+        (depth, BOW_CZ - Z0 + over, h),
         timber_m,
     )
     west = _cube(
-        "olli_jetty_west",
-        (X0 - 0.38, -((Z0 + Z1) / 2), y_c),
-        (0.52, Z1 - Z0 + 0.2, h),
+        f"{name_prefix}_west",
+        (X0 - depth * 0.65, -((Z0 + Z1) / 2), y_c),
+        (depth, Z1 - Z0 + over, h),
         timber_m,
     )
     south = _cube(
-        "olli_jetty_south",
-        ((X0 + BOW_CX) / 2, -(Z1 + 0.38), y_c),
-        (BOW_CX - X0 + 0.35, 0.52, h),
+        f"{name_prefix}_south",
+        ((X0 + BOW_CX) / 2, -(Z1 + depth * 0.65), y_c),
+        (BOW_CX - X0 + over, depth, h),
         timber_m,
     )
     north = _cube(
-        "olli_jetty_north",
-        ((X0 + X1) / 2, -(Z0 - 0.38), y_c),
-        (X1 - X0 + 0.2, 0.52, h),
+        f"{name_prefix}_north",
+        ((X0 + X1) / 2, -(Z0 - depth * 0.65), y_c),
+        (X1 - X0 + over, depth, h),
         timber_m,
     )
+    # Outer corner caps — fill the SW/NW/NE outer corner so the ring doesn't notch
+    caps = []
+    for cx, cz, tag in (
+        (X1 + 0.2, Z0 - 0.2, "ne"),
+        (X0 - 0.2, Z0 - 0.2, "nw"),
+        (X0 - 0.2, Z1 + 0.2, "sw"),
+    ):
+        caps.append(
+            _cube(f"{name_prefix}_cap_{tag}", (cx, -cz, y_c), (0.5, 0.5, h), timber_m)
+        )
+    return [east, west, south, north, *caps]
+
+
+def _jetty_fascia(timber_m):
+    """Top-of-mid-floor timber band: continuous ring around the whole building."""
+    parts = _fascia_ring(timber_m, JETTY_Y0, JETTY_Y1, "olli_jetty", depth=0.5)
     fbm = bmesh.new()
     _arc_panels(fbm, R_BOW + 0.08, JETTY_Y0 - 0.03, JETTY_Y1 + 0.03, BOW_ANG0, BOW_ANG1, 28, 0.5)
     bow = _obj_from_bm("olli_jetty_bow", fbm, timber_m)
@@ -719,7 +744,7 @@ def _jetty_fascia(timber_m):
         if x > X0 + 1.2:  # keep clear of NW corner post
             _add_box_bm(cbm, x, -(Z0 - 0.22), Y2 - 0.3, 0.13, 0.38, 0.3)
     corbels = _obj_from_bm("olli_jetty_corbels", cbm, timber_m)
-    timber = _join([east, west, south, north, bow, corbels], "olli_jetty_fascia", timber_m)
+    timber = _join([*parts, bow, corbels], "olli_jetty_fascia", timber_m)
     _bevel(timber, width=0.015, segments=2)
     return timber
 
@@ -756,17 +781,22 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
 
 
 def _corner_posts(timber_m):
-    """One vertical timber at NE, NW, SW (not SE — bow is that corner)."""
+    """L-posts at NE/NW/SW — each post IS the corner where the two facades meet."""
     tbm = bmesh.new()
-    h = Y2 - GROUND - 0.05
+    h = Y2 - GROUND - 0.02
     yc = GROUND + h / 2
-    tw = 0.18
-    # NE: single post on the outer corner (east+north face)
-    _add_box_bm(tbm, X1 + 0.22, -(Z0 - 0.22), yc, tw, tw, h)
-    # NW: single post (west+north) — one piece only, no double stack
-    _add_box_bm(tbm, X0 - 0.22, -(Z0 - 0.22), yc, tw, tw, h)
-    # SW: single post (west+south) — not the SE bow corner
-    _add_box_bm(tbm, X0 - 0.22, -(Z1 + 0.22), yc, tw, tw, h)
+    # Two overlapping boxes per corner form an L wrapping both wall faces
+    arm = 0.55
+    thick = 0.22
+
+    def _l_post(ox, oz, sx, sz):
+        # sx/sz: sign of outward on X and Z
+        _add_box_bm(tbm, ox + sx * arm * 0.35, -oz, yc, arm, thick, h)
+        _add_box_bm(tbm, ox, -(oz + sz * arm * 0.35), yc, thick, arm, h)
+
+    _l_post(X1 + 0.02, Z0 - 0.02, +1, -1)  # NE
+    _l_post(X0 - 0.02, Z0 - 0.02, -1, -1)  # NW
+    _l_post(X0 - 0.02, Z1 + 0.02, -1, +1)  # SW
     timber = _obj_from_bm("olli_corner_posts", tbm, timber_m)
     _bevel(timber, width=0.012, segments=2)
     return timber
@@ -1051,10 +1081,13 @@ def _safe_gold_text(body, loc, size, gold_m, rot=(math.pi / 2, 0.0, math.pi / 2)
     curve = bpy.data.curves.new(name=f"olli_txt_{body[:8]}", type="FONT")
     curve.body = body
     curve.size = size
-    curve.extrude = 0.012
-    curve.bevel_depth = 0.0015
+    curve.extrude = 0.02
+    curve.bevel_depth = 0.0
     curve.align_x = "CENTER"
     curve.align_y = "CENTER"
+    # Front-filled glyphs only — no text-box / plaque plate behind the lettering
+    if hasattr(curve, "fill_mode"):
+        curve.fill_mode = "FRONT"
     if os.path.isfile(font_path):
         curve.font = bpy.data.fonts.load(font_path)
     ob = bpy.data.objects.new(f"olli_gold_{body[:8]}", curve)
@@ -1065,75 +1098,46 @@ def _safe_gold_text(body, loc, size, gold_m, rot=(math.pi / 2, 0.0, math.pi / 2)
     ob.select_set(True)
     bpy.ops.object.convert(target="MESH")
     mesh_ob = bpy.context.active_object
+    # Strip any large planar plate the font converter may have left behind
+    bm = bmesh.new()
+    bm.from_mesh(mesh_ob.data)
+    doomed = [f for f in bm.faces if f.calc_area() > 0.08]
+    if doomed:
+        bmesh.ops.delete(bm, geom=doomed, context="FACES")
+        bm.to_mesh(mesh_ob.data)
+    bm.free()
+    mesh_ob.data.update()
     bb = [mesh_ob.matrix_world @ Vector(c) for c in mesh_ob.bound_box]
     xs, ys, zs = [v.x for v in bb], [v.y for v in bb], [v.z for v in bb]
     ok = (
         max(xs) - min(xs) < 1.2
-        and max(ys) - min(ys) < 4.5
+        and max(ys) - min(ys) < 4.0
         and max(zs) - min(zs) < 0.9
         and abs((min(zs) + max(zs)) / 2 - loc[2]) < 1.2
     )
     if not ok:
         bpy.data.objects.remove(mesh_ob, do_unlink=True)
         return None
+    mesh_ob.data.materials.clear()
     mesh_ob.data.materials.append(gold_m)
     _paint_white(mesh_ob)
     return mesh_ob
 
 
 def _street_fascia(timber_m, gold_m):
-    """Continuous mid fascia: north→east→bow→south (lettering band is part of it)."""
+    """Continuous mid fascia ring around the whole building (floor separator)."""
     y_c = (FASCIA_Y0 + FASCIA_Y1) / 2
-    h = FASCIA_Y1 - FASCIA_Y0 + 0.12
-    # East street band ends at bow east meet
-    z_south = BOW_CZ + 0.2
-    z_north = Z0 + 0.1
-    span = z_south - z_north
-    mid_z = (z_north + z_south) / 2
-    east = _cube(
-        "olli_street_fascia",
-        (X1 + 0.4, -mid_z, y_c),
-        (0.62, span, h),
-        timber_m,
-    )
-    plaque = _cube(
-        "olli_fascia_plaque",
-        (X1 + 0.66, -(DOOR_Z * 0.25 + BOW_CZ * 0.75), y_c),
-        (0.1, abs(BOW_CZ - DOOR_Z) * 0.85 + 0.8, 0.58),
-        timber_m,
-    )
-    # South + north fascia bands (symmetric)
-    x_west = X0 + 0.2
-    x_east = BOW_CX + 0.2
-    south = _cube(
-        "olli_south_fascia",
-        ((x_west + x_east) / 2, -(Z1 + 0.35), y_c),
-        (x_east - x_west, 0.55, h),
-        timber_m,
-    )
-    north_f = _cube(
-        "olli_north_fascia",
-        ((X0 + X1) / 2, -(Z0 - 0.35), y_c),
-        (X1 - X0 - 0.3, 0.55, h),
-        timber_m,
-    )
-    # West mid fascia (blank — no windows/lettering, mirrors east band)
-    west_f = _cube(
-        "olli_west_fascia",
-        (X0 - 0.4, -((Z0 + Z1) / 2), y_c),
-        (0.55, Z1 - Z0 - 0.3, h),
-        timber_m,
-    )
-    timber = _join([east, plaque, south, north_f, west_f], "olli_fascia_timber", timber_m)
+    parts = _fascia_ring(timber_m, FASCIA_Y0, FASCIA_Y1, "olli_fascia", depth=0.55)
+    # No plaque / black rectangle — gold glyphs sit on the timber fascia itself
+    timber = _join(parts, "olli_fascia_timber", timber_m)
     _bevel(timber, width=0.018, segments=2)
-    # Original-IP only — never OLLIVANDERS / SINCE 382 B.C.
     gold_objs = []
-    # Lettering shifted south toward the SE bow, larger
-    letter_z = DOOR_Z * 0.25 + BOW_CZ * 0.75
+    # Lettering over the north bay / door — fully clear of the SE round corner
+    letter_z = LEFT_Z
     t1 = _safe_gold_text(
         "MAKERS OF FINE WANDS",
-        (X1 + 0.74, -letter_z, y_c),
-        0.24,
+        (X1 + 0.78, -letter_z, y_c),
+        0.17,
         gold_m,
     )
     if t1:
@@ -1142,8 +1146,8 @@ def _street_fascia(timber_m, gold_m):
         gold_objs.append(
             _cube(
                 "olli_gold_bar",
-                (X1 + 0.68, -mid_z, y_c),
-                (0.04, span * 0.45, 0.1),
+                (X1 + 0.68, -letter_z, y_c),
+                (0.04, 1.2, 0.08),
                 gold_m,
             )
         )
@@ -1316,7 +1320,8 @@ def build_ollivanders():
     leaf_m = _mat("bay_ollivanders_leaf", (0.2, 0.4, 0.16), 0.88)
     moss_m = _mat("bay_ollivanders_moss", (0.28, 0.42, 0.22), 0.95)
     bloom_m = _mat("bay_ollivanders_bloom", (0.5, 0.32, 0.65), 0.7)
-    gold_m = _mat("bay_ollivanders_gold", (0.9, 0.72, 0.28), 0.3, 0.92)
+    # Bright soft gold (low metal + emit) so glyphs never read as a black plaque
+    gold_m = _mat("bay_ollivanders_gold", (1.0, 0.84, 0.38), 0.4, 0.08, emit=1.1)
     sage_m = _mat("bay_ollivanders_sage", (0.55, 0.48, 0.36), 0.9)
     plaster_m = _mat("bay_ollivanders_plaster", (0.9, 0.86, 0.76), 0.9)
     paint_m = _mat("bay_ollivanders_paint", (0.14, 0.09, 0.06), 0.65)
