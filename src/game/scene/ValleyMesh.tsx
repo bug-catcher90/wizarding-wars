@@ -445,8 +445,9 @@ export function ValleyMesh() {
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
-          // Light grey rock — cobble albedo is dark; keep tint bright so it matches pavement.
-          'bay_ollivanders__stone': '#c8cbc9',
+          // Cool grey rock — cobble albedo runs warm; push cool/bright to match pavement.
+          'bay_ollivanders__stone': '#d2d6d8',
+          'bay_ollivanders__sage': '#e0ecdc',
           'bay_wand_counter__paint': '#1a2038',
           'bay_wand_shelf__label': '#c4a574',
           'bay_wand_shelf__burgundy': '#c44a3a',

@@ -3764,8 +3764,8 @@ function finishViews() {
     'ollivanders-inside': view(-1.4, 13.35, -Math.PI / 2, -0.05),
     // Keeper strip looking east across counter to customer bay (concept 08).
     'ollivanders-counter': view(-4.35, 14.0, Math.PI / 2 - 0.15, -0.04),
-    // Loft living floor — from mezzanine edge looking west into bedroom/desk.
-    'ollivanders-loft': view(-3.85, 13.7, -Math.PI / 2, -0.08, terraced(-3.85, 13.7) + 3.125),
+    // Loft living floor — SW corner looking toward desk / mezzanine / east well.
+    'ollivanders-loft': view(-5.9, 15.15, 0.55, -0.1, terraced(-5.9, 15.15) + 3.125),
     // High Street, facing west into Pippin's east green shopfront.
     pippin: view(3.2, 5.5, -Math.PI / 2, -0.06),
     greenhouse: view(-40, -56, 0.2, -0.08),
