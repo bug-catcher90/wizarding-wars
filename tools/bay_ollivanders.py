@@ -32,12 +32,11 @@ DOOR_H = 2.35
 LOFT = GROUND + STOREY
 WALL_TOP = GROUND + 2 * STOREY
 LEFT_Z = DOOR_Z - 1.15
-# SE corner bow — sealed facade wall (not a hollow cage you can walk into).
-# Center sits on the AABB corner; modest protrusion; solid stone plinth under glass.
+# SE corner — SOLID filled quarter (no hollow behind frames). Windows sit on the outer face only.
 CORNER_X, CORNER_Z = X1, Z1
-R_LO, R_HI = 1.45, 0.95
-BOW_ANG0, BOW_ANG1 = -0.15, math.pi / 2 + 0.2
-SILL_H = 0.48  # solid plinth / bulkhead height — seals the foot of the bay
+R_LO, R_HI = 1.35, 0.9
+BOW_ANG0, BOW_ANG1 = 0.0, math.pi / 2  # exact quarter — jambs land on east & south wall faces
+SILL_H = 0.55
 FASCIA_Y0 = LOFT - 0.28
 FASCIA_Y1 = LOFT + 0.42
 
@@ -256,13 +255,13 @@ def _tier_bay(name, radius, y0, y1, segs, timber_m, glass_m, iron_m, rows, ang0,
     # Continuous outer timber skin — seals the bay as a wall, not open posts
     _arc_wall_panels(tbm, radius - 0.02, y0, y1, ang0, ang1, segs * 2, thickness=0.05)
 
-    # Vertical stiles on the outer face
+    # Vertical stiles — deep radially so they dig INTO the solid stone (no float gap)
     for i, (fx, fz, ang) in enumerate(posts):
         outer = i == 0 or i == segs - 1
-        thick = 0.12 if outer else 0.06
-        depth = 0.11 if outer else 0.07
+        tangential = 0.14 if outer else 0.07
+        radial = 0.22 if outer else 0.16  # sx after yaw=-ang is radial
         _add_oriented_box_bm(
-            tbm, fx, -fz, (y0 + y1) / 2, thick, depth, (y1 - y0) - 0.02, yaw=-ang
+            tbm, fx, -fz, (y0 + y1) / 2, radial, tangential, (y1 - y0) - 0.02, yaw=-ang
         )
 
     # Horizontal rails
@@ -289,7 +288,7 @@ def _tier_bay(name, radius, y0, y1, segs, timber_m, glass_m, iron_m, rows, ang0,
     _bevel(timber, width=0.022, segments=5, angle=24)
     _paint_white(timber)
 
-    # Glass fills each opening almost edge-to-edge — sealed facade
+    # Glass + opaque stone-depth panes: no see-through black void behind frames
     gbm = bmesh.new()
     ibm = bmesh.new()
     for i in range(len(posts) - 1):
@@ -300,19 +299,28 @@ def _tier_bay(name, radius, y0, y1, segs, timber_m, glass_m, iron_m, rows, ang0,
         ox = mx - CORNER_X
         oz = mz - CORNER_Z
         ol = math.hypot(ox, oz) + 1e-4
-        # Sit in the timber skin plane
-        mx += 0.01 * ox / ol
-        mz += 0.01 * oz / ol
-        pw = math.hypot(bx - ax, bz - az) * 0.88
+        # Glass flush in the timber plane; keep depth short so it sits ON the solid mass
+        mx += 0.005 * ox / ol
+        mz += 0.005 * oz / ol
+        pw = math.hypot(bx - ax, bz - az) * 0.9
+        yaw = math.atan2(-(bz - az), bx - ax)
         for r in range(rows):
             t0, t1 = r / rows, (r + 1) / rows
             py0 = y0 + 0.12 + (y1 - y0 - 0.24) * t0
             py1 = y0 + 0.12 + (y1 - y0 - 0.24) * t1
-            ph = (py1 - py0) * 0.9
-            _add_box_bm(gbm, mx, -mz, (py0 + py1) / 2, 0.04, pw, ph)
-            peg_x = mx + 0.04 * ox / ol
+            ph = (py1 - py0) * 0.92
+            _add_oriented_box_bm(gbm, mx, -mz, (py0 + py1) / 2, pw, 0.05, ph, yaw=yaw)
+            peg_x = mx + 0.03 * ox / ol
             _add_cyl_bm(
-                ibm, peg_x, -mz, (py0 + py1) / 2, 0.012, 0.03, segs=8, pitch=math.pi / 2, yaw=math.atan2(-oz, ox)
+                ibm,
+                peg_x,
+                -mz,
+                (py0 + py1) / 2,
+                0.012,
+                0.03,
+                segs=8,
+                pitch=math.pi / 2,
+                yaw=math.atan2(-oz, ox),
             )
     glass = _obj_from_bm(f"{name}_glass", gbm, glass_m)
     iron = _obj_from_bm(f"{name}_iron", ibm, iron_m)
@@ -322,163 +330,176 @@ def _tier_bay(name, radius, y0, y1, segs, timber_m, glass_m, iron_m, rows, ang0,
     return timber, glass, iron
 
 
-def _bow_stone_plinth(stone_m, radius, ang0, ang1):
-    """Solid curved stone base under the bow — seals the foot so nobody walks into the frames."""
-    bm = bmesh.new()
-    segs = 18
+def _fill_sector(bm, r_out, y0, y1, ang0, ang1, segs=36, r_in=0.0):
+    """Solid pie volume from overlapping wedges only — no hollow shell / open top."""
+    # Dense overlapping radial wedges (chord > sector) = zero gaps, solid from any angle
     for i in range(segs):
         a0 = ang0 + (ang1 - ang0) * (i / segs)
         a1 = ang0 + (ang1 - ang0) * ((i + 1) / segs)
         amid = (a0 + a1) * 0.5
-        for r_mid, r_span in ((radius * 0.35, radius * 0.55), (radius * 0.78, radius * 0.45)):
+        for ring in range(6):
+            t0 = ring / 6
+            t1 = (ring + 1) / 6
+            r0 = r_in + (r_out - r_in) * t0
+            r1 = r_in + (r_out - r_in) * t1
+            r_mid = (r0 + r1) * 0.5
             fx, fz = _corner_point(r_mid, amid)
-            p0 = _corner_point(r_mid + r_span * 0.5, a0)
-            p1 = _corner_point(r_mid + r_span * 0.5, a1)
-            chord = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + 0.08
-            _add_oriented_box_bm(bm, fx, -fz, SILL_H / 2, r_span + 0.08, chord * 0.65, SILL_H, yaw=-amid)
-    _arc_wall_panels(bm, radius + 0.05, 0.0, SILL_H + 0.04, ang0, ang1, segs, thickness=0.24)
-    ob = _obj_from_bm("olli_bow_plinth", bm, stone_m)
-    _bevel(ob, width=0.025, segments=3, angle=28)
-    return ob
+            p0 = _corner_point(r1, a0)
+            p1 = _corner_point(r1, a1)
+            chord = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + 0.18
+            _add_oriented_box_bm(
+                bm,
+                fx,
+                -fz,
+                (y0 + y1) / 2,
+                (r1 - r0) + 0.12,
+                chord * 1.25,
+                (y1 - y0) + 0.08,
+                yaw=-amid,
+            )
+
+
+def _flush_facade_grid(radius, y0, y1, ang0, ang1, cols, rows, timber_m, glass_m, name):
+    """Window grid as flush surface decals on solid stone — zero gap behind frames."""
+    tbm = bmesh.new()
+    gbm = bmesh.new()
+    # Thin mullions / rails sitting ON the cylinder (radial thickness tiny, no cage)
+    _arc_wall_panels(tbm, radius + 0.02, y0, y0 + 0.08, ang0, ang1, cols * 3, thickness=0.06)
+    _arc_wall_panels(tbm, radius + 0.02, y1 - 0.08, y1, ang0, ang1, cols * 3, thickness=0.06)
+    for i in range(cols + 1):
+        ang = ang0 + (ang1 - ang0) * (i / cols)
+        fx, fz = _corner_point(radius + 0.02, ang)
+        _add_oriented_box_bm(tbm, fx, -fz, (y0 + y1) / 2, 0.05, 0.07, (y1 - y0) - 0.02, yaw=-ang)
+    for r in range(1, rows):
+        yy = y0 + (y1 - y0) * (r / rows)
+        _arc_wall_panels(tbm, radius + 0.02, yy - 0.03, yy + 0.03, ang0, ang1, cols * 3, thickness=0.05)
+    # Opaque glass plates flush on the stone face (stone is immediately behind)
+    for c in range(cols):
+        a0 = ang0 + (ang1 - ang0) * ((c + 0.08) / cols)
+        a1 = ang0 + (ang1 - ang0) * ((c + 0.92) / cols)
+        amid = (a0 + a1) * 0.5
+        fx, fz = _corner_point(radius + 0.025, amid)
+        p0 = _corner_point(radius, a0)
+        p1 = _corner_point(radius, a1)
+        chord = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        yaw = math.atan2(-(p1[1] - p0[1]), p1[0] - p0[0])
+        for r in range(rows):
+            py0 = y0 + 0.1 + (y1 - y0 - 0.2) * (r / rows)
+            py1 = y0 + 0.1 + (y1 - y0 - 0.2) * ((r + 1) / rows)
+            _add_oriented_box_bm(
+                gbm, fx, -fz, (py0 + py1) / 2, chord * 0.82, 0.035, (py1 - py0) * 0.78, yaw=yaw
+            )
+    timber = _obj_from_bm(f"{name}_timber", tbm, timber_m)
+    glass = _obj_from_bm(f"{name}_glass", gbm, glass_m)
+    _bevel(timber, width=0.01, segments=2, angle=30)
+    return timber, glass
 
 
 def _corner_two_tier_bow(timber_m, glass_m, iron_m, wood_m, slate_m, stone_m):
-    """SE corner sealed facade: stone plinth + two-tier glazed wall (not a walk-in cage)."""
+    """SE corner = solid capped stone cylinder + flush window decals (no cage, no empty spots)."""
     ang0, ang1 = BOW_ANG0, BOW_ANG1
     r_lo, r_hi = R_LO, R_HI
-    # Windows sit on the solid plinth — no open gap at foot level
-    y_lo0, y_lo1 = SILL_H - 0.02, FASCIA_Y0 - 0.04
-    y_hi0, y_hi1 = FASCIA_Y1 + 0.06, WALL_TOP - 0.45
+    y_lo0, y_lo1 = SILL_H, FASCIA_Y0 - 0.02
+    y_hi0, y_hi1 = FASCIA_Y1 + 0.04, WALL_TOP - 0.4
 
-    plinth = _bow_stone_plinth(stone_m, r_lo, ang0, ang1)
-    lo_t, lo_g, lo_i = _tier_bay(
-        "olli_bow_lo", r_lo, y_lo0, y_lo1, 9, timber_m, glass_m, iron_m, rows=4, ang0=ang0, ang1=ang1
+    eaves_z = WALL_TOP + 0.55
+    height = eaves_z - GROUND + 0.1
+    mid_h = (GROUND + eaves_z) * 0.5
+    r_cyl = r_lo + 0.05
+
+    sbm = bmesh.new()
+    cyl = bmesh.ops.create_cone(
+        sbm, cap_ends=True, segments=48, radius1=r_cyl, radius2=r_cyl, depth=height
     )
-    hi_t, hi_g, hi_i = _tier_bay(
-        "olli_bow_hi", r_hi, y_hi0, y_hi1, 7, timber_m, glass_m, iron_m, rows=3, ang0=ang0 + 0.06, ang1=ang1 - 0.06
+    for v in cyl["verts"]:
+        v.co += Vector((CORNER_X, -CORNER_Z, mid_h))
+    # Fuse into rectangular shell — east + south returns + SE plug + top lid
+    _add_box_bm(sbm, X1 + r_lo * 0.55, -(Z1 + r_lo * 0.55), mid_h, r_lo * 1.3, r_lo * 1.3, height)
+    _add_box_bm(sbm, X1 + 0.75, -(Z1 - r_lo * 0.55), mid_h, r_lo + 0.6, r_lo + 0.7, height)
+    _add_box_bm(sbm, X1 - r_lo * 0.55, -(Z1 + 0.75), mid_h, r_lo + 0.7, r_lo + 0.6, height)
+    _add_box_bm(sbm, X1 + r_lo * 0.55, -(Z1 + r_lo * 0.55), eaves_z, r_lo * 1.6, r_lo * 1.6, 0.6)
+    # Upper tier solid smaller cylinder
+    cyl2 = bmesh.ops.create_cone(
+        sbm,
+        cap_ends=True,
+        segments=36,
+        radius1=r_hi + 0.06,
+        radius2=r_hi + 0.06,
+        depth=max(0.5, eaves_z - y_hi0 + 0.15),
+    )
+    for v in cyl2["verts"]:
+        v.co += Vector((CORNER_X, -CORNER_Z, (y_hi0 + eaves_z) * 0.5))
+    bmesh.ops.recalc_face_normals(sbm, faces=list(sbm.faces))
+    corner_mass = _obj_from_bm("olli_bow_mass", sbm, stone_m)
+
+    lo_t, lo_g = _flush_facade_grid(r_cyl, y_lo0, y_lo1, ang0, ang1, 5, 4, timber_m, glass_m, "olli_bow_lo")
+    hi_t, hi_g = _flush_facade_grid(
+        r_hi + 0.06, y_hi0, y_hi1, ang0 + 0.08, ang1 - 0.08, 4, 3, timber_m, glass_m, "olli_bow_hi"
     )
 
-    # Jamb returns — seal the ends of the bow into the east/south stone walls (no walk-behind gap)
-    jbm = bmesh.new()
-    for ang, along_east in ((ang0, True), (ang1, False)):
-        for r in (0.35, 0.7, 1.05, r_lo * 0.95):
-            fx, fz = _corner_point(r, ang)
-            if along_east:
-                # Return into the east street wall (north jamb)
-                _add_box_bm(jbm, fx - 0.08, -fz, (GROUND + WALL_TOP) * 0.5, 0.35, 0.28, WALL_TOP - 0.1)
-            else:
-                # Return into the south party wall (west jamb)
-                _add_box_bm(jbm, fx, -fz + 0.08, (GROUND + WALL_TOP) * 0.5, 0.28, 0.35, WALL_TOP - 0.1)
-    # Fill the wedge behind the glass (inside the arc) with a thin timber liner — closes the cage
-    _arc_wall_panels(jbm, r_lo - 0.18, SILL_H, WALL_TOP - 0.35, ang0, ang1, 20, thickness=0.1)
-    _arc_wall_panels(jbm, r_hi - 0.12, FASCIA_Y1, WALL_TOP - 0.35, ang0 + 0.06, ang1 - 0.06, 16, thickness=0.09)
-    jambs = _obj_from_bm("olli_bow_jambs", jbm, timber_m)
-    _bevel(jambs, width=0.015, segments=3)
-
-    # Curved mid fascia on the corner (timber band between tiers)
     fbm = bmesh.new()
-    segs = 12
-    for i in range(segs):
-        t0 = i / segs
-        t1 = (i + 1) / segs
-        a0 = ang0 + (ang1 - ang0) * t0
-        a1 = ang0 + (ang1 - ang0) * t1
-        r = (r_lo + r_hi) * 0.5 + 0.08
-        ax, az = _corner_point(r, a0)
-        bx, bz = _corner_point(r, a1)
-        mx, mz = (ax + bx) * 0.5, (az + bz) * 0.5
-        pw = math.hypot(bx - ax, bz - az) + 0.06
-        _add_box_bm(fbm, mx, -mz, (FASCIA_Y0 + FASCIA_Y1) / 2, 0.22, pw, FASCIA_Y1 - FASCIA_Y0)
+    _arc_wall_panels(fbm, r_cyl + 0.03, FASCIA_Y0, FASCIA_Y1, ang0, ang1, 14, thickness=0.28)
     corner_fascia = _obj_from_bm("olli_corner_fascia", fbm, timber_m)
-    _bevel(corner_fascia, width=0.015, segments=2)
+    _bevel(corner_fascia, width=0.012, segments=2)
 
-    # Tight shingled caps sitting on each bay head (no floating gap to the main roof)
     hoods = []
-    rng = random.Random(19)
-    for tag, r, y_head in (("lo", r_lo, y_lo1), ("hi", r_hi, y_hi1)):
+    for tag, r, y_head in (("lo", r_cyl, y_lo1), ("hi", r_hi + 0.06, y_hi1)):
         hbm = bmesh.new()
-        # Solid low cap ring
-        for i in range(14):
-            t0, t1 = i / 14, (i + 1) / 14
-            a0 = ang0 + (ang1 - ang0) * t0
-            a1 = ang0 + (ang1 - ang0) * t1
-            ax, az = _corner_point(r * 1.02, a0)
-            bx, bz = _corner_point(r * 1.02, a1)
-            mx, mz = (ax + bx) * 0.5, (az + bz) * 0.5
-            pw = math.hypot(bx - ax, bz - az) + 0.04
-            _add_box_bm(hbm, mx, -mz, y_head + 0.08, 0.2, pw, 0.1)
-        # Overlapping shingles flush on the cap
-        for i in range(16):
-            ang = ang0 + (ang1 - ang0) * ((i + 0.5) / 16)
-            for row in range(3):
-                rr = r * (1.0 - row * 0.18) + rng.uniform(-0.02, 0.02)
-                zz = y_head + 0.1 + row * 0.07 + rng.uniform(-0.008, 0.01)
-                fx, fz = _corner_point(rr, ang)
-                _add_box_bm(hbm, fx, -fz, zz, 0.24 + rng.random() * 0.06, 0.14 + rng.random() * 0.04, 0.024)
+        _arc_wall_panels(hbm, r + 0.03, y_head, y_head + 0.12, ang0, ang1, 12, thickness=0.2)
         hood = _obj_from_bm(f"olli_bow_hood_{tag}", hbm, slate_m)
-        _bevel(hood, width=0.012, segments=3, angle=30)
         hoods.append(hood)
 
-    timber = _join([lo_t, hi_t, corner_fascia, jambs], "olli_bow_timber", timber_m)
-    _bevel(timber, width=0.01, segments=3, angle=30)
+    # Dummy iron (keep material slot stable)
+    ibm = bmesh.new()
+    _add_box_bm(ibm, X1 + 0.2, -(Z1 + 0.2), GROUND + 0.2, 0.05, 0.05, 0.05)
+    iron = _obj_from_bm("olli_bow_iron", ibm, iron_m)
+
+    timber = _join([lo_t, hi_t, corner_fascia], "olli_bow_timber", timber_m)
     glass = _join([lo_g, hi_g], "olli_bow_glass", glass_m)
-    iron = _join([lo_i, hi_i], "olli_bow_iron", iron_m)
     slate = _join(hoods, "olli_bow_slate", slate_m)
-    return timber, glass, iron, slate, plinth
+    return timber, glass, iron, slate, corner_mass
 
 
 def _left_bay(timber_m, glass_m, iron_m, wood_m, slate_m):
-    """Sealed street bay on the flat east face + dormer — not a walk-in porch."""
-    depth, half = 0.72, 0.58
-    y0, y1 = SILL_H - 0.02, GROUND + 2.35
+    """Closed oriel box flush into the east wall — solid back, no float gap."""
+    depth, half = 0.7, 0.55
+    y0, y1 = SILL_H, GROUND + 2.35
     rows = 4
-    angs = [-0.65, -0.32, 0.0, 0.32, 0.65]
-    posts = []
-    for i, ang in enumerate(angs):
-        fx = X1 + depth * (0.35 + 0.65 * math.cos(ang))
-        fz = LEFT_Z + half * math.sin(ang)
-        posts.append((fx, fz, ang))
+    # Solid closed box: back face deep INTO the stone wall — sides sealed, no empty spot
     tbm = bmesh.new()
-    # Solid timber back/skin so the bay is a closed box from the street
-    _add_box_bm(tbm, X1 + depth * 0.35, -LEFT_Z, (y0 + y1) / 2, depth * 0.55, half * 1.85, y1 - y0)
-    # Solid sill bulkhead from ground (seals foot)
-    _add_box_bm(tbm, X1 + depth * 0.4, -LEFT_Z, SILL_H / 2, depth * 0.75, half * 2.05, SILL_H)
-    for i, (fx, fz, ang) in enumerate(posts):
-        outer = i == 0 or i == len(posts) - 1
-        thick = 0.1 if outer else 0.05
-        _add_oriented_box_bm(
-            tbm, fx, -fz, (y0 + y1) / 2, thick, 0.08 if outer else 0.055, y1 - y0 - 0.04, yaw=-ang * 0.3
+    _add_box_bm(tbm, X1 + depth * 0.15, -LEFT_Z, (GROUND + y1) * 0.5, depth + 0.35, half * 2.15, y1 - GROUND + 0.1)
+    # Side returns flush to wall face
+    for sign in (-1, 1):
+        _add_box_bm(
+            tbm,
+            X1 + depth * 0.2,
+            -(LEFT_Z + sign * half),
+            (GROUND + y1) * 0.5,
+            depth * 0.9,
+            0.18,
+            y1 - GROUND,
         )
-    rail_zs = [y0 + 0.06] + [y0 + 0.12 + (y1 - y0 - 0.24) * (r / rows) for r in range(1, rows)] + [y1 - 0.06]
-    for ri, y in enumerate(rail_zs):
-        ht = 0.09 if ri in (0, len(rail_zs) - 1) else 0.048
-        for i in range(len(posts) - 1):
-            ax, az, _ = posts[i]
-            bx, bz, _ = posts[i + 1]
-            mx, mz = (ax + bx) * 0.5, (az + bz) * 0.5
-            length = math.hypot(bx - ax, bz - az) + 0.05
-            yaw = math.atan2(-(bz - az), bx - ax)
-            _add_oriented_box_bm(tbm, mx, -mz, y, length, 0.07, ht, yaw=yaw)
-    _add_box_bm(tbm, X1 + depth * 0.45, -LEFT_Z, y1 + 0.05, depth * 0.85, half * 2.05, 0.12)
+    front_x = X1 + depth * 0.68
+    for i in range(5):
+        fz = LEFT_Z - half + i * (half * 2 / 4)
+        _add_box_bm(tbm, front_x, -fz, (y0 + y1) / 2, 0.08, 0.07, y1 - y0)
+    for r in range(rows + 1):
+        yy = y0 + (y1 - y0) * (r / rows)
+        _add_box_bm(tbm, front_x, -LEFT_Z, yy, 0.08, half * 2.05, 0.07)
+    _add_box_bm(tbm, front_x, -LEFT_Z, y1 + 0.05, 0.1, half * 2.1, 0.12)
     timber = _obj_from_bm("olli_left_timber", tbm, timber_m)
-    _bevel(timber, width=0.022, segments=5, angle=24)
+    _bevel(timber, width=0.02, segments=4, angle=24)
 
     gbm = bmesh.new()
     ibm = bmesh.new()
-    for i in range(len(posts) - 1):
-        ax, az, _ = posts[i]
-        bx, bz, _ = posts[i + 1]
-        mx, mz = (ax + bx) * 0.5 + 0.02, (az + bz) * 0.5
-        pw = math.hypot(bx - ax, bz - az) * 0.86
+    for c in range(4):
+        fz = LEFT_Z - half * 0.75 + c * (half * 1.5 / 3)
         for r in range(rows):
-            t0, t1 = r / rows, (r + 1) / rows
-            py0 = y0 + 0.12 + (y1 - y0 - 0.24) * t0
-            py1 = y0 + 0.12 + (y1 - y0 - 0.24) * t1
-            _add_box_bm(gbm, mx, -mz, (py0 + py1) / 2, 0.035, pw, (py1 - py0) * 0.9)
-            _add_cyl_bm(ibm, mx + 0.03, -mz, (py0 + py1) / 2, 0.011, 0.025, segs=8, pitch=math.pi / 2)
+            py0 = y0 + 0.08 + (y1 - y0 - 0.16) * (r / rows)
+            py1 = y0 + 0.08 + (y1 - y0 - 0.16) * ((r + 1) / rows)
+            _add_box_bm(gbm, front_x + 0.02, -fz, (py0 + py1) / 2, 0.03, half * 0.4, (py1 - py0) * 0.88)
     glass = _obj_from_bm("olli_left_glass", gbm, glass_m)
     iron = _obj_from_bm("olli_left_iron", ibm, iron_m)
-    _bevel(iron, width=0.004, segments=2)
 
     # Dormer above left bay — rounded frame + shingled hood
     dy = LOFT + 1.2
@@ -565,20 +586,23 @@ def _safe_gold_text(body, loc, size, gold_m, rot=(math.pi / 2, 0.0, math.pi / 2)
 
 
 def _mid_fascia_and_lettering(timber_m, gold_m):
-    """Full-width dark wood band across the entire east street wall + gold lettering."""
-    span = (Z1 - Z0) - 0.35
-    mid_z = (Z0 + Z1) / 2
+    """Street fascia on the flat east wall only — stops at the SE bow jamb (no slot)."""
+    # Stop at the east bow jamb — butt into the solid corner mass (no floating slot)
+    z_south = Z1 - R_LO + 0.05
+    z_north = Z0 + 0.2
+    span = z_south - z_north
+    mid_z = (z_north + z_south) / 2
     fascia = _cube(
         "olli_street_fascia",
-        (X1 + 0.48, -mid_z, (FASCIA_Y0 + FASCIA_Y1) / 2),
-        (0.42, span, FASCIA_Y1 - FASCIA_Y0 + 0.12),
+        (X1 + 0.28, -mid_z, (FASCIA_Y0 + FASCIA_Y1) / 2),
+        (0.55, span, FASCIA_Y1 - FASCIA_Y0 + 0.1),
         timber_m,
     )
     _bevel(fascia, width=0.02, segments=3)
     plaque = _cube(
         "olli_fascia_plaque",
-        (X1 + 0.68, -mid_z, (FASCIA_Y0 + FASCIA_Y1) / 2),
-        (0.08, span * 0.92, 0.48),
+        (X1 + 0.62, -mid_z, (FASCIA_Y0 + FASCIA_Y1) / 2),
+        (0.08, span * 0.9, 0.48),
         timber_m,
     )
     _bevel(plaque, width=0.012, segments=2)
@@ -588,8 +612,8 @@ def _mid_fascia_and_lettering(timber_m, gold_m):
     gold_objs = []
     t1 = _safe_gold_text(
         "MAKERS OF FINE WANDS",
-        (X1 + 0.74, -mid_z, (FASCIA_Y0 + FASCIA_Y1) / 2),
-        0.14,
+        (X1 + 0.68, -mid_z, (FASCIA_Y0 + FASCIA_Y1) / 2),
+        0.13,
         gold_m,
     )
     if t1:
@@ -618,13 +642,9 @@ def _stone_shell(stone_m):
         (
             ((X1 + 0.2, -DOOR_Z, GROUND + DOOR_H / 2), (THICK * 3.5, DOOR_HALF * 2 + 0.1, DOOR_H + 0.12)),
             ((X0 - 0.2, -DOOR_Z, GROUND + DOOR_H / 2), (THICK * 3.5, DOOR_HALF * 2 + 0.1, DOOR_H + 0.12)),
-            # Left bay opening (above its sill)
-            ((X1 + 0.35, -LEFT_Z, GROUND + 1.4), (1.2, 1.35, 2.0)),
-            # SE corner glass void ABOVE the solid plinth only — plinth seals the foot
-            (
-                (CORNER_X + R_LO * 0.4, -(CORNER_Z - R_LO * 0.2), (SILL_H + WALL_TOP) * 0.5),
-                (R_LO * 2.2, R_LO * 2.2, WALL_TOP - SILL_H + 0.2),
-            ),
+            # Left bay: very shallow recess only — solid timber box fills it flush (no tunnel / empty spot)
+            ((X1 + 0.28, -LEFT_Z, GROUND + 1.45), (0.28, 1.05, 1.75)),
+            # SE corner: do NOT open a see-through void — solid bow mass fills the corner outside
         )
     ):
         _boolean_diff(shell, _cube(f"olli_cut_{i}", loc, scale, None))
@@ -690,12 +710,8 @@ def _sage_lining(sage_m):
         (
             ((X1 - THICK, -DOOR_Z, GROUND + DOOR_H / 2), (0.5, DOOR_HALF * 2 + 0.1, DOOR_H + 0.15)),
             ((X0 + THICK, -DOOR_Z, GROUND + DOOR_H / 2), (0.5, DOOR_HALF * 2 + 0.1, DOOR_H + 0.15)),
-            ((X1 - THICK + 0.1, -LEFT_Z, GROUND + 1.3), (0.7, 1.4, 2.1)),
-            # Sage opens to the glass above the sill (same sealed wall plane)
-            (
-                (CORNER_X + R_LO * 0.35, -(CORNER_Z - R_LO * 0.15), (SILL_H + WALL_TOP) * 0.5),
-                (R_LO * 2.0, R_LO * 2.0, WALL_TOP - SILL_H + 0.15),
-            ),
+            ((X1 - THICK + 0.1, -LEFT_Z, GROUND + 1.3), (0.55, 1.2, 1.9)),
+            # No sage tunnel into the SE corner — solid mass is opaque from outside
         )
     ):
         _boolean_diff(outer, _cube(f"olli_sage_cut_{i}", loc, scale, None))
@@ -705,41 +721,47 @@ def _sage_lining(sage_m):
 
 
 def _door_surround(timber_m, glass_m, wood_m):
+    """Door set into the east wall thickness — flush casing, no floating frame gap."""
     parts = []
+    # Casing sits IN the wall cut (centered on X1), not floating outside
     for side in (-1, 1):
-        jz = DOOR_Z + side * (DOOR_HALF + 0.14)
-        jamb = _cube("olli_jamb", (X1 + 0.14, -jz, GROUND + 1.15), (0.22, 0.18, 2.35), timber_m)
+        jz = DOOR_Z + side * (DOOR_HALF + 0.12)
+        jamb = _cube("olli_jamb", (X1, -jz, GROUND + 1.15), (THICK + 0.12, 0.2, 2.4), timber_m)
         _bevel(jamb, width=0.02, segments=3)
         parts.append(jamb)
     lintel = _cube(
         "olli_lintel",
-        (X1 + 0.14, -DOOR_Z, GROUND + DOOR_H + 0.1),
-        (0.26, DOOR_HALF * 2 + 0.45, 0.22),
+        (X1, -DOOR_Z, GROUND + DOOR_H + 0.08),
+        (THICK + 0.16, DOOR_HALF * 2 + 0.4, 0.24),
         timber_m,
     )
     _bevel(lintel, width=0.02, segments=3)
     parts.append(lintel)
+    # Threshold
+    parts.append(
+        _cube("olli_thresh", (X1, -DOOR_Z, GROUND + 0.06), (THICK + 0.1, DOOR_HALF * 2 + 0.2, 0.12), timber_m)
+    )
     leaf = _cube(
         "olli_door_leaf",
-        (X1 + 0.08, -DOOR_Z, GROUND + DOOR_H / 2 - 0.05),
-        (0.08, DOOR_HALF * 2 - 0.06, DOOR_H - 0.2),
+        (X1 + 0.02, -DOOR_Z, GROUND + DOOR_H / 2 - 0.02),
+        (0.07, DOOR_HALF * 2 - 0.08, DOOR_H - 0.22),
         timber_m,
     )
     _bevel(leaf, width=0.015, segments=2)
     parts.append(leaf)
     timber = _join(parts, "bay_ollivanders__timber_door", timber_m)
-    door_glass = _cube("olli_door_glass", (X1 + 0.14, -DOOR_Z, GROUND + 1.7), (0.04, 0.7, 0.7), glass_m)
+    door_glass = _cube("olli_door_glass", (X1 + 0.06, -DOOR_Z, GROUND + 1.7), (0.03, 0.65, 0.7), glass_m)
     transom = _cube(
         "olli_transom",
-        (X1 + 0.26, -DOOR_Z, GROUND + DOOR_H - 0.18),
-        (0.04, 0.6, 0.26),
+        (X1 + 0.06, -DOOR_Z, GROUND + DOOR_H - 0.2),
+        (0.03, 0.55, 0.22),
         glass_m,
     )
     glass = _join([door_glass, transom], "bay_ollivanders__glass_door", glass_m)
     stoop = _cube(
         "olli_stoop",
-        (X1 + 0.7, -DOOR_Z, GROUND + 0.1),
-        (0.95, DOOR_HALF * 2 + 0.5, 0.16),
+        (X1 + 0.55, -DOOR_Z, GROUND + 0.08),
+        (0.7, DOOR_HALF * 2 + 0.35, 0.14),
         wood_m,
     )
     _bevel(stoop, width=0.02, segments=2)
@@ -785,36 +807,11 @@ def _hl_roof(slate_m, timber_m):
     roof = _obj_from_bm("olli_roof_main", bm, slate_m)
     _bevel(roof, width=0.025, segments=3, angle=35)
 
-    # Dense staggered shingles — reads as slate layers, not sparse boxes
+    # Skip flying box-shingles — solid roof mesh + slate texture reads as shingles without shelves
     shbm = bmesh.new()
-    pitch = math.atan2(ridge_z - eaves_z, half_w)
-    rows, cols = 14, 10
-    for side in (-1.0, 1.0):
-        for row in range(rows):
-            stagger = 0.5 if row % 2 else 0.0
-            for col in range(cols):
-                t = (row + 0.25) / rows
-                along = half_w * (0.04 + 0.9 * t)
-                y = eaves_z + math.sin(pitch) * along + rng.uniform(-0.04, 0.05)
-                x = cx + side * (half_w - along * math.cos(pitch) * 0.92) + rng.uniform(-0.05, 0.05)
-                zc = cz - half_d * 0.92 + ((col + stagger + 0.5) / cols) * half_d * 1.84
-                sx = 0.42 + rng.random() * 0.14
-                sy = 0.48 + rng.random() * 0.18
-                # Slight overhang on eaves row
-                if row == 0:
-                    y -= 0.04
-                    sx *= 1.05
-                _add_box_bm(shbm, x, -zc, y + 0.02, sx, sy, 0.032)
-    # Ridge caps as overlapping short plates
-    for col in range(cols + 2):
-        zc = cz - half_d * 0.95 + (col + 0.5) / (cols + 2) * half_d * 1.9
-        _add_box_bm(shbm, cx + rng.uniform(-0.08, 0.08), -zc, ridge_z - 0.02 + rng.uniform(-0.04, 0.04), 0.38, 0.42, 0.07)
-    # Eaves drip course — tucked under first shingle row, slightly proud of timber eaves
-    for side in (-1.0, 1.0):
-        for col in range(cols + 1):
-            zc = cz - half_d * 0.9 + (col + 0.5) / (cols + 1) * half_d * 1.8
-            x = cx + side * (half_w * 0.98 + rng.uniform(0.02, 0.1))
-            _add_box_bm(shbm, x, -zc, eaves_z + 0.04, 0.22, 0.38, 0.03)
+    for col in range(9):
+        zc = cz - half_d * 0.9 + (col + 0.5) / 9 * half_d * 1.8
+        _add_box_bm(shbm, cx, -zc, ridge_z + 0.04, 0.28, 0.34, 0.06)
 
     shingles = _obj_from_bm("olli_shingles", shbm, slate_m)
     _bevel(shingles, width=0.008, segments=2, angle=40)
@@ -923,7 +920,8 @@ def build_ollivanders():
     stone_m = _mat("bay_ollivanders_stone", (0.58, 0.56, 0.52), 0.92)
     timber_m = _mat("bay_ollivanders_timber", (0.16, 0.08, 0.04), 0.7)
     slate_m = _mat("bay_ollivanders_slate", (0.22, 0.24, 0.28), 0.82)
-    glass_m = _mat("bay_ollivanders_glass", (0.95, 0.72, 0.35), 0.06, 0.0, 0.85, 0.45)
+    # Warm lit panes — opaque emissive so studio black never reads as an empty spot behind frames
+    glass_m = _mat("bay_ollivanders_glass", (0.95, 0.72, 0.35), 0.12, 0.0, 1.6, 1.0)
     iron_m = _mat("bay_ollivanders_iron", (0.1, 0.1, 0.12), 0.4, 0.55)
     wood_m = _mat("bay_ollivanders_wood", (0.34, 0.2, 0.11), 0.85)
     leaf_m = _mat("bay_ollivanders_leaf", (0.22, 0.42, 0.18), 0.88)
@@ -1004,5 +1002,5 @@ def build_ollivanders():
     with open(SHOP_TS, "w", encoding="utf-8") as handle:
         handle.write(text)
     print("ollivanders center", center)
-    print("ollivanders sealed corner facade (plinth + glass wall, no walk-in cage)")
+    print("ollivanders SOLID corner mass — windows on outer face only (no empty spots)")
     return parts, center

@@ -115,43 +115,54 @@ def _bind_still_textures():
     )
 
 
-def _setup_render():
+def _setup_render(studio=True):
+    """Studio presentation like house-beauty refs: solid backdrop, soft key/fill/rim."""
     scene = bpy.context.scene
     try:
         scene.render.engine = "CYCLES"
-        scene.cycles.samples = 32
+        scene.cycles.samples = 48
         scene.cycles.use_denoising = True
     except Exception:
         scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x = 1280
-    scene.render.resolution_y = 720
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 1200
     scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
     if "World" in bpy.data.worlds:
         world = bpy.data.worlds["World"]
         world.use_nodes = True
         bg = world.node_tree.nodes.get("Background")
         if bg:
-            bg.inputs[0].default_value = (0.52, 0.55, 0.58, 1.0)
-            bg.inputs[1].default_value = 0.9
-    # Lights
-    bpy.ops.object.light_add(type="SUN", location=(8, -6, 14))
-    sun = bpy.context.active_object
-    sun.data.energy = 4.5
-    sun.rotation_euler = (math.radians(48), math.radians(10), math.radians(25))
-    bpy.ops.object.light_add(type="AREA", location=(6, -8, 5))
-    area = bpy.context.active_object
-    area.data.energy = 200
-    area.data.size = 8
-    area.data.color = (1.0, 0.92, 0.8)
-    bpy.ops.object.light_add(type="AREA", location=(-6, -4, 4))
+            # Dark grey studio backdrop (ref format)
+            # Mid-grey studio (ref house format) — dark enough for contrast, bright enough to show gaps
+            bg.inputs[0].default_value = (0.18, 0.18, 0.19, 1.0) if studio else (0.52, 0.55, 0.58, 1.0)
+            bg.inputs[1].default_value = 0.55 if studio else 0.9
+    # Clear old lights
+    for ob in list(bpy.data.objects):
+        if ob.type == "LIGHT":
+            bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.ops.object.light_add(type="AREA", location=(7, -8, 6))
+    key = bpy.context.active_object
+    key.data.energy = 750
+    key.data.size = 7
+    key.data.color = (1.0, 0.96, 0.9)
+    key.rotation_euler = (math.radians(55), math.radians(5), math.radians(35))
+    bpy.ops.object.light_add(type="AREA", location=(-5, -3, 4))
     fill = bpy.context.active_object
-    fill.data.energy = 90
-    fill.data.size = 5
-    # Warm interior fill so glass reads orange
-    bpy.ops.object.light_add(type="POINT", location=(0.0, 0.0, -1.0))
+    fill.data.energy = 320
+    fill.data.size = 8
+    fill.data.color = (0.78, 0.84, 1.0)
+    bpy.ops.object.light_add(type="AREA", location=(2, 6, 5))
+    rim = bpy.context.active_object
+    rim.data.energy = 380
+    rim.data.size = 6
+    rim.data.color = (1.0, 0.92, 0.82)
+    # Warm interior glow through glass
+    bpy.ops.object.light_add(type="POINT", location=(-0.5, 1.0, -0.5))
     warm = bpy.context.active_object
-    warm.data.energy = 180
-    warm.data.color = (1.0, 0.65, 0.3)
+    warm.data.energy = 380
+    warm.data.color = (1.0, 0.62, 0.28)
+    warm.data.shadow_soft_size = 0.4
 
 
 def _cam(name, loc, target, lens=32):
@@ -166,24 +177,44 @@ def _cam(name, loc, target, lens=32):
 
 
 def _render_stills():
+    """Studio beauty stills of the Blender house (presentation format, not in-game)."""
     os.makedirs(STILL_DIR, exist_ok=True)
-    _setup_render()
-    # keep() recenters the shell on the origin — SE corner bow sits toward +X/−Y.
-    # After keep(): SE corner bow sits toward +X / −Y; fascia near mid height 0.
-    # After keep(): shell centered at origin; SE bow toward +X/−Y; fascia ~y mid.
+    _setup_render(studio=True)
+    # After keep(): shell centered; SE bow toward +X/−Y. Full-house three-quarter shots.
     shots = {
-        "01-street-3q": ((8.5, -6.0, 2.2), (1.2, -1.8, 0.4), 28),
-        "02-street-front": ((10.0, -2.2, 1.6), (1.0, -1.8, 0.2), 26),
-        "03-bow-close": ((5.8, -5.2, 0.4), (2.6, -3.2, -0.6), 32),
-        "04-door-fascia": ((7.2, 0.2, 0.2), (1.8, 0.0, -0.2), 34),
-        "05-high-3q": ((9.0, -7.0, 6.5), (0.8, -1.5, 0.5), 26),
-        "06-alley-west": ((-8.5, 0.5, 2.2), (-2.5, 0.0, 0.0), 30),
-        "07-roof": ((4.0, -5.0, 9.5), (0.0, -1.2, 2.0), 28),
-        "08-south-party": ((3.5, -9.0, 2.0), (1.8, -3.0, 0.0), 30),
-        "09-rear-north": ((-2.5, 8.5, 2.5), (-1.0, 1.2, 0.0), 28),
-        "10-low-street": ((7.5, -5.0, -1.2), (2.0, -2.5, -0.4), 30),
+        "01-beauty-3q": ((9.5, -7.5, 3.2), (0.3, -1.2, 0.6), 32),
+        "02-beauty-front": ((11.0, -2.0, 2.0), (0.2, -1.5, 0.4), 30),
+        "03-beauty-bow": ((7.0, -6.5, 1.5), (2.2, -3.0, 0.2), 35),
+        "04-beauty-door": ((8.5, 0.5, 1.4), (1.2, 0.0, 0.2), 34),
+        "05-beauty-high": ((10.5, -8.0, 7.5), (0.0, -1.5, 1.0), 28),
+        "06-beauty-west": ((-9.0, 1.0, 2.5), (-2.0, 0.0, 0.5), 30),
+        "07-beauty-roof": ((5.0, -6.0, 10.0), (0.0, -1.0, 2.5), 28),
+        "08-beauty-south": ((4.0, -10.0, 2.5), (1.5, -3.0, 0.5), 32),
+        "09-beauty-north": ((-1.5, 9.5, 2.8), (-0.5, 1.0, 0.5), 30),
+        "10-beauty-low": ((8.0, -5.5, -0.2), (1.5, -2.5, 0.3), 32),
+        # Clay-style check: same 3q with flat grey override happens in clay pass below
+        "11-clay-3q": ((9.5, -7.5, 3.2), (0.3, -1.2, 0.6), 32),
     }
     for name, (loc, look, lens) in shots.items():
+        if name.startswith("11-clay"):
+            # Flat clay override for silhouette/gap QA (also kill normals/emission so crevices ≠ holes)
+            for mat in bpy.data.materials:
+                if not mat.use_nodes:
+                    continue
+                bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                if not bsdf:
+                    continue
+                for link in list(mat.node_tree.links):
+                    if link.to_socket == bsdf.inputs["Base Color"] or link.to_socket == bsdf.inputs.get("Normal"):
+                        mat.node_tree.links.remove(link)
+                bsdf.inputs["Base Color"].default_value = (0.62, 0.62, 0.62, 1.0)
+                bsdf.inputs["Roughness"].default_value = 0.9
+                if "Emission Strength" in bsdf.inputs:
+                    bsdf.inputs["Emission Strength"].default_value = 0.0
+                if "Alpha" in bsdf.inputs:
+                    bsdf.inputs["Alpha"].default_value = 1.0
+                if hasattr(mat, "blend_method"):
+                    mat.blend_method = "OPAQUE"
         cam = _cam(name, loc, look, lens)
         bpy.context.scene.camera = cam
         path = os.path.join(STILL_DIR, f"{name}.png")
