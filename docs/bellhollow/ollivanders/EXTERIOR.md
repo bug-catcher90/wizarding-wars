@@ -2,21 +2,38 @@
 
 **Target:** `concept/06-hl-facade-bow.jpg` (stone + bow bay + gold fascia).
 
-## Heroes
+## Source of truth
 
-| Hero | Read |
+| Artifact | Path |
 | --- | --- |
-| Stone rubble + moss | Weathered Hogsmeade mass |
-| Tall south bow | Two-storey semi-round leaded bay (warm glass) |
-| North shop bay + dormer | Small bay under shingled dormer |
-| Fascia + gold text | “MAKERS OF FINE WANDS” / “OLLIVANDERS” |
-| Door aperture | Clear for hinged leaf; timber jambs + transom only |
-| Curb | Parcels, broom, lantern |
+| Blender scene | `tools/sources/bellhollow-ollivanders.blend` |
+| Dedicated GLB | `public/models/bay-ollivanders.glb` |
+| Kit GLB (merged) | `public/models/bay.glb` (`?v=ollivanders-blend1`) |
+| Multi-angle stills | `docs/bellhollow/ollivanders/stills/` |
 
-Builder: `tools/bay_ollivanders.py` → `bay_ollivanders`. Cache `?v=ollivanders-hl1`.
+Rebuild shell + stills:
+
+```bash
+blender --background --python tools/build_ollivanders_only.py
+blender --background --python tools/merge_ollivanders_into_bay.py
+```
+
+Full kit (inn + shops + ollivanders):
 
 ```bash
 blender --background --python tools/bay_kit.py
 ```
 
-Judge: `#inspect-ollivanders` hard-refresh vs concept 06.
+## Heroes
+
+| Hero | Read |
+| --- | --- |
+| Stone shell | Boolean volume, masonry courses, plinth, quoins, cool pavement grey |
+| Tall south bow | Two-storey cooked arc mullions + warm glass grid |
+| North shop bay + dormer | Smaller arc bay under pitched slate hood |
+| Fascia + gold plaques | Raised gold bars on timber fascia |
+| Door aperture | Timber jambs, leaf, transom glass; clear for hinged leaf |
+| Sage lining | Light greenish interior shell |
+| Pitched slate roof | Gable prism + chimney |
+
+Judge: open the `.blend`, or refresh `#inspect-ollivanders` vs concept 06 / stills.
