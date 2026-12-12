@@ -171,19 +171,26 @@ def _setup_render(studio=True):
     # Warm interior glow near SE bow (after keep: bow ≈ +3/−3, z ≈ -5..-1)
     bpy.ops.object.light_add(type="POINT", location=(2.5, -2.8, -3.5))
     warm = bpy.context.active_object
-    warm.data.energy = 900
+    warm.data.energy = 1100
     warm.data.color = (1.0, 0.65, 0.3)
     warm.data.shadow_soft_size = 0.5
     bpy.ops.object.light_add(type="POINT", location=(1.0, -1.5, -4.5))
     warm2 = bpy.context.active_object
-    warm2.data.energy = 600
+    warm2.data.energy = 800
     warm2.data.color = (1.0, 0.7, 0.35)
     warm2.data.shadow_soft_size = 0.35
-    # Brighter studio backdrop
+    # Front-fill so half-timber bays don't crush to black
+    bpy.ops.object.light_add(type="AREA", location=(8.0, -1.0, -2.0))
+    front = bpy.context.active_object
+    front.data.energy = 550
+    front.data.size = 10
+    front.data.color = (1.0, 0.95, 0.88)
+    front.rotation_euler = (math.radians(90), 0, math.radians(90))
     if "World" in bpy.data.worlds:
         bg = bpy.data.worlds["World"].node_tree.nodes.get("Background")
         if bg:
-            bg.inputs[1].default_value = 0.75
+            bg.inputs[0].default_value = (0.22, 0.22, 0.24, 1.0)
+            bg.inputs[1].default_value = 0.9
 
 
 def _cam(name, loc, target, lens=32):
@@ -205,18 +212,18 @@ def _render_stills():
     # Taller 3-storey mass — cameras framed for full HL facade height
     shots = {
         # keep() centers XYZ — ground ≈ -7, fascia ≈ -4, mid ≈ -1, attic ≈ +2, ridge ≈ +7.
-        # SE bow outer face ≈ (+3, -3). Aim cameras at the STOREFRONT (negative Z), not the roof.
-        "01-beauty-3q": ((9.0, -7.0, -2.5), (1.5, -2.5, -2.0), 28),
-        "02-beauty-front": ((11.0, -2.0, -3.0), (0.5, -2.0, -2.5), 26),
-        "03-beauty-bow": ((6.5, -6.0, -4.0), (2.8, -3.5, -3.5), 34),
-        "04-beauty-door": ((8.5, 0.0, -4.5), (1.0, -0.5, -4.0), 34),
-        "05-beauty-high": ((10.0, -8.0, 4.0), (0.5, -2.0, -1.0), 26),
+        # Pull back for full 3-storey street read; SE bow ≈ (+3, -3).
+        "01-beauty-3q": ((11.0, -8.5, -1.5), (1.2, -2.2, -1.5), 26),
+        "02-beauty-front": ((12.0, -2.2, -2.0), (0.4, -2.0, -1.8), 24),
+        "03-beauty-bow": ((7.0, -6.5, -3.2), (2.6, -3.4, -2.8), 32),
+        "04-beauty-door": ((9.0, -0.2, -4.0), (0.9, -0.6, -3.5), 32),
+        "05-beauty-high": ((11.0, -8.5, 3.5), (0.5, -2.0, -0.5), 26),
         "06-beauty-west": ((-9.0, 1.0, -2.0), (-2.0, 0.0, -2.0), 28),
         "07-beauty-roof": ((5.0, -6.0, 9.0), (0.0, -1.0, 2.0), 26),
-        "08-beauty-south": ((4.0, -10.0, -2.5), (2.0, -3.5, -2.0), 30),
+        "08-beauty-south": ((4.0, -10.0, -2.0), (2.0, -3.5, -1.5), 30),
         "09-beauty-north": ((-1.0, 9.5, -2.0), (-0.5, 1.0, -2.0), 28),
-        "10-beauty-low": ((8.0, -5.5, -6.0), (2.0, -3.0, -4.5), 32),
-        "11-clay-3q": ((9.0, -7.0, -2.5), (1.5, -2.5, -2.0), 28),
+        "10-beauty-low": ((8.5, -5.5, -5.5), (2.0, -3.0, -3.5), 30),
+        "11-clay-3q": ((11.0, -8.5, -1.5), (1.2, -2.2, -1.5), 26),
     }
     for name, (loc, look, lens) in shots.items():
         if name.startswith("11-clay"):
