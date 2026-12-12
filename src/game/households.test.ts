@@ -130,10 +130,9 @@ test('High Street pilot maps inn, Ollivanders, and Pippin interiors with facade 
   )
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_wand_shelf' && item.x > wand.x0 && item.x < wand.x1), 'Ollivanders wand shelves')
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > apo.x0 && item.x < apo.x1), 'Pippin counter')
-  // Drawn High Street shells (present after bay_kit export).
-  if (INSTANCES.some((item) => item.asset === 'bay_ollivanders')) {
-    assert.ok(INSTANCES.some((item) => item.asset === 'bay_pippin'), 'Pippin drawn shell')
-  }
+  // Ollivanders drawn shell present; Pippin mesh skipped while isolating the thin shop.
+  assert.ok(INSTANCES.some((item) => item.asset === 'bay_ollivanders'), 'Ollivanders drawn shell')
+  assert.ok(!INSTANCES.some((item) => item.asset === 'bay_pippin'), 'Pippin mesh skipped during isolation')
   assert.ok(
     ENTRANCES.filter((e) => e.building === 'ollivanders' || e.building === 'apothecary').every((e) => !e.open),
     'pilot shop doors start shut',
@@ -187,9 +186,9 @@ test('terrace shops share party walls; outskirts stay detached', () => {
     const oz = a.z1 < b.z0 ? b.z0 - a.z1 : b.z1 < a.z0 ? a.z0 - b.z1 : 0
     return ox === 0 || oz === 0 ? Math.max(ox, oz) : Math.hypot(ox, oz)
   }
-  // Temporary isolation gaps so Ollivanders can be judged alone; re-terrace later.
-  assert.ok(gap('ollivanders', 'apothecary') > 2.0, 'temporary gap south of Ollivanders for facade testing')
-  assert.ok(gap('ollivanders', 'cauldrons') > 2.0, 'temporary gap north of Ollivanders for facade testing')
+  // Isolation gaps so thin Ollivanders can be judged alone (Pippin mesh skipped); re-terrace later.
+  assert.ok(gap('ollivanders', 'apothecary') > 3.0, 'isolation gap south of Ollivanders')
+  assert.ok(gap('ollivanders', 'cauldrons') > 2.5, 'isolation gap north of Ollivanders')
   assert.ok(gap('snelling', 'gladrags') < 0.35, 'riverbank shops should terrace')
   assert.ok(gap('post', 'quill') < 0.35, 'post and quill should terrace')
   assert.ok(gap('honeydukes', 'square-house-a') > 3, 'plaza opens between Honeydukes and the west cottage')

@@ -5,7 +5,7 @@ import { renderedTerrainY } from './terrainSeal.ts'
 
 const spots = [
   { name: 'inn', x: 12.5, z: 10.5 },
-  { name: 'ollivanders', x: -5.5, z: 12 },
+  { name: 'ollivanders', x: -1.4, z: 13.4 },
   { name: 'honeydukes', x: 36, z: -22 },
 ]
 

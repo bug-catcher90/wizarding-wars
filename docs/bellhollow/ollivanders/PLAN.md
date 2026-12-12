@@ -3,49 +3,46 @@
 Map: [VILLAGE-MAP.md](../VILLAGE-MAP.md). Style: [VERNACULAR.md](../VERNACULAR.md).
 Primary refs: `concept/06` facade · `07` counter/mezzanine · `08` stairs behind counter · `09` looking to door.
 
-## Footprint (collision AABB)
+## Footprint (collision AABB) — thin tall shop
 
 | | |
 | --- | --- |
-| Outer | x **−8..0**, z **10..17** |
+| Outer | x **−5..0**, z **12..16.5** (5.0 × 4.5 m) |
 | Floors | **2** (mezzanine gallery + loft) |
 | Storey | **3.125** |
 | Wall | **0.406** |
 | Street face | **East** |
 
+Isolation gaps (temporary): Pippin ends z=8.5; Cauldrons starts z=19.5. Pippin bay mesh is not placed while testing.
+
 ## Doors (frozen)
 
 | Door | Side | at (z) |
 | --- | --- | --- |
-| Street | **E** | **11.2** |
-| Back | **W** | **11.2** |
+| Street | **E** | **13.6** |
+| Back | **W** | **13.6** |
 
-Door lane keep-out: **z 10.9–11.5** empty of furniture solids.
+Door lane keep-out: **z 13.3–13.9** empty of furniture solids.
 
 ## Exterior facade (concept 06) — locked targets
 
-1. **Stone** street mass with moss (not a navy box shopfront).
-2. **Centered door** — dark wood, upper glass panes, **transom** above.
-3. **Left (north)** — small protruding multi-pane bay; **dormer** above it.
-4. **Right (south)** — tall **two-storey bow / semi-round bay** with dense leaded panes + warm interior glow.
-5. Dark wood **fascia** with **gold** lettering: “MAKERS OF FINE WANDS / SINCE 382 B.C.” and “OLLIVANDERS”.
-6. Curb: parcels, broom, wall lantern.
+1. **Stone** street mass — light warm-grey rubble (not dull dark cobble).
+2. **Centered door** — dark wood, upper glass, transom.
+3. **Left (north)** — small protruding multi-pane bay; dormer above.
+4. **Right (south / SE corner)** — tall **two-tier bow** (lower larger, upper smaller).
+5. **Full-width** dark wood **fascia** across the whole east wall + gold lettering.
+6. Steep **shaggy** slate roof (HL wizarding pitch), bent/wonky massing.
+7. Curb: parcels, broom, wall lantern.
 
-## Ground interior (concept 07 / 08 / 09) — locked targets
+## Ground interior (concept 07 / 08 / 09)
 
 | Zone | Contents |
 | --- | --- |
-| Customer bay | Tiny clear floor east of counter (stool only) |
-| Counter | Ornate carved dark wood, faces street door; lamp + ledger |
-| Wand walls | Floor-to-ceiling **stuffed box shelves** behind counter + wrapping side walls |
-| Keeper strip | Narrow lane between counter and back shelves |
-| Stairs | **Behind counter** (SW well) — only program add vs pure refs |
-| Mezzanine | Gallery railing overlooking shop volume; shelves continue up |
-| Dress | Coat rack, birdcage, hanging bulb, books |
-
-## Stairs
-
-**SW behind counter** `wellAgainst(w, s)`. Visible timber dogleg. Apron clear at mouth.
+| Customer bay | Tiny clear floor east of counter |
+| Counter | Faces street door; lamp + ledger |
+| Wand walls | Shelves behind counter + wrap |
+| Stairs | **SW behind counter** |
+| Mezzanine | Gallery railing; loft living above |
 
 ## Tests
 

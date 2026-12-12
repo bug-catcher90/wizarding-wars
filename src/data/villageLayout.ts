@@ -78,39 +78,36 @@ export const VILLAGE_LOTS: VillageLot[] = [
     x0: -8,
     z0: 2,
     x1: 0,
-    // Temporary isolation gap south of Ollivanders for facade testing.
-    z1: 7.5,
+    // Isolation gap south of thin Ollivanders (≥3.5 m) — Pippin mesh not placed while testing.
+    z1: 8.5,
     floors: 2,
     wall: 'plaster',
     roof: 'slate',
-    // Doors sit in the north clear half; stair well owns the SW corner.
     door: { side: 'e', at: 3.5 },
     back: { side: 'w', at: 3.5 },
-    // Window south of the door lane; keep clear of the E–W door bay.
     windows: { e: [6.0] },
   },
   {
     id: 'ollivanders',
     source: 'Ollivanders',
     kind: 'shop',
-    x0: -8,
-    z0: 10,
+    // Thin tall shop: 5.0 m deep × 4.5 m street frontage (was 8×7).
+    x0: -5.0,
+    z0: 12.0,
     x1: 0,
-    z1: 17,
+    z1: 16.5,
     floors: 2,
     wall: 'plaster',
     roof: 'slate',
-    // Doors sit in the north clear half; stair well owns the SW corner.
-    door: { side: 'e', at: 11.2 },
-    back: { side: 'w', at: 11.2 },
-    // Window south of the door lane; keep clear of the E–W door bay.
-    windows: { e: [14.5] },
+    door: { side: 'e', at: 13.6 },
+    back: { side: 'w', at: 13.6 },
+    windows: { e: [15.2] },
   },
   {
     id: 'cauldrons',
     source: "Ceridwen's Precarious Cauldrons",
     kind: 'shop',
-    // Temporary isolation gap north of Ollivanders for facade testing (~2.5 m).
+    // Isolation gap north of Ollivanders (≥3 m).
     x0: -8,
     z0: 19.5,
     x1: 0,
@@ -118,7 +115,6 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'timber',
     roof: 'clay',
-    // Doors sit in the north clear half; stair well owns the SW corner.
     door: { side: 'e', at: 21.2 },
     back: { side: 'w', at: 21.2 },
     windows: { e: [20.2, 23.0] },
