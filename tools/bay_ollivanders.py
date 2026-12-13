@@ -528,28 +528,65 @@ def _attic_faces():
     )
 
 
+def _roof_metrics():
+    """Single roof plane: same slate continues past N/S and E/W walls.
+
+    barge / over_ns = how far the SAME roof extends past the attic faces.
+    Walls stay under this plane; nothing extra is extruded from the wall.
+    """
+    face_e, face_w, face_s, face_n = _attic_faces()
+    barge = 0.62
+    over_ns = 0.72
+    eaves_h = EAVES_NS - 0.06
+    ridge = RIDGE_H
+    z_n, z_s = face_n - over_ns, face_s + over_ns
+    mid_z = (z_n + z_s) * 0.5
+    half = max(z_s - mid_z, 1e-4)
+
+    def height_at(plan_z):
+        frac = min(1.0, abs(plan_z - mid_z) / half)
+        return ridge + (eaves_h - ridge) * frac
+
+    return {
+        "face_e": face_e,
+        "face_w": face_w,
+        "face_s": face_s,
+        "face_n": face_n,
+        "barge": barge,
+        "over_ns": over_ns,
+        "eaves_h": eaves_h,
+        "ridge": ridge,
+        "z_n": z_n,
+        "z_s": z_s,
+        "mid_z": mid_z,
+        "height_at": height_at,
+    }
+
+
 def _attic_gable_wall(face_x, mid_z, z_n, z_s, plaster_m, name, outward=+1.0):
-    """House-shaped E/W gable: eaves/tip pierce into the roof plane (no black gap)."""
-    eaves = EAVES_NS + 0.28  # deep into roof so eaves sit ON the wall
-    tip = RIDGE_H + 0.06  # tip into ridge underside
+    """House-shaped E/W gable under the roof; roof barge passes beyond this face."""
+    rm = _roof_metrics()
     y0 = JETTY_Y1
-    # Extra outward so the gable face meets the small barge edge
-    ox = 0.14 * outward
-    x_out, x_in = face_x + ox, face_x - ox * 0.4
+    # Wall face stays inside the barge — slate continues past it
+    ox = 0.03 * outward
+    x_out, x_in = face_x + ox, face_x - ox * 0.5
+    # Follow the roof pitch, just under the slate so the roof cuts across the gable
+    eave_h = rm["height_at"](z_n) - 0.08
+    tip = rm["ridge"] - 0.18
     bm = bmesh.new()
     o = [
         bm.verts.new((x_out, -z_n, y0)),
         bm.verts.new((x_out, -z_s, y0)),
-        bm.verts.new((x_out, -z_s, eaves)),
+        bm.verts.new((x_out, -z_s, eave_h)),
         bm.verts.new((x_out, -mid_z, tip)),
-        bm.verts.new((x_out, -z_n, eaves)),
+        bm.verts.new((x_out, -z_n, eave_h)),
     ]
     i = [
         bm.verts.new((x_in, -z_n, y0)),
         bm.verts.new((x_in, -z_s, y0)),
-        bm.verts.new((x_in, -z_s, eaves)),
-        bm.verts.new((x_in, -mid_z, tip - 0.05)),
-        bm.verts.new((x_in, -z_n, eaves)),
+        bm.verts.new((x_in, -z_s, eave_h)),
+        bm.verts.new((x_in, -mid_z, tip - 0.04)),
+        bm.verts.new((x_in, -z_n, eave_h)),
     ]
     bm.faces.new((o[0], o[1], o[2], o[3], o[4]))
     bm.faces.new((i[0], i[4], i[3], i[2], i[1]))
@@ -575,45 +612,42 @@ def _attic_gable_timber(tbm, fx, mid_z, z_n, z_s, y0, win_y, win_h):
 
 
 def _attic_under_roof(timber_m, plaster_m):
-    """Attic jetty past the stone; square corners (not rounded); walls meet roof."""
-    # Sit ON the jetty plate (JETTY_Y1) — never float above it
+    """Attic jetty past the stone; square corners; N/S walls tuck under the roof."""
     y0 = JETTY_Y1
     mid_z = (Z0 + Z1) / 2
     mid_x = (X0 + X1) / 2
-    face_e, face_w, face_s, face_n = _attic_faces()
+    rm = _roof_metrics()
+    face_e, face_w, face_s, face_n = rm["face_e"], rm["face_w"], rm["face_s"], rm["face_n"]
     z_n, z_s = face_n, face_s
-    eaves_y = EAVES_NS + 0.28  # match gable wall push into roof
-    h_side = eaves_y - y0
-    # Slightly wider than faces so N/S walls meet the proud gable cheeks
-    side_span = (face_e - face_w) + 0.28
+    # N/S walls stay under the slate — overhang is the same roof, not a cream lid
+    wall_top = rm["height_at"](face_s) - 0.08
+    h_side = wall_top - y0
+    side_span = (face_e - face_w) + 0.02
 
-    # Full square attic — SE is a hard corner like NE/NW/SW
     east = _attic_gable_wall(face_e, mid_z, z_n, z_s, plaster_m, "olli_attic_east", +1.0)
     west = _attic_gable_wall(face_w, mid_z, z_n, z_s, plaster_m, "olli_attic_west", -1.0)
     south = _cube(
         "olli_attic_south",
-        (mid_x, -(face_s + 0.02), y0 + h_side / 2),
-        (side_span, 0.14, h_side),
+        (mid_x, -(face_s - 0.02), y0 + h_side / 2),
+        (side_span, 0.1, h_side),
         plaster_m,
     )
     north = _cube(
         "olli_attic_north",
-        (mid_x, -(face_n - 0.02), y0 + h_side / 2),
-        (side_span, 0.14, h_side),
+        (mid_x, -(face_n + 0.02), y0 + h_side / 2),
+        (side_span, 0.1, h_side),
         plaster_m,
     )
     plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
 
     win_h = 0.64
-    # Higher on the east gable — more wall below the twin windows
-    win_y = min(y0 + h_side * 0.72, eaves_y - win_h * 0.55 - 0.08)
+    win_y = min(y0 + h_side * 0.72, wall_top - win_h * 0.55 - 0.08)
     tbm = bmesh.new()
     _attic_gable_timber(tbm, face_e + 0.03, mid_z, z_n, z_s, y0, win_y, win_h)
     _attic_gable_timber(tbm, face_w - 0.03, mid_z, z_n, z_s, y0, win_y, win_h)
 
-    # Corner posts + N/S studs stop well below eaves (no pegs under barge)
     post_w = 0.11
-    post_h = max(0.35, min(h_side - 0.45, EAVES_NS - y0 - 0.35))
+    post_h = max(0.35, min(h_side - 0.2, wall_top - y0 - 0.2))
     for cx, cz in (
         (face_e + 0.02, z_n),
         (face_w - 0.02, z_n),
@@ -627,9 +661,8 @@ def _attic_under_roof(timber_m, plaster_m):
             x = face_w + 0.55 + i * ((face_e - face_w - 1.1) / 4)
             _add_box_bm(tbm, x, -face_z, y0 + post_h / 2, 0.08, 0.06, post_h - 0.04)
         _add_box_bm(tbm, mid_x, -face_z, y0 + 0.05, side_span * 0.82, 0.05, 0.06)
-        # Top plate short of E/W corners and well under eaves
         _add_box_bm(
-            tbm, mid_x, -face_z, min(EAVES_NS - 0.35, y0 + post_h - 0.08),
+            tbm, mid_x, -face_z, min(wall_top - 0.12, y0 + post_h - 0.08),
             side_span * 0.7, 0.05, 0.06,
         )
 
@@ -1323,17 +1356,14 @@ def _street_fascia(timber_m, gold_m):
 
 
 def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
-    """Roof pitches N/S; E/W barge small and seated on gable — no fill pegs."""
+    """One N/S slate plane that extends past the walls — no second wall-born roof."""
     cx, cz = (X0 + X1) / 2, (Z0 + Z1) / 2
-    face_e, face_w, face_s, face_n = _attic_faces()
-    # Small barge so eaves sit on the gable face (closes gap without under-boards)
-    barge = 0.22
-    over_ns = 0.42
-    x_w, x_e = face_w - barge, face_e + barge
-    z_n, z_s = face_n - over_ns, face_s + over_ns
-    eaves = EAVES_NS - 0.22
-    ridge = RIDGE_H
-    mid_z = (z_n + z_s) / 2
+    rm = _roof_metrics()
+    x_w, x_e = rm["face_w"] - rm["barge"], rm["face_e"] + rm["barge"]
+    z_n, z_s = rm["z_n"], rm["z_s"]
+    eaves = rm["eaves_h"]
+    ridge = rm["ridge"]
+    mid_z = rm["mid_z"]
     bm = bmesh.new()
     v = [
         bm.verts.new((x_w, -z_n, eaves)),
@@ -1345,10 +1375,9 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     ]
     bm.faces.new((v[0], v[1], v[5], v[4]))  # north slope
     bm.faces.new((v[3], v[4], v[5], v[2]))  # south slope
-    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.22)
+    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.18)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     roof = _obj_from_bm("olli_roof_main", bm, slate_m)
-    _bevel(roof, width=0.006, segments=2, angle=40)
 
     pot = _cube(
         "olli_chim_pot",
