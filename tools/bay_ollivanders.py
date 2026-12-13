@@ -243,6 +243,22 @@ def _add_xz_beam(bm, cx, cy, cz, length, depth, thick, angle):
         v.co += Vector((cx, cy, cz))
 
 
+def _add_yz_beam(bm, cx, cy, cz, length, depth, thick, angle):
+    """Beam in the plan-Y (Blender −Z) × height plane — E/W gable diagonals.
+
+    `angle` = atan2(d_height, d_plan_z) with plan_z increasing south; Blender Y = −plan_z.
+    Local cube is long on Z; rotated about X so +Z maps toward (0, −sin, cos) in (Y, height).
+    """
+    geom = bmesh.ops.create_cube(bm, size=1.0)
+    rot = mathutils.Euler((angle, 0.0, 0.0), "XYZ").to_matrix()
+    for v in geom["verts"]:
+        v.co.x *= depth
+        v.co.y *= thick
+        v.co.z *= length
+        v.co = rot @ v.co
+        v.co += Vector((cx, cy, cz))
+
+
 def _arc_panels(bm, radius, y0, y1, ang0, ang1, segs, thickness, depth_out=0.0):
     for i in range(segs):
         a0 = ang0 + (ang1 - ang0) * (i / segs)
@@ -352,10 +368,11 @@ def _stone_shell(stone_m):
         (X1 - X0 - 0.12, 0.32, h),
         stone_m,
     )
+    # West face flush with SW/NW L-post outer (~X0−0.33) so the door isn't in a post alcove
     west = _cube(
         "olli_stone_west",
-        (X0 - 0.08, -((Z0 + Z1) / 2), GROUND + 0.06 + (h - 0.06) / 2),
-        (0.36, Z1 - Z0 - 0.12, h - 0.06),
+        (X0 - 0.18, -((Z0 + Z1) / 2), GROUND + 0.06 + (h - 0.06) / 2),
+        (0.32, Z1 - Z0 - 0.12, h - 0.06),
         stone_m,
     )
     # Interior mass — stop inside the bow radius
@@ -376,7 +393,16 @@ def _stone_shell(stone_m):
             None,
         ),
     )
-    # No west door boolean — door is fully surface-mounted on the stone (avoids tunnel recess)
+    # West door: cut opening then oversize timber fill (see _west_door) — no stone jamb tunnel
+    _boolean_diff(
+        shell,
+        _cube(
+            "olli_door_cut_w",
+            (X0 - 0.18, -WEST_DOOR_Z, GROUND + WEST_DOOR_H / 2),
+            (0.55, WEST_DOOR_HALF * 2 + 0.04, WEST_DOOR_H + 0.04),
+            None,
+        ),
+    )
     _boolean_diff(
         shell,
         _cube("olli_left_cut_lo", (X1 + 0.28, -LEFT_Z, GROUND + 1.4), (0.55, 1.3, 1.85), None),
@@ -419,27 +445,27 @@ def _stone_shell(stone_m):
 
 def _attic_gable_wall(face_x, mid_z, plaster_m, name, outward=+1.0):
     """House-shaped E/W gable cut strictly under the roof pitch (no corners outside)."""
-    # Pull N/S edges + tip well inside the roof so corners never poke through
-    z_n, z_s = Z0 + 0.45, Z1 - 0.45
-    eaves = EAVES_NS - 0.28
-    tip = RIDGE_H - 0.75
+    # Match timber silhouette; tip/eaves pulled inside roof underside
+    z_n, z_s = Z0 + 0.55, Z1 - 0.55
+    eaves = EAVES_NS - 0.42
+    tip = RIDGE_H - 1.2
     y0 = JETTY_Y1 + 0.02
-    ox = 0.03 * outward
-    x0, x1 = face_x - abs(ox) * 0.3, face_x + ox
+    ox = 0.04 * outward
+    x_out, x_in = face_x + ox, face_x - ox * 0.35
     bm = bmesh.new()
     o = [
-        bm.verts.new((x1, -z_n, y0)),
-        bm.verts.new((x1, -z_s, y0)),
-        bm.verts.new((x1, -z_s, eaves)),
-        bm.verts.new((x1, -mid_z, tip)),
-        bm.verts.new((x1, -z_n, eaves)),
+        bm.verts.new((x_out, -z_n, y0)),
+        bm.verts.new((x_out, -z_s, y0)),
+        bm.verts.new((x_out, -z_s, eaves)),
+        bm.verts.new((x_out, -mid_z, tip)),
+        bm.verts.new((x_out, -z_n, eaves)),
     ]
     i = [
-        bm.verts.new((x0, -z_n, y0)),
-        bm.verts.new((x0, -z_s, y0)),
-        bm.verts.new((x0, -z_s, eaves)),
-        bm.verts.new((x0, -mid_z, tip - 0.04)),
-        bm.verts.new((x0, -z_n, eaves)),
+        bm.verts.new((x_in, -z_n, y0)),
+        bm.verts.new((x_in, -z_s, y0)),
+        bm.verts.new((x_in, -z_s, eaves)),
+        bm.verts.new((x_in, -mid_z, tip - 0.05)),
+        bm.verts.new((x_in, -z_n, eaves)),
     ]
     bm.faces.new((o[0], o[1], o[2], o[3], o[4]))
     bm.faces.new((i[0], i[4], i[3], i[2], i[1]))
@@ -450,50 +476,53 @@ def _attic_gable_wall(face_x, mid_z, plaster_m, name, outward=+1.0):
 
 
 def _attic_gable_timber(tbm, fx, mid_z, y0, win_y, win_h):
-    """Mid vertical (jetty→rail only), horizontal above windows, diagonals UP from rail center."""
-    z_n, z_s = Z0 + 0.35, Z1 - 0.35
+    """Sill + mid vertical (sill→rail only) + rail above windows + diagonals UP from rail center."""
+    z_n, z_s = Z0 + 0.55, Z1 - 0.55
+    eaves_y = EAVES_NS - 0.42
+    tip_wall = RIDGE_H - 1.2
     win_bot = win_y - win_h * 0.5
     win_top = win_y + win_h * 0.5
-    spacing = max(0.25, win_bot - y0)
-    rail_y = win_top + spacing
-    eaves = EAVES_NS - 0.2
-    tip_y = min(RIDGE_H - 0.65, eaves + (RIDGE_H - eaves) * 0.45)
-    # Mid vertical flush on face — sill bar to horizontal rail only
-    _add_box_bm(
-        tbm, fx, -mid_z, (y0 + rail_y) / 2,
-        0.06, 0.1, max(0.2, rail_y - y0 - 0.06),
-    )
-    _add_box_bm(tbm, fx, -mid_z, rail_y, 0.06, (z_s - z_n) + 0.06, 0.1)
-    # Diagonals start ON TOP of the rail center, go up to gable edges (no crossing)
-    for z_end in (z_n, z_s):
-        y_a = rail_y + 0.08
-        y_b = tip_y
+    # Sill stays on the attic face (never drops into the jetty band)
+    sill_y = max(y0 + 0.08, win_bot - 0.06)
+    rail_y = min(win_top + 0.1, eaves_y - 0.08)
+    # Lower sill bar (under the twin windows)
+    _add_box_bm(tbm, fx, -mid_z, sill_y, 0.05, (z_s - z_n) * 0.92, 0.08)
+    # Mid vertical ONLY between the windows: sill → underside of rail
+    mid_h = max(0.2, rail_y - sill_y - 0.08)
+    _add_box_bm(tbm, fx, -mid_z, (sill_y + rail_y) / 2, 0.05, 0.09, mid_h)
+    # Horizontal rail above the windows (diagonals start on its top — never cross it)
+    _add_box_bm(tbm, fx, -mid_z, rail_y, 0.05, (z_s - z_n) + 0.04, 0.09)
+    # Diagonals: rail center-top → points ON the left/right rake (under the roof)
+    y_a = rail_y + 0.06
+    t_end = 0.58  # fraction up the rake from eaves corner toward tip
+    for z_edge in (z_n, z_s):
+        z_end = z_edge + t_end * (mid_z - z_edge)
+        y_b = eaves_y + t_end * (tip_wall - eaves_y)
+        dz = z_end - mid_z
+        dy = y_b - y_a
+        length = math.hypot(dz, dy)
+        if length < 0.15:
+            continue
+        ang = math.atan2(dz, dy) if abs(dy) > 1e-6 else math.copysign(math.pi / 2, dz)
         mid_zz = (mid_z + z_end) * 0.5
         mid_yy = (y_a + y_b) * 0.5
-        length = math.hypot(z_end - mid_z, y_b - y_a)
-        ang = math.atan2(y_b - y_a, z_end - mid_z)
-        g = bmesh.ops.create_cube(tbm, size=1.0)
-        rot = mathutils.Euler((ang, 0.0, 0.0), "XYZ").to_matrix()
-        for v in g["verts"]:
-            v.co.x *= 0.055
-            v.co.y *= 0.07
-            v.co.z *= length
-            v.co = rot @ v.co
-            v.co += Vector((fx, -mid_zz, mid_yy))
+        _add_yz_beam(tbm, fx, -mid_zz, mid_yy, length, 0.05, 0.07, ang)
 
 
 def _attic_under_roof(timber_m, plaster_m):
-    """Attic: house-shaped E/W gables under roof; N/S knee walls; corner posts."""
+    """Attic: house-shaped E/W gables under roof; N/S knee walls tucked to gable edges."""
     y0 = JETTY_Y1 + 0.02
     ox = JETTY
     mid_z = (Z0 + Z1) / 2
     mid_x = (X0 + X1) / 2
     face_e = X1 + ox * 0.25
     face_w = X0 - ox * 0.25
-    face_s = Z1 + ox * 0.7
-    face_n = Z0 - ox * 0.7
-    h_side = EAVES_NS - y0 - 0.06
-    side_span = (face_e - face_w) + 0.06
+    # Align N/S knee walls with gable eaves corners — no cream "ears" past the roof
+    z_n, z_s = Z0 + 0.55, Z1 - 0.55
+    face_s = z_s + 0.06
+    face_n = z_n - 0.06
+    h_side = (EAVES_NS - 0.42) - y0 - 0.02
+    side_span = (face_e - face_w) + 0.04
 
     east = _attic_gable_wall(face_e, mid_z, plaster_m, "olli_attic_east", +1.0)
     west = _attic_gable_wall(face_w, mid_z, plaster_m, "olli_attic_west", -1.0)
@@ -501,44 +530,44 @@ def _attic_under_roof(timber_m, plaster_m):
     south = _cube(
         "olli_attic_south",
         (mid_x, -face_s, y0 + h_side / 2),
-        (side_span, 0.16, h_side),
+        (side_span, 0.14, h_side),
         plaster_m,
     )
     north = _cube(
         "olli_attic_north",
         (mid_x, -face_n, y0 + h_side / 2),
-        (side_span, 0.16, h_side),
+        (side_span, 0.14, h_side),
         plaster_m,
     )
     plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
 
-    win_y = JETTY_Y1 + ATTIC_H * 0.42
-    win_h = 0.85
+    eaves_y = EAVES_NS - 0.42
+    win_h = 0.78
+    win_y = y0 + (eaves_y - y0) * 0.48
     tbm = bmesh.new()
-    # Flush on plaster face — never a floating slab out front of the gable
-    _attic_gable_timber(tbm, face_e + 0.04, mid_z, y0, win_y, win_h)
-    _attic_gable_timber(tbm, face_w - 0.04, mid_z, y0, win_y, win_h)
+    _attic_gable_timber(tbm, face_e + 0.02, mid_z, y0, win_y, win_h)
+    _attic_gable_timber(tbm, face_w - 0.02, mid_z, y0, win_y, win_h)
 
-    # Slim attic corner posts under eaves only
-    post_w = 0.14
+    # Corner posts only at gable eaves corners (not floating past the house silhouette)
+    post_w = 0.11
     for cx, cz in (
-        (face_e + 0.05, face_n - 0.02),
-        (face_w - 0.05, face_n - 0.02),
-        (face_w - 0.05, face_s + 0.02),
-        (face_e + 0.05, face_s + 0.02),
+        (face_e + 0.01, z_n),
+        (face_w - 0.01, z_n),
+        (face_w - 0.01, z_s),
+        (face_e + 0.01, z_s),
     ):
         _add_box_bm(tbm, cx, -cz, y0 + h_side / 2, post_w, post_w, h_side - 0.1)
 
-    for face_z in (face_s + 0.05, face_n - 0.05):
+    for face_z in (face_s + 0.02, face_n - 0.02):
         for i in range(5):
             x = face_w + 0.5 + i * ((face_e - face_w - 1.0) / 4)
-            _add_box_bm(tbm, x, -face_z, y0 + h_side / 2, 0.1, 0.09, h_side - 0.1)
-        _add_box_bm(tbm, mid_x, -face_z, y0 + 0.06, side_span * 0.85, 0.08, 0.09)
-        _add_box_bm(tbm, mid_x, -face_z, y0 + h_side - 0.08, side_span * 0.85, 0.08, 0.09)
+            _add_box_bm(tbm, x, -face_z, y0 + h_side / 2, 0.09, 0.07, h_side - 0.1)
+        _add_box_bm(tbm, mid_x, -face_z, y0 + 0.05, side_span * 0.85, 0.06, 0.07)
+        _add_box_bm(tbm, mid_x, -face_z, y0 + h_side - 0.06, side_span * 0.85, 0.06, 0.07)
 
     timber = _obj_from_bm("olli_attic_timber", tbm, timber_m)
     _bevel(timber, width=0.01, segments=2)
-    return plaster, timber
+    return plaster, timber, win_y, win_h
 
 
 # ── SE two-tier bow windows ─────────────────────────────────────────────────
@@ -698,33 +727,34 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True):
     SE bow segment stays wider (handled separately in bow fascia / optional bow_wide).
     """
     y_c = (y0 + y1) / 2
-    # Match corner-post thickness (~0.18–0.22), not the old embracing collar
-    depth = 0.2 if lean else 0.5
-    h = 0.2 if lean else (y1 - y0 + 0.1)
-    # Span between outer faces of corner posts (slight overlap into posts)
-    post = 0.14
+    # Match corner-post arm thickness (~0.16), not an embracing collar
+    depth = 0.12 if lean else 0.5
+    h = 0.12 if lean else (y1 - y0 + 0.1)
+    # Span post→post; outer face aligns with corner-post outer (~0.06 past wall)
+    post = 0.16
+    pride = 0.06 if lean else depth * 0.55
     east = _cube(
         f"{name_prefix}_east",
-        (X1 + depth * 0.55, -((Z0 + BOW_CZ) / 2), y_c),
-        (depth, BOW_CZ - Z0 - post * 0.2, h),
+        (X1 + pride, -((Z0 + BOW_CZ) / 2), y_c),
+        (depth, BOW_CZ - Z0 - post * 0.55, h),
         timber_m,
     )
     west = _cube(
         f"{name_prefix}_west",
-        (X0 - depth * 0.55, -((Z0 + Z1) / 2), y_c),
-        (depth, Z1 - Z0 - post * 0.3, h),
+        (X0 - pride, -((Z0 + Z1) / 2), y_c),
+        (depth, Z1 - Z0 - post * 0.55, h),
         timber_m,
     )
     south = _cube(
         f"{name_prefix}_south",
-        ((X0 + BOW_CX) / 2, -(Z1 + depth * 0.55), y_c),
-        (BOW_CX - X0 - post * 0.3, depth, h),
+        ((X0 + BOW_CX) / 2, -(Z1 + pride), y_c),
+        (BOW_CX - X0 - post * 0.55, depth, h),
         timber_m,
     )
     north = _cube(
         f"{name_prefix}_north",
-        ((X0 + X1) / 2, -(Z0 - depth * 0.55), y_c),
-        (X1 - X0 - post * 0.3, depth, h),
+        ((X0 + X1) / 2, -(Z0 - pride), y_c),
+        (X1 - X0 - post * 0.55, depth, h),
         timber_m,
     )
     return [east, west, south, north]
@@ -734,21 +764,22 @@ def _jetty_fascia(timber_m):
     """Top-of-mid-floor timber band: lean post→post ring."""
     parts = _fascia_ring(timber_m, JETTY_Y0, JETTY_Y1, "olli_jetty", lean=True)
     fbm = bmesh.new()
-    _arc_panels(fbm, R_BOW + 0.08, JETTY_Y0 - 0.03, JETTY_Y1 + 0.03, BOW_ANG0, BOW_ANG1, 28, 0.5)
+    # Bow jetty stays wider (only place the separator may embrace the curve)
+    _arc_panels(fbm, R_BOW + 0.06, JETTY_Y0 - 0.02, JETTY_Y1 + 0.02, BOW_ANG0, BOW_ANG1, 28, 0.32)
     bow = _obj_from_bm("olli_jetty_bow", fbm, timber_m)
     cbm = bmesh.new()
-    # Corbels along E/S only — skip NW so that corner stays a single clean post
+    # Smaller corbels — don't read as a second thick collar
     for i in range(9):
         z = Z0 + 0.55 + i * ((BOW_CZ - Z0 - 0.7) / 8)
-        _add_box_bm(cbm, X1 + 0.14, -z, Y2 - 0.22, 0.22, 0.09, 0.18)
+        _add_box_bm(cbm, X1 + 0.1, -z, Y2 - 0.2, 0.14, 0.07, 0.12)
     for i in range(8):
         x = X0 + 0.7 + i * ((BOW_CX - X0 - 1.1) / 7)
-        _add_box_bm(cbm, x, -(Z1 + 0.14), Y2 - 0.22, 0.09, 0.22, 0.18)
+        _add_box_bm(cbm, x, -(Z1 + 0.1), Y2 - 0.2, 0.07, 0.14, 0.12)
         if x > X0 + 1.2:
-            _add_box_bm(cbm, x, -(Z0 - 0.14), Y2 - 0.22, 0.09, 0.22, 0.18)
+            _add_box_bm(cbm, x, -(Z0 - 0.1), Y2 - 0.2, 0.07, 0.14, 0.12)
     corbels = _obj_from_bm("olli_jetty_corbels", cbm, timber_m)
     timber = _join([*parts, bow, corbels], "olli_jetty_fascia", timber_m)
-    _bevel(timber, width=0.015, segments=2)
+    _bevel(timber, width=0.01, segments=2)
     return timber
 
 
@@ -883,10 +914,14 @@ def _oriel(name, x, z, y_c, timber_m, glass_m, slate_m, w=0.7, h=0.85, depth=0.4
     else:
         _add_box_bm(hbm, x + d * 0.45, -z, y_c + h * 0.55, ad * 0.85, w * 1.0, 0.07)
     hood = _obj_from_bm(f"{name}_hood", hbm, timber_m)
-    pegs = _cube(
-        f"{name}_peg", (x + 0.14 * outward, -z, y_c - h * 0.58), (0.24, 0.1, 0.1), timber_m
-    )
-    timber = _join([timber, pegs], f"{name}_timber", timber_m)
+    # Skip under-sill pegs on flush attic oriels — those read as floating wood slabs
+    if abs(depth) >= 0.2:
+        pegs = _cube(
+            f"{name}_peg", (x + 0.14 * outward, -z, y_c - h * 0.58), (0.24, 0.1, 0.1), timber_m
+        )
+        timber = _join([timber, pegs], f"{name}_timber", timber_m)
+    else:
+        timber.name = f"{name}_timber"
     return timber, glass, hood
 
 
@@ -910,9 +945,9 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
     roofs = []
     face_m = plaster_m or timber_m
     tag = "s" if side == "south" else "n"
-    # Two dormers, larger opening (~1.15m tall clear for a crouching player)
-    for x in (X0 + 3.0, X0 + 6.4):
-        w, hh, d = 1.05, 1.15, 0.7
+    # Two dormers, crouch-fit opening (~1.45m clear height)
+    for x in (X0 + 2.8, X0 + 6.6):
+        w, hh, d = 1.28, 1.45, 0.82
         _add_box_bm(pbm, x, -dy, y_c, w + 0.08, d * 0.95, hh + 0.06)
         front = dy + front_dir * d * 0.38
         for c in range(4):
@@ -1032,41 +1067,50 @@ def _door(timber_m, glass_m, wood_m):
 
 
 def _west_door(timber_m, glass_m):
-    """West door as a flat panel ON the stone — zero reveal/tunnel."""
-    # Outer stone ≈ X0−0.26; entire doorset is a thin applied layer on that face
-    face = X0 - 0.3
+    """West door flush with the outer stone face — fills the cut so no tunnel walls show."""
+    # Outer west stone ≈ X0−0.34; pack the cut solid and put leaf on the outer plane
+    face = X0 - 0.34
     z = WEST_DOOR_Z
     parts = []
-    # Single flat surround + leaf coplanar (no deep jamb boxes)
+    # Oversize plug vs cut — covers every stone jamb so no tunnel rim remains
+    parts.append(
+        _cube(
+            "olli_wd_fill",
+            (face + 0.16, -z, GROUND + WEST_DOOR_H / 2),
+            (0.4, WEST_DOOR_HALF * 2 + 0.16, WEST_DOOR_H + 0.14),
+            timber_m,
+        )
+    )
+    # Thin applied frame/leaf coplanar on the outer face only
     parts.append(
         _cube(
             "olli_wd_frame",
-            (face, -z, GROUND + WEST_DOOR_H / 2 + 0.02),
-            (0.06, WEST_DOOR_HALF * 2 + 0.22, WEST_DOOR_H + 0.12),
+            (face - 0.015, -z, GROUND + WEST_DOOR_H / 2 + 0.01),
+            (0.03, WEST_DOOR_HALF * 2 + 0.12, WEST_DOOR_H + 0.06),
             timber_m,
         )
     )
     parts.append(
         _cube(
             "olli_wd_leaf",
-            (face - 0.04, -z, GROUND + WEST_DOOR_H / 2 - 0.02),
-            (0.05, WEST_DOOR_HALF * 2 - 0.02, WEST_DOOR_H - 0.14),
+            (face - 0.02, -z, GROUND + WEST_DOOR_H / 2 - 0.02),
+            (0.03, WEST_DOOR_HALF * 2 - 0.02, WEST_DOOR_H - 0.1),
             timber_m,
         )
     )
     parts.append(
         _cube(
             "olli_wd_stoop",
-            (face - 0.12, -z, GROUND + 0.04),
-            (0.28, WEST_DOOR_HALF * 2 + 0.2, 0.08),
+            (face - 0.05, -z, GROUND + 0.03),
+            (0.12, WEST_DOOR_HALF * 2 + 0.12, 0.06),
             timber_m,
         )
     )
     parts.append(
         _cube(
             "olli_west_kick",
-            (X0 - 0.18, -((Z0 + Z1) / 2), GROUND + 0.04),
-            (0.2, Z1 - Z0 + 0.08, 0.08),
+            (X0 - 0.2, -((Z0 + Z1) / 2), GROUND + 0.03),
+            (0.12, Z1 - Z0 + 0.08, 0.06),
             timber_m,
         )
     )
@@ -1075,10 +1119,10 @@ def _west_door(timber_m, glass_m):
         for r in range(2):
             _add_box_bm(
                 gbm,
-                face - 0.07,
+                face - 0.04,
                 -(z - 0.12 + c * 0.16),
                 GROUND + 1.52 + r * 0.2,
-                0.03,
+                0.025,
                 0.1,
                 0.14,
             )
@@ -1352,7 +1396,7 @@ def build_ollivanders():
     bow_backer = _bow_interior_backer(sage_m)
 
     # 2) Attic: east white half-timber + 2 windows; N/S eaves mid-attic
-    p3, t3 = _attic_under_roof(timber_m, plaster_m)
+    p3, t3, attic_win_y, attic_win_h = _attic_under_roof(timber_m, plaster_m)
 
     # 3) Windows — flush SE bow; north bay; finished mid oriel; attic twins + roof dormers
     bow_t, bow_g, bow_s, bow_boxes = _se_bow(timber_m, glass_m, wood_m, slate_m)
@@ -1372,35 +1416,35 @@ def build_ollivanders():
         rows=3,
         peaked=False,
     )
-    # East + west attic twins — flush in the gable (no floating oriel boxes)
-    attic_win_y = JETTY_Y1 + ATTIC_H * 0.42
+    # East + west attic twins — flush in the gable (no floating oriel / peg slabs)
     attic_face_e = X1 + JETTY * 0.25
     attic_face_w = X0 - JETTY * 0.25
+    attic_z_off = 0.85
     o3a_t, o3a_g, o3a_h = _oriel(
         "olli_oriel3a",
         attic_face_e,
-        (Z0 + Z1) * 0.5 - 0.9,
+        (Z0 + Z1) * 0.5 - attic_z_off,
         attic_win_y,
         timber_m,
         glass_m,
         slate_m,
-        w=0.72,
-        h=0.85,
-        depth=0.1,
+        w=0.68,
+        h=attic_win_h,
+        depth=0.06,
         cols=3,
         rows=3,
     )
     o3b_t, o3b_g, o3b_h = _oriel(
         "olli_oriel3b",
         attic_face_e,
-        (Z0 + Z1) * 0.5 + 0.9,
+        (Z0 + Z1) * 0.5 + attic_z_off,
         attic_win_y,
         timber_m,
         glass_m,
         slate_m,
-        w=0.72,
-        h=0.85,
-        depth=0.1,
+        w=0.68,
+        h=attic_win_h,
+        depth=0.06,
         cols=3,
         rows=3,
     )
@@ -1410,14 +1454,14 @@ def build_ollivanders():
     o4a_t, o4a_g, o4a_h = _oriel(
         "olli_oriel4a",
         attic_face_w,
-        (Z0 + Z1) * 0.5 - 0.9,
+        (Z0 + Z1) * 0.5 - attic_z_off,
         attic_win_y,
         timber_m,
         glass_m,
         slate_m,
-        w=0.72,
-        h=0.85,
-        depth=0.1,
+        w=0.68,
+        h=attic_win_h,
+        depth=0.06,
         cols=3,
         rows=3,
         outward=-1.0,
@@ -1425,14 +1469,14 @@ def build_ollivanders():
     o4b_t, o4b_g, o4b_h = _oriel(
         "olli_oriel4b",
         attic_face_w,
-        (Z0 + Z1) * 0.5 + 0.9,
+        (Z0 + Z1) * 0.5 + attic_z_off,
         attic_win_y,
         timber_m,
         glass_m,
         slate_m,
-        w=0.72,
-        h=0.85,
-        depth=0.1,
+        w=0.68,
+        h=attic_win_h,
+        depth=0.06,
         cols=3,
         rows=3,
         outward=-1.0,
