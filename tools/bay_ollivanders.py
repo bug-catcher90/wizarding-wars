@@ -443,15 +443,24 @@ def _stone_shell(stone_m):
 # ── Half-timber upper floors ────────────────────────────────────────────────
 
 
-def _attic_gable_wall(face_x, mid_z, plaster_m, name, outward=+1.0):
-    """House-shaped E/W gable cut strictly under the roof pitch (no corners outside)."""
-    # Match timber silhouette; tip/eaves pulled inside roof underside
-    z_n, z_s = Z0 + 0.55, Z1 - 0.55
-    eaves = EAVES_NS - 0.42
-    tip = RIDGE_H - 1.2
-    y0 = JETTY_Y1 + 0.02
-    ox = 0.04 * outward
-    x_out, x_in = face_x + ox, face_x - ox * 0.35
+def _attic_faces():
+    """Attic jetty: clearly past the stone below on every side."""
+    ox = JETTY
+    return (
+        X1 + ox * 1.2,   # face_e
+        X0 - ox * 1.15,  # face_w
+        Z1 + ox * 1.15,  # face_s
+        Z0 - ox * 1.15,  # face_n
+    )
+
+
+def _attic_gable_wall(face_x, mid_z, z_n, z_s, plaster_m, name, outward=+1.0):
+    """House-shaped E/W gable: eaves/tip meet the roof so it sits on the attic."""
+    eaves = EAVES_NS + 0.06  # slightly into the roof so eaves sit ON the wall
+    tip = RIDGE_H - 0.12
+    y0 = JETTY_Y1
+    ox = 0.06 * outward
+    x_out, x_in = face_x + ox, face_x - ox * 0.5
     bm = bmesh.new()
     o = [
         bm.verts.new((x_out, -z_n, y0)),
@@ -464,7 +473,7 @@ def _attic_gable_wall(face_x, mid_z, plaster_m, name, outward=+1.0):
         bm.verts.new((x_in, -z_n, y0)),
         bm.verts.new((x_in, -z_s, y0)),
         bm.verts.new((x_in, -z_s, eaves)),
-        bm.verts.new((x_in, -mid_z, tip - 0.05)),
+        bm.verts.new((x_in, -mid_z, tip - 0.04)),
         bm.verts.new((x_in, -z_n, eaves)),
     ]
     bm.faces.new((o[0], o[1], o[2], o[3], o[4]))
@@ -475,26 +484,20 @@ def _attic_gable_wall(face_x, mid_z, plaster_m, name, outward=+1.0):
     return _obj_from_bm(name, bm, plaster_m)
 
 
-def _attic_gable_timber(tbm, fx, mid_z, y0, win_y, win_h):
-    """Sill + mid vertical (sill→rail only) + rail above windows + diagonals UP from rail center."""
-    z_n, z_s = Z0 + 0.55, Z1 - 0.55
-    eaves_y = EAVES_NS - 0.42
-    tip_wall = RIDGE_H - 1.2
+def _attic_gable_timber(tbm, fx, mid_z, z_n, z_s, y0, win_y, win_h):
+    """Sill + mid vertical (sill→rail) + rail above windows + diagonals UP from rail center."""
+    eaves_y = EAVES_NS
+    tip_wall = RIDGE_H - 0.28
     win_bot = win_y - win_h * 0.5
     win_top = win_y + win_h * 0.5
-    # Sill stays on the attic face (never drops into the jetty band)
     sill_y = max(y0 + 0.08, win_bot - 0.06)
-    rail_y = min(win_top + 0.1, eaves_y - 0.08)
-    # Lower sill bar (under the twin windows)
+    rail_y = min(win_top + 0.1, y0 + (eaves_y - y0) * 0.55)
     _add_box_bm(tbm, fx, -mid_z, sill_y, 0.05, (z_s - z_n) * 0.92, 0.08)
-    # Mid vertical ONLY between the windows: sill → underside of rail
     mid_h = max(0.2, rail_y - sill_y - 0.08)
     _add_box_bm(tbm, fx, -mid_z, (sill_y + rail_y) / 2, 0.05, 0.09, mid_h)
-    # Horizontal rail above the windows (diagonals start on its top — never cross it)
     _add_box_bm(tbm, fx, -mid_z, rail_y, 0.05, (z_s - z_n) + 0.04, 0.09)
-    # Diagonals: rail center-top → points ON the left/right rake (under the roof)
     y_a = rail_y + 0.06
-    t_end = 0.58  # fraction up the rake from eaves corner toward tip
+    t_end = 0.7
     for z_edge in (z_n, z_s):
         z_end = z_edge + t_end * (mid_z - z_edge)
         y_b = eaves_y + t_end * (tip_wall - eaves_y)
@@ -510,64 +513,61 @@ def _attic_gable_timber(tbm, fx, mid_z, y0, win_y, win_h):
 
 
 def _attic_under_roof(timber_m, plaster_m):
-    """Attic: house-shaped E/W gables under roof; N/S knee walls tucked to gable edges."""
-    y0 = JETTY_Y1 + 0.02
-    ox = JETTY
+    """Attic jetty past the stone; walls meet roof; gables span full jetty width."""
+    # Sit ON the jetty plate (JETTY_Y1) — never float above it
+    y0 = JETTY_Y1
     mid_z = (Z0 + Z1) / 2
     mid_x = (X0 + X1) / 2
-    face_e = X1 + ox * 0.25
-    face_w = X0 - ox * 0.25
-    # Align N/S knee walls with gable eaves corners — no cream "ears" past the roof
-    z_n, z_s = Z0 + 0.55, Z1 - 0.55
-    face_s = z_s + 0.06
-    face_n = z_n - 0.06
-    h_side = (EAVES_NS - 0.42) - y0 - 0.02
+    face_e, face_w, face_s, face_n = _attic_faces()
+    # Full jetty width — attic not recessed inside the jetty shelf
+    z_n, z_s = face_n, face_s
+    eaves_y = EAVES_NS + 0.06  # walls push into roof eaves
+    h_side = eaves_y - y0
     side_span = (face_e - face_w) + 0.04
 
-    east = _attic_gable_wall(face_e, mid_z, plaster_m, "olli_attic_east", +1.0)
-    west = _attic_gable_wall(face_w, mid_z, plaster_m, "olli_attic_west", -1.0)
+    east = _attic_gable_wall(face_e, mid_z, z_n, z_s, plaster_m, "olli_attic_east", +1.0)
+    west = _attic_gable_wall(face_w, mid_z, z_n, z_s, plaster_m, "olli_attic_west", -1.0)
 
+    # Thin N/S knee walls — outer face at face_s/n (proud of jetty plate)
     south = _cube(
         "olli_attic_south",
-        (mid_x, -face_s, y0 + h_side / 2),
+        (mid_x, -(face_s + 0.02), y0 + h_side / 2),
         (side_span, 0.14, h_side),
         plaster_m,
     )
     north = _cube(
         "olli_attic_north",
-        (mid_x, -face_n, y0 + h_side / 2),
+        (mid_x, -(face_n - 0.02), y0 + h_side / 2),
         (side_span, 0.14, h_side),
         plaster_m,
     )
     plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
 
-    eaves_y = EAVES_NS - 0.42
     win_h = 0.78
-    win_y = y0 + (eaves_y - y0) * 0.48
+    win_y = y0 + h_side * 0.38
     tbm = bmesh.new()
-    _attic_gable_timber(tbm, face_e + 0.02, mid_z, y0, win_y, win_h)
-    _attic_gable_timber(tbm, face_w - 0.02, mid_z, y0, win_y, win_h)
+    _attic_gable_timber(tbm, face_e + 0.03, mid_z, z_n, z_s, y0, win_y, win_h)
+    _attic_gable_timber(tbm, face_w - 0.03, mid_z, z_n, z_s, y0, win_y, win_h)
 
-    # Corner posts only at gable eaves corners (not floating past the house silhouette)
-    post_w = 0.11
+    post_w = 0.12
     for cx, cz in (
-        (face_e + 0.01, z_n),
-        (face_w - 0.01, z_n),
-        (face_w - 0.01, z_s),
-        (face_e + 0.01, z_s),
+        (face_e + 0.02, z_n),
+        (face_w - 0.02, z_n),
+        (face_w - 0.02, z_s),
+        (face_e + 0.02, z_s),
     ):
-        _add_box_bm(tbm, cx, -cz, y0 + h_side / 2, post_w, post_w, h_side - 0.1)
+        _add_box_bm(tbm, cx, -cz, y0 + h_side / 2, post_w, post_w, h_side - 0.06)
 
-    for face_z in (face_s + 0.02, face_n - 0.02):
+    for face_z in (face_s + 0.03, face_n - 0.03):
         for i in range(5):
-            x = face_w + 0.5 + i * ((face_e - face_w - 1.0) / 4)
-            _add_box_bm(tbm, x, -face_z, y0 + h_side / 2, 0.09, 0.07, h_side - 0.1)
-        _add_box_bm(tbm, mid_x, -face_z, y0 + 0.05, side_span * 0.85, 0.06, 0.07)
-        _add_box_bm(tbm, mid_x, -face_z, y0 + h_side - 0.06, side_span * 0.85, 0.06, 0.07)
+            x = face_w + 0.45 + i * ((face_e - face_w - 0.9) / 4)
+            _add_box_bm(tbm, x, -face_z, y0 + h_side / 2, 0.09, 0.07, h_side - 0.08)
+        _add_box_bm(tbm, mid_x, -face_z, y0 + 0.05, side_span * 0.9, 0.06, 0.07)
+        _add_box_bm(tbm, mid_x, -face_z, eaves_y - 0.03, side_span * 0.96, 0.08, 0.08)
 
     timber = _obj_from_bm("olli_attic_timber", tbm, timber_m)
     _bevel(timber, width=0.01, segments=2)
-    return plaster, timber, win_y, win_h
+    return plaster, timber, win_y, win_h, face_e, face_w
 
 
 # ── SE two-tier bow windows ─────────────────────────────────────────────────
@@ -721,62 +721,94 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
     return timber, glass, slate, boxes
 
 
-def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True):
-    """Lean floor-separator strips: same scale as corner posts, post→post, seamless corners.
+def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
+    """Lean floor-separator strips ≈ W-brace scale, post→post, seamless corners.
 
-    SE bow segment stays wider (handled separately in bow fascia / optional bow_wide).
+    SE bow segment stays wider (handled separately in bow fascia).
+    East lettering band optionally uses the full fascia height for the gold text.
     """
     y_c = (y0 + y1) / 2
-    # Match corner-post arm thickness (~0.16), not an embracing collar
-    depth = 0.12 if lean else 0.5
-    h = 0.12 if lean else (y1 - y0 + 0.1)
-    # Span post→post; outer face aligns with corner-post outer (~0.06 past wall)
+    # Lean stripe like W braces — readable on stone, not an embracing collar
+    depth = 0.15 if lean else 0.5
+    h = 0.2 if lean else (y1 - y0 + 0.1)
     post = 0.16
-    pride = 0.06 if lean else depth * 0.55
+    pride = 0.12 if lean else depth * 0.55
+    # East lettering plate: full fascia height so gold text sits in wood
+    e_h = (y1 - y0 + 0.04) if east_letter else h
+    e_yc = (y0 + y1) / 2
+    e_depth = 0.24 if east_letter else depth
+    e_pride = 0.16 if east_letter else pride
     east = _cube(
         f"{name_prefix}_east",
-        (X1 + pride, -((Z0 + BOW_CZ) / 2), y_c),
-        (depth, BOW_CZ - Z0 - post * 0.55, h),
+        (X1 + e_pride, -((Z0 + BOW_CZ) / 2), e_yc),
+        (e_depth, BOW_CZ - Z0 - post * 0.4, e_h),
         timber_m,
     )
     west = _cube(
         f"{name_prefix}_west",
         (X0 - pride, -((Z0 + Z1) / 2), y_c),
-        (depth, Z1 - Z0 - post * 0.55, h),
+        (depth, Z1 - Z0 - post * 0.4, h),
         timber_m,
     )
     south = _cube(
         f"{name_prefix}_south",
         ((X0 + BOW_CX) / 2, -(Z1 + pride), y_c),
-        (BOW_CX - X0 - post * 0.55, depth, h),
+        (BOW_CX - X0 - post * 0.4, depth, h),
         timber_m,
     )
     north = _cube(
         f"{name_prefix}_north",
         ((X0 + X1) / 2, -(Z0 - pride), y_c),
-        (X1 - X0 - post * 0.55, depth, h),
+        (X1 - X0 - post * 0.4, depth, h),
         timber_m,
     )
     return [east, west, south, north]
 
 
 def _jetty_fascia(timber_m):
-    """Top-of-mid-floor timber band: lean post→post ring."""
-    parts = _fascia_ring(timber_m, JETTY_Y0, JETTY_Y1, "olli_jetty", lean=True)
+    """Lean timber jetty plate — full JETTY_Y0→Y1 height so attic sits on it (no black gap)."""
+    face_e, face_w, face_s, face_n = _attic_faces()
+    y_c = (JETTY_Y0 + JETTY_Y1) / 2
+    h = JETTY_Y1 - JETTY_Y0  # plate fills the band; attic y0 = JETTY_Y1
+    d = 0.16
+    parts = [
+        _cube(
+            "olli_jetty_east",
+            (face_e - d * 0.5, -((face_n + face_s) / 2), y_c),
+            (d, face_s - face_n, h),
+            timber_m,
+        ),
+        _cube(
+            "olli_jetty_west",
+            (face_w + d * 0.5, -((face_n + face_s) / 2), y_c),
+            (d, face_s - face_n, h),
+            timber_m,
+        ),
+        _cube(
+            "olli_jetty_south",
+            (((face_w + face_e) / 2), -(face_s - d * 0.5), y_c),
+            (face_e - face_w, d, h),
+            timber_m,
+        ),
+        _cube(
+            "olli_jetty_north",
+            (((face_w + face_e) / 2), -(face_n + d * 0.5), y_c),
+            (face_e - face_w, d, h),
+            timber_m,
+        ),
+    ]
     fbm = bmesh.new()
-    # Bow jetty stays wider (only place the separator may embrace the curve)
-    _arc_panels(fbm, R_BOW + 0.06, JETTY_Y0 - 0.02, JETTY_Y1 + 0.02, BOW_ANG0, BOW_ANG1, 28, 0.32)
+    _arc_panels(fbm, R_BOW + 0.08, JETTY_Y0, JETTY_Y1, BOW_ANG0, BOW_ANG1, 28, 0.36)
     bow = _obj_from_bm("olli_jetty_bow", fbm, timber_m)
     cbm = bmesh.new()
-    # Smaller corbels — don't read as a second thick collar
     for i in range(9):
         z = Z0 + 0.55 + i * ((BOW_CZ - Z0 - 0.7) / 8)
-        _add_box_bm(cbm, X1 + 0.1, -z, Y2 - 0.2, 0.14, 0.07, 0.12)
+        _add_box_bm(cbm, X1 + 0.12, -z, Y2 - 0.18, 0.16, 0.07, 0.14)
     for i in range(8):
         x = X0 + 0.7 + i * ((BOW_CX - X0 - 1.1) / 7)
-        _add_box_bm(cbm, x, -(Z1 + 0.1), Y2 - 0.2, 0.07, 0.14, 0.12)
+        _add_box_bm(cbm, x, -(Z1 + 0.12), Y2 - 0.18, 0.07, 0.16, 0.14)
         if x > X0 + 1.2:
-            _add_box_bm(cbm, x, -(Z0 - 0.1), Y2 - 0.2, 0.07, 0.14, 0.12)
+            _add_box_bm(cbm, x, -(Z0 - 0.12), Y2 - 0.18, 0.07, 0.16, 0.14)
     corbels = _obj_from_bm("olli_jetty_corbels", cbm, timber_m)
     timber = _join([*parts, bow, corbels], "olli_jetty_fascia", timber_m)
     _bevel(timber, width=0.01, segments=2)
@@ -1180,16 +1212,18 @@ def _safe_gold_text(body, loc, size, gold_m, rot=(math.pi / 2, 0.0, math.pi / 2)
 
 
 def _street_fascia(timber_m, gold_m):
-    """Lean mid fascia ring (post→post); SE bow keeps its own wider band."""
+    """Lean mid fascia on W/N/S; full-height east wood stripe for lettering. SE bow separate."""
     y_c = (FASCIA_Y0 + FASCIA_Y1) / 2
-    parts = _fascia_ring(timber_m, FASCIA_Y0, FASCIA_Y1, "olli_fascia", lean=True)
+    parts = _fascia_ring(
+        timber_m, FASCIA_Y0, FASCIA_Y1, "olli_fascia", lean=True, east_letter=True
+    )
     timber = _join(parts, "olli_fascia_timber", timber_m)
     _bevel(timber, width=0.01, segments=2)
     gold_objs = []
     letter_z = LEFT_Z
     t1 = _safe_gold_text(
         "MAKERS OF FINE WANDS",
-        (X1 + 0.28, -letter_z, y_c),
+        (X1 + 0.32, -letter_z, y_c),
         0.15,
         gold_m,
     )
@@ -1212,64 +1246,47 @@ def _street_fascia(timber_m, gold_m):
 
 
 def _main_roof(slate_m, timber_m, stone_m):
-    """Roof pitches N/S; barge overhangs past E/W attic gables (walls tucked under)."""
+    """Roof pitches N/S; sits on attic wall plate; tight barge past jetted E/W gables."""
     cx, cz = (X0 + X1) / 2, (Z0 + Z1) / 2
-    # Attic gable faces ≈ X0/X1 ± JETTY*0.25 — barge clearly past the house-shaped walls
-    barge = 0.7
-    x_w, x_e = X0 - JETTY * 0.25 - barge, X1 + JETTY * 0.25 + barge
-    z_n, z_s = Z0 - 0.55, Z1 + JETTY + 0.55
-    eaves = EAVES_NS - 0.04
+    face_e, face_w, face_s, face_n = _attic_faces()
+    # Tight barge — roof sits on attic, no loose E/W sheets
+    barge = 0.22
+    x_w, x_e = face_w - barge, face_e + barge
+    z_n, z_s = face_n - 0.04, face_s + 0.04
+    # Roof eaves sit onto the wall plate (walls rise to EAVES_NS+0.06)
+    eaves = EAVES_NS - 0.02
     ridge = RIDGE_H
     mid_z = (z_n + z_s) / 2
     bm = bmesh.new()
-    # Ridge runs E–W; slopes face north/south — eaves at mid attic
-    # Ridge ends stop short of barge tips so gable wall stays under the roof edge
     v = [
         bm.verts.new((x_w, -z_n, eaves)),
-        bm.verts.new((x_e, -z_n, eaves + 0.04)),
+        bm.verts.new((x_e, -z_n, eaves)),
         bm.verts.new((x_e, -z_s, eaves)),
-        bm.verts.new((x_w, -z_s, eaves + 0.06)),
-        bm.verts.new((x_w + barge * 0.45, -mid_z, ridge)),
-        bm.verts.new((x_e - barge * 0.45, -mid_z, ridge - 0.08)),
+        bm.verts.new((x_w, -z_s, eaves)),
+        bm.verts.new(((x_w + x_e) * 0.5 - (x_e - x_w) * 0.42, -mid_z, ridge)),
+        bm.verts.new(((x_w + x_e) * 0.5 + (x_e - x_w) * 0.42, -mid_z, ridge)),
     ]
     bm.faces.new((v[0], v[1], v[5], v[4]))  # north slope
     bm.faces.new((v[3], v[4], v[5], v[2]))  # south slope
-    # No solid E/W gable fill — attic plaster gables read under the overhang
-    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.14)
-    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=3)
-    rng = random.Random(41)
-    for vert in bm.verts:
-        if eaves - 0.05 < vert.co.z < ridge - 0.35:
-            vert.co.z += (rng.random() - 0.5) * 0.05
-            vert.co.x += (rng.random() - 0.5) * 0.03
+    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.1)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     roof = _obj_from_bm("olli_roof_main", bm, slate_m)
-    _bevel(roof, width=0.016, segments=2, angle=35)
+    _bevel(roof, width=0.01, segments=2, angle=35)
 
-    # Overlapping slate courses on N/S slopes
+    # Tight slate courses on N/S only (no E/W lip debris)
+    rng = random.Random(41)
     sbm = bmesh.new()
     for sign in (1, -1):
-        for row in range(8):
-            t = row / 7
-            yy = eaves + (ridge - eaves) * t * 0.9
-            z_row = mid_z + sign * ((z_s - mid_z) if sign > 0 else (mid_z - z_n)) * (1 - t)
-            for col in range(12):
-                xx = x_w + 0.4 + col * ((x_e - x_w - 0.8) / 11)
-                jitter = (rng.random() - 0.5) * 0.07
-                _add_box_bm(sbm, xx + jitter, -z_row, yy + 0.02, 0.52, 0.11, 0.035)
-    # Short slate lips past E/W — follow pitch, no tall mid-gable slab
-    for x_lip in (x_e - 0.1, x_w + 0.1):
-        for i in range(5):
-            t = i / 4
-            zi = z_n + 0.4 + t * (z_s - z_n - 0.8)
-            if t <= 0.5:
-                yy = eaves + (ridge - eaves) * (t / 0.5) * 0.92
-            else:
-                yy = ridge - (ridge - eaves) * ((t - 0.5) / 0.5) * 0.92
-            _add_box_bm(sbm, x_lip, -zi, yy + 0.03, 0.22, 0.4, 0.06)
+        for row in range(7):
+            t = row / 6
+            yy = eaves + (ridge - eaves) * t * 0.88
+            z_row = mid_z + sign * ((z_s - mid_z) if sign > 0 else (mid_z - z_n)) * (1 - t) * 0.92
+            for col in range(10):
+                xx = x_w + 0.4 + col * ((x_e - x_w - 0.8) / 9)
+                jitter = (rng.random() - 0.5) * 0.04
+                _add_box_bm(sbm, xx + jitter, -z_row, yy + 0.015, 0.45, 0.09, 0.028)
     plates = _obj_from_bm("olli_roof_plates", sbm, slate_m)
 
-    # Chimney pot only (body already in stone shell — same rocky texture)
     pot = _cube(
         "olli_chim_pot",
         (X0 + 0.7, -(Z0 + 1.1), RIDGE_H + 0.55),
@@ -1278,22 +1295,21 @@ def _main_roof(slate_m, timber_m, stone_m):
     )
 
     slate = _join([roof, plates, pot], "bay_ollivanders__slate", slate_m)
-    # N/S eaves boards only (not a flat plate through the attic volume)
+    # Eaves boards flush on N/S wall tops
     eaves_n = _cube(
         "olli_eaves_n",
-        (cx, -(z_n + 0.08), eaves - 0.05),
-        ((x_e - x_w) * 0.96, 0.22, 0.12),
+        (cx, -(face_n), eaves + 0.02),
+        ((face_e - face_w) + 0.1, 0.14, 0.08),
         timber_m,
     )
     eaves_s = _cube(
         "olli_eaves_s",
-        (cx, -(z_s - 0.08), eaves - 0.05),
-        ((x_e - x_w) * 0.96, 0.22, 0.12),
+        (cx, -(face_s), eaves + 0.02),
+        ((face_e - face_w) + 0.1, 0.14, 0.08),
         timber_m,
     )
-    # N/S eaves only — no tall E/W barge slabs (those floated in front of the gables)
     eaves_board = _join([eaves_n, eaves_s], "olli_eaves", timber_m)
-    _bevel(eaves_board, width=0.012, segments=2)
+    _bevel(eaves_board, width=0.01, segments=2)
     return slate, eaves_board
 
 
@@ -1395,8 +1411,10 @@ def build_ollivanders():
     sage = _sage_lining(sage_m)
     bow_backer = _bow_interior_backer(sage_m)
 
-    # 2) Attic: east white half-timber + 2 windows; N/S eaves mid-attic
-    p3, t3, attic_win_y, attic_win_h = _attic_under_roof(timber_m, plaster_m)
+    # 2) Attic jetty past stone; N/S walls meet roof eaves
+    p3, t3, attic_win_y, attic_win_h, attic_face_e, attic_face_w = _attic_under_roof(
+        timber_m, plaster_m
+    )
 
     # 3) Windows — flush SE bow; north bay; finished mid oriel; attic twins + roof dormers
     bow_t, bow_g, bow_s, bow_boxes = _se_bow(timber_m, glass_m, wood_m, slate_m)
@@ -1416,10 +1434,8 @@ def build_ollivanders():
         rows=3,
         peaked=False,
     )
-    # East + west attic twins — flush in the gable (no floating oriel / peg slabs)
-    attic_face_e = X1 + JETTY * 0.25
-    attic_face_w = X0 - JETTY * 0.25
-    attic_z_off = 0.85
+    # East + west attic twins — on the jetted gable face
+    attic_z_off = 0.9
     o3a_t, o3a_g, o3a_h = _oriel(
         "olli_oriel3a",
         attic_face_e,
