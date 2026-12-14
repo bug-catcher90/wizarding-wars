@@ -346,6 +346,17 @@ export function ValleyMesh() {
     cobbleNor: '/textures/cobble_nor.jpg',
     cobbleRough: '/textures/cobble_rough.jpg',
     slateNor: '/textures/slate_nor.jpg',
+    // Ollivanders materials pass — dedicated sets (HL-quiet weathering)
+    olliStone: '/textures/ollivanders/stone_diff.jpg',
+    olliStoneNor: '/textures/ollivanders/stone_nor.png',
+    olliStoneRough: '/textures/ollivanders/stone_rough.jpg',
+    olliSlate: '/textures/ollivanders/slate_diff.jpg',
+    olliSlateNor: '/textures/ollivanders/slate_nor.png',
+    olliTimber: '/textures/ollivanders/timber_diff.jpg',
+    olliTimberNor: '/textures/ollivanders/timber_nor.png',
+    olliTimberRough: '/textures/ollivanders/timber_rough.jpg',
+    olliPlaster: '/textures/ollivanders/plaster_diff.jpg',
+    olliPlasterNor: '/textures/ollivanders/plaster_nor.png',
   })
   const built = useMemo(() => {
     for (const [name, tex] of Object.entries(maps)) stamp(tex, !name.endsWith('Nor') && !name.endsWith('Rough'))
@@ -382,11 +393,11 @@ export function ValleyMesh() {
         side: DoubleSide,
       }),
       glass: new MeshStandardMaterial({
-        color: '#d7f3e6',
+        color: '#6a8078',
         transparent: true,
-        opacity: 0.4,
-        roughness: 0.06,
-        metalness: 0.04,
+        opacity: 0.38,
+        roughness: 0.12,
+        metalness: 0.02,
         depthWrite: false,
         side: DoubleSide,
       }),
@@ -437,19 +448,18 @@ export function ValleyMesh() {
           'bay_inn__paint': '#7a1e28',
           'bay_inn__soot': '#24160f',
           'bay_inn__teal': '#3e5c66',
-          'bay_ollivanders__plaster': '#f0e6d4',
-          'bay_ollivanders__sage': '#e0ecdc',
-          // Cooked dark wood — fascia + bow mullions (HL shopfront).
-          'bay_ollivanders__timber': '#1e1008',
-          'bay_ollivanders__paint': '#2a1a10',
+          // Near-white multipliers — ollivanders PBR maps carry weathering
+          'bay_ollivanders__plaster': '#f5f0e6',
+          'bay_ollivanders__sage': '#e8e4d8',
+          'bay_ollivanders__timber': '#c4a078',
+          'bay_ollivanders__paint': '#b88868',
           'bay_ollivanders__gold': '#e0b24a',
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
-          // Mossy green-grey stone (ref lower two floors).
-          'bay_ollivanders__stone': '#8f9588',
-          'bay_ollivanders__slate': '#3a424c',
-          'bay_ollivanders__wood': '#4a3020',
+          'bay_ollivanders__stone': '#e8ecf0',
+          'bay_ollivanders__slate': '#d8dce0',
+          'bay_ollivanders__wood': '#c4a078',
           'bay_wand_counter__paint': '#1a2038',
           'bay_wand_shelf__label': '#c4a574',
           'bay_wand_shelf__burgundy': '#c44a3a',
@@ -493,38 +503,48 @@ export function ValleyMesh() {
         ])
         if (stoneNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
-          material.map = maps.stone
-          material.normalMap = maps.stoneNor
-          material.roughnessMap = maps.stoneRough
-          // Ollivanders: mossy green-grey rocky facade; others stay neutral
+          const olli = part.node === 'bay_ollivanders__stone'
+          material.map = olli ? maps.olliStone : maps.stone
+          material.normalMap = olli ? maps.olliStoneNor : maps.stoneNor
+          material.roughnessMap = olli ? maps.olliStoneRough : maps.stoneRough
           material.color.set(innTint[part.node] ?? '#ffffff')
-          material.roughness = 0.92
-          if (part.node === 'bay_ollivanders__stone' && material.normalScale) {
-            material.normalScale.set(1.35, 1.35)
+          material.roughness = olli ? 0.88 : 0.92
+          if (material.normalScale) {
+            material.normalScale.set(olli ? 0.85 : 1.2, olli ? 0.85 : 1.2)
           }
           material.needsUpdate = true
         }
         if (slateNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
-          material.map = maps.slate
-          material.normalMap = maps.slateNor
+          const olli = part.node === 'bay_ollivanders__slate'
+          material.map = olli ? maps.olliSlate : maps.slate
+          material.normalMap = olli ? maps.olliSlateNor : maps.slateNor
           material.color.set(innTint[part.node] ?? '#ffffff')
-          material.roughness = 0.82
+          material.roughness = olli ? 0.78 : 0.82
+          if (olli && material.normalScale) material.normalScale.set(0.9, 0.9)
           material.needsUpdate = true
         }
         if (plasterNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
-          material.map = maps.plaster
+          const olli = part.node.startsWith('bay_ollivanders__')
+          material.map = olli ? maps.olliPlaster : maps.plaster
+          if (olli) material.normalMap = maps.olliPlasterNor
           material.color.set(innTint[part.node] ?? '#f0e6d4')
           material.roughness = 0.94
+          if (olli && material.normalScale) material.normalScale.set(0.4, 0.4)
           material.needsUpdate = true
         }
         if (timberNodes.has(part.node) && material.isMeshStandardMaterial) {
           material = material.clone()
-          material.map = maps.timber
-          // Ollivanders cooked fascia/bow stays dark; other timber keeps warm stain.
-          material.color.set(part.node.startsWith('bay_ollivanders__') ? '#6a4430' : '#c48955')
-          material.roughness = part.node.startsWith('bay_ollivanders__') ? 0.86 : 0.8
+          const olli = part.node.startsWith('bay_ollivanders__')
+          material.map = olli ? maps.olliTimber : maps.timber
+          if (olli) {
+            material.normalMap = maps.olliTimberNor
+            material.roughnessMap = maps.olliTimberRough
+            if (material.normalScale) material.normalScale.set(0.55, 0.55)
+          }
+          material.color.set(olli ? '#c4a078' : '#c48955')
+          material.roughness = olli ? 0.72 : 0.8
           material.needsUpdate = true
         }
         if (

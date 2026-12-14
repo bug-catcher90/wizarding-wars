@@ -677,6 +677,22 @@ def _attic_under_roof(timber_m, plaster_m):
 
     timber = _obj_from_bm("olli_attic_timber", tbm, timber_m)
     _bevel(timber, width=0.008, segments=2)
+    # Cut attic window openings so E/W frames aren't buried in plaster (esp. after SE lean)
+    for face_x, outward, z_off in (
+        (face_e, +1.0, -1.0),
+        (face_e, +1.0, +1.0),
+        (face_w, -1.0, -1.0),
+        (face_w, -1.0, +1.0),
+    ):
+        _boolean_diff(
+            plaster,
+            _cube(
+                f"olli_attic_win_cut_{face_x:.0f}_{z_off:.0f}",
+                (face_x + 0.06 * outward, -((Z0 + Z1) * 0.5 + z_off), win_y),
+                (0.55, 1.05, win_h + 0.2),
+                None,
+            ),
+        )
     return plaster, timber, win_y, win_h, face_e, face_w
 
 
@@ -845,10 +861,10 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         (depth, Z1 - Z0 - post_in * 2, h),
         timber_m,
     )
-    # South reference pride; north needs large extra so lean/twist doesn't bury mid-span
+    # South sits just outside SOUTH_FACE; north needs LESS pride because SE lean
+    # tips the north mid-span outward and would float an equal offset off the stone.
     s_pride = SOUTH_FACE - Z1 + 0.28
-    n_pride = s_pride + 0.95
-    n_depth = depth + 0.12
+    n_pride = depth * 0.42  # ~half depth — inner face seats into north stone
     south_x0, south_x1 = X0 - 0.05, _X_SOUTH_MEET + 0.12
     south = _cube(
         f"{name_prefix}_south",
@@ -860,7 +876,7 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
     north = _cube(
         f"{name_prefix}_north",
         ((north_x0 + north_x1) / 2, -(Z0 - n_pride), y_c),
-        (north_x1 - north_x0, n_depth, h),
+        (north_x1 - north_x0, depth, h),
         timber_m,
     )
     return [east, west, south, north]
@@ -921,9 +937,9 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
     ]
     mid_plan_z = (Z0 + Z1) / 2
     is_north = face_z < mid_plan_z
-    # South clearance 0.32; north needs more so lean doesn't bury the W
+    # South reference clearance; north sits tighter (lean would float a matched offset)
     depth, thick = 0.11, 0.07
-    clearance = 1.05 if is_north else 0.32
+    clearance = 0.14 if is_north else 0.32
     if is_north:
         face_out = face_z - (depth * 0.5 + clearance)
     else:
@@ -1057,11 +1073,13 @@ def _oriel(
     hooded=False,
 ):
     """Multi-pane wooden oriel. outward=+1 east / −1 west.
-    hooded: flush frame on the wall + flat rectangular drip slab (ref image 4)."""
+    hooded: wall frame + flat rectangular drip slab; depth controls how proud."""
     tbm = bmesh.new()
     wall_x = x
-    # Flush / barely proud when hooded
-    use_depth = 0.08 if hooded else abs(depth)
+    # Hooded defaults shallow; callers may pass larger depth (west needs lean clearance)
+    use_depth = abs(depth) if depth else 0.08
+    if hooded and use_depth < 0.08:
+        use_depth = 0.08
     d = use_depth * outward
     for sign in (-1, 1):
         _add_box_bm(
@@ -1100,7 +1118,7 @@ def _oriel(
         y_top = y_c + h * 0.52
         half = w * 0.62
         base_x = wall_x - 0.04 * outward
-        tip_x = wall_x + 0.55 * outward
+        tip_x = wall_x + max(0.55, use_depth + 0.18) * outward
         bl = hbm.verts.new((base_x, -(z - half), y_top + 0.07))
         br = hbm.verts.new((base_x, -(z + half), y_top + 0.07))
         fl = hbm.verts.new((tip_x, -(z - half), y_top - 0.12))
@@ -1625,23 +1643,21 @@ def _sage_lining(sage_m):
 
 
 def build_ollivanders():
-    # Cool grey Tudor rubble for ground + mid floors
-    stone_m = _mat("bay_ollivanders_stone", (0.42, 0.44, 0.46), 0.94)
-    timber_m = _mat("bay_ollivanders_timber", (0.16, 0.09, 0.05), 0.72)
-    slate_m = _mat("bay_ollivanders_slate", (0.18, 0.2, 0.22), 0.86)
-    # Warm panes — translucent enough to read interior backer/boxes, not stone
-    glass_m = _mat("bay_ollivanders_glass", (0.96, 0.84, 0.58), 0.14, 0.0, 3.2, 0.72)
-    iron_m = _mat("bay_ollivanders_iron", (0.08, 0.08, 0.1), 0.4, 0.55)
-    # Same family as timber so door/stoop/boxes consolidate with frames
-    wood_m = _mat("bay_ollivanders_wood", (0.18, 0.1, 0.055), 0.78)
+    # Near-white multipliers — PBR maps carry HL weathering (stone/timber/slate/plaster)
+    stone_m = _mat("bay_ollivanders_stone", (0.90, 0.92, 0.94), 0.88)
+    timber_m = _mat("bay_ollivanders_timber", (0.78, 0.62, 0.46), 0.7)
+    slate_m = _mat("bay_ollivanders_slate", (0.86, 0.88, 0.90), 0.78)
+    # Old grey-green glass — soft transmission, restrained interior warmth
+    glass_m = _mat("bay_ollivanders_glass", (0.34, 0.42, 0.40), 0.1, 0.0, 0.06, 0.38)
+    iron_m = _mat("bay_ollivanders_iron", (0.14, 0.14, 0.15), 0.58, 0.85)
+    wood_m = _mat("bay_ollivanders_wood", (0.74, 0.56, 0.40), 0.72)
     leaf_m = _mat("bay_ollivanders_leaf", (0.2, 0.4, 0.16), 0.88)
     moss_m = _mat("bay_ollivanders_moss", (0.28, 0.42, 0.22), 0.95)
     bloom_m = _mat("bay_ollivanders_bloom", (0.5, 0.32, 0.65), 0.7)
-    # Bright soft gold (low metal + emit) so glyphs never read as a black plaque
     gold_m = _mat("bay_ollivanders_gold", (1.0, 0.84, 0.38), 0.4, 0.08, emit=1.1)
     sage_m = _mat("bay_ollivanders_sage", (0.55, 0.48, 0.36), 0.9)
-    plaster_m = _mat("bay_ollivanders_plaster", (0.9, 0.86, 0.76), 0.9)
-    paint_m = _mat("bay_ollivanders_paint", (0.14, 0.09, 0.06), 0.65)
+    plaster_m = _mat("bay_ollivanders_plaster", (0.96, 0.93, 0.86), 0.92)
+    paint_m = _mat("bay_ollivanders_paint", (0.32, 0.18, 0.12), 0.68)
 
     # 1) Hollow two-storey stone shell; SE corner open so glass is the wall
     stone = _stone_shell(stone_m)
@@ -1709,9 +1725,11 @@ def build_ollivanders():
     s_t, s_g, s_h, s_p = _roof_dormers(timber_m, glass_m, slate_m, plaster_m, side="south")
     n_t, n_g, n_h, n_p = _roof_dormers(timber_m, glass_m, slate_m, plaster_m, side="north")
 
+    # West attic twins — proud of plaster (SE lean buries flush frames)
+    west_win_x = attic_face_w - 0.06
     o4a_t, o4a_g, o4a_h = _oriel(
         "olli_oriel4a",
-        attic_face_w - 0.02,
+        west_win_x,
         (Z0 + Z1) * 0.5 - attic_z_off,
         attic_win_y,
         timber_m,
@@ -1719,7 +1737,7 @@ def build_ollivanders():
         slate_m,
         w=attic_win_w,
         h=attic_win_h,
-        depth=0.08,
+        depth=0.42,
         cols=3,
         rows=4,
         outward=-1.0,
@@ -1727,7 +1745,7 @@ def build_ollivanders():
     )
     o4b_t, o4b_g, o4b_h = _oriel(
         "olli_oriel4b",
-        attic_face_w - 0.02,
+        west_win_x,
         (Z0 + Z1) * 0.5 + attic_z_off,
         attic_win_y,
         timber_m,
@@ -1735,7 +1753,7 @@ def build_ollivanders():
         slate_m,
         w=attic_win_w,
         h=attic_win_h,
-        depth=0.08,
+        depth=0.42,
         cols=3,
         rows=4,
         outward=-1.0,
@@ -1748,7 +1766,7 @@ def build_ollivanders():
     jetty_t = _jetty_fascia(timber_m)
     # North mirrors south exactly (same face offset, same W span style)
     south_w = _side_w_stripes(timber_m, Z1 + 0.16, "olli_south_w", X0 + 0.35, _X_SOUTH_MEET - 0.25)
-    north_w = _side_w_stripes(timber_m, Z0 - 0.16, "olli_north_w", X0 + 0.35, X1 - 0.35)
+    north_w = _side_w_stripes(timber_m, Z0 - 0.02, "olli_north_w", X0 + 0.35, X1 - 0.35)
     corners = _corner_posts(timber_m)
     floors, _gallery_stub = _floors(wood_m, timber_m)
     roof, eaves, barge_fills = _main_roof(slate_m, timber_m, stone_m, plaster_m)
