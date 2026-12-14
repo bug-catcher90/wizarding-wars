@@ -46,7 +46,7 @@ def _load_kit_helpers():
     return g
 
 
-def _bind_mat_tex(mat_name, albedo, normal=None, scale=1.6):
+def _bind_mat_tex(mat_name, albedo, normal=None, scale=1.6, nor_strength=1.35):
     """Hook game textures into Blender materials so stills match the in-game facade."""
     mat = bpy.data.materials.get(mat_name)
     if not mat or not mat.use_nodes or not os.path.isfile(albedo):
@@ -84,7 +84,7 @@ def _bind_mat_tex(mat_name, albedo, normal=None, scale=1.6):
         ntex.image.colorspace_settings.name = "Non-Color"
         tree.links.new(mapping.outputs["Vector"], ntex.inputs["Vector"])
         nmap = tree.nodes.new("ShaderNodeNormalMap")
-        nmap.inputs["Strength"].default_value = 1.35
+        nmap.inputs["Strength"].default_value = nor_strength
         tree.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
         tree.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -97,13 +97,18 @@ def _bind_still_textures():
         os.path.join(tex, "stone_diff.jpg"),
         os.path.join(tex, "stone_nor.jpg"),
         scale=1.15,
+        nor_strength=1.05,
     )
     _bind_mat_tex(
         "bay_ollivanders_slate",
         os.path.join(tex, "slate_diff.jpg"),
         os.path.join(tex, "slate_nor.jpg"),
         scale=2.0,
+        nor_strength=0.85,
     )
+    slate = bpy.data.materials.get("bay_ollivanders_slate")
+    if slate:
+        slate.use_backface_culling = True
     _bind_mat_tex(
         "bay_ollivanders_timber",
         os.path.join(tex, "generated", "timber.jpg"),
