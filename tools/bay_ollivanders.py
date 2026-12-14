@@ -53,13 +53,35 @@ LEFT_Z = 12.35                # northern bay — more gap to door with wider fac
 CORNER_X, CORNER_Z = X1, Z1   # building SE corner of the footprint
 # Bow center inset, then nudged OUT a little so the curve expands past the
 # natural corner (more interior shop space) while stone still meets the glass.
-R_BOW = 1.28
-BOW_OUT = 0.55                # expand past flat walls — interior opens with the cylinder
-BOW_CX = X1 - R_BOW + BOW_OUT
+# SE extended cylinder: center near the corner, R past the wall faces, arc
+# continues until it intersects east + south (not a flush 90° fillet).
+EAST_FACE = X1 + 0.22
+SOUTH_FACE = Z1 + 0.22
+R_BOW = 1.68
+BOW_OUT = 0.78                 # how far ang=0 / ang=π/2 sit past X1 / Z1
+BOW_CX = X1 - R_BOW + BOW_OUT  # moved SE vs a deep inset fillet
 BOW_CZ = Z1 - R_BOW + BOW_OUT
-BOW_ANG0, BOW_ANG1 = 0.0, math.pi / 2
-# Jetty/attic SE bow — rounds the jetted corner (past stone), same family as mid bow
-R_JETTY_BOW = 1.25
+
+
+def _bow_wall_meets():
+    """Where the SE circle hits the east / south wall planes (extended cylinder)."""
+    dx_e = EAST_FACE - BOW_CX
+    dz_e = -math.sqrt(max(1e-6, R_BOW * R_BOW - dx_e * dx_e))
+    z_east = BOW_CZ + dz_e
+    ang_east = math.atan2(dz_e, dx_e)
+    dz_s = SOUTH_FACE - BOW_CZ
+    dx_s = -math.sqrt(max(1e-6, R_BOW * R_BOW - dz_s * dz_s))
+    x_south = BOW_CX + dx_s
+    ang_south = math.atan2(dz_s, dx_s)
+    return z_east, x_south, ang_east, ang_south
+
+
+_Z_EAST_MEET, _X_SOUTH_MEET, _BOW_ANG_E, _BOW_ANG_S = _bow_wall_meets()
+# Overlap arc slightly into the wall faces so the cylinder seals (no dark slit)
+BOW_ANG0 = _BOW_ANG_E - 0.12
+BOW_ANG1 = _BOW_ANG_S + 0.12
+# Jetty/attic SE bow — same center family, radius out to attic faces
+R_JETTY_BOW = 1.55
 SILL_H = 0.62                 # thick timber base bow under ground glass
 FASCIA_Y0 = Y1 - 0.32
 FASCIA_Y1 = Y1 + 0.48         # thick mid bow (matches ground base weight)
@@ -237,14 +259,28 @@ def _jetty_bow_center():
     """Center/radius for jetted SE corner — same center as mid bow, radius to attic faces.
 
     Keeps the round stack (ground→mid→jetty→attic) on one visual axis instead of a
-    new square corner inset past the stone bow.
+    new square corner inset past the stone bow. Radius reaches the jetted E/S faces
+    the same way the mid bow reaches the stone faces (extended cylinder).
     """
     face_e, _face_w, face_s, _face_n = _attic_faces()
-    # Meet both jetted faces; slight average so E/S tangents stay close
-    r_e = face_e - BOW_CX
-    r_s = face_s - BOW_CZ
-    r = max(R_JETTY_BOW, (r_e + r_s) * 0.5)
+    # Match mid-bow protrusion scale: same center, R so ang≈0/π/2 clear the jetty faces
+    out_e = max(0.55, face_e - X1)
+    out_s = max(0.55, face_s - Z1)
+    r = max(R_JETTY_BOW, R_BOW + max(out_e, out_s) * 0.35)
     return BOW_CX, BOW_CZ, r
+
+
+def _jetty_wall_meets():
+    """Jetty/attic circle meets on the jetted east / south faces."""
+    cx, cz, r = _jetty_bow_center()
+    face_e, _face_w, face_s, _face_n = _attic_faces()
+    dx_e = face_e - cx
+    dz_e = -math.sqrt(max(1e-6, r * r - dx_e * dx_e))
+    z_east = cz + dz_e
+    dz_s = face_s - cz
+    dx_s = -math.sqrt(max(1e-6, r * r - dz_s * dz_s))
+    x_south = cx + dx_s
+    return z_east, x_south, r
 
 
 def _jetty_corner_point(radius, ang, cook=0.0):
@@ -252,13 +288,14 @@ def _jetty_corner_point(radius, ang, cook=0.0):
     return cx + (radius + cook) * math.cos(ang), cz + (radius + cook) * math.sin(ang)
 
 
-def _quarter_cyl_shell(bm, cx, cz, r_out, r_in, y0, y1, segs=28):
-    """Smooth SE quarter-cylinder wall (outer/inner radii) in Blender coords."""
-    ang0, ang1 = BOW_ANG0, BOW_ANG1
+def _quarter_cyl_shell(bm, cx, cz, r_out, r_in, y0, y1, segs=28, ang0=None, ang1=None):
+    """Smooth SE cylinder wall (outer/inner radii) in Blender coords."""
+    a0 = BOW_ANG0 if ang0 is None else ang0
+    a1 = BOW_ANG1 if ang1 is None else ang1
     rings_out = []
     rings_in = []
     for i in range(segs + 1):
-        a = ang0 + (ang1 - ang0) * (i / segs)
+        a = a0 + (a1 - a0) * (i / segs)
         c, s = math.cos(a), math.sin(a)
         rings_out.append((cx + r_out * c, -(cz + r_out * s)))
         rings_in.append((cx + r_in * c, -(cz + r_in * s)))
@@ -279,7 +316,7 @@ def _quarter_cyl_shell(bm, cx, cz, r_out, r_in, y0, y1, segs=28):
         # Top / bottom caps
         bm.faces.new((vo_hi[i], vo_hi[i + 1], vi_hi[i + 1], vi_hi[i]))
         bm.faces.new((vo_lo[i + 1], vo_lo[i], vi_lo[i], vi_lo[i + 1]))
-    # End caps at ang0 (east tangent) and ang1 (south tangent)
+    # End caps at arc ends (wall meets)
     bm.faces.new((vo_lo[0], vo_hi[0], vi_hi[0], vi_lo[0]))
     bm.faces.new((vo_lo[-1], vi_lo[-1], vi_hi[-1], vo_hi[-1]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -418,25 +455,25 @@ def _stone_shell(stone_m):
     East face sits on the building edge from NE corner post to the SE bow meet.
     """
     h = Y2 - GROUND
-    # East wall stops at bow east tangent (Z = BOW_CZ); south at X = BOW_CX
-    z_bow_meet = BOW_CZ
-    x_bow_meet = BOW_CX
+    # East / south walls run to the circle–wall intersections (no gap)
+    z_bow_meet = _Z_EAST_MEET
+    x_bow_meet = _X_SOUTH_MEET
     wall_t = 0.36
 
-    # East wall on the street edge — NE post → SE round bow (outer ≈ X1+0.22)
-    east_z0, east_z1 = Z0 + 0.02, z_bow_meet - 0.08
+    # East wall on the street edge — runs to the SE cylinder east meet
+    east_z0, east_z1 = Z0 + 0.02, z_bow_meet + 0.06
     east = _cube(
         "olli_stone_east",
-        (X1 + 0.06, -((east_z0 + east_z1) / 2), GROUND + h / 2),
-        (0.32, east_z1 - east_z0, h),
+        ((X1 + EAST_FACE) * 0.5, -((east_z0 + east_z1) / 2), GROUND + h / 2),
+        (EAST_FACE - X1 + 0.02, east_z1 - east_z0, h),
         stone_m,
     )
-    # South wall: stop short of bow meet; run under SW L-post
-    south_x0, south_x1 = X0 + 0.02, x_bow_meet - 0.15
+    # South wall: runs to the SE cylinder south meet
+    south_x0, south_x1 = X0 + 0.02, x_bow_meet + 0.06
     south = _cube(
         "olli_stone_south",
-        ((south_x0 + south_x1) / 2, -(Z1 + wall_t * 0.5 - 0.02), GROUND + h / 2),
-        (south_x1 - south_x0, wall_t, h),
+        ((south_x0 + south_x1) / 2, -((Z1 + SOUTH_FACE) * 0.5), GROUND + h / 2),
+        (south_x1 - south_x0, SOUTH_FACE - Z1 + 0.02, h),
         stone_m,
     )
     # North/west tuck under L-posts (timber remains the outer corner)
@@ -475,10 +512,10 @@ def _stone_shell(stone_m):
             None,
         ),
     )
-    # Opening for the short north cylinder bay (ground only)
+    # Opening for the short north cylinder bay (ground only) — match larger east bulge
     _boolean_diff(
         shell,
-        _cube("olli_left_cut_lo", (X1 + 0.15, -LEFT_Z, GROUND + 1.5), (0.7, 1.25, 1.4), None),
+        _cube("olli_left_cut_lo", (X1 + 0.45, -LEFT_Z, GROUND + 1.5), (1.25, 1.9, 1.6), None),
     )
     # Slim mid-floor square window opening (flush frame)
     _boolean_diff(
@@ -596,49 +633,76 @@ def _attic_gable_wall(face_x, mid_z, z_n, z_s, plaster_m, name, outward=+1.0):
 
 
 def _attic_under_roof(timber_m, plaster_m):
-    """Attic jetty past the stone; E/W gables match (clean plaster + windows only)."""
+    """Attic jetty past the stone; SE corner follows the extended bow; flats on N/W."""
+    # Attic floor sits on the jetty plate (including the SE bow)
     y0 = JETTY_Y1
+    stud_y0 = JETTY_Y0 - 0.02  # vertical stripes drop into the jetty timber
     mid_z = (Z0 + Z1) / 2
     mid_x = (X0 + X1) / 2
     rm = _roof_metrics()
     face_e, face_w, face_s, face_n = rm["face_e"], rm["face_w"], rm["face_s"], rm["face_n"]
-    z_n, z_s = face_n, face_s
-    # Stop right at the roof underside (do not pierce the slate)
+    cx, cz, r_bow = _jetty_bow_center()
+    z_meet, x_meet, _ = _jetty_wall_meets()
+    dx_e = face_e - cx
+    ang0 = math.atan2(z_meet - cz, dx_e)
+    dz_s = face_s - cz
+    ang1 = math.atan2(dz_s, x_meet - cx)
+    z_n = face_n
+    # East gable / south wall stop at circle meets; curved SE fills the corner
+    z_s_flat = z_meet + 0.04
+    x_s_hi = x_meet + 0.04
     wall_top = rm["height_at"](face_s) - 0.05
     h_side = wall_top - y0
-    side_span = (face_e - face_w) + 0.02
+    north_span = (face_e - face_w) + 0.02
+    south_span = max(0.4, x_s_hi - face_w)
 
-    # Identical E/W gables — no timber stripes on either (west look)
-    east = _attic_gable_wall(face_e, mid_z, z_n, z_s, plaster_m, "olli_attic_east", +1.0)
-    west = _attic_gable_wall(face_w, mid_z, z_n, z_s, plaster_m, "olli_attic_west", -1.0)
+    east = _attic_gable_wall(face_e, mid_z, z_n, z_s_flat, plaster_m, "olli_attic_east", +1.0)
+    west = _attic_gable_wall(face_w, mid_z, z_n, face_s, plaster_m, "olli_attic_west", -1.0)
     south = _cube(
         "olli_attic_south",
-        (mid_x, -(face_s - 0.05), y0 + h_side / 2),
-        (side_span, 0.12, h_side),
+        ((face_w + x_s_hi) / 2, -(face_s - 0.05), y0 + h_side / 2),
+        (south_span, 0.12, h_side),
         plaster_m,
     )
     north = _cube(
         "olli_attic_north",
         (mid_x, -(face_n + 0.05), y0 + h_side / 2),
-        (side_span, 0.12, h_side),
+        (north_span, 0.12, h_side),
         plaster_m,
     )
-    plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
+    # SE attic plaster = continuous extended bow above the jetty bow
+    pbm = bmesh.new()
+    _quarter_cyl_shell(
+        pbm, cx, cz, r_bow + 0.01, r_bow - 0.14, y0, wall_top - 0.08,
+        segs=28, ang0=ang0, ang1=ang1,
+    )
+    se_bow = _obj_from_bm("olli_attic_se_bow", pbm, plaster_m)
+    plaster = _join([east, west, south, north, se_bow], "olli_attic_plaster", plaster_m)
 
     win_h = 0.95
     win_y = min(y0 + h_side * 0.5, wall_top - win_h * 0.55 - 0.1)
-    # Vertical studs proud of the plaster (same lean/bump issue as the W bars)
+    # Vertical studs proud of plaster — drop down to meet the jetty timber
     tbm = bmesh.new()
-    post_h = max(0.5, h_side - 0.06)
+    post_h = max(0.5, wall_top - stud_y0 - 0.06)
     n_studs = 7
-    for face_z, outward in ((face_s, +1.0), (face_n, -1.0)):
-        # Extra north offset — lean tips attic studs into the plaster
-        pad = 0.26 if outward < 0 else 0.18
-        stud_z = face_z + outward * pad
-        for i in range(n_studs):
-            t = (i + 0.5) / n_studs
-            x = face_w + 0.4 + t * (face_e - face_w - 0.8)
-            _add_box_bm(tbm, x, -stud_z, y0 + post_h / 2, 0.11, 0.12, post_h)
+    # South flats: only west of the SE bow
+    for i in range(n_studs):
+        t = (i + 0.5) / n_studs
+        x = face_w + 0.4 + t * (max(0.5, x_s_hi - face_w - 0.5))
+        if x >= x_s_hi - 0.15:
+            continue
+        _add_box_bm(tbm, x, -(face_s + 0.18), stud_y0 + post_h / 2, 0.11, 0.12, post_h)
+    for i in range(n_studs):
+        t = (i + 0.5) / n_studs
+        x = face_w + 0.4 + t * (face_e - face_w - 0.8)
+        _add_box_bm(tbm, x, -(face_n - 0.26), stud_y0 + post_h / 2, 0.11, 0.12, post_h)
+    # Studs along the SE bow arc
+    for i in range(5):
+        ang = ang0 + (ang1 - ang0) * ((i + 0.5) / 5)
+        fx, fz = _jetty_corner_point(r_bow + 0.06, ang)
+        _add_oriented_box_bm(
+            tbm, fx, -fz, stud_y0 + post_h / 2, 0.11, 0.12, post_h, yaw=-ang
+        )
 
     timber = _obj_from_bm("olli_attic_timber", tbm, timber_m)
     _bevel(timber, width=0.008, segments=2)
@@ -747,15 +811,16 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
     _arc_panels(sbm, r + 0.04, GROUND, SILL_H, BOW_ANG0, BOW_ANG1, 28, 0.72)
     # Hollow open interior of the cylinder (no solid fill)
     _arc_panels(sbm, r - 0.35, GROUND + 0.08, bow_top - 0.05, BOW_ANG0, BOW_ANG1, 18, 0.08)
+    # Jambs at the wall–circle meets (seal the extended-cylinder ends)
     jamb_h = bow_top - GROUND + 0.08
     jamb_yc = (GROUND + bow_top) / 2
     _add_box_bm(
-        sbm, X1 + BOW_OUT * 0.35, -(BOW_CZ - 0.02), jamb_yc,
-        0.22, 0.28, jamb_h,
+        sbm, EAST_FACE - 0.05, -_Z_EAST_MEET, jamb_yc,
+        0.2, 0.28, jamb_h,
     )
     _add_box_bm(
-        sbm, BOW_CX - 0.02, -(Z1 + BOW_OUT * 0.35), jamb_yc,
-        0.28, 0.22, jamb_h,
+        sbm, _X_SOUTH_MEET, -SOUTH_FACE + 0.05, jamb_yc,
+        0.28, 0.2, jamb_h,
     )
     skirt = _obj_from_bm("olli_bow_skirt", sbm, timber_m)
 
@@ -783,14 +848,15 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
     # Full-height mid bar on every facade; N/S need strong lean clearance
     depth = 0.3 if lean else 0.5
     h = y1 - y0
-    post_in = 0.35
+    # Reach the west end of the wall (and north/south ends) — no post inset gap
+    post_in = 0.02
     pride = 0.34 if lean else depth * 0.55
     e_h = h
     e_yc = (y0 + y1) / 2
     e_depth = 0.32 if east_letter else depth
-    # East starts at the SE bow east tangent and runs to the NE post
-    e_pride = BOW_OUT + 0.04
-    east_z0, east_z1 = Z0 + post_in, BOW_CZ + 0.08
+    # East fascia stays on the stone face (bow arc timber handles the SE bulge)
+    e_pride = EAST_FACE - X1 + 0.08
+    east_z0, east_z1 = Z0 + post_in, _Z_EAST_MEET + 0.12
     east = _cube(
         f"{name_prefix}_east",
         (X1 + e_pride, -((east_z0 + east_z1) / 2), e_yc),
@@ -803,9 +869,9 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         (depth, Z1 - Z0 - post_in * 2, h),
         timber_m,
     )
-    # South: full run to SE bow — high pride so the bar always reads on the wall
-    south_x0, south_x1 = X0 + post_in, BOW_CX + 0.1
-    s_pride = 0.52
+    # South: full run to the west wall end and into the SE circle meet
+    south_x0, south_x1 = X0 - 0.05, _X_SOUTH_MEET + 0.12
+    s_pride = SOUTH_FACE - Z1 + 0.28
     south = _cube(
         f"{name_prefix}_south",
         ((south_x0 + south_x1) / 2, -(Z1 + s_pride), y_c),
@@ -813,7 +879,7 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         timber_m,
     )
     n_pride = 0.45 if lean else pride
-    north_x0, north_x1 = X0 + post_in, X1 - post_in
+    north_x0, north_x1 = X0 - 0.05, X1 - post_in
     north = _cube(
         f"{name_prefix}_north",
         ((north_x0 + north_x1) / 2, -(Z0 - n_pride), y_c),
@@ -824,16 +890,26 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
 
 
 def _jetty_fascia(timber_m):
-    """Lean timber jetty plate — square ring matching the square attic (hard SE corner)."""
+    """Jetty plate with SE extended bow (same family as mid/ground), flats on N/W."""
     face_e, face_w, face_s, face_n = _attic_faces()
+    cx, cz, r = _jetty_bow_center()
+    z_meet, x_meet, _ = _jetty_wall_meets()
+    # Arc angles on the jetted faces (same extended-cylinder logic as mid bow)
+    dx_e = face_e - cx
+    ang0 = math.atan2(z_meet - cz, dx_e)
+    dz_s = face_s - cz
+    ang1 = math.atan2(dz_s, x_meet - cx)
     y_c = (JETTY_Y0 + JETTY_Y1) / 2
     h = JETTY_Y1 - JETTY_Y0
     d = 0.18
+    # East/south flats stop at the circle meets; curved shell fills SE
+    east_z0, east_z1 = face_n, z_meet + 0.06
+    south_x0, south_x1 = face_w, x_meet + 0.06
     parts = [
         _cube(
             "olli_jetty_east",
-            (face_e - d * 0.5, -((face_n + face_s) / 2), y_c),
-            (d, face_s - face_n, h),
+            (face_e - d * 0.5, -((east_z0 + east_z1) / 2), y_c),
+            (d, max(0.2, east_z1 - east_z0), h),
             timber_m,
         ),
         _cube(
@@ -844,8 +920,8 @@ def _jetty_fascia(timber_m):
         ),
         _cube(
             "olli_jetty_south",
-            (((face_w + face_e) / 2), -(face_s - d * 0.5), y_c),
-            (face_e - face_w, d, h),
+            (((south_x0 + south_x1) / 2), -(face_s - d * 0.5), y_c),
+            (max(0.2, south_x1 - south_x0), d, h),
             timber_m,
         ),
         _cube(
@@ -855,17 +931,21 @@ def _jetty_fascia(timber_m):
             timber_m,
         ),
     ]
-    # No corbel stubs under the plate — they read as stray bars under overhangs
+    jbm = bmesh.new()
+    _quarter_cyl_shell(
+        jbm, cx, cz, r + 0.02, r - 0.16, JETTY_Y0, JETTY_Y1, segs=32, ang0=ang0, ang1=ang1
+    )
+    parts.append(_obj_from_bm("olli_jetty_se_bow", jbm, timber_m))
     timber = _join(parts, "olli_jetty_fascia", timber_m)
     _bevel(timber, width=0.012, segments=2)
     return timber
 
 
 def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
-    """W braces: origins in fascia bars; sit a few mm outside the widest stone bump."""
-    # Into the fascia bars (origins stay correct — bottom of top / into lower)
-    y_lo = FASCIA_Y1 - 0.1
-    y_hi = JETTY_Y0 + 0.1
+    """W braces: start from bottom of mid fascia, meet bottom of jetty bar."""
+    # From underside of mid bar up into underside of jetty (closer to wall)
+    y_lo = FASCIA_Y0 - 0.02
+    y_hi = JETTY_Y0 + 0.02
     tbm = bmesh.new()
     if x_lo is None:
         x_lo = X0 + 0.3
@@ -930,11 +1010,12 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
     """Short east-facing cylinder bay (like SE bow, image 2) at LEFT_Z — not full-height."""
     # Shorter than a full storey — sits mid ground floor
     y0, y1 = GROUND + 0.85, GROUND + 2.15
-    r = 0.62
-    # Center inset so the cylinder bulges out of the east facade
-    cx = X1 - r + 0.48
+    # Bigger circle shifted east; arc wraps until it meets the east wall
+    r = 1.05
+    ang0, ang1 = -1.25, 1.25
+    # Ends at ±ang meet EAST_FACE; bulge = r*(1-cos(ang1)) past the wall
+    cx = EAST_FACE - r * math.cos(ang1)
     cz = LEFT_Z
-    ang0, ang1 = -1.0, 1.0
     cols, rows = 4, 2
 
     def _pt(radius, a):
@@ -1069,49 +1150,50 @@ def _oriel(
 
 
 def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
-    """Mini attic dormers sitting on the main roof slope (follow the slate)."""
+    """Simple mini attic A-frame dormers: front house wall + roof planes into main slate."""
     mid_z = (Z0 + Z1) / 2
     rm = _roof_metrics()
-    # Higher on the slope = less "coming forward" off the eaves
-    t = 0.48
+    # Sit mid-slope so the little roof can run uphill into the main plane
+    t = 0.42
     if side == "south":
-        z_on_roof = mid_z + (rm["face_s"] - mid_z) * (1.0 - t) * 0.82
+        z_on_roof = mid_z + (rm["face_s"] - mid_z) * (1.0 - t) * 0.78
         front_dir = 1.0
     else:
-        z_on_roof = mid_z + (rm["face_n"] - mid_z) * (1.0 - t) * 0.82
+        z_on_roof = mid_z + (rm["face_n"] - mid_z) * (1.0 - t) * 0.78
         front_dir = -1.0
     tbm, gbm = bmesh.new(), bmesh.new()
     fronts = []
     roofs = []
     face_m = plaster_m or timber_m
     tag = "s" if side == "south" else "n"
-    barge = 0.16  # modest cover past front wall (no flying porch)
     for x in (X0 + 2.8, X0 + 6.6):
-        half_w = 0.52
-        depth = 1.05  # short body so it sits on the slope
-        wall_h = 0.88
-        peak_h = 0.62
-        front_z = z_on_roof + front_dir * depth * 0.48
-        back_z = z_on_roof - front_dir * depth * 0.48
-        roof_front_z = front_z + front_dir * barge
-        # Floors follow the roof: south front is lower than the back
-        y_front0 = rm["height_at"](front_z) + 0.03
-        y_back0 = rm["height_at"](back_z) + 0.03
-        y0 = y_front0
-        y_eave = y0 + wall_h
+        half_w = 0.50
+        wall_h = 0.82
+        peak_h = 0.55
+        # Front wall stands on the main roof; cheeks run a short depth uphill
+        front_z = z_on_roof + front_dir * 0.55
+        y_front0 = rm["height_at"](front_z) + 0.02
+        y_eave = y_front0 + wall_h
         y_tip = y_eave + peak_h
-        # Keep front peak clearly above the main roof at front_z
-        y_tip = max(y_tip, rm["height_at"](front_z) + peak_h + 0.08)
-        y_eave = max(y_eave, rm["height_at"](front_z) + 0.08)
-        # Back of little roof lands on the main slate
-        y_back_eave = rm["height_at"](back_z) + 0.01
-        y_back_ridge = rm["height_at"](back_z) + 0.04
-        # Front eaves at wall plate — roof fully covers the wall top from above
-        y_front_eave = y_eave + 0.02
+        # Find meet_z where main roof rises to the little eave / tip heights
+        meet_z = front_z
+        for _ in range(40):
+            meet_z = meet_z - front_dir * 0.08
+            if rm["height_at"](meet_z) >= y_eave - 0.02:
+                break
+        # Cap depth so cheeks stay short
+        max_back = front_z - front_dir * 1.35
+        if front_dir > 0:
+            meet_z = max(meet_z, max_back)
+        else:
+            meet_z = min(meet_z, max_back)
+        y_back0 = rm["height_at"](meet_z) + 0.02
+        y_meet_eave = rm["height_at"](meet_z) + 0.03
+        y_meet_ridge = rm["height_at"](meet_z) + 0.06
 
-        # House front standing on the roof at front_z
+        # Simple house-shaped front flush on the slope
         fbm = bmesh.new()
-        inset = 0.08 * front_dir
+        inset = 0.07 * front_dir
         o = [
             fbm.verts.new((x - half_w, -front_z, y_front0)),
             fbm.verts.new((x + half_w, -front_z, y_front0)),
@@ -1133,13 +1215,13 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         bmesh.ops.recalc_face_normals(fbm, faces=fbm.faces)
         fronts.append(_obj_from_bm(f"olli_dorm_front_{tag}_{x:.0f}", fbm, face_m))
 
-        # Side cheeks: bottom edge follows the roof slope front→back
+        # Side cheeks: bottom follows main roof front→meet
         pbm = bmesh.new()
         for sign in (-1, 1):
             xx = x + sign * half_w
             v0 = pbm.verts.new((xx, -front_z, y_front0))
-            v1 = pbm.verts.new((xx, -back_z, y_back0))
-            v2 = pbm.verts.new((xx, -back_z, y_back0 + wall_h * 0.55))
+            v1 = pbm.verts.new((xx, -meet_z, y_back0))
+            v2 = pbm.verts.new((xx, -meet_z, y_meet_eave))
             v3 = pbm.verts.new((xx, -front_z, y_eave))
             pbm.faces.new((v0, v1, v2, v3) if front_dir > 0 else (v0, v3, v2, v1))
         bmesh.ops.recalc_face_normals(pbm, faces=pbm.faces)
@@ -1160,22 +1242,15 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         gz = front_z - front_dir * 0.06
         _add_box_bm(gbm, x, -gz, win_yc, win_w * 0.78, 0.04, win_hh * 0.78)
 
-        # Roof for this dormer only: cover the front gable, then run until it meets the main roof
+        # Simple A-frame: front outline matches wall; back lands on main slate
         dbm = bmesh.new()
-        overhang_x = 0.1
-        # Find where the little-roof eaves hit the main slate (extend back along slope)
-        meet_z = back_z
-        for _ in range(12):
-            if abs(rm["height_at"](meet_z) - y_front_eave) < 0.08:
-                break
-            meet_z = meet_z - front_dir * 0.12
-        y_meet_eave = rm["height_at"](meet_z) + 0.02
-        y_meet_ridge = rm["height_at"](meet_z) + 0.05
-        fl = dbm.verts.new((x - half_w - overhang_x, -roof_front_z, y_front_eave))
-        fr = dbm.verts.new((x + half_w + overhang_x, -roof_front_z, y_front_eave))
+        ox = 0.08
+        roof_front_z = front_z + front_dir * 0.12
+        fl = dbm.verts.new((x - half_w - ox, -roof_front_z, y_eave + 0.02))
+        fr = dbm.verts.new((x + half_w + ox, -roof_front_z, y_eave + 0.02))
         ft = dbm.verts.new((x, -roof_front_z, y_tip + 0.02))
-        bl = dbm.verts.new((x - half_w - overhang_x, -meet_z, y_meet_eave))
-        br = dbm.verts.new((x + half_w + overhang_x, -meet_z, y_meet_eave))
+        bl = dbm.verts.new((x - half_w - ox, -meet_z, y_meet_eave))
+        br = dbm.verts.new((x + half_w + ox, -meet_z, y_meet_eave))
         bt = dbm.verts.new((x, -meet_z, y_meet_ridge))
         dbm.faces.new((fl, ft, bt, bl))
         dbm.faces.new((fr, br, bt, ft))
@@ -1689,7 +1764,7 @@ def build_ollivanders():
     fascia_t, gold = _street_fascia(timber_m, gold_m)
     jetty_t = _jetty_fascia(timber_m)
     # Stone outer ≈ Z1+0.16 / Z0-0.18 — W sits a few mm outside the widest bump
-    south_w = _side_w_stripes(timber_m, Z1 + 0.16, "olli_south_w", X0 + 0.35, BOW_CX - 0.35)
+    south_w = _side_w_stripes(timber_m, Z1 + 0.16, "olli_south_w", X0 + 0.35, _X_SOUTH_MEET - 0.25)
     north_w = _side_w_stripes(timber_m, Z0 - 0.18, "olli_north_w", X0 + 0.35, X1 - 0.35)
     corners = _corner_posts(timber_m)
     floors, _gallery_stub = _floors(wood_m, timber_m)
