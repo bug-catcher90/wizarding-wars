@@ -845,9 +845,10 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         (depth, Z1 - Z0 - post_in * 2, h),
         timber_m,
     )
-    # South reference pride; north needs extra so lean (tips SE) doesn't bury the bar
+    # South reference pride; north needs large extra so lean/twist doesn't bury mid-span
     s_pride = SOUTH_FACE - Z1 + 0.28
-    n_pride = s_pride + 0.55
+    n_pride = s_pride + 0.95
+    n_depth = depth + 0.12
     south_x0, south_x1 = X0 - 0.05, _X_SOUTH_MEET + 0.12
     south = _cube(
         f"{name_prefix}_south",
@@ -859,7 +860,7 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
     north = _cube(
         f"{name_prefix}_north",
         ((north_x0 + north_x1) / 2, -(Z0 - n_pride), y_c),
-        (north_x1 - north_x0, depth, h),
+        (north_x1 - north_x0, n_depth, h),
         timber_m,
     )
     return [east, west, south, north]
@@ -922,7 +923,7 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
     is_north = face_z < mid_plan_z
     # South clearance 0.32; north needs more so lean doesn't bury the W
     depth, thick = 0.11, 0.07
-    clearance = 0.72 if is_north else 0.32
+    clearance = 1.05 if is_north else 0.32
     if is_north:
         face_out = face_z - (depth * 0.5 + clearance)
     else:
@@ -1147,25 +1148,24 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         y_meet_eave = rm["height_at"](meet_z) + 0.02
         y_meet_ridge = rm["height_at"](meet_z) + 0.04
 
+        # Rectangular front only (no cream peak) — A-frame is the slate roof alone
         fbm = bmesh.new()
         inset = 0.07 * front_dir
         o = [
             fbm.verts.new((x - half_w, -front_z, y_front0)),
             fbm.verts.new((x + half_w, -front_z, y_front0)),
             fbm.verts.new((x + half_w, -front_z, y_eave)),
-            fbm.verts.new((x, -front_z, y_tip_wall)),
             fbm.verts.new((x - half_w, -front_z, y_eave)),
         ]
         i = [
             fbm.verts.new((x - half_w, -(front_z - inset), y_front0)),
             fbm.verts.new((x + half_w, -(front_z - inset), y_front0)),
             fbm.verts.new((x + half_w, -(front_z - inset), y_eave)),
-            fbm.verts.new((x, -(front_z - inset), y_tip_wall - 0.02)),
             fbm.verts.new((x - half_w, -(front_z - inset), y_eave)),
         ]
-        fbm.faces.new((o[0], o[1], o[2], o[3], o[4]))
-        fbm.faces.new((i[0], i[4], i[3], i[2], i[1]))
-        for a, b in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 0)):
+        fbm.faces.new((o[0], o[1], o[2], o[3]))
+        fbm.faces.new((i[0], i[3], i[2], i[1]))
+        for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
             fbm.faces.new((o[a], o[b], i[b], i[a]))
         bmesh.ops.recalc_face_normals(fbm, faces=fbm.faces)
         fronts.append(_obj_from_bm(f"olli_dorm_front_{tag}_{x:.0f}", fbm, face_m))
