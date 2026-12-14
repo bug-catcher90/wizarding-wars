@@ -94,10 +94,10 @@ def _bind_still_textures():
     # Same rocky wall stone on N/S/E (not cobble pavement — that reads as two materials)
     _bind_mat_tex(
         "bay_ollivanders_stone",
-        os.path.join(tex, "stone_diff.jpg"),
+        os.path.join(tex, "generated", "tudor_stone_diff.jpg"),
         os.path.join(tex, "stone_nor.jpg"),
-        scale=1.15,
-        nor_strength=0.7,
+        scale=1.05,
+        nor_strength=0.85,
     )
     _bind_mat_tex(
         "bay_ollivanders_slate",
