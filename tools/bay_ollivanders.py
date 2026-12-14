@@ -966,49 +966,70 @@ def _corner_posts(timber_m):
 # ── Left bay + oriels ───────────────────────────────────────────────────────
 
 
+def _cyl_glass_shell(bm, cx, cz, radius, y0, y1, ang0, ang1, segs=40, point_fn=None):
+    """True curved glass: quad strip on the cylinder (outer face = radius)."""
+    pt = point_fn or (lambda rad, a: (cx + rad * math.cos(a), cz + rad * math.sin(a)))
+    thick = 0.028
+    r_out, r_in = radius, radius - thick
+    vo_lo, vo_hi, vi_lo, vi_hi = [], [], [], []
+    for i in range(segs + 1):
+        a = ang0 + (ang1 - ang0) * (i / segs)
+        xo, zo = pt(r_out, a)
+        xi, zi = pt(r_in, a)
+        vo_lo.append(bm.verts.new((xo, -zo, y0)))
+        vo_hi.append(bm.verts.new((xo, -zo, y1)))
+        vi_lo.append(bm.verts.new((xi, -zi, y0)))
+        vi_hi.append(bm.verts.new((xi, -zi, y1)))
+    bm.verts.ensure_lookup_table()
+    for i in range(segs):
+        bm.faces.new((vo_lo[i], vo_lo[i + 1], vo_hi[i + 1], vo_hi[i]))
+        bm.faces.new((vi_lo[i + 1], vi_lo[i], vi_hi[i], vi_hi[i + 1]))
+        bm.faces.new((vo_hi[i], vo_hi[i + 1], vi_hi[i + 1], vi_hi[i]))
+        bm.faces.new((vo_lo[i + 1], vo_lo[i], vi_lo[i], vi_lo[i + 1]))
+    bm.faces.new((vo_lo[0], vo_hi[0], vi_hi[0], vi_lo[0]))
+    bm.faces.new((vo_lo[-1], vi_lo[-1], vi_hi[-1], vo_hi[-1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+
 def _left_ground_bay(timber_m, glass_m, slate_m):
-    """Short east cylinder: thick curved wood bows + flush round glass + closed top."""
+    """Shallow east cylinder: glass follows bow arcs, lids close top+bottom."""
     y0, y1 = GROUND + 0.85, GROUND + 2.15
-    r = 0.50
-    ang0, ang1 = -0.90, 0.90
+    # Shallow but readable bulge (sagitta ~0.22m)
+    r = 0.52
+    ang0, ang1 = -0.85, 0.85
     cx = EAST_FACE - r * math.cos(ang1)
     cz = LEFT_Z
-    cols = 3
+    bow_r = r + 0.02
 
     def _pt(radius, a):
         return cx + radius * math.cos(a), cz + radius * math.sin(a)
 
     tbm = bmesh.new()
     gbm = bmesh.new()
-    # Smooth glass on the cylinder (outer face on the bow curve)
-    glass_t = 0.032
-    _arc_panels(
-        gbm, r - glass_t * 0.5, y0 + 0.1, y1 - 0.1, ang0, ang1, 28, glass_t, point_fn=_pt
-    )
-    # Thick curved wooden bows top + bottom (same family as SE)
-    _arc_panels(tbm, r + 0.02, y0 - 0.14, y0 + 0.08, ang0, ang1, 22, 0.58, point_fn=_pt)
-    _arc_panels(tbm, r + 0.02, y1 - 0.08, y1 + 0.14, ang0, ang1, 22, 0.58, point_fn=_pt)
-    # Flush mullions on the curve
-    mull_r = r - 0.01
+    # Same technique as SE bow: thick arc glass on the cylinder + smooth shade
+    glass_t = 0.03
+    glass_r = bow_r - glass_t * 0.5
+    _arc_panels(gbm, glass_r, y0 + 0.1, y1 - 0.1, ang0, ang1, 36, glass_t, point_fn=_pt)
+    # Continuous curved shell under the arc boxes so panes read as one round surface
+    _cyl_glass_shell(gbm, cx, cz, glass_r, y0 + 0.1, y1 - 0.1, ang0, ang1, segs=48, point_fn=_pt)
+    # Thick curved wooden bows — glass rides these arcs
+    _arc_panels(tbm, bow_r, y0 - 0.1, y0 + 0.12, ang0, ang1, 28, 0.58, point_fn=_pt)
+    _arc_panels(tbm, bow_r, y1 - 0.12, y1 + 0.1, ang0, ang1, 28, 0.58, point_fn=_pt)
+    # Thin flush lead lines (do not flatten the glass into big chords)
+    mull_r = bow_r - 0.012
     mid_y = (y0 + y1) / 2
-    _arc_panels(tbm, mull_r, mid_y - 0.02, mid_y + 0.02, ang0, ang1, 18, 0.04, point_fn=_pt)
-    for i in range(cols + 1):
-        ang = ang0 + (ang1 - ang0) * (i / cols)
+    _arc_panels(tbm, mull_r, mid_y - 0.014, mid_y + 0.014, ang0, ang1, 24, 0.028, point_fn=_pt)
+    for i in range(5):
+        ang = ang0 + (ang1 - ang0) * (i / 4)
         fx, fz = _pt(mull_r, ang)
         _add_oriented_box_bm(
-            tbm, fx, -fz, mid_y, 0.05, 0.035, (y1 - y0) - 0.12, yaw=-ang
+            tbm, fx, -fz, mid_y, 0.032, 0.024, (y1 - y0) - 0.18, yaw=-ang
         )
-    # Solid closed top lid on the upper bow
-    for i in range(18):
-        a0 = ang0 + (ang1 - ang0) * (i / 18)
-        a1 = ang0 + (ang1 - ang0) * ((i + 1) / 18)
-        amid = (a0 + a1) * 0.5
-        for t in (0.3, 0.6, 0.9):
-            rm = r * t
-            fx, fz = _pt(rm, amid)
-            pw = abs(max(rm, 0.1) * (a1 - a0)) + 0.03
-            _add_oriented_box_bm(tbm, fx, -fz, y1 + 0.06, pw, r * 0.35 + 0.05, 0.12, yaw=-amid)
+    # Closed top + bottom — solid sector lids (no open cylinder)
+    _sector_cap(tbm, cx, cz, bow_r + 0.04, 0.06, y1 + 0.06, ang0, ang1, segs=20, thick=0.12)
+    _sector_cap(tbm, cx, cz, bow_r + 0.04, 0.06, y0 - 0.06, ang0, ang1, segs=20, thick=0.12)
     _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y1 + 0.06, 0.14, r * 1.2, 0.12)
+    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y0 - 0.06, 0.14, r * 1.2, 0.12)
     timber = _obj_from_bm("olli_left_bay_timber", tbm, timber_m)
     _bevel(timber, width=0.01, segments=2)
     glass = _obj_from_bm("olli_left_bay_glass", gbm, glass_m)
@@ -1075,23 +1096,25 @@ def _oriel(
     hbm = bmesh.new()
     ad = use_depth
     if hooded:
-        # Flat rectangular drip slab falling from the wall (not a peaked roof)
+        # Flat rectangular drip slab falling from the wall (mid-east reference)
         y_top = y_c + h * 0.52
-        half = w * 0.55
-        base_x = wall_x - 0.02 * outward
-        tip_x = wall_x + 0.38 * outward
-        # Slope down away from wall
-        bl = hbm.verts.new((base_x, -(z - half), y_top + 0.04))
-        br = hbm.verts.new((base_x, -(z + half), y_top + 0.04))
-        fl = hbm.verts.new((tip_x, -(z - half), y_top - 0.08))
-        fr = hbm.verts.new((tip_x, -(z + half), y_top - 0.08))
+        half = w * 0.62
+        base_x = wall_x - 0.04 * outward
+        tip_x = wall_x + 0.55 * outward
+        bl = hbm.verts.new((base_x, -(z - half), y_top + 0.07))
+        br = hbm.verts.new((base_x, -(z + half), y_top + 0.07))
+        fl = hbm.verts.new((tip_x, -(z - half), y_top - 0.12))
+        fr = hbm.verts.new((tip_x, -(z + half), y_top - 0.12))
         hbm.faces.new((bl, br, fr, fl) if outward > 0 else (bl, fl, fr, br))
-        # Underside
-        bl2 = hbm.verts.new((base_x, -(z - half), y_top))
-        br2 = hbm.verts.new((base_x, -(z + half), y_top))
-        fl2 = hbm.verts.new((tip_x, -(z - half), y_top - 0.12))
-        fr2 = hbm.verts.new((tip_x, -(z + half), y_top - 0.12))
+        bl2 = hbm.verts.new((base_x, -(z - half), y_top - 0.04))
+        br2 = hbm.verts.new((base_x, -(z + half), y_top - 0.04))
+        fl2 = hbm.verts.new((tip_x, -(z - half), y_top - 0.22))
+        fr2 = hbm.verts.new((tip_x, -(z + half), y_top - 0.22))
         hbm.faces.new((bl2, fl2, fr2, br2) if outward > 0 else (bl2, br2, fr2, fl2))
+        # Side + front edges — solid timber falling rectangle
+        hbm.faces.new((bl, fl, fl2, bl2) if outward > 0 else (bl, bl2, fl2, fl))
+        hbm.faces.new((br, br2, fr2, fr) if outward > 0 else (br, fr, fr2, br2))
+        hbm.faces.new((fl, fr, fr2, fl2) if outward > 0 else (fl, fl2, fr2, fr))
         bmesh.ops.recalc_face_normals(hbm, faces=hbm.faces)
     elif peaked:
         _add_box_bm(hbm, wall_x + d * 0.5, -z, y_c + h * 0.55, ad * 0.9, w * 1.05, 0.08)
@@ -1131,9 +1154,7 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         front_z = z_on_roof + front_dir * 0.55
         y_front0 = rm["height_at"](front_z) + 0.02
         y_eave = y_front0 + wall_h
-        # Wall peak well UNDER the dormer roof tip (no cream showing through slate)
-        y_tip_wall = y_eave + peak_h - 0.18
-        y_tip_roof = y_eave + peak_h + 0.18
+        y_tip_wall = y_eave + peak_h - 0.06
         meet_z = front_z
         for _ in range(40):
             meet_z = meet_z - front_dir * 0.08
@@ -1148,59 +1169,63 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         y_meet_eave = rm["height_at"](meet_z) + 0.02
         y_meet_ridge = rm["height_at"](meet_z) + 0.04
 
-        # Rectangular front only (no cream peak) — A-frame is the slate roof alone
+        # Cream house-gable sits at the outer face (attic shape like E/W gables)
+        gable_z = front_z + front_dir * 0.1
         fbm = bmesh.new()
-        inset = 0.07 * front_dir
+        inset = 0.08 * front_dir
         o = [
-            fbm.verts.new((x - half_w, -front_z, y_front0)),
-            fbm.verts.new((x + half_w, -front_z, y_front0)),
-            fbm.verts.new((x + half_w, -front_z, y_eave)),
-            fbm.verts.new((x - half_w, -front_z, y_eave)),
+            fbm.verts.new((x - half_w, -gable_z, y_front0)),
+            fbm.verts.new((x + half_w, -gable_z, y_front0)),
+            fbm.verts.new((x + half_w, -gable_z, y_eave)),
+            fbm.verts.new((x, -gable_z, y_tip_wall)),
+            fbm.verts.new((x - half_w, -gable_z, y_eave)),
         ]
         i = [
-            fbm.verts.new((x - half_w, -(front_z - inset), y_front0)),
-            fbm.verts.new((x + half_w, -(front_z - inset), y_front0)),
-            fbm.verts.new((x + half_w, -(front_z - inset), y_eave)),
-            fbm.verts.new((x - half_w, -(front_z - inset), y_eave)),
+            fbm.verts.new((x - half_w, -(gable_z - inset), y_front0)),
+            fbm.verts.new((x + half_w, -(gable_z - inset), y_front0)),
+            fbm.verts.new((x + half_w, -(gable_z - inset), y_eave)),
+            fbm.verts.new((x, -(gable_z - inset), y_tip_wall - 0.02)),
+            fbm.verts.new((x - half_w, -(gable_z - inset), y_eave)),
         ]
-        fbm.faces.new((o[0], o[1], o[2], o[3]))
-        fbm.faces.new((i[0], i[3], i[2], i[1]))
-        for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
+        fbm.faces.new((o[0], o[1], o[2], o[3], o[4]))
+        fbm.faces.new((i[0], i[4], i[3], i[2], i[1]))
+        for a, b in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 0)):
             fbm.faces.new((o[a], o[b], i[b], i[a]))
         bmesh.ops.recalc_face_normals(fbm, faces=fbm.faces)
         fronts.append(_obj_from_bm(f"olli_dorm_front_{tag}_{x:.0f}", fbm, face_m))
 
-        # Cheeks stay under the roof eaves line
+        # Cream cheeks under the roof
         pbm = bmesh.new()
         for sign in (-1, 1):
             xx = x + sign * half_w
-            v0 = pbm.verts.new((xx, -front_z, y_front0))
+            v0 = pbm.verts.new((xx, -gable_z, y_front0))
             v1 = pbm.verts.new((xx, -meet_z, y_back0))
-            v2 = pbm.verts.new((xx, -meet_z, min(y_meet_eave, y_eave - 0.04)))
-            v3 = pbm.verts.new((xx, -front_z, y_eave - 0.04))
+            v2 = pbm.verts.new((xx, -meet_z, min(y_meet_eave, y_eave - 0.02)))
+            v3 = pbm.verts.new((xx, -gable_z, y_eave))
             pbm.faces.new((v0, v1, v2, v3) if front_dir > 0 else (v0, v3, v2, v1))
         bmesh.ops.recalc_face_normals(pbm, faces=pbm.faces)
         fronts.append(_obj_from_bm(f"olli_dorm_cheek_{tag}_{x:.0f}", pbm, face_m))
 
         win_yc = y_front0 + wall_h * 0.48
         win_hh, win_w = wall_h * 0.68, half_w * 1.22
-        _add_box_bm(tbm, x, -front_z, win_yc - win_hh * 0.5, win_w, 0.11, 0.11)
-        _add_box_bm(tbm, x, -front_z, win_yc + win_hh * 0.5, win_w, 0.11, 0.11)
-        _add_box_bm(tbm, x - win_w * 0.5, -front_z, win_yc, 0.11, 0.11, win_hh)
-        _add_box_bm(tbm, x + win_w * 0.5, -front_z, win_yc, 0.11, 0.11, win_hh)
+        _add_box_bm(tbm, x, -gable_z, win_yc - win_hh * 0.5, win_w, 0.11, 0.11)
+        _add_box_bm(tbm, x, -gable_z, win_yc + win_hh * 0.5, win_w, 0.11, 0.11)
+        _add_box_bm(tbm, x - win_w * 0.5, -gable_z, win_yc, 0.11, 0.11, win_hh)
+        _add_box_bm(tbm, x + win_w * 0.5, -gable_z, win_yc, 0.11, 0.11, win_hh)
         for c in range(1, 3):
             xx = x - win_w * 0.28 + (c - 1) * (win_w * 0.28)
-            _add_box_bm(tbm, xx, -front_z, win_yc, 0.06, 0.09, win_hh * 0.88)
+            _add_box_bm(tbm, xx, -gable_z, win_yc, 0.06, 0.09, win_hh * 0.88)
         for r in range(1, 3):
             yy = win_yc - win_hh * 0.28 + (r - 1) * (win_hh * 0.28)
-            _add_box_bm(tbm, x, -front_z, yy, win_w * 0.82, 0.09, 0.06)
-        gz = front_z - front_dir * 0.06
+            _add_box_bm(tbm, x, -gable_z, yy, win_w * 0.82, 0.09, 0.06)
+        gz = gable_z - front_dir * 0.05
         _add_box_bm(gbm, x, -gz, win_yc, win_w * 0.78, 0.04, win_hh * 0.78)
 
-        # Roof fully covers wall peak — barge past front, tip above wall tip
+        # Slate roof planes only — eaves stop at cream gable (no slate front triangle)
         dbm = bmesh.new()
-        ox = 0.1
-        roof_front_z = front_z + front_dir * 0.2
+        ox = 0.08
+        roof_front_z = gable_z - front_dir * 0.02
+        y_tip_roof = y_tip_wall + 0.12
         fl = dbm.verts.new((x - half_w - ox, -roof_front_z, y_eave + 0.04))
         fr = dbm.verts.new((x + half_w + ox, -roof_front_z, y_eave + 0.04))
         ft = dbm.verts.new((x, -roof_front_z, y_tip_roof))
@@ -1209,7 +1234,6 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         bt = dbm.verts.new((x, -meet_z, y_meet_ridge))
         dbm.faces.new((fl, ft, bt, bl))
         dbm.faces.new((fr, br, bt, ft))
-        dbm.faces.new((fl, fr, ft))
         bmesh.ops.recalc_face_normals(dbm, faces=dbm.faces)
         roofs.append(_obj_from_bm(f"olli_dorm_roof_{tag}_{x:.0f}", dbm, slate_m))
     timber = _obj_from_bm(f"olli_{tag}_wins_t", tbm, timber_m)
@@ -1762,9 +1786,12 @@ def build_ollivanders():
         "bay_ollivanders__glass",
         glass_m,
     )
-    # Drop flush attic oriel hoods — they read as stray bars under the roof
-    for stub in (o3a_h, o3b_h, o4a_h, o4b_h):
-        bpy.data.objects.remove(stub, do_unlink=True)
+    # Keep attic drip hoods (same falling rectangle as mid-east window) in timber
+    timber = _join(
+        [timber, o3a_h, o3b_h, o4a_h, o4b_h],
+        "bay_ollivanders__timber",
+        timber_m,
+    )
     slate = _join(
         [roof, bow_s, left_hood, s_h, n_h],
         "bay_ollivanders__slate",
