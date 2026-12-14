@@ -690,9 +690,9 @@ def _bow_tier(name, radius, y0, y1, cols, rows, timber_m, glass_m, box_m=None):
     gbm = bmesh.new()
     bbm = bmesh.new()
     # Glass inset so its OUTER face sits on the bow curve (no panes sticking out)
-    glass_t = 0.032
+    glass_t = 0.028
     glass_r = radius - glass_t * 0.5
-    _arc_panels(gbm, glass_r, y0 + 0.05, y1 - 0.05, ang0, ang1, 36, glass_t)
+    _arc_panels(gbm, glass_r, y0 + 0.05, y1 - 0.05, ang0, ang1, 48, glass_t)
     # Mullions / rails flush on the same curve (thin, sit in the glass surface)
     mull_r = radius - 0.01
     for r in range(1, rows):
@@ -845,19 +845,20 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         (depth, Z1 - Z0 - post_in * 2, h),
         timber_m,
     )
-    # South + north: same pride / full west run (north mirrors south)
-    ns_pride = SOUTH_FACE - Z1 + 0.28
+    # South reference pride; north needs extra so lean (tips SE) doesn't bury the bar
+    s_pride = SOUTH_FACE - Z1 + 0.28
+    n_pride = s_pride + 0.55
     south_x0, south_x1 = X0 - 0.05, _X_SOUTH_MEET + 0.12
     south = _cube(
         f"{name_prefix}_south",
-        ((south_x0 + south_x1) / 2, -(Z1 + ns_pride), y_c),
+        ((south_x0 + south_x1) / 2, -(Z1 + s_pride), y_c),
         (south_x1 - south_x0, depth, h),
         timber_m,
     )
     north_x0, north_x1 = X0 - 0.05, X1 - 0.15
     north = _cube(
         f"{name_prefix}_north",
-        ((north_x0 + north_x1) / 2, -(Z0 - ns_pride), y_c),
+        ((north_x0 + north_x1) / 2, -(Z0 - n_pride), y_c),
         (north_x1 - north_x0, depth, h),
         timber_m,
     )
@@ -919,9 +920,9 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
     ]
     mid_plan_z = (Z0 + Z1) / 2
     is_north = face_z < mid_plan_z
-    # Same clearance both sides (south reference = 0.32)
+    # South clearance 0.32; north needs more so lean doesn't bury the W
     depth, thick = 0.11, 0.07
-    clearance = 0.32
+    clearance = 0.72 if is_north else 0.32
     if is_north:
         face_out = face_z - (depth * 0.5 + clearance)
     else:
@@ -1129,9 +1130,9 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         front_z = z_on_roof + front_dir * 0.55
         y_front0 = rm["height_at"](front_z) + 0.02
         y_eave = y_front0 + wall_h
-        # Wall peak sits UNDER the dormer roof tip (no cream showing through slate)
-        y_tip_wall = y_eave + peak_h - 0.1
-        y_tip_roof = y_eave + peak_h + 0.12
+        # Wall peak well UNDER the dormer roof tip (no cream showing through slate)
+        y_tip_wall = y_eave + peak_h - 0.18
+        y_tip_roof = y_eave + peak_h + 0.18
         meet_z = front_z
         for _ in range(40):
             meet_z = meet_z - front_dir * 0.08
