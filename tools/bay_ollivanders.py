@@ -604,52 +604,40 @@ def _attic_under_roof(timber_m, plaster_m):
     rm = _roof_metrics()
     face_e, face_w, face_s, face_n = rm["face_e"], rm["face_w"], rm["face_s"], rm["face_n"]
     z_n, z_s = face_n, face_s
-    # Keep N/S cream deep under the slate — top faces were reading as a light-grey SE roof strip
-    wall_top = rm["height_at"](face_s) - 0.55
+    # N/S walls pierce the roof plane so lean can't leave a see-through gap from below
+    wall_top = rm["height_at"](face_s) + 0.35
     h_side = wall_top - y0
     side_span = (face_e - face_w) + 0.02
 
     # Identical E/W gables — no timber stripes on either (west look)
     east = _attic_gable_wall(face_e, mid_z, z_n, z_s, plaster_m, "olli_attic_east", +1.0)
     west = _attic_gable_wall(face_w, mid_z, z_n, z_s, plaster_m, "olli_attic_west", -1.0)
+    # Thick N/S walls, pushed outward under the eaves to seal the cavity
     south = _cube(
         "olli_attic_south",
-        (mid_x, -(face_s - 0.06), y0 + h_side / 2),
-        (side_span, 0.1, h_side),
+        (mid_x, -(face_s + 0.04), y0 + h_side / 2),
+        (side_span, 0.22, h_side),
         plaster_m,
     )
     north = _cube(
         "olli_attic_north",
-        (mid_x, -(face_n + 0.06), y0 + h_side / 2),
-        (side_span, 0.1, h_side),
+        (mid_x, -(face_n - 0.04), y0 + h_side / 2),
+        (side_span, 0.22, h_side),
         plaster_m,
     )
-    # Delete upward faces on N/S attic walls so they can't flash under the eaves
-    for wall in (south, north):
-        me = wall.data
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        doomed = [f for f in bm.faces if f.normal.z > 0.6]
-        if doomed:
-            bmesh.ops.delete(bm, geom=doomed, context="FACES")
-        bm.to_mesh(me)
-        bm.free()
-        me.update()
     plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
 
     win_h = 0.95
-    win_y = min(y0 + h_side * 0.55, wall_top - win_h * 0.55 - 0.08)
-    # Vertical studs only on N/S attic walls (not on E/W gables)
+    win_y = min(y0 + h_side * 0.45, rm["height_at"](face_s) - win_h * 0.55 - 0.12)
+    # Vertical studs only — run from jetty plate up under the eaves (no slim horizontals)
     tbm = bmesh.new()
-    post_h = max(0.45, h_side - 0.12)
+    post_h = max(0.55, (rm["height_at"](face_s) - 0.08) - y0)
     n_studs = 7
-    for face_z in (face_s + 0.04, face_n - 0.04):
+    for face_z in (face_s + 0.06, face_n - 0.06):
         for i in range(n_studs):
             t = (i + 0.5) / n_studs
             x = face_w + 0.4 + t * (face_e - face_w - 0.8)
-            _add_box_bm(tbm, x, -face_z, y0 + post_h / 2, 0.1, 0.08, post_h)
-        _add_box_bm(tbm, mid_x, -face_z, y0 + 0.05, side_span * 0.9, 0.06, 0.07)
-        _add_box_bm(tbm, mid_x, -face_z, y0 + post_h - 0.03, side_span * 0.9, 0.06, 0.07)
+            _add_box_bm(tbm, x, -face_z, y0 + post_h / 2, 0.1, 0.09, post_h)
 
     timber = _obj_from_bm("olli_attic_timber", tbm, timber_m)
     _bevel(timber, width=0.008, segments=2)
@@ -790,11 +778,11 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
     )
     skirt = _obj_from_bm("olli_bow_skirt", sbm, timber_m)
 
-    # Mid fascia on the SE bow — arc only; stop short of E/S tangents (no end cubes)
+    # Mid fascia matches/exceeds lower bow outer width (skirt + mullion pride)
     fbm = bmesh.new()
     _arc_panels(
-        fbm, R_BOW + 0.05, FASCIA_Y0, FASCIA_Y1,
-        BOW_ANG0 + 0.08, BOW_ANG1 - 0.08, 28, 0.38,
+        fbm, r_lo + 0.22, FASCIA_Y0 - 0.04, FASCIA_Y1 + 0.04,
+        BOW_ANG0 + 0.03, BOW_ANG1 - 0.03, 34, 0.7,
     )
     bow_fascia = _obj_from_bm("olli_bow_fascia", fbm, timber_m)
     _bevel(bow_fascia, width=0.014, segments=2)
@@ -896,8 +884,10 @@ def _jetty_fascia(timber_m):
 
 
 def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
-    """Continuous W: fat overlapping bars + joint blocks (north sits far proud)."""
-    y0, y1 = FASCIA_Y1 - 0.02, JETTY_Y0 + 0.02
+    """W braces glued to stone: start in bottom of top bar, meet into lower bar."""
+    # Into the fascia bars (not perched on top / not sticking past the jetty crown)
+    y_lo = FASCIA_Y1 - 0.1
+    y_hi = JETTY_Y0 + 0.1
     tbm = bmesh.new()
     if x_lo is None:
         x_lo = X0 + 0.3
@@ -905,22 +895,15 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
         x_hi = BOW_CX - 0.3
     span = x_hi - x_lo
     pts = [
-        (x_lo, y0),
-        (x_lo + span / 3, y1),
-        (x_lo + 2 * span / 3, y0),
-        (x_hi, y1),
+        (x_lo, y_lo),
+        (x_lo + span / 3, y_hi),
+        (x_lo + 2 * span / 3, y_lo),
+        (x_hi, y_hi),
     ]
-    mid_plan_z = (Z0 + Z1) / 2
-    is_north = face_z < mid_plan_z
-    if is_north:
-        # Lean tips SE into the wall — park bars well outside stone
-        face_out = face_z - 0.85
-        depth, thick = 0.22, 0.09
-        overlap, joint = 0.7, 0.22
-    else:
-        face_out = face_z + 0.12
-        depth, thick = 0.08, 0.055
-        overlap, joint = 0.4, 0.12
+    # Sink most of the bar into the stone so lean can't leave a floating gap
+    face_out = face_z
+    depth, thick = 0.22, 0.065
+    overlap = 0.08  # slight bite into the fascia bars only
     for i in range(3):
         x_a, y_a = pts[i]
         x_b, y_b = pts[i + 1]
@@ -929,27 +912,6 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
         diag_len = math.hypot(x_b - x_a, y_b - y_a) + overlap
         ang = math.atan2(y_b - y_a, x_b - x_a)
         _add_xz_beam(tbm, mid_x, -face_out, mid_y, diag_len, depth, thick, ang)
-        if is_north:
-            # Second bar closer to wall so lean can't open a gap behind the proud face
-            _add_xz_beam(
-                tbm,
-                mid_x,
-                -(face_out + 0.12),
-                mid_y,
-                diag_len * 0.98,
-                depth * 0.85,
-                thick * 0.95,
-                ang,
-            )
-    for x, y in pts:
-        _add_box_bm(tbm, x, -face_out, y, joint, depth + 0.08, joint)
-        if is_north:
-            _add_box_bm(tbm, x, -(face_out + 0.1), y, joint * 0.9, depth, joint * 0.9)
-    if is_north:
-        # Extra seal at the bottom V — largest gap on the leaned north face
-        vx, vy = pts[2]
-        _add_box_bm(tbm, vx, -face_out, vy, 0.35, depth + 0.12, 0.28)
-        _add_box_bm(tbm, vx, -(face_out + 0.08), vy, 0.3, depth, 0.24)
     timber = _obj_from_bm(name, tbm, timber_m)
     for poly in timber.data.polygons:
         poly.use_smooth = False
@@ -1087,8 +1049,8 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
     for x in (X0 + 2.8, X0 + 6.6):
         half_w = 0.55
         depth = 1.55
-        wall_h = 0.7
-        peak_h = 0.75
+        wall_h = 0.98  # a little taller (user request)
+        peak_h = 0.82
         front_z = z_on_roof + front_dir * depth * 0.55
         # Push back past the roof pierce so slopes sink into the main slate
         back_z = z_on_roof - front_dir * depth * 0.55
@@ -1684,8 +1646,9 @@ def build_ollivanders():
     fascia_t, gold = _street_fascia(timber_m, gold_m)
     jetty_t = _jetty_fascia(timber_m)
     # Same thin W on south and north mid walls
-    south_w = _side_w_stripes(timber_m, Z1 + 0.32, "olli_south_w", X0 + 0.35, BOW_CX - 0.35)
-    north_w = _side_w_stripes(timber_m, Z0 - 0.32, "olli_north_w", X0 + 0.35, X1 - 0.35)
+    # Stone outer ≈ Z1+0.16 / Z0-0.18 — place W on that plane (half depth sinks in)
+    south_w = _side_w_stripes(timber_m, Z1 + 0.16, "olli_south_w", X0 + 0.35, BOW_CX - 0.35)
+    north_w = _side_w_stripes(timber_m, Z0 - 0.18, "olli_north_w", X0 + 0.35, X1 - 0.35)
     corners = _corner_posts(timber_m)
     floors, gallery = _floors(wood_m, timber_m)
     roof, eaves, barge_fills = _main_roof(slate_m, timber_m, stone_m, plaster_m)
