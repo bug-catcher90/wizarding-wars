@@ -57,9 +57,10 @@ CORNER_X, CORNER_Z = X1, Z1   # building SE corner of the footprint
 # continues until it intersects east + south (not a flush 90° fillet).
 EAST_FACE = X1 + 0.22
 SOUTH_FACE = Z1 + 0.22
-R_BOW = 1.68
-BOW_OUT = 0.78                 # how far ang=0 / ang=π/2 sit past X1 / Z1
-BOW_CX = X1 - R_BOW + BOW_OUT  # moved SE vs a deep inset fillet
+# Sized so east meet leaves door + clear stone (~0.9m+) before the bow
+R_BOW = 0.95
+BOW_OUT = 0.45                 # how far ang=0 / ang=π/2 sit past X1 / Z1
+BOW_CX = X1 - R_BOW + BOW_OUT
 BOW_CZ = Z1 - R_BOW + BOW_OUT
 
 
@@ -77,9 +78,9 @@ def _bow_wall_meets():
 
 
 _Z_EAST_MEET, _X_SOUTH_MEET, _BOW_ANG_E, _BOW_ANG_S = _bow_wall_meets()
-# Overlap arc slightly into the wall faces so the cylinder seals (no dark slit)
-BOW_ANG0 = _BOW_ANG_E - 0.12
-BOW_ANG1 = _BOW_ANG_S + 0.12
+# Seal into walls slightly — but do NOT push east arc north into the door
+BOW_ANG0 = _BOW_ANG_E + 0.02
+BOW_ANG1 = _BOW_ANG_S + 0.08
 # Jetty/attic SE bow — same center family, radius out to attic faces
 R_JETTY_BOW = 1.55
 SILL_H = 0.62                 # thick timber base bow under ground glass
@@ -512,10 +513,10 @@ def _stone_shell(stone_m):
             None,
         ),
     )
-    # Opening for the short north cylinder bay (ground only) — match larger east bulge
+    # Opening for the short north cylinder bay (ground only)
     _boolean_diff(
         shell,
-        _cube("olli_left_cut_lo", (X1 + 0.45, -LEFT_Z, GROUND + 1.5), (1.25, 1.9, 1.6), None),
+        _cube("olli_left_cut_lo", (X1 + 0.2, -LEFT_Z, GROUND + 1.5), (0.75, 1.15, 1.5), None),
     )
     # Slim mid-floor square window opening (flush frame)
     _boolean_diff(
@@ -633,76 +634,46 @@ def _attic_gable_wall(face_x, mid_z, z_n, z_s, plaster_m, name, outward=+1.0):
 
 
 def _attic_under_roof(timber_m, plaster_m):
-    """Attic jetty past the stone; SE corner follows the extended bow; flats on N/W."""
-    # Attic floor sits on the jetty plate (including the SE bow)
+    """Attic jetty past the stone — square SE corner (bow below is independent)."""
     y0 = JETTY_Y1
     stud_y0 = JETTY_Y0 - 0.02  # vertical stripes drop into the jetty timber
     mid_z = (Z0 + Z1) / 2
     mid_x = (X0 + X1) / 2
     rm = _roof_metrics()
     face_e, face_w, face_s, face_n = rm["face_e"], rm["face_w"], rm["face_s"], rm["face_n"]
-    cx, cz, r_bow = _jetty_bow_center()
-    z_meet, x_meet, _ = _jetty_wall_meets()
-    dx_e = face_e - cx
-    ang0 = math.atan2(z_meet - cz, dx_e)
-    dz_s = face_s - cz
-    ang1 = math.atan2(dz_s, x_meet - cx)
-    z_n = face_n
-    # East gable / south wall stop at circle meets; curved SE fills the corner
-    z_s_flat = z_meet + 0.04
-    x_s_hi = x_meet + 0.04
+    z_n, z_s = face_n, face_s
     wall_top = rm["height_at"](face_s) - 0.05
     h_side = wall_top - y0
-    north_span = (face_e - face_w) + 0.02
-    south_span = max(0.4, x_s_hi - face_w)
+    side_span = (face_e - face_w) + 0.02
 
-    east = _attic_gable_wall(face_e, mid_z, z_n, z_s_flat, plaster_m, "olli_attic_east", +1.0)
-    west = _attic_gable_wall(face_w, mid_z, z_n, face_s, plaster_m, "olli_attic_west", -1.0)
+    east = _attic_gable_wall(face_e, mid_z, z_n, z_s, plaster_m, "olli_attic_east", +1.0)
+    west = _attic_gable_wall(face_w, mid_z, z_n, z_s, plaster_m, "olli_attic_west", -1.0)
     south = _cube(
         "olli_attic_south",
-        ((face_w + x_s_hi) / 2, -(face_s - 0.05), y0 + h_side / 2),
-        (south_span, 0.12, h_side),
+        (mid_x, -(face_s - 0.05), y0 + h_side / 2),
+        (side_span, 0.12, h_side),
         plaster_m,
     )
     north = _cube(
         "olli_attic_north",
         (mid_x, -(face_n + 0.05), y0 + h_side / 2),
-        (north_span, 0.12, h_side),
+        (side_span, 0.12, h_side),
         plaster_m,
     )
-    # SE attic plaster = continuous extended bow above the jetty bow
-    pbm = bmesh.new()
-    _quarter_cyl_shell(
-        pbm, cx, cz, r_bow + 0.01, r_bow - 0.14, y0, wall_top - 0.08,
-        segs=28, ang0=ang0, ang1=ang1,
-    )
-    se_bow = _obj_from_bm("olli_attic_se_bow", pbm, plaster_m)
-    plaster = _join([east, west, south, north, se_bow], "olli_attic_plaster", plaster_m)
+    plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
 
     win_h = 0.95
     win_y = min(y0 + h_side * 0.5, wall_top - win_h * 0.55 - 0.1)
-    # Vertical studs proud of plaster — drop down to meet the jetty timber
     tbm = bmesh.new()
     post_h = max(0.5, wall_top - stud_y0 - 0.06)
     n_studs = 7
-    # South flats: only west of the SE bow
-    for i in range(n_studs):
-        t = (i + 0.5) / n_studs
-        x = face_w + 0.4 + t * (max(0.5, x_s_hi - face_w - 0.5))
-        if x >= x_s_hi - 0.15:
-            continue
-        _add_box_bm(tbm, x, -(face_s + 0.18), stud_y0 + post_h / 2, 0.11, 0.12, post_h)
-    for i in range(n_studs):
-        t = (i + 0.5) / n_studs
-        x = face_w + 0.4 + t * (face_e - face_w - 0.8)
-        _add_box_bm(tbm, x, -(face_n - 0.26), stud_y0 + post_h / 2, 0.11, 0.12, post_h)
-    # Studs along the SE bow arc
-    for i in range(5):
-        ang = ang0 + (ang1 - ang0) * ((i + 0.5) / 5)
-        fx, fz = _jetty_corner_point(r_bow + 0.06, ang)
-        _add_oriented_box_bm(
-            tbm, fx, -fz, stud_y0 + post_h / 2, 0.11, 0.12, post_h, yaw=-ang
-        )
+    for face_z, outward in ((face_s, +1.0), (face_n, -1.0)):
+        pad = 0.26 if outward < 0 else 0.18
+        stud_z = face_z + outward * pad
+        for i in range(n_studs):
+            t = (i + 0.5) / n_studs
+            x = face_w + 0.4 + t * (face_e - face_w - 0.8)
+            _add_box_bm(tbm, x, -stud_z, stud_y0 + post_h / 2, 0.11, 0.12, post_h)
 
     timber = _obj_from_bm("olli_attic_timber", tbm, timber_m)
     _bevel(timber, width=0.008, segments=2)
@@ -778,6 +749,21 @@ def _bow_interior_backer(sage_m):
     return _obj_from_bm("olli_bow_backer", bm, sage_m)
 
 
+def _sector_cap(bm, cx, cz, r_out, r_in, y, ang0, ang1, segs=20, thick=0.1):
+    """Flat annular sector lid — closes an open cylinder top on the extended bow."""
+    # Solid slab via overlapping oriented boxes along the sector (robust under lean)
+    for i in range(segs):
+        a0 = ang0 + (ang1 - ang0) * (i / segs)
+        a1 = ang0 + (ang1 - ang0) * ((i + 1) / segs)
+        amid = (a0 + a1) * 0.5
+        rm = 0.5 * (r_out + r_in)
+        fx = cx + rm * math.cos(amid)
+        fz = cz + rm * math.sin(amid)
+        radial = (r_out - r_in) + 0.04
+        tangential = abs(rm * (a1 - a0)) + 0.04
+        _add_oriented_box_bm(bm, fx, -fz, y, tangential, radial, thick, yaw=-amid)
+
+
 def _se_bow(timber_m, glass_m, wood_m, slate_m):
     """SE corner bow = expanded cylinder wall. Thick base/mid bows; sparse flush stripes."""
     box_m = _mat("bay_ollivanders_boxes", (0.72, 0.55, 0.32), 0.8) if wood_m else None
@@ -822,6 +808,8 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
         sbm, _X_SOUTH_MEET, -SOUTH_FACE + 0.05, jamb_yc,
         0.28, 0.2, jamb_h,
     )
+    # Close the cylinder top on the extended SE area (attic above stays square)
+    _sector_cap(sbm, BOW_CX, BOW_CZ, r + 0.06, max(0.15, r - 0.55), bow_top + 0.02, BOW_ANG0, BOW_ANG1, segs=24, thick=0.1)
     skirt = _obj_from_bm("olli_bow_skirt", sbm, timber_m)
 
     # Mid bow wraps the full SE arc at the same outer radius — meets E/S flats
@@ -890,26 +878,16 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
 
 
 def _jetty_fascia(timber_m):
-    """Jetty plate with SE extended bow (same family as mid/ground), flats on N/W."""
+    """Square jetty plate matching the square attic (bow below is independent)."""
     face_e, face_w, face_s, face_n = _attic_faces()
-    cx, cz, r = _jetty_bow_center()
-    z_meet, x_meet, _ = _jetty_wall_meets()
-    # Arc angles on the jetted faces (same extended-cylinder logic as mid bow)
-    dx_e = face_e - cx
-    ang0 = math.atan2(z_meet - cz, dx_e)
-    dz_s = face_s - cz
-    ang1 = math.atan2(dz_s, x_meet - cx)
     y_c = (JETTY_Y0 + JETTY_Y1) / 2
     h = JETTY_Y1 - JETTY_Y0
     d = 0.18
-    # East/south flats stop at the circle meets; curved shell fills SE
-    east_z0, east_z1 = face_n, z_meet + 0.06
-    south_x0, south_x1 = face_w, x_meet + 0.06
     parts = [
         _cube(
             "olli_jetty_east",
-            (face_e - d * 0.5, -((east_z0 + east_z1) / 2), y_c),
-            (d, max(0.2, east_z1 - east_z0), h),
+            (face_e - d * 0.5, -((face_n + face_s) / 2), y_c),
+            (d, face_s - face_n, h),
             timber_m,
         ),
         _cube(
@@ -920,8 +898,8 @@ def _jetty_fascia(timber_m):
         ),
         _cube(
             "olli_jetty_south",
-            (((south_x0 + south_x1) / 2), -(face_s - d * 0.5), y_c),
-            (max(0.2, south_x1 - south_x0), d, h),
+            (((face_w + face_e) / 2), -(face_s - d * 0.5), y_c),
+            (face_e - face_w, d, h),
             timber_m,
         ),
         _cube(
@@ -931,11 +909,6 @@ def _jetty_fascia(timber_m):
             timber_m,
         ),
     ]
-    jbm = bmesh.new()
-    _quarter_cyl_shell(
-        jbm, cx, cz, r + 0.02, r - 0.16, JETTY_Y0, JETTY_Y1, segs=32, ang0=ang0, ang1=ang1
-    )
-    parts.append(_obj_from_bm("olli_jetty_se_bow", jbm, timber_m))
     timber = _join(parts, "olli_jetty_fascia", timber_m)
     _bevel(timber, width=0.012, segments=2)
     return timber
@@ -1007,16 +980,14 @@ def _corner_posts(timber_m):
 
 
 def _left_ground_bay(timber_m, glass_m, slate_m):
-    """Short east-facing cylinder bay (like SE bow, image 2) at LEFT_Z — not full-height."""
-    # Shorter than a full storey — sits mid ground floor
+    """Short east-facing cylinder bay at LEFT_Z — modest volume, closed top."""
     y0, y1 = GROUND + 0.85, GROUND + 2.15
-    # Bigger circle shifted east; arc wraps until it meets the east wall
-    r = 1.05
-    ang0, ang1 = -1.25, 1.25
-    # Ends at ±ang meet EAST_FACE; bulge = r*(1-cos(ang1)) past the wall
+    # Modest cylinder — leave wall between this bay and the door
+    r = 0.50
+    ang0, ang1 = -0.90, 0.90
     cx = EAST_FACE - r * math.cos(ang1)
     cz = LEFT_Z
-    cols, rows = 4, 2
+    cols, rows = 3, 2
 
     def _pt(radius, a):
         return cx + radius * math.cos(a), cz + radius * math.sin(a)
@@ -1024,8 +995,7 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
     tbm = bmesh.new()
     gbm = bmesh.new()
     surf = r
-    # Glass + sparse flush stripes on the cylinder surface
-    _arc_panels(gbm, surf, y0 + 0.08, y1 - 0.08, ang0, ang1, max(14, cols * 2), 0.05, point_fn=_pt)
+    _arc_panels(gbm, surf, y0 + 0.08, y1 - 0.08, ang0, ang1, max(12, cols * 2), 0.05, point_fn=_pt)
     for c in range(cols):
         a0 = ang0 + (ang1 - ang0) * (c / cols)
         a1 = ang0 + (ang1 - ang0) * ((c + 1) / cols)
@@ -1040,12 +1010,23 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
             _add_oriented_box_bm(
                 gbm, fx, -fz, (py0 + py1) / 2, pw, 0.04, (py1 - py0) * 0.9, yaw=-amid
             )
-    # Thick top/bottom bows (ref) — same family as SE
-    _arc_panels(tbm, surf + 0.03, y0 - 0.12, y0 + 0.06, ang0, ang1, 18, 0.55, point_fn=_pt)
-    _arc_panels(tbm, surf + 0.03, y1 - 0.06, y1 + 0.12, ang0, ang1, 18, 0.55, point_fn=_pt)
-    # One mid horizontal + sparse verticals
+    # Thick top/bottom bows
+    _arc_panels(tbm, surf + 0.03, y0 - 0.12, y0 + 0.06, ang0, ang1, 16, 0.55, point_fn=_pt)
+    _arc_panels(tbm, surf + 0.03, y1 - 0.06, y1 + 0.12, ang0, ang1, 16, 0.55, point_fn=_pt)
+    # Solid closed top — fill from wall chord to outer arc (no hole)
+    for i in range(16):
+        a0 = ang0 + (ang1 - ang0) * (i / 16)
+        a1 = ang0 + (ang1 - ang0) * ((i + 1) / 16)
+        amid = (a0 + a1) * 0.5
+        for t in (0.25, 0.55, 0.85):
+            rm = surf * t
+            fx, fz = _pt(rm, amid)
+            pw = abs(max(rm, 0.12) * (a1 - a0)) + 0.04
+            _add_oriented_box_bm(tbm, fx, -fz, y1 + 0.05, pw, surf * 0.4 + 0.06, 0.12, yaw=-amid)
+    # Extra plate flush on the wall chord so the lid meets the facade
+    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y1 + 0.05, 0.14, r * 1.15, 0.12)
     mid_y = (y0 + y1) / 2
-    _arc_panels(tbm, surf, mid_y - 0.025, mid_y + 0.025, ang0, ang1, 14, 0.06, point_fn=_pt)
+    _arc_panels(tbm, surf, mid_y - 0.025, mid_y + 0.025, ang0, ang1, 12, 0.06, point_fn=_pt)
     for i in range(cols + 1):
         ang = ang0 + (ang1 - ang0) * (i / cols)
         fx, fz = _pt(surf, ang)
