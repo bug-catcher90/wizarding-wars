@@ -97,7 +97,7 @@ def _bind_still_textures():
         os.path.join(tex, "stone_diff.jpg"),
         os.path.join(tex, "stone_nor.jpg"),
         scale=1.15,
-        nor_strength=1.05,
+        nor_strength=0.7,
     )
     _bind_mat_tex(
         "bay_ollivanders_slate",
