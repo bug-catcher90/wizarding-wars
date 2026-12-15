@@ -268,6 +268,18 @@ def main():
     gable_case("east_attic_s", 1)
     gable_case("west_attic_n", -1)
 
+    def dorm_case(token, side_y):
+        leaves = [ob for ob in _pivots() if token in ob.name]
+        if len(leaves) < 2:
+            return
+        lmn, lmx = _world_bounds(leaves)
+        mid = (lmn + lmx) * 0.5
+        add(f"case-{token}-closed", (mid.x, mid.y + side_y * 1.6, mid.z), mid, 55)
+        add(f"case-{token}-open", (mid.x + 0.15, mid.y + side_y * 1.7, mid.z), mid, 48)
+
+    dorm_case("dorm_s_w", -1)
+    dorm_case("dorm_n_w", 1)
+
     only = {item for item in os.environ.get("OLLI_REVIEW", "").split(",") if item}
     os.makedirs(OUT, exist_ok=True)
     open_for = {
@@ -275,6 +287,8 @@ def main():
         "case-east-open": 1.35,
         "case-east_attic_s-open": 1.25,
         "case-west_attic_n-open": 1.25,
+        "case-dorm_s_w-open": 1.15,
+        "case-dorm_n_w-open": 1.15,
     }
     for name, loc, target, lens_mm, ortho, clip in shots:
         if only and name not in only:

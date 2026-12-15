@@ -555,8 +555,34 @@ def _glue_north_wood(timber, stone, plaster):
     )
 
 
+def _poly_near(vs, a, b, tol, axis_a, axis_b):
+    """True when (a, b) lies on the polygon in the two axes, or within tol of an edge."""
+    coords = [(getattr(v, axis_a), getattr(v, axis_b)) for v in vs]
+    if a < min(p[0] for p in coords) - tol or a > max(p[0] for p in coords) + tol:
+        return False
+    if b < min(p[1] for p in coords) - tol or b > max(p[1] for p in coords) + tol:
+        return False
+
+    def side(p, q):
+        return (q[0] - p[0]) * (b - p[1]) - (q[1] - p[1]) * (a - p[0])
+
+    for i in range(1, len(coords) - 1):
+        c1, c2, c3 = side(coords[0], coords[i]), side(coords[i], coords[i + 1]), side(coords[i + 1], coords[0])
+        if (c1 >= -1e-6 and c2 >= -1e-6 and c3 >= -1e-6) or (c1 <= 1e-6 and c2 <= 1e-6 and c3 <= 1e-6):
+            return True
+    for i, p in enumerate(coords):
+        q = coords[(i + 1) % len(coords)]
+        abx, aby = q[0] - p[0], q[1] - p[1]
+        den = abx * abx + aby * aby
+        t = 0.0 if den < 1e-8 else max(0.0, min(1.0, ((a - p[0]) * abx + (b - p[1]) * aby) / den))
+        dx, dy = a - (p[0] + abx * t), b - (p[1] + aby * t)
+        if dx * dx + dy * dy <= tol * tol:
+            return True
+    return False
+
+
 def _glue_south_wood(timber, stone):
-    """Seat tagged south braces on the leaned south masonry."""
+    """Seat tagged south braces on the leaned south masonry, one vertex at a time."""
     me = timber.data
     if "glue_s" not in me.attributes:
         print("glue_s missing on timber")
@@ -566,68 +592,82 @@ def _glue_south_wood(timber, stone):
     if not tagged:
         print("glue_s: no tagged verts")
         return
-    buckets = {}
-    cell = 0.2
-    faces = 0
+    skins = []
     for poly in stone.data.polygons:
         if poly.normal.y > -0.45:
             continue
-        vs = [stone.data.vertices[i].co for i in poly.vertices]
+        vs = [stone.data.vertices[i].co.copy() for i in poly.vertices]
         if min(v.y for v in vs) > -10.0:
             continue
-        faces += 1
-        span = max(max(v.x for v in vs) - min(v.x for v in vs), max(v.z for v in vs) - min(v.z for v in vs))
-        steps = max(6, int(span / cell) + 1)
-        n = len(vs)
+        skins.append((poly.normal.copy(), vs))
 
-        def _keep(p, _vs=vs):
-            if p.y > -10.0:
-                return
-            key = (int(p.x / cell), int(p.z / cell))
-            prev = buckets.get(key)
-            buckets[key] = p.y if prev is None else min(prev, p.y)
+    def _wall_y(x, z):
+        best = None
+        for nrm, vs in skins:
+            if abs(nrm.y) < 0.2 or not _poly_near(vs, x, z, 0.16, "x", "z"):
+                continue
+            y = vs[0].y - (nrm.x * (x - vs[0].x) + nrm.z * (z - vs[0].z)) / nrm.y
+            if best is None or y < best:
+                best = y
+        return best
 
-        if n == 4:
-            for ia in range(steps + 1):
-                for ib in range(steps + 1):
-                    u, vv = ia / steps, ib / steps
-                    p = (
-                        (1 - u) * (1 - vv) * vs[0]
-                        + u * (1 - vv) * vs[1]
-                        + u * vv * vs[2]
-                        + (1 - u) * vv * vs[3]
-                    )
-                    _keep(p)
-        else:
-            for i in range(1, max(2, n - 1)):
-                a, b = vs[i], vs[min(n - 1, i + 1)]
-                for ia in range(steps + 1):
-                    for ib in range(steps + 1 - ia):
-                        u, vv = ia / steps, ib / steps
-                        p = vs[0] + u * (a - vs[0]) + vv * (b - vs[0])
-                        _keep(p)
     moved = 0
     for i in tagged:
         v = me.vertices[i]
-        ix, iz = int(v.co.x / cell), int(v.co.z / cell)
-        wall_y = None
-        for rad in (2, 5):
-            best = None
-            for dx in range(-rad, rad + 1):
-                for dz in range(-rad, rad + 1):
-                    y = buckets.get((ix + dx, iz + dz))
-                    if y is None:
-                        continue
-                    best = y if best is None else min(best, y)
-            if best is not None:
-                wall_y = best
-                break
+        wall_y = _wall_y(v.co.x, v.co.z)
         if wall_y is None:
             continue
         v.co.y = wall_y - attr.data[i].value
         moved += 1
     me.update()
-    print(f"glue_s seated {moved}/{len(tagged)} verts (south faces {faces} bins {len(buckets)})")
+    print(f"glue_s seated {moved}/{len(tagged)} verts (south faces {len(skins)})")
+
+
+def _glue_gable_wood(timber, plaster):
+    """Seat east and west gable timbers on the leaned plaster so no post sinks into it."""
+    me = timber.data
+    glue_w = me.attributes.get("glue_w")
+    glue_e = me.attributes.get("glue_e")
+    if glue_w is None and glue_e is None:
+        print("gable glue missing")
+        return
+    west, east = [], []
+    for poly in plaster.data.polygons:
+        vs = [plaster.data.vertices[i].co.copy() for i in poly.vertices]
+        if poly.normal.x < -0.45:
+            west.append((poly.normal.copy(), vs))
+        elif poly.normal.x > 0.45:
+            east.append((poly.normal.copy(), vs))
+
+    def _wall_x(skins, y, z, pick):
+        best = None
+        for nrm, vs in skins:
+            if abs(nrm.x) < 0.2 or not _poly_near(vs, y, z, 0.2, "y", "z"):
+                continue
+            x = vs[0].x - (nrm.y * (y - vs[0].y) + nrm.z * (z - vs[0].z)) / nrm.x
+            if best is None or (pick == "min" and x < best) or (pick == "max" and x > best):
+                best = x
+        return best
+
+    moved_w = moved_e = 0
+    n_w = n_e = 0
+    for i, v in enumerate(me.vertices):
+        if glue_w is not None and glue_w.data[i].value > 0.004:
+            n_w += 1
+            wall_x = _wall_x(west, v.co.y, v.co.z, "min")
+            if wall_x is None:
+                continue
+            v.co.x = wall_x - glue_w.data[i].value
+            moved_w += 1
+        elif glue_e is not None and glue_e.data[i].value > 0.004:
+            n_e += 1
+            wall_x = _wall_x(east, v.co.y, v.co.z, "max")
+            if wall_x is None:
+                continue
+            v.co.x = wall_x + glue_e.data[i].value
+            moved_e += 1
+    me.update()
+    print(f"gable seated west {moved_w}/{n_w} east {moved_e}/{n_e}")
 
 
 # ── Two-storey stone shell (glass is the SE corner wall) ────────────────────
@@ -1505,6 +1545,8 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
     timber = _obj_from_bm(name, tbm, timber_m)
     for poly in timber.data.polygons:
         poly.use_smooth = False
+    # A straight diagonal sinks behind the bowed wall between its ends.
+    _subdivide_long_edges(timber, min_len=0.22)
     if is_north:
         _tag_glue_out(timber, _north_stone_outer_y())
     else:
@@ -1530,6 +1572,19 @@ def _tag_glue_south(ob, wall_y):
     attr = me.attributes["glue_s"]
     for i, v in enumerate(me.vertices):
         out = wall_y - v.co.y
+        if out > -0.02:
+            attr.data[i].value = max(0.004, out)
+
+
+def _tag_glue_gable(ob, wall_x, outward):
+    """Stand-off outside an east (+1) or west (−1) gable. Survives the lean."""
+    me = ob.data
+    name = "glue_e" if outward > 0 else "glue_w"
+    if name not in me.attributes:
+        me.attributes.new(name, "FLOAT", "POINT")
+    attr = me.attributes[name]
+    for i, v in enumerate(me.vertices):
+        out = (v.co.x - wall_x) * outward
         if out > -0.02:
             attr.data[i].value = max(0.004, out)
 
@@ -1725,6 +1780,70 @@ def _oriel(
     return timber, glass, hood
 
 
+def _dormer_opening(bm, x, half_w, y_out, y_in, z_base, z_eave, z_tip, win_w, win_h, win_zc):
+    """Closed house-gable shell with a rectangular opening through both faces."""
+    xs = (x - half_w, x - win_w * 0.5, x + win_w * 0.5, x + half_w)
+    zs = (z_base, win_zc - win_h * 0.5, win_zc + win_h * 0.5, z_eave)
+    made = {}
+
+    def vert(xx, yy, zz):
+        key = (round(xx, 5), round(yy, 5), round(zz, 5))
+        if key not in made:
+            made[key] = bm.verts.new((xx, yy, zz))
+        return made[key]
+
+    def skin(y, peak, reverse):
+        grid = [[vert(xx, y, zz) for xx in xs] for zz in zs]
+        tip = vert(x, y, peak)
+        # Eight wall quads around the opening, then the peak split to match the eave.
+        cells = (
+            (0, 0), (1, 0), (2, 0),
+            (0, 1), (2, 1),
+            (0, 2), (1, 2), (2, 2),
+        )
+        for ix, iz in cells:
+            face = (
+                grid[iz][ix],
+                grid[iz][ix + 1],
+                grid[iz + 1][ix + 1],
+                grid[iz + 1][ix],
+            )
+            bm.faces.new(tuple(reversed(face)) if reverse else face)
+        eave = [grid[3][i] for i in range(4)]
+        for a, b in zip(eave, eave[1:]):
+            face = (a, b, tip)
+            bm.faces.new(tuple(reversed(face)) if reverse else face)
+        return grid, tip
+
+    outer, o_tip = skin(y_out, z_tip, False)
+    inner, i_tip = skin(y_in, z_tip - 0.02, True)
+
+    def bridge(a, b, c, d):
+        bm.faces.new((a, b, c, d))
+
+    def link(loop_o, loop_i):
+        for a, b, c, d in zip(loop_o, loop_o[1:] + loop_o[:1], loop_i[1:] + loop_i[:1], loop_i):
+            bridge(a, b, c, d)
+
+    outer_rim = [
+        outer[0][0], outer[0][1], outer[0][2], outer[0][3],
+        outer[1][3], outer[2][3], outer[3][3],
+        o_tip,
+        outer[3][0], outer[2][0], outer[1][0],
+    ]
+    inner_rim = [
+        inner[0][0], inner[0][1], inner[0][2], inner[0][3],
+        inner[1][3], inner[2][3], inner[3][3],
+        i_tip,
+        inner[3][0], inner[2][0], inner[1][0],
+    ]
+    link(outer_rim, inner_rim)
+    # Opening reveal. The hole cell is grid x=1..2, z=1..2.
+    outer_hole = [outer[1][1], outer[1][2], outer[2][2], outer[2][1]]
+    inner_hole = [inner[1][1], inner[1][2], inner[2][2], inner[2][1]]
+    link(inner_hole, outer_hole)
+
+
 def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
     """Mini A-frame dormers — roof fully covers the little attic (no plaster poking through)."""
     mid_z = (Z0 + Z1) / 2
@@ -1736,11 +1855,14 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
     else:
         z_on_roof = mid_z + (rm["face_n"] - mid_z) * (1.0 - t) * 0.78
         front_dir = -1.0
-    tbm, gbm = bmesh.new(), bmesh.new()
     fronts = []
     roofs = []
+    frames = []
+    leaves_all = []
     face_m = plaster_m or timber_m
     tag = "s" if side == "south" else "n"
+    # South face looks toward −Y. North face looks toward +Y.
+    outward = -1.0 if side == "south" else 1.0
     for x in (X0 + 2.8, X0 + 6.6):
         half_w = 0.50
         wall_h = 0.78
@@ -1763,30 +1885,35 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         y_meet_eave = rm["height_at"](meet_z) + 0.02
         y_meet_ridge = rm["height_at"](meet_z) + 0.04
 
-        # Cream house-gable sits at the outer face (attic shape like E/W gables)
+        # Cream house-gable sits at the outer face, with the casement opening
+        # cut in the mesh itself. A boolean on this thin shell was leaving the
+        # north dormers only partly open.
         gable_z = front_z + front_dir * 0.1
-        fbm = bmesh.new()
+        win_w, win_h = 0.56, 0.36
+        win_yc = y_front0 + 0.36
+        wall_y = -gable_z
         inset = 0.08 * front_dir
-        o = [
-            fbm.verts.new((x - half_w, -gable_z, y_front0)),
-            fbm.verts.new((x + half_w, -gable_z, y_front0)),
-            fbm.verts.new((x + half_w, -gable_z, y_eave)),
-            fbm.verts.new((x, -gable_z, y_tip_wall)),
-            fbm.verts.new((x - half_w, -gable_z, y_eave)),
-        ]
-        i = [
-            fbm.verts.new((x - half_w, -(gable_z - inset), y_front0)),
-            fbm.verts.new((x + half_w, -(gable_z - inset), y_front0)),
-            fbm.verts.new((x + half_w, -(gable_z - inset), y_eave)),
-            fbm.verts.new((x, -(gable_z - inset), y_tip_wall - 0.02)),
-            fbm.verts.new((x - half_w, -(gable_z - inset), y_eave)),
-        ]
-        fbm.faces.new((o[0], o[1], o[2], o[3], o[4]))
-        fbm.faces.new((i[0], i[4], i[3], i[2], i[1]))
-        for a, b in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 0)):
-            fbm.faces.new((o[a], o[b], i[b], i[a]))
+        y_out = -gable_z
+        y_in = -(gable_z - inset)
+        fbm = bmesh.new()
+        _dormer_opening(fbm, x, half_w, y_out, y_in, y_front0, y_eave, y_tip_wall, win_w, win_h, win_yc)
         bmesh.ops.recalc_face_normals(fbm, faces=fbm.faces)
-        fronts.append(_obj_from_bm(f"olli_dorm_front_{tag}_{x:.0f}", fbm, face_m))
+        front = _obj_from_bm(f"olli_dorm_front_{tag}_{x:.0f}", fbm, face_m)
+        fronts.append(front)
+        end = "w" if x < (X0 + X1) * 0.5 else "e"
+        frame, hood_ob, leaf_pair = _opening_casement_ns(
+            f"dorm_{tag}_{end}",
+            wall_y,
+            x,
+            win_yc,
+            win_w,
+            win_h,
+            outward,
+            timber_m,
+            glass_m,
+        )
+        frames.extend((frame, hood_ob))
+        leaves_all.extend(leaf_pair)
 
         # Cream cheeks under the roof
         pbm = bmesh.new()
@@ -1799,21 +1926,6 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
             pbm.faces.new((v0, v1, v2, v3) if front_dir > 0 else (v0, v3, v2, v1))
         bmesh.ops.recalc_face_normals(pbm, faces=pbm.faces)
         fronts.append(_obj_from_bm(f"olli_dorm_cheek_{tag}_{x:.0f}", pbm, face_m))
-
-        win_yc = y_front0 + wall_h * 0.48
-        win_hh, win_w = wall_h * 0.68, half_w * 1.22
-        _add_box_bm(tbm, x, -gable_z, win_yc - win_hh * 0.5, win_w, 0.11, 0.11)
-        _add_box_bm(tbm, x, -gable_z, win_yc + win_hh * 0.5, win_w, 0.11, 0.11)
-        _add_box_bm(tbm, x - win_w * 0.5, -gable_z, win_yc, 0.11, 0.11, win_hh)
-        _add_box_bm(tbm, x + win_w * 0.5, -gable_z, win_yc, 0.11, 0.11, win_hh)
-        for c in range(1, 3):
-            xx = x - win_w * 0.28 + (c - 1) * (win_w * 0.28)
-            _add_box_bm(tbm, xx, -gable_z, win_yc, 0.06, 0.09, win_hh * 0.88)
-        for r in range(1, 3):
-            yy = win_yc - win_hh * 0.28 + (r - 1) * (win_hh * 0.28)
-            _add_box_bm(tbm, x, -gable_z, yy, win_w * 0.82, 0.09, 0.06)
-        gz = gable_z - front_dir * 0.05
-        _add_box_bm(gbm, x, -gz, win_yc, win_w * 0.78, 0.04, win_hh * 0.78)
 
         # Slate roof planes only — eaves stop at cream gable (no slate front triangle)
         dbm = bmesh.new()
@@ -1830,15 +1942,18 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         dbm.faces.new((fr, br, bt, ft))
         bmesh.ops.recalc_face_normals(dbm, faces=dbm.faces)
         roofs.append(_obj_from_bm(f"olli_dorm_roof_{tag}_{x:.0f}", dbm, slate_m))
-    timber = _obj_from_bm(f"olli_{tag}_wins_t", tbm, timber_m)
-    glass = _obj_from_bm(f"olli_{tag}_wins_g", gbm, glass_m)
+    timber = _join(frames, f"olli_{tag}_wins_t", timber_m)
     cheeks = _join(fronts, f"olli_{tag}_wins_p", face_m)
+    # The north-roof trim pulls stray wall verts down. These shells are meant
+    # to stand above the slate, opening included.
+    _tag_keep_above(timber)
+    _tag_keep_above(cheeks)
     hood = _join(roofs, f"olli_{tag}_wins_h", slate_m)
     _reuv_slate(hood)
     _bevel(timber, width=0.006, segments=2)
     for poly in timber.data.polygons:
         poly.use_smooth = False
-    return timber, glass, hood, cheeks
+    return timber, None, hood, cheeks, leaves_all
 
 
 def _beam_between(bm, a, b, across, thick_vec):
@@ -1954,6 +2069,8 @@ def _gable_framing(face_x, outward, win_y, win_h, win_half, timber_m, name):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     ob = _obj_from_bm(name, bm, timber_m)
     _bevel(ob, width=0.004, segments=1, angle=35)
+    _subdivide_long_edges(ob, min_len=0.22)
+    _tag_glue_gable(ob, plaster_x, outward)
     return ob
 
 
@@ -2125,11 +2242,189 @@ def _casement_leaf(name, z0, z1, y0, y1, x_outer, outward, hinge_z, direction, t
     return timber, glass
 
 
+def _opening_casement_ns(name, wall_y, x, y_c, w, h, outward, timber_m, glass_m):
+    """Two glazed leaves in a north or south opening. `outward` is +1 toward +Y.
+
+    The hinge of each leaf is its outer stile. Local +X runs from that hinge
+    toward the meeting stile, and local Z stays the vertical pivot.
+    """
+    frame_t = 0.045
+    gap = 0.01
+    proud = 0.04
+    y_outer = wall_y + outward * proud
+    tbm = bmesh.new()
+    for sign in (-1.0, 1.0):
+        _add_box_bm(
+            tbm,
+            x + sign * (w * 0.5 - frame_t * 0.5),
+            wall_y + outward * proud * 0.5,
+            y_c,
+            frame_t,
+            proud + 0.02,
+            h,
+        )
+    _add_box_bm(
+        tbm,
+        x,
+        wall_y + outward * proud * 0.5,
+        y_c + h * 0.5 - frame_t * 0.45,
+        w,
+        proud + 0.02,
+        frame_t,
+    )
+    _add_box_bm(
+        tbm,
+        x,
+        wall_y + outward * proud * 0.5,
+        y_c - h * 0.5 + frame_t * 0.4,
+        w,
+        proud + 0.02,
+        frame_t * 1.15,
+    )
+    frame = _obj_from_bm(f"olli_case_{name}_frame", tbm, timber_m)
+
+    hbm = bmesh.new()
+    span = w * 0.62
+    back = wall_y - outward * 0.02
+    tip = wall_y + outward * 0.14
+    y_wall = y_c + h * 0.5 + 0.02
+    drop = 0.04
+    thick = 0.035
+
+    def hv(xx, yy, zz):
+        return hbm.verts.new((xx, yy, zz))
+
+    top = [
+        hv(x - span, back, y_wall + thick),
+        hv(x + span, back, y_wall + thick),
+        hv(x + span, tip, y_wall + thick - drop),
+        hv(x - span, tip, y_wall + thick - drop),
+    ]
+    bot = [
+        hv(x - span, back, y_wall),
+        hv(x + span, back, y_wall),
+        hv(x + span, tip, y_wall - drop),
+        hv(x - span, tip, y_wall - drop),
+    ]
+    hbm.faces.new(tuple(top))
+    hbm.faces.new(tuple(reversed(bot)))
+    for i in range(4):
+        j = (i + 1) % 4
+        hbm.faces.new((top[i], bot[i], bot[j], top[j]))
+    bmesh.ops.recalc_face_normals(hbm, faces=hbm.faces)
+    hood = _obj_from_bm(f"olli_case_{name}_hood", hbm, timber_m)
+
+    inner = w - frame_t * 2.0
+    leaf_w = (inner - gap) * 0.5
+    y0 = y_c - h * 0.5 + frame_t * 0.7
+    y1 = y_c + h * 0.5 - frame_t * 0.55
+    # Outside-left is west on a south face, east on a north face.
+    if outward < 0:
+        specs = (("l", x - w * 0.5 + frame_t, 1.0), ("r", x + w * 0.5 - frame_t, -1.0))
+    else:
+        specs = (("l", x + w * 0.5 - frame_t, -1.0), ("r", x - w * 0.5 + frame_t, 1.0))
+    leaves = []
+    for side, hinge_x, direction in specs:
+        meet_x = hinge_x + direction * leaf_w
+        x_a, x_b = (hinge_x, meet_x) if hinge_x < meet_x else (meet_x, hinge_x)
+        timber_ob, glass_ob = _casement_leaf_ns(
+            f"bay_ollivanders__case_{name}_{side}",
+            x_a,
+            x_b,
+            y0,
+            y1,
+            y_outer,
+            outward,
+            hinge_x,
+            direction,
+            timber_m,
+            glass_m,
+        )
+        leaves.extend((timber_ob, glass_ob))
+    return frame, hood, leaves
+
+
+def _casement_leaf_ns(name, x0, x1, y0, y1, y_outer, outward, hinge_x, direction, timber_m, glass_m):
+    """Closed leaf on a north or south wall. Depth runs along Y."""
+    tbm = bmesh.new()
+    gbm = bmesh.new()
+    depth = 0.022
+    y_c = y_outer - outward * depth * 0.5
+    rail = 0.028
+    bar = 0.014
+    _add_box_bm(tbm, (x0 + x1) * 0.5, y_c, y0 + rail * 0.5, (x1 - x0), depth, rail)
+    _add_box_bm(tbm, (x0 + x1) * 0.5, y_c, y1 - rail * 0.5, (x1 - x0), depth, rail)
+    _add_box_bm(tbm, x0 + rail * 0.45, y_c, (y0 + y1) * 0.5, rail, depth, (y1 - y0))
+    _add_box_bm(tbm, x1 - rail * 0.45, y_c, (y0 + y1) * 0.5, rail, depth, (y1 - y0))
+    inner_w = (x1 - x0) - rail * 2.0
+    inner_h = (y1 - y0) - rail * 2.0
+    pane = 0.09
+    cols = max(1, int(round(inner_w / pane)))
+    rows = max(1, int(round(inner_h / pane)))
+    for c in range(1, cols):
+        xx = x0 + rail + inner_w * (c / cols)
+        _add_box_bm(tbm, xx, y_c, (y0 + y1) * 0.5, bar, depth * 0.8, inner_h)
+    for r in range(1, rows):
+        zz = y0 + rail + inner_h * (r / rows)
+        _add_box_bm(tbm, (x0 + x1) * 0.5, y_c, zz, inner_w, depth * 0.8, bar)
+    for c in range(cols):
+        for r in range(rows):
+            xx = x0 + rail + inner_w * ((c + 0.5) / cols)
+            zz = y0 + rail + inner_h * ((r + 0.5) / rows)
+            _add_box_bm(
+                gbm,
+                xx,
+                y_outer - outward * 0.01,
+                zz,
+                inner_w / cols - bar,
+                0.01,
+                inner_h / rows - bar,
+            )
+    for t in (0.22, 0.78):
+        _add_box_bm(
+            tbm,
+            hinge_x,
+            y_outer + outward * 0.006,
+            y0 + (y1 - y0) * t,
+            0.022,
+            0.012,
+            0.04,
+        )
+    timber = _obj_from_bm(f"{name}__timber", tbm, timber_m)
+    glass = _obj_from_bm(f"{name}__glass", gbm, glass_m)
+    for poly in glass.data.polygons:
+        poly.use_smooth = True
+    toward = Vector((float(direction), 0.0, 0.0))
+    yaw = math.atan2(toward.y, toward.x)
+    local_y = Vector((-math.sin(yaw), math.cos(yaw), 0.0))
+    outward_v = Vector((0.0, float(outward), 0.0))
+    open_sign = 1.0 if local_y.dot(outward_v) > 0.0 else -1.0
+    hinge = Vector((hinge_x, y_outer, (y0 + y1) * 0.5))
+    for ob in (timber, glass):
+        ob["hinge_x"] = hinge.x
+        ob["hinge_y"] = hinge.y
+        ob["hinge_z"] = hinge.z
+        ob["pivot_yaw"] = yaw
+        ob["open_sign"] = open_sign
+        ob["pivot_id"] = name
+    return timber, glass
+
+
+def _undo_whimsy(x, y, z, amount, seed):
+    """Recover the position from before _whimsy_offset was added. Z is unchanged."""
+    ox, oy = x, y
+    for _ in range(6):
+        dx, dy = _whimsy_offset(ox, oy, z, amount, seed)
+        ox, oy = x - dx, y - dy
+    return ox, oy
+
+
 def _rigidify_casements(leaves, amount=0.22, seed=19):
     """Take the wall lean off the leaf shape so it stays rectangular as it swings.
 
     The hinge point keeps the leaned position. The rest of the leaf is restored
-    to the rectangle built before the lean, so opening does not shear the bars.
+    to the rectangle built before the lean, so opening does not shear the bars
+    and the leaf stays in the frame instead of sliding off the opening.
     """
     groups = {}
     for ob in leaves:
@@ -2141,9 +2436,9 @@ def _rigidify_casements(leaves, amount=0.22, seed=19):
         )
         for ob in obs:
             for v in ob.data.vertices:
-                ox, oy = _whimsy_offset(v.co.x, v.co.y, v.co.z, amount, seed)
-                v.co.x += hx - ox
-                v.co.y += hy - oy
+                ox, oy = _undo_whimsy(v.co.x, v.co.y, v.co.z, amount, seed)
+                v.co.x = ox + hx
+                v.co.y = oy + hy
             ob.data.update()
 
 
@@ -2209,6 +2504,18 @@ def _tri_height(vs, x, y):
     return None
 
 
+def _tag_keep_above(ob):
+    """Mark a shell that must stay above the roof when the north wall is trimmed."""
+    if ob is None or ob.type != "MESH":
+        return
+    me = ob.data
+    if "keep_above" not in me.attributes:
+        me.attributes.new("keep_above", "FLOAT", "POINT")
+    attr = me.attributes["keep_above"]
+    for i in range(len(me.vertices)):
+        attr.data[i].value = 1.0
+
+
 def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
     """Push north plaster or timber that rises through the slate back under it."""
     polys = []
@@ -2219,12 +2526,21 @@ def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
     if not polys:
         return
     ridge_y = -((Z0 + Z1) * 0.5)
+    # Dormers stand on the slope, more than a metre south of the north wall.
+    # Only that wall should be pushed back under the slate; the opening in a
+    # dormer is up in the same height band and must not be flattened.
+    high = [v.co.y for v in host.data.vertices if v.co.z > Y2]
+    north_most = max(high) if high else ridge_y
+    wall_y = north_most - 0.85
     moved = 0
     max_drop = 0.0
     seen = 0
     missed = 0
+    keep = host.data.attributes.get("keep_above")
     for v in host.data.vertices:
-        if v.co.y < ridge_y - 0.15 or v.co.z < Y2:
+        if keep is not None and keep.data[v.index].value > 0.5:
+            continue
+        if v.co.y < wall_y or v.co.z < Y2:
             continue
         seen += 1
         best = None
@@ -2248,7 +2564,9 @@ def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
     slate_pts = [v.co.copy() for v in slate.data.vertices]
     nubs = 0
     for v in host.data.vertices:
-        if v.co.y < ridge_y + 0.25 or v.co.z < Y2 + 0.3:
+        if keep is not None and keep.data[v.index].value > 0.5:
+            continue
+        if v.co.y < wall_y or v.co.z < Y2 + 0.3:
             continue
         nearest = None
         best_d = 0.2
@@ -2277,6 +2595,8 @@ def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
         seen,
         "missed",
         missed,
+        "wall_y",
+        round(wall_y, 3),
     )
 
 
@@ -2849,8 +3169,10 @@ def build_ollivanders():
         casement_leaves.extend(leaves)
     gable_e = _gable_framing(attic_face_e, 1.0, attic_win_y, open_h, 0.525, timber_m, "olli_gable_frame_e")
     gable_w = _gable_framing(attic_face_w, -1.0, attic_win_y, open_h, 0.525, timber_m, "olli_gable_frame_w")
-    s_t, s_g, s_h, s_p = _roof_dormers(timber_m, glass_m, slate_m, plaster_m, side="south")
-    n_t, n_g, n_h, n_p = _roof_dormers(timber_m, glass_m, slate_m, plaster_m, side="north")
+    s_t, s_g, s_h, s_p, s_leaves = _roof_dormers(timber_m, glass_m, slate_m, plaster_m, side="south")
+    n_t, n_g, n_h, n_p, n_leaves = _roof_dormers(timber_m, glass_m, slate_m, plaster_m, side="north")
+    casement_leaves.extend(s_leaves)
+    casement_leaves.extend(n_leaves)
 
     door_t, door_g, stoop = _door(timber_m, glass_m, stone_m)
     wd_t, wd_g = _west_door(timber_m, glass_m)
@@ -2889,7 +3211,7 @@ def build_ollivanders():
         timber_m,
     )
     glass = _join(
-        [bow_g, left_g, s_g, n_g, door_g, wd_g],
+        [ob for ob in (bow_g, left_g, s_g, n_g, door_g, wd_g) if ob is not None],
         "bay_ollivanders__glass",
         glass_m,
     )
@@ -2931,6 +3253,7 @@ def build_ollivanders():
     # North fascia / W / attic studs: lean sinks or floats them — glue back onto the wall
     _glue_north_wood(timber, stone, plaster)
     _glue_south_wood(timber, stone)
+    _glue_gable_wood(timber, plaster)
     _rigidify_casements(casement_leaves)
     _trim_north_roof_penetration(plaster, slate, clearance=0.10, drop_cap=0.70)
     _trim_north_roof_penetration(timber, slate, clearance=0.08, drop_cap=0.35)
