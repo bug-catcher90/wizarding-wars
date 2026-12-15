@@ -56,6 +56,7 @@ def _bind_mat_tex(
     replace_base=True,
     height=None,
     bump=0.12,
+    bump_distance=0.02,
     use_vcol=False,
 ):
     """Hook game textures into Blender materials so stills match the in-game facade."""
@@ -123,7 +124,7 @@ def _bind_mat_tex(
         tree.links.new(mapping.outputs["Vector"], htex.inputs["Vector"])
         bumpn = tree.nodes.new("ShaderNodeBump")
         bumpn.inputs["Strength"].default_value = bump
-        bumpn.inputs["Distance"].default_value = 0.03
+        bumpn.inputs["Distance"].default_value = bump_distance
         tree.links.new(htex.outputs["Color"], bumpn.inputs["Height"])
         # Keep the normal map as the bump's reference so both read, without a second full normal
         normal_link = next((lk for lk in tree.links if lk.to_socket == bsdf.inputs["Normal"]), None)
@@ -157,8 +158,9 @@ def _bind_still_textures():
         rough=os.path.join(tex, "stone_rough.jpg"),
         height=os.path.join(tex, "stone_height.png"),
         scale=1.0,
-        nor_strength=0.85,
-        bump=0.18,
+        nor_strength=1.0,
+        bump=0.65,
+        bump_distance=0.018,
         use_vcol=True,
     )
     _bind_mat_tex(
@@ -181,8 +183,9 @@ def _bind_still_textures():
         rough=os.path.join(tex, "timber_rough.jpg"),
         height=os.path.join(tex, "timber_height.png"),
         scale=1.0,
-        nor_strength=0.55,
-        bump=0.08,
+        nor_strength=0.85,
+        bump=0.35,
+        bump_distance=0.006,
         use_vcol=True,
     )
     _bind_mat_tex(
@@ -210,8 +213,10 @@ def _bind_still_textures():
         rough=os.path.join(tex, "plaster_rough.jpg"),
         height=os.path.join(tex, "plaster_height.png"),
         scale=1.0,
-        nor_strength=0.4,
-        bump=0.05,
+        nor_strength=1.0,
+        bump=0.45,
+        bump_distance=0.008,
+        use_vcol=True,
     )
     _bind_mat_tex(
         "bay_ollivanders_boxes",
@@ -220,36 +225,32 @@ def _bind_still_textures():
         scale=0.9,
         nor_strength=0.5,
     )
-    # Historic glass: grey-green tint, sky reflections, local warm only
+    # Historic glass: light grey-green, sharp sky reflections, dirt only at the pane edge.
     glass = bpy.data.materials.get("bay_ollivanders_glass")
     if glass and glass.use_nodes:
         bsdf = next((n for n in glass.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if bsdf:
-            bsdf.inputs["Base Color"].default_value = (0.40, 0.52, 0.48, 1.0)
-            bsdf.inputs["Roughness"].default_value = 0.12
+            bsdf.inputs["Base Color"].default_value = (0.78, 0.86, 0.80, 1.0)
+            bsdf.inputs["Roughness"].default_value = 0.02
             bsdf.inputs["Metallic"].default_value = 0.0
             if "IOR" in bsdf.inputs:
-                bsdf.inputs["IOR"].default_value = 1.45
+                bsdf.inputs["IOR"].default_value = 1.5
             if "Transmission Weight" in bsdf.inputs:
-                # Enough to read the room, low enough that the sky reflects
-                bsdf.inputs["Transmission Weight"].default_value = 0.30
+                bsdf.inputs["Transmission Weight"].default_value = 1.0
             if "Emission Strength" in bsdf.inputs:
-                bsdf.inputs["Emission Strength"].default_value = 0.05
-            if "Emission Color" in bsdf.inputs:
-                bsdf.inputs["Emission Color"].default_value = (0.88, 0.74, 0.48, 1.0)
+                bsdf.inputs["Emission Strength"].default_value = 0.0
             if "Alpha" in bsdf.inputs:
                 bsdf.inputs["Alpha"].default_value = 1.0
             if "Specular IOR Level" in bsdf.inputs:
-                bsdf.inputs["Specular IOR Level"].default_value = 0.55
-            # Tiny noise bump only — avoid plaster normals (caused vertical streaks)
+                bsdf.inputs["Specular IOR Level"].default_value = 0.5
             tree = glass.node_tree
             noise = tree.nodes.new("ShaderNodeTexNoise")
-            noise.inputs["Scale"].default_value = 6.0
+            noise.inputs["Scale"].default_value = 2.2
             noise.inputs["Detail"].default_value = 2.0
-            noise.inputs["Roughness"].default_value = 0.45
+            noise.inputs["Roughness"].default_value = 0.35
             bump = tree.nodes.new("ShaderNodeBump")
-            bump.inputs["Strength"].default_value = 0.012
-            bump.inputs["Distance"].default_value = 0.008
+            bump.inputs["Strength"].default_value = 0.015
+            bump.inputs["Distance"].default_value = 0.002
             tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
             tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
             rough_path = os.path.join(tex, "glass_rough.jpg")
@@ -258,12 +259,9 @@ def _bind_still_textures():
                 rimg.colorspace_settings.name = "Non-Color"
                 rtex = tree.nodes.new("ShaderNodeTexImage")
                 rtex.image = rimg
-                # Object coords, very large scale so a pane only samples a soft patch
+                rtex.interpolation = "Smart"
                 coord = tree.nodes.new("ShaderNodeTexCoord")
-                mapping = tree.nodes.new("ShaderNodeMapping")
-                mapping.inputs["Scale"].default_value = (0.15, 0.15, 0.15)
-                tree.links.new(coord.outputs["Object"], mapping.inputs["Vector"])
-                tree.links.new(mapping.outputs["Vector"], rtex.inputs["Vector"])
+                tree.links.new(coord.outputs["UV"], rtex.inputs["Vector"])
                 tree.links.new(rtex.outputs["Color"], bsdf.inputs["Roughness"])
         if hasattr(glass, "blend_method"):
             glass.blend_method = "BLEND"
@@ -311,55 +309,51 @@ def _setup_render(studio=True):
     linked = any(link.to_node == out and link.to_socket == out.inputs[0] for link in world.node_tree.links)
     if not linked:
         world.node_tree.links.new(bg.outputs[0], out.inputs[0])
+    # A real sky, so glass reflects clouds instead of a flat grey and giant lamps.
+    hdr_path = os.path.join(
+        ROOT, "public", "textures", "ollivanders", "src", "kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+    )
+    if os.path.isfile(hdr_path):
+        env = world.node_tree.nodes.get("olli_sky")
+        if env is None:
+            env = world.node_tree.nodes.new("ShaderNodeTexEnvironment")
+            env.name = "olli_sky"
+        hdr = bpy.data.images.load(hdr_path, check_existing=True)
+        for space in ("Linear Rec.709", "Linear", "Non-Color"):
+            try:
+                hdr.colorspace_settings.name = space
+                break
+            except (TypeError, ValueError):
+                continue
+        env.image = hdr
+        world.node_tree.links.new(env.outputs["Color"], bg.inputs["Color"])
     # Clear old lights
     for ob in list(bpy.data.objects):
         if ob.type == "LIGHT":
             bpy.data.objects.remove(ob, do_unlink=True)
-    # Oblique warm sun — grazes stone/timber/plaster relief
-    bpy.ops.object.light_add(type="AREA", location=(9, -10, 7))
+    # Small warm sun. A huge area light flattens stone relief and milks the glass.
+    bpy.ops.object.light_add(type="SUN", location=(14, -9, 11))
     key = bpy.context.active_object
-    key.data.energy = 950
-    key.data.size = 10
-    key.data.color = (1.0, 0.94, 0.86)
-    key.rotation_euler = (math.radians(48), math.radians(8), math.radians(40))
-    # Broad cool sky fill
-    bpy.ops.object.light_add(type="AREA", location=(-6, -2, 5))
+    key.data.energy = 3.2
+    key.data.angle = math.radians(2.2)
+    key.data.color = (1.0, 0.93, 0.82)
+    aim = Vector((0.4, -1.2, -2.0)) - Vector(key.location)
+    key.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
+    # Dim cool fill so shade stays readable without washing the joints
+    bpy.ops.object.light_add(type="AREA", location=(-8, -3, 7))
     fill = bpy.context.active_object
-    fill.data.energy = 620
-    fill.data.size = 12
+    fill.data.energy = 180
+    fill.data.size = 8
     fill.data.color = (0.72, 0.80, 1.0)
-    # Cool sky on the north face so shaded timber stays readable
-    bpy.ops.object.light_add(type="AREA", location=(1.2, 9.0, 6.0))
+    bpy.ops.object.light_add(type="AREA", location=(1.5, 10.0, 6.5))
     rim = bpy.context.active_object
-    rim.data.energy = 540
-    rim.data.size = 14
+    rim.data.energy = 140
+    rim.data.size = 8
     rim.data.color = (0.74, 0.82, 1.0)
     aim = Vector((-0.2, 1.5, -0.4)) - Vector(rim.location)
     rim.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
-    # Soft local warm only — avoid hard vertical reflection streaks on glass
-    bpy.ops.object.light_add(type="AREA", location=(2.2, -2.5, -3.2))
-    warm = bpy.context.active_object
-    warm.data.energy = 80
-    warm.data.size = 2.5
-    warm.data.color = (1.0, 0.72, 0.42)
-    # Soft front fill — preserve detail under jetty without flattening
-    bpy.ops.object.light_add(type="AREA", location=(8.0, -1.0, -2.0))
-    front = bpy.context.active_object
-    front.data.energy = 160
-    front.data.size = 10
-    front.data.color = (1.0, 0.95, 0.88)
-    front.rotation_euler = (math.radians(90), 0, math.radians(90))
-    # West fill — keep mid/jetty fascia readable where it meets corner posts
-    bpy.ops.object.light_add(type="AREA", location=(-10.0, -1.5, -1.0))
-    west_fill = bpy.context.active_object
-    west_fill.data.energy = 260
-    west_fill.data.size = 12
-    west_fill.data.color = (1.0, 0.96, 0.9)
-    west_fill.rotation_euler = (math.radians(90), 0, math.radians(-90))
-    # Cool sky. Bright enough to read in shade and to reflect in the glass.
-    bg.inputs[0].default_value = (0.55, 0.64, 0.76, 1.0) if studio else (0.62, 0.70, 0.82, 1.0)
-    bg.inputs[1].default_value = 1.05 if studio else 1.15
-    print("world", tuple(round(c, 3) for c in bg.inputs[0].default_value), "strength", bg.inputs[1].default_value, flush=True)
+    bg.inputs[1].default_value = 0.72 if studio else 0.85
+    print("world hdr", os.path.isfile(hdr_path), "strength", bg.inputs[1].default_value, flush=True)
 
 
 def _cam(name, loc, target, lens=32):
@@ -403,11 +397,13 @@ def _render_stills():
         "17-close-timber": ((8.6, -0.15, -3.05), (4.5, -0.45, -3.35), 64),
         "18-close-plaster": ((2.4, -7.2, 3.2), (0.2, -1.6, 3.4), 52),
         "19-close-glass": ((8.8, -7.2, -1.6), (3.0, -2.4, -2.4), 42),
+        "20-close-glass-bow": ((6.4, -9.6, -2.2), (3.1, -4.2, -2.6), 46),
+        "21-close-fascia": ((9.4, -1.4, -3.4), (2.2, -0.5, -4.05), 68),
         "11-clay-3q": ((12.5, -10.0, -1.2), (0.5, -1.5, -1.2), 24),
     }
     only = os.environ.get("OLLI_ONLY", "")
     if only == "close":
-        shots = {k: v for k, v in shots.items() if k.startswith("1") and int(k.split("-")[0]) >= 16}
+        shots = {k: v for k, v in shots.items() if int(k.split("-")[0]) >= 16}
     elif only == "fix":
         shots = {k: v for k, v in shots.items() if k.startswith("17") or k.startswith("19")}
     elif only:
@@ -475,7 +471,9 @@ def main():
 
     _bind_still_textures()
     _render_stills()
-    # Re-save blend with cameras/lights for inspection
+    # The clay still flattens every shader. Put the scanned materials back before saving.
+    _bind_still_textures()
+    _setup_render(studio=True)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_OUT)
     print("done", flush=True)
 

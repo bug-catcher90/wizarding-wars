@@ -553,13 +553,14 @@ def _cut_se_bow_opening(host, y0, y1, radius):
     _boolean_diff(host, cyl)
 
 
-# One stone tile is 3.2 m (16 courses → ~20 cm, about twelve beside the 2.45 m door).
-STONE_TILE = 3.2
-PLASTER_TILE = 1.7
+# rustic_stone_wall is a 1.52 m scan. 1.15 m/tile keeps stones ~25–30 cm, not a brick grid.
+STONE_TILE = 1.15
+# clay_plaster is a 2 m scan — one tile is a hand-sized trowel panel.
+PLASTER_TILE = 2.0
 # Slate tile covers 18 courses of ~16 cm along the slope.
 SLATE_TILE = 2.88
-# Oak grain repeat along a member.
-TIMBER_GRAIN = 0.42
+# rough_wood is a 0.5 m scan. A slightly larger repeat keeps splits occasional.
+TIMBER_TILE = 0.72
 
 
 def _project_wall_uv(ob, tile):
@@ -593,69 +594,181 @@ def _reuv_plaster(ob):
     _project_wall_uv(ob, PLASTER_TILE)
 
 
+def _timber_frame(face):
+    """Grain axis, across-axis, and whether this face is painted fascia."""
+    if len(face.verts) < 3:
+        return None
+    longest = max(face.edges, key=lambda e: (e.verts[0].co - e.verts[1].co).length)
+    grain = longest.verts[1].co - longest.verts[0].co
+    if grain.length < 1e-5:
+        return None
+    zs_face = [v.co.z for v in face.verts]
+    z_span_face = max(zs_face) - min(zs_face)
+    if abs(grain.normalized().z) > 0.65 and z_span_face < 0.75:
+        tangent = face.normal.cross(Vector((0.0, 0.0, 1.0)))
+        if tangent.length > 1e-5:
+            grain = tangent
+    grain = grain.normalized()
+    nrm = face.normal.normalized()
+    bit = nrm.cross(grain)
+    if bit.length < 1e-5:
+        bit = Vector((0.0, 0.0, 1.0)).cross(grain)
+    bit = bit.normalized()
+    coords = [loop.vert.co for loop in face.loops]
+    us = [c.dot(grain) for c in coords]
+    vs = [c.dot(bit) for c in coords]
+    span_u = max(us) - min(us)
+    zs = [c.z for c in coords]
+    zspan = max(zs) - min(zs)
+    trim = span_u > 1.35 and 0.28 < zspan < 1.15 and abs(nrm.z) < 0.65
+    center = sum(coords, Vector()) / len(coords)
+    perp = center - grain * center.dot(grain)
+    member = (
+        round(perp.x / 0.16),
+        round(perp.y / 0.16),
+        round(perp.z / 0.16),
+    )
+    return grain, bit, us, vs, nrm, trim, member
+
+
 def _reuv_timber(ob):
-    """Grain along each member. Thick horizontal bars use the red-brown trim band."""
+    """Grain runs along each beam at the scan's real scale. Same offset per member."""
     me = ob.data
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.faces.ensure_lookup_table()
     uv_layer = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
     for face in bm.faces:
-        if len(face.verts) < 3:
+        framed = _timber_frame(face)
+        if framed is None:
             continue
-        longest = max(face.edges, key=lambda e: (e.verts[0].co - e.verts[1].co).length)
-        grain = (longest.verts[1].co - longest.verts[0].co)
-        if grain.length < 1e-5:
-            continue
-        # A finely split horizontal board (bow header, fascia) has tall thin
-        # faces. Grain follows the run of the member, not that short upright.
-        zs_face = [v.co.z for v in face.verts]
-        z_span_face = max(zs_face) - min(zs_face)
-        if abs(grain.normalized().z) > 0.65 and z_span_face < 0.75:
-            tangent = face.normal.cross(Vector((0.0, 0.0, 1.0)))
-            if tangent.length > 1e-5:
-                grain = tangent
-        grain.normalize()
-        nrm = face.normal.normalized()
-        bit = nrm.cross(grain)
-        if bit.length < 1e-5:
-            bit = Vector((0.0, 0.0, 1.0)).cross(grain)
-        bit.normalize()
-        coords = [loop.vert.co for loop in face.loops]
-        us = [c.dot(grain) for c in coords]
-        vs = [c.dot(bit) for c in coords]
+        _grain, _bit, us, vs, _nrm, _trim, member = framed
         umin, vmin = min(us), min(vs)
-        span_v = max(vs) - vmin
-        span_u = max(us) - umin
-        zs = [c.z for c in coords]
-        zspan = max(zs) - min(zs)
-        # Fascia / jetty: wide, not a tall stud, not a floor slab
-        trim = span_u > 1.35 and 0.28 < zspan < 1.15 and abs(nrm.z) < 0.65
-        # Door leaf / frame: vertical, near the east or west door
-        cx = sum(c.x for c in coords) / len(coords)
-        cz = sum(-c.y for c in coords) / len(coords)
-        near_door = (
-            (abs(cx - (X1 + 0.2)) < 0.35 and abs(cz - DOOR_Z) < DOOR_HALF + 0.25)
-            or (abs(cx - (X0 - 0.34)) < 0.45 and abs(cz - WEST_DOOR_Z) < WEST_DOOR_HALF + 0.3)
-        )
-        phase = math.sin(cx * 12.9898 + cz * 78.233 + zspan * 3.1) * 0.5 + 0.5
+        phase_u = math.sin(member[0] * 12.9898 + member[1] * 78.233 + member[2] * 3.1)
+        phase_v = math.sin(member[0] * 39.7 + member[2] * 11.1 + 2.3)
         for loop, u, v in zip(face.loops, us, vs):
-            uu = (u - umin) / TIMBER_GRAIN + phase
-            if trim:
-                vv = 0.85 + 0.13 * ((v - vmin) / max(span_v, 1e-4))
-            elif near_door and zspan > 0.4:
-                # Bottom of the door sits on the worn edge of the oak tile
-                vv = (loop.vert.co.z - GROUND) / max(DOOR_H, 0.2)
-            else:
-                vv = (v - vmin) / max(span_v, 1e-4)
+            # The scan's grain runs vertically, so member length is V and width is U.
+            uu = (v - vmin) / TIMBER_TILE + phase_v
+            vv = (u - umin) / TIMBER_TILE + phase_u
             loop[uv_layer].uv = (uu, vv)
     bm.to_mesh(me)
     bm.free()
     me.update()
 
 
-def _damp_vertex_colors(ob, reach=1.15, amount=0.28):
-    """Darken the base of a wall. White everywhere else, so the tiling map stays clean."""
+def _weather_timber(ob):
+    """Exposed faces stay the grey-brown scan. Sheltered faces go richer. Fascia goes worn red."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    layer = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
+    for face in bm.faces:
+        framed = _timber_frame(face)
+        if framed is None:
+            col = (0.55, 0.42, 0.32)
+        else:
+            _g, _b, _us, _vs, nrm, trim, member = framed
+            if trim:
+                # Worn red-brown stain. The sun does the rest; a hotter tint reads as fresh paint.
+                col = (0.62, 0.40, 0.30)
+            elif nrm.z > 0.42:
+                col = (1.0, 0.97, 0.92)
+            else:
+                shift = 0.5 + 0.5 * math.sin(member[0] * 2.1 + member[2] * 1.7)
+                d = 0.72 + 0.12 * shift
+                col = (d * 1.02, d * 0.80, d * 0.56)
+        for loop in face.loops:
+            t = max(0.0, 1.0 - max(0.0, loop.vert.co.z - GROUND) / 0.55)
+            t = t * t
+            s = 1.0 - 0.16 * t
+            loop[layer] = (col[0] * s, col[1] * s, col[2] * s * 0.96, 1.0)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def _reuv_glass(ob):
+    """Each flat pane is its own 0–1 island. A curved bow is one island, so dirt sits on the frame."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    uv_layer = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
+    curved = set()
+    for face in bm.faces:
+        for edge in face.edges:
+            if len(edge.link_faces) != 2:
+                continue
+            other = edge.link_faces[0] if edge.link_faces[1] == face else edge.link_faces[1]
+            if face.normal.angle(other.normal) < math.radians(28):
+                curved.add(face.index)
+                break
+
+    def _planar(face):
+        nrm = face.normal.normalized()
+        longest = max(face.edges, key=lambda e: (e.verts[0].co - e.verts[1].co).length)
+        grain = (longest.verts[1].co - longest.verts[0].co)
+        if grain.length < 1e-5:
+            return
+        grain.normalize()
+        bit = nrm.cross(grain)
+        if bit.length < 1e-5:
+            return
+        bit.normalize()
+        coords = [loop.vert.co for loop in face.loops]
+        us = [c.dot(grain) for c in coords]
+        vs = [c.dot(bit) for c in coords]
+        umin, vmin = min(us), min(vs)
+        span_u = max(us) - umin or 1e-4
+        span_v = max(vs) - vmin or 1e-4
+        for loop, u, v in zip(face.loops, us, vs):
+            loop[uv_layer].uv = ((u - umin) / span_u, (v - vmin) / span_v)
+
+    seen = set()
+    for face in bm.faces:
+        if face.index not in curved:
+            _planar(face)
+            continue
+        if face.index in seen:
+            continue
+        stack = [face]
+        island = []
+        seen.add(face.index)
+        while stack:
+            current = stack.pop()
+            island.append(current)
+            for edge in current.edges:
+                if len(edge.link_faces) != 2:
+                    continue
+                other = edge.link_faces[0] if edge.link_faces[1] == current else edge.link_faces[1]
+                if other.index in curved and other.index not in seen and current.normal.angle(other.normal) < math.radians(28):
+                    seen.add(other.index)
+                    stack.append(other)
+        origin = sum((f.calc_center_median() for f in island), Vector()) / len(island)
+        samples = []
+        for current in island:
+            for loop in current.loops:
+                p = loop.vert.co
+                ang = math.atan2(-(p.y - origin.y), p.x - origin.x)
+                samples.append((ang, p.z))
+        angs = [s[0] for s in samples]
+        zs = [s[1] for s in samples]
+        amin, amax = min(angs), max(angs)
+        zmin, zmax = min(zs), max(zs)
+        span_a = (amax - amin) or 1e-4
+        span_z = (zmax - zmin) or 1e-4
+        for current in island:
+            for loop in current.loops:
+                p = loop.vert.co
+                ang = math.atan2(-(p.y - origin.y), p.x - origin.x)
+                loop[uv_layer].uv = ((ang - amin) / span_a, (p.z - zmin) / span_z)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def _damp_vertex_colors(ob, reach=1.15, amount=0.28, tint=(0.90, 0.94, 1.0)):
+    """Darken the base of a wall. Tint is the stain colour (cool on stone, warm on plaster)."""
     me = ob.data
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -665,7 +778,7 @@ def _damp_vertex_colors(ob, reach=1.15, amount=0.28):
             t = max(0.0, 1.0 - max(0.0, loop.vert.co.z - GROUND) / reach)
             t = t * t
             s = 1.0 - amount * t
-            loop[layer] = (s * 0.90, s * 0.94, s, 1.0)
+            loop[layer] = (s * tint[0], s * tint[1], s * tint[2], 1.0)
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -2096,6 +2209,7 @@ def build_ollivanders():
     _reuv_stone(stone)
     _reuv_plaster(plaster)
     _reuv_timber(timber)
+    _reuv_glass(glass)
     for part in parts:
         _ensure_uvs(part)
         _paint_white(part)
@@ -2114,9 +2228,10 @@ def build_ollivanders():
         except Exception:
             for poly in part.data.polygons:
                 poly.use_smooth = True
-    # Base damp after the white vertex-colour fill
-    _damp_vertex_colors(stone, reach=1.2, amount=0.30)
-    _damp_vertex_colors(timber, reach=0.45, amount=0.22)
+    # Base damp after the white vertex-colour fill. Timber weather replaces the white.
+    _damp_vertex_colors(stone, reach=1.2, amount=0.22, tint=(0.90, 0.94, 1.0))
+    _damp_vertex_colors(plaster, reach=0.85, amount=0.16, tint=(0.96, 0.90, 0.80))
+    _weather_timber(timber)
 
     mn, mx = bounds(parts)
     center = ((mn[0] + mx[0]) / 2, (mn[2] + mx[2]) / 2, -((mn[1] + mx[1]) / 2))

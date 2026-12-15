@@ -1,4 +1,4 @@
-import { useGLTF, useTexture } from '@react-three/drei'
+import { useEnvironment, useGLTF, useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
@@ -332,6 +332,7 @@ export function ValleyMesh() {
   const gltf = useGLTF(KIT_FILE)
   const dress = useGLTF(DRESS_FILE)
   const bay = useGLTF(BAY_FILE)
+  const glassSky = useEnvironment({ files: '/textures/ollivanders/src/kloofendal_48d_partly_cloudy_puresky_1k.hdr' })
   const maps = useTexture({
     plaster: '/textures/generated/plaster.jpg',
     clay: '/textures/generated/clay.jpg',
@@ -460,16 +461,16 @@ export function ValleyMesh() {
           'bay_inn__teal': '#3e5c66',
           // Near-white multipliers — ollivanders PBR maps carry weathering
           'bay_ollivanders__sage': '#e8e4d8',
-          'bay_ollivanders__timber': '#f3ece4',
+          'bay_ollivanders__timber': '#ffffff',
           'bay_ollivanders__paint': '#b88868',
           'bay_ollivanders__gold': '#e0b24a',
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
-          'bay_ollivanders__stone': '#f7f8f8',
+          'bay_ollivanders__stone': '#ffffff',
           'bay_ollivanders__slate': '#f2f3f4',
-          'bay_ollivanders__wood': '#f3ece4',
-          'bay_ollivanders__plaster': '#fffaf4',
+          'bay_ollivanders__wood': '#ffffff',
+          'bay_ollivanders__plaster': '#ffffff',
           'bay_wand_counter__paint': '#1a2038',
           'bay_wand_shelf__label': '#c4a574',
           'bay_wand_shelf__burgundy': '#c44a3a',
@@ -518,13 +519,13 @@ export function ValleyMesh() {
           material.normalMap = olli ? maps.olliStoneNor : maps.stoneNor
           material.roughnessMap = olli ? maps.olliStoneRough : maps.stoneRough
           material.color.set(innTint[part.node] ?? '#ffffff')
-          material.roughness = olli ? 0.88 : 0.92
+          material.roughness = olli ? 0.94 : 0.92
           if (material.normalScale) {
-            material.normalScale.set(olli ? 0.85 : 1.2, olli ? 0.85 : 1.2)
+            material.normalScale.set(olli ? 1 : 1.2, olli ? 1 : 1.2)
           }
           if (olli) {
             material.bumpMap = maps.olliStoneHeight
-            material.bumpScale = 0.04
+            material.bumpScale = 0.02
             material.vertexColors = true
           }
           material.needsUpdate = true
@@ -550,12 +551,13 @@ export function ValleyMesh() {
           material.map = olli ? maps.olliPlaster : maps.plaster
           if (olli) material.normalMap = maps.olliPlasterNor
           material.color.set(innTint[part.node] ?? '#f0e6d4')
-          material.roughness = 0.94
+          material.roughness = olli ? 0.92 : 0.94
           if (olli) {
             material.roughnessMap = maps.olliPlasterRough
             material.bumpMap = maps.olliPlasterHeight
-            material.bumpScale = 0.012
-            if (material.normalScale) material.normalScale.set(0.4, 0.4)
+            material.bumpScale = 0.01
+            material.vertexColors = true
+            if (material.normalScale) material.normalScale.set(1, 1)
           }
           material.needsUpdate = true
         }
@@ -566,13 +568,13 @@ export function ValleyMesh() {
           if (olli) {
             material.normalMap = maps.olliTimberNor
             material.roughnessMap = maps.olliTimberRough
-            if (material.normalScale) material.normalScale.set(0.55, 0.55)
+            if (material.normalScale) material.normalScale.set(0.85, 0.85)
             material.bumpMap = maps.olliTimberHeight
-            material.bumpScale = 0.015
+            material.bumpScale = 0.008
             material.vertexColors = true
           }
-          material.color.set(olli ? '#f3ece4' : '#c48955')
-          material.roughness = olli ? 0.72 : 0.8
+          material.color.set(olli ? '#ffffff' : '#c48955')
+          material.roughness = olli ? 0.82 : 0.8
           material.needsUpdate = true
         }
         if (
@@ -589,13 +591,15 @@ export function ValleyMesh() {
           material = material.clone()
           const olliGlass = part.node.startsWith('bay_ollivanders__')
           if (olliGlass) {
-            material.color.set('#7d948a')
-            material.emissive.set('#d7c4a4')
-            material.emissiveIntensity = 0.04
-            material.opacity = 0.42
-            material.roughness = 0.12
+            material.color.set('#c9d5cc')
+            material.emissive.set('#000000')
+            material.emissiveIntensity = 0
+            material.opacity = 0.62
+            material.roughness = 0.05
             material.roughnessMap = maps.olliGlassRough
-            material.metalness = 0.02
+            material.metalness = 0
+            material.envMap = glassSky
+            material.envMapIntensity = 1.15
           } else {
             material.color.set('#6e5438')
             material.emissive.set('#ffb45a')
@@ -661,7 +665,7 @@ export function ValleyMesh() {
       }
     }
     return { materials, meshes, kits }
-  }, [gltf, dress, bay, maps])
+  }, [gltf, dress, bay, maps, glassSky])
 
   return (
     <group>

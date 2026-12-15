@@ -1,0 +1,8 @@
+CC0 scans from Poly Haven (https://polyhaven.com). No attribution is required.
+The plaster albedo is a warm-ivory recolour of the clay height; the relief maps are the scans.
+Geometry is unchanged.
+
+rustic_stone_wall                         Dimitrios Savva   1.52 m   stone wall
+rough_wood                                Rob Tuytel        0.50 m   weathered timber
+clay_plaster                              Amal Kumar        2.00 m   plaster relief
+kloofendal_48d_partly_cloudy_puresky      Greg Zaal, Jarod Guest     glass reflection sky
