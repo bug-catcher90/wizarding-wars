@@ -553,8 +553,17 @@ def _cut_se_bow_opening(host, y0, y1, radius):
     _boolean_diff(host, cyl)
 
 
-def _reuv_stone(ob):
-    """Box-project world-metre UVs so N/S/E faces share one rocky scale."""
+# One stone tile is 3.2 m (16 courses → ~20 cm, about twelve beside the 2.45 m door).
+STONE_TILE = 3.2
+PLASTER_TILE = 1.7
+# Slate tile covers 18 courses of ~16 cm along the slope.
+SLATE_TILE = 2.88
+# Oak grain repeat along a member.
+TIMBER_GRAIN = 0.42
+
+
+def _project_wall_uv(ob, tile):
+    """World-axis UVs in tile units. Same scale on N/S and E/W, V = height."""
     me = ob.data
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -562,22 +571,101 @@ def _reuv_stone(ob):
     for face in bm.faces:
         n = face.normal
         an = (abs(n.x), abs(n.y), abs(n.z))
-        # Pick the two axes most perpendicular to the face normal
-        if an[0] >= an[1] and an[0] >= an[2]:
-            # East/west — U along Y (−world Z), V along Z (height)
-            for loop in face.loops:
-                p = loop.vert.co
-                loop[uv_layer].uv = (p.y, p.z)
-        elif an[1] >= an[0] and an[1] >= an[2]:
-            # North/south — U along X, V along Z
-            for loop in face.loops:
-                p = loop.vert.co
-                loop[uv_layer].uv = (p.x, p.z)
-        else:
-            # Top/bottom — U along X, V along Y
-            for loop in face.loops:
-                p = loop.vert.co
-                loop[uv_layer].uv = (p.x, p.y)
+        for loop in face.loops:
+            p = loop.vert.co
+            if an[0] >= an[1] and an[0] >= an[2]:
+                loop[uv_layer].uv = (p.y / tile, p.z / tile)
+            elif an[1] >= an[0] and an[1] >= an[2]:
+                loop[uv_layer].uv = (p.x / tile, p.z / tile)
+            else:
+                loop[uv_layer].uv = (p.x / tile, p.y / tile)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def _reuv_stone(ob):
+    """Box-project so N/S/E share one stone size, matched to the door."""
+    _project_wall_uv(ob, STONE_TILE)
+
+
+def _reuv_plaster(ob):
+    _project_wall_uv(ob, PLASTER_TILE)
+
+
+def _reuv_timber(ob):
+    """Grain along each member. Thick horizontal bars use the red-brown trim band."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    uv_layer = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
+    for face in bm.faces:
+        if len(face.verts) < 3:
+            continue
+        longest = max(face.edges, key=lambda e: (e.verts[0].co - e.verts[1].co).length)
+        grain = (longest.verts[1].co - longest.verts[0].co)
+        if grain.length < 1e-5:
+            continue
+        # A finely split horizontal board (bow header, fascia) has tall thin
+        # faces. Grain follows the run of the member, not that short upright.
+        zs_face = [v.co.z for v in face.verts]
+        z_span_face = max(zs_face) - min(zs_face)
+        if abs(grain.normalized().z) > 0.65 and z_span_face < 0.75:
+            tangent = face.normal.cross(Vector((0.0, 0.0, 1.0)))
+            if tangent.length > 1e-5:
+                grain = tangent
+        grain.normalize()
+        nrm = face.normal.normalized()
+        bit = nrm.cross(grain)
+        if bit.length < 1e-5:
+            bit = Vector((0.0, 0.0, 1.0)).cross(grain)
+        bit.normalize()
+        coords = [loop.vert.co for loop in face.loops]
+        us = [c.dot(grain) for c in coords]
+        vs = [c.dot(bit) for c in coords]
+        umin, vmin = min(us), min(vs)
+        span_v = max(vs) - vmin
+        span_u = max(us) - umin
+        zs = [c.z for c in coords]
+        zspan = max(zs) - min(zs)
+        # Fascia / jetty: wide, not a tall stud, not a floor slab
+        trim = span_u > 1.35 and 0.28 < zspan < 1.15 and abs(nrm.z) < 0.65
+        # Door leaf / frame: vertical, near the east or west door
+        cx = sum(c.x for c in coords) / len(coords)
+        cz = sum(-c.y for c in coords) / len(coords)
+        near_door = (
+            (abs(cx - (X1 + 0.2)) < 0.35 and abs(cz - DOOR_Z) < DOOR_HALF + 0.25)
+            or (abs(cx - (X0 - 0.34)) < 0.45 and abs(cz - WEST_DOOR_Z) < WEST_DOOR_HALF + 0.3)
+        )
+        phase = math.sin(cx * 12.9898 + cz * 78.233 + zspan * 3.1) * 0.5 + 0.5
+        for loop, u, v in zip(face.loops, us, vs):
+            uu = (u - umin) / TIMBER_GRAIN + phase
+            if trim:
+                vv = 0.85 + 0.13 * ((v - vmin) / max(span_v, 1e-4))
+            elif near_door and zspan > 0.4:
+                # Bottom of the door sits on the worn edge of the oak tile
+                vv = (loop.vert.co.z - GROUND) / max(DOOR_H, 0.2)
+            else:
+                vv = (v - vmin) / max(span_v, 1e-4)
+            loop[uv_layer].uv = (uu, vv)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def _damp_vertex_colors(ob, reach=1.15, amount=0.28):
+    """Darken the base of a wall. White everywhere else, so the tiling map stays clean."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    layer = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
+    for face in bm.faces:
+        for loop in face.loops:
+            t = max(0.0, 1.0 - max(0.0, loop.vert.co.z - GROUND) / reach)
+            t = t * t
+            s = 1.0 - amount * t
+            loop[layer] = (s * 0.90, s * 0.94, s, 1.0)
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -1625,27 +1713,28 @@ def _street_fascia(timber_m, gold_m):
 
 
 def _reuv_slate(ob):
-    """World-metre UVs on slate so every face (incl. SE eaves) shares one tone."""
+    """Courses run across the slope and step down it. Same slate size on dormers."""
     me = ob.data
     bm = bmesh.new()
     bm.from_mesh(me)
     uv_layer = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
+    down = Vector((0.0, 0.0, -1.0))
     for face in bm.faces:
-        n = face.normal
-        an = (abs(n.x), abs(n.y), abs(n.z))
-        if an[2] >= an[0] and an[2] >= an[1]:
-            # Mostly horizontal (top/bottom) — project XZ / XY
-            for loop in face.loops:
-                p = loop.vert.co
-                loop[uv_layer].uv = (p.x * 0.55, p.y * 0.55)
-        elif an[0] >= an[1]:
-            for loop in face.loops:
-                p = loop.vert.co
-                loop[uv_layer].uv = (p.y * 0.55, p.z * 0.55)
+        nrm = face.normal.normalized()
+        slope = down - nrm * down.dot(nrm)
+        if slope.length < 0.2:
+            slope = Vector((0.0, 1.0, 0.0))
         else:
-            for loop in face.loops:
-                p = loop.vert.co
-                loop[uv_layer].uv = (p.x * 0.55, p.z * 0.55)
+            slope.normalize()
+        across = nrm.cross(slope)
+        if across.length < 1e-5:
+            across = Vector((1.0, 0.0, 0.0))
+        else:
+            across.normalize()
+        origin = face.verts[0].co
+        for loop in face.loops:
+            d = loop.vert.co - origin
+            loop[uv_layer].uv = (d.dot(across) / SLATE_TILE, d.dot(slope) / SLATE_TILE)
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -2004,6 +2093,9 @@ def build_ollivanders():
     bm.free()
     me.update()
     _reuv_slate(slate)
+    _reuv_stone(stone)
+    _reuv_plaster(plaster)
+    _reuv_timber(timber)
     for part in parts:
         _ensure_uvs(part)
         _paint_white(part)
@@ -2022,6 +2114,9 @@ def build_ollivanders():
         except Exception:
             for poly in part.data.polygons:
                 poly.use_smooth = True
+    # Base damp after the white vertex-colour fill
+    _damp_vertex_colors(stone, reach=1.2, amount=0.30)
+    _damp_vertex_colors(timber, reach=0.45, amount=0.22)
 
     mn, mx = bounds(parts)
     center = ((mn[0] + mx[0]) / 2, (mn[2] + mx[2]) / 2, -((mn[1] + mx[1]) / 2))

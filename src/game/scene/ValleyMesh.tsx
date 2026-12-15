@@ -357,9 +357,19 @@ export function ValleyMesh() {
     olliTimberRough: '/textures/ollivanders/timber_rough.jpg',
     olliPlaster: '/textures/ollivanders/plaster_diff.jpg',
     olliPlasterNor: '/textures/ollivanders/plaster_nor.png',
+    olliPlasterRough: '/textures/ollivanders/plaster_rough.jpg',
+    olliPlasterHeight: '/textures/ollivanders/plaster_height.png',
+    olliStoneHeight: '/textures/ollivanders/stone_height.png',
+    olliTimberHeight: '/textures/ollivanders/timber_height.png',
+    olliSlateRough: '/textures/ollivanders/slate_rough.jpg',
+    olliSlateHeight: '/textures/ollivanders/slate_height.png',
+    olliGlassRough: '/textures/ollivanders/glass_rough.jpg',
+    olliIron: '/textures/ollivanders/iron_diff.jpg',
+    olliIronRough: '/textures/ollivanders/iron_rough.jpg',
   })
   const built = useMemo(() => {
-    for (const [name, tex] of Object.entries(maps)) stamp(tex, !name.endsWith('Nor') && !name.endsWith('Rough'))
+    for (const [name, tex] of Object.entries(maps))
+      stamp(tex, !/(Nor|Rough|Height)$/.test(name))
     const mat = (color: string, map?: Texture, roughness = 0.88, metalness = 0.02, normal?: Texture, rough?: Texture) =>
       new MeshStandardMaterial({
         color,
@@ -449,17 +459,17 @@ export function ValleyMesh() {
           'bay_inn__soot': '#24160f',
           'bay_inn__teal': '#3e5c66',
           // Near-white multipliers — ollivanders PBR maps carry weathering
-          'bay_ollivanders__plaster': '#f5f0e6',
           'bay_ollivanders__sage': '#e8e4d8',
-          'bay_ollivanders__timber': '#c4a078',
+          'bay_ollivanders__timber': '#f3ece4',
           'bay_ollivanders__paint': '#b88868',
           'bay_ollivanders__gold': '#e0b24a',
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
-          'bay_ollivanders__stone': '#e8ecf0',
-          'bay_ollivanders__slate': '#d8dce0',
-          'bay_ollivanders__wood': '#c4a078',
+          'bay_ollivanders__stone': '#f7f8f8',
+          'bay_ollivanders__slate': '#f2f3f4',
+          'bay_ollivanders__wood': '#f3ece4',
+          'bay_ollivanders__plaster': '#fffaf4',
           'bay_wand_counter__paint': '#1a2038',
           'bay_wand_shelf__label': '#c4a574',
           'bay_wand_shelf__burgundy': '#c44a3a',
@@ -512,6 +522,11 @@ export function ValleyMesh() {
           if (material.normalScale) {
             material.normalScale.set(olli ? 0.85 : 1.2, olli ? 0.85 : 1.2)
           }
+          if (olli) {
+            material.bumpMap = maps.olliStoneHeight
+            material.bumpScale = 0.04
+            material.vertexColors = true
+          }
           material.needsUpdate = true
         }
         if (slateNodes.has(part.node) && material.isMeshStandardMaterial) {
@@ -521,7 +536,12 @@ export function ValleyMesh() {
           material.normalMap = olli ? maps.olliSlateNor : maps.slateNor
           material.color.set(innTint[part.node] ?? '#ffffff')
           material.roughness = olli ? 0.78 : 0.82
-          if (olli && material.normalScale) material.normalScale.set(0.9, 0.9)
+          if (olli) {
+            material.roughnessMap = maps.olliSlateRough
+            material.bumpMap = maps.olliSlateHeight
+            material.bumpScale = 0.035
+            if (material.normalScale) material.normalScale.set(0.9, 0.9)
+          }
           material.needsUpdate = true
         }
         if (plasterNodes.has(part.node) && material.isMeshStandardMaterial) {
@@ -531,7 +551,12 @@ export function ValleyMesh() {
           if (olli) material.normalMap = maps.olliPlasterNor
           material.color.set(innTint[part.node] ?? '#f0e6d4')
           material.roughness = 0.94
-          if (olli && material.normalScale) material.normalScale.set(0.4, 0.4)
+          if (olli) {
+            material.roughnessMap = maps.olliPlasterRough
+            material.bumpMap = maps.olliPlasterHeight
+            material.bumpScale = 0.012
+            if (material.normalScale) material.normalScale.set(0.4, 0.4)
+          }
           material.needsUpdate = true
         }
         if (timberNodes.has(part.node) && material.isMeshStandardMaterial) {
@@ -542,8 +567,11 @@ export function ValleyMesh() {
             material.normalMap = maps.olliTimberNor
             material.roughnessMap = maps.olliTimberRough
             if (material.normalScale) material.normalScale.set(0.55, 0.55)
+            material.bumpMap = maps.olliTimberHeight
+            material.bumpScale = 0.015
+            material.vertexColors = true
           }
-          material.color.set(olli ? '#c4a078' : '#c48955')
+          material.color.set(olli ? '#f3ece4' : '#c48955')
           material.roughness = olli ? 0.72 : 0.8
           material.needsUpdate = true
         }
@@ -559,11 +587,31 @@ export function ValleyMesh() {
         }
         if (part.node.endsWith('__glass') && material.isMeshStandardMaterial) {
           material = material.clone()
-          material.color.set('#6e5438')
-          material.emissive.set('#ffb45a')
-          material.emissiveIntensity = 0.22
-          material.opacity = 0.55
+          const olliGlass = part.node.startsWith('bay_ollivanders__')
+          if (olliGlass) {
+            material.color.set('#7d948a')
+            material.emissive.set('#d7c4a4')
+            material.emissiveIntensity = 0.04
+            material.opacity = 0.42
+            material.roughness = 0.12
+            material.roughnessMap = maps.olliGlassRough
+            material.metalness = 0.02
+          } else {
+            material.color.set('#6e5438')
+            material.emissive.set('#ffb45a')
+            material.emissiveIntensity = 0.22
+            material.opacity = 0.55
+          }
           material.transparent = true
+          material.needsUpdate = true
+        }
+        if (part.node === 'bay_ollivanders__iron' && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.map = maps.olliIron
+          material.roughnessMap = maps.olliIronRough
+          material.color.set('#ffffff')
+          material.metalness = 0.86
+          material.roughness = 0.55
           material.needsUpdate = true
         }
         if ((part.node.endsWith('__flame') || part.node.endsWith('__ember')) && material.isMeshStandardMaterial) {

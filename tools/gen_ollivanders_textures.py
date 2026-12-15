@@ -120,238 +120,379 @@ def _save_jpg(path, rgb, quality=90):
                 dst.write(src.read())
 
 
+def _stamp_stone(stone_id, face_tint, face_rough, height, y0, y1, x0, x1, sid, tint, rough_v, hgt, rng):
+    """Fill one stone with a wandering outline and a softened corner. Wraps in X."""
+    h, w = stone_id.shape
+    if y1 - y0 < 10 or x1 - x0 < 10:
+        return
+    yy = np.arange(y0, y1)
+    xx = np.arange(x0, x1)
+    nx = (xx - x0) / max(1, (x1 - x0))
+    phase = float(rng.uniform(0, math.pi * 2))
+    # A shallow wander on one edge. Both edges waving pinched the stones.
+    amp = int(rng.integers(2, 7))
+    top = int(rng.integers(3, 8)) + (amp * np.sin(nx * math.pi + phase)).astype(np.int32)
+    bot = int(rng.integers(3, 9))
+    left = int(rng.integers(4, 11))
+    right = int(rng.integers(4, 11))
+    Y = yy[:, None]
+    X = np.broadcast_to(xx[None, :], (len(yy), len(xx)))
+    top_b = np.broadcast_to(top[None, :], X.shape)
+    bot_b = bot
+    m = (Y >= y0 + top_b) & (Y < y1 - bot_b) & (X >= x0 + left) & (X < x1 - right)
+    # One softened chip, large enough to read at a 20 cm course
+    if rng.random() < 0.7:
+        ch = int(rng.integers(8, 22))
+        ch = min(ch, max(4, m.shape[0] // 3), max(4, m.shape[1] // 3))
+        corner = int(rng.integers(0, 4))
+        if corner == 0:
+            m[:ch, :ch] &= (np.arange(ch)[:, None] + np.arange(ch)[None, :]) > ch * 0.7
+        elif corner == 1:
+            m[:ch, -ch:] &= (np.arange(ch)[:, None] + np.arange(ch)[None, ::-1]) > ch * 0.7
+        elif corner == 2:
+            m[-ch:, :ch] &= (np.arange(ch)[::-1, None] + np.arange(ch)[None, :]) > ch * 0.7
+        else:
+            m[-ch:, -ch:] &= (np.arange(ch)[::-1, None] + np.arange(ch)[None, ::-1]) > ch * 0.7
+    rr = np.broadcast_to(np.mod(Y, h), m.shape)
+    cc = np.broadcast_to(np.mod(X, w), m.shape)
+    stone_id[rr[m], cc[m]] = sid
+    face_tint[rr[m], cc[m]] = tint
+    face_rough[rr[m], cc[m]] = rough_v
+    height[rr[m], cc[m]] = hgt
+
+
 def gen_stone(size=2048):
-    """Weathered blue-grey coursed masonry — readable stones, quiet mortar."""
+    """Weathered blue-grey masonry. One tile is ~3.2 m, so a course is ~20 cm.
+
+    Base damp is NOT baked into the tile (it would stripe every repeat). The
+    mesh vertex colours carry the wall-base damp.
+    """
     rng = np.random.default_rng(42)
-    # Course layout
     n_rows = 16
     row_h = size / n_rows
     stone_id = np.zeros((size, size), dtype=np.int32)
     mortar = np.ones((size, size), dtype=np.float64)
     face_tint = np.zeros((size, size, 3), dtype=np.float64)
-    face_rough = np.full((size, size), 0.9, dtype=np.float64)
-    height = np.full((size, size), 0.18, dtype=np.float64)
-
+    face_rough = np.full((size, size), 0.88, dtype=np.float64)
+    height = np.full((size, size), 0.16, dtype=np.float64)
+    # Blue-grey, sage-grey, warm-grey — restrained, not rainbow
     palette = np.array(
         [
-            [0.48, 0.51, 0.54],
-            [0.45, 0.49, 0.53],
-            [0.47, 0.50, 0.49],
-            [0.52, 0.52, 0.50],
-            [0.42, 0.46, 0.50],
-            [0.50, 0.52, 0.54],
-            [0.44, 0.47, 0.51],
+            [0.50, 0.54, 0.57],
+            [0.46, 0.51, 0.54],
+            [0.48, 0.53, 0.50],
+            [0.56, 0.54, 0.50],
+            [0.43, 0.47, 0.51],
+            [0.52, 0.55, 0.56],
+            [0.47, 0.50, 0.48],
+            [0.54, 0.52, 0.49],
         ]
     )
 
     sid = 1
-    for r in range(n_rows):
-        y0 = int(r * row_h)
-        y1 = int((r + 1) * row_h)
-        # stagger courses
-        offset = (r % 2) * (size // 7)
+    # Uneven course heights — coursed rubble, not a ruled brick grid
+    cuts = [0]
+    y = 0.0
+    while y < size - 8:
+        h = float(rng.uniform(row_h * 0.58, row_h * 1.42))
+        y = min(size, y + h)
+        cuts.append(int(y))
+    cuts[-1] = size
+    for r in range(len(cuts) - 1):
+        y0, y1 = cuts[r], cuts[r + 1]
+        course_h = max(8, y1 - y0)
+        offset = int(rng.integers(0, size // 5))
+        if r % 2:
+            offset += size // 7
         x = -offset
         while x < size:
-            # Varied course heights + irregular widths (roughly dressed)
-            w = int(rng.choice([size // 10, size // 8, size // 7, size // 6, size // 5]))
+            w = int(rng.integers(max(18, size // 16), max(40, size // 5)))
             x0 = max(0, x)
             x1 = min(size, x + w)
-            # Uneven mortar width — not a continuous pale grid
-            mt = max(1, int(row_h * rng.uniform(0.04, 0.11)))
-            mx = max(1, int(w * rng.uniform(0.02, 0.06)))
-            jitter_t = int(rng.integers(-3, 4))
-            jitter_b = int(rng.integers(-3, 4))
-            yy0 = max(y0 + mt // 2, y0 + mt + jitter_t)
-            yy1 = min(size, y1 - mt + jitter_b)
-            xx0, xx1 = x0 + mx, x1 - mx
-            if yy1 <= yy0 + 4 or xx1 <= xx0 + 4:
+            # Mortar gaps vary per stone, and the course itself leans a few pixels
+            mt = max(3, int(course_h * rng.uniform(0.07, 0.16)))
+            mx = max(3, int(w * rng.uniform(0.04, 0.11)))
+            lean = int(rng.integers(-3, 4))
+            yy0 = max(0, y0 + mt + lean)
+            yy1 = min(size, y1 - mt + int(rng.integers(-2, 3)))
+            xx0, xx1 = min(size, x0 + mx), max(0, x1 - mx)
+            if yy1 <= yy0 + 8 or xx1 <= xx0 + 8:
                 x += w
                 continue
             tint = palette[int(rng.integers(0, len(palette)))].copy()
-            tint += rng.normal(0, 0.01, 3)
-            rough = float(rng.uniform(0.76, 0.93))
-            h0 = float(rng.uniform(0.42, 0.72))
-            # Soften stone rectangle corners slightly via inset noise later
-            stone_id[yy0:yy1, xx0:xx1] = sid
-            face_tint[yy0:yy1, xx0:xx1] = tint
-            face_rough[yy0:yy1, xx0:xx1] = rough
-            height[yy0:yy1, xx0:xx1] = h0
-            mortar[yy0:yy1, xx0:xx1] = 0.0
+            tint += rng.normal(0, 0.02, 3)
+            _stamp_stone(
+                stone_id, face_tint, face_rough, height,
+                yy0, yy1, x0, x1, sid, tint,
+                float(rng.uniform(0.72, 0.95)),
+                float(rng.uniform(0.42, 0.82)),
+                rng,
+            )
             sid += 1
             x += w
 
-    # Fine surface on stones
-    pit = _fbm(size, size, 6, seed=3, base=18)
-    grain = _fbm(size, size, 4, seed=9, base=40)
-    chip = _fbm(size, size, 3, seed=21, base=8)
+    pit = _fbm(size, size, 5, seed=3, base=22)
+    grain = _fbm(size, size, 4, seed=9, base=48)
+    chip = _fbm(size, size, 4, seed=21, base=9)
+    mortar = np.where(stone_id > 0, 0.0, 1.0)
     mask = stone_id > 0
-    height = np.where(mask, height + 0.08 * pit + 0.04 * grain - 0.05 * (chip > 0.72), 0.12 + 0.04 * pit)
-    # Recess mortar
-    height = np.where(mortar > 0.5, height * 0.35, height)
+    mask_f = mask.astype(np.float64)
+    # A few extra pits that don't redraw the outline
+    mask = mask & ~((grain > 0.88) & (pit > 0.7))
+    stone_id = np.where(mask, stone_id, 0)
+    mortar = np.where(mask, 0.0, 1.0)
+    mask_f = mask.astype(np.float64)
 
-    # Rain streaks (vertical darkening under imaginary ledges)
+    # Shallow dish in the face, a firmer rim, fine pitting
+    body = _blur(mask_f, 4)
+    rim = np.clip(mask_f - _blur(mask_f, 2), 0, 1)
+    height = np.where(mask, height + 0.07 * (pit - 0.5) + 0.05 * rim - 0.06 * body * (chip > 0.55), 0.10)
+    height = np.where(mask, height - 0.04 * (grain > 0.82), height)
+    height = np.where(~mask, 0.08 + 0.03 * pit, height)
+
+    # A few short runoff stains, not full-tile streaks
     streaks = np.zeros((size, size))
-    for _ in range(28):
+    for _ in range(10):
         cx = int(rng.integers(0, size))
-        width = int(rng.integers(3, 10))
-        strength = float(rng.uniform(0.04, 0.12))
-        col = np.linspace(0, 1, size)
+        width = int(rng.integers(2, 5))
+        y_start = int(rng.integers(0, size // 2))
+        length = int(rng.integers(size // 10, size // 4))
         band = np.exp(-0.5 * ((np.arange(size) - cx) / max(1, width)) ** 2)
-        streaks += strength * band[None, :] * (0.35 + 0.65 * col[:, None])
+        fade = np.zeros(size)
+        fade[y_start : min(size, y_start + length)] = np.linspace(0.5, 0.0, min(length, size - y_start))
+        streaks += float(rng.uniform(0.03, 0.07)) * band[None, :] * fade[:, None]
 
-    # Base damp near bottom of tile (reads as wall base when V aligned)
-    damp = np.linspace(0.14, 0.0, size)[:, None] * (0.7 + 0.3 * pit)
-
-    # Soften mortar boundaries (break the continuous pale grid)
-    mortar_soft = _blur(mortar, 2)
-    mortar_col = np.array([0.48, 0.47, 0.44]) + 0.05 * (pit - 0.5)[..., None]
+    mortar_soft = _blur(mortar, 1)
+    mortar_col = np.array([0.50, 0.48, 0.45]) + 0.06 * (pit - 0.5)[..., None]
     mix = np.clip(mortar_soft, 0, 1)[..., None]
     albedo = face_tint * (1.0 - mix) + mortar_col * mix
-    # Restore clear stone faces
-    albedo = np.where(mask[..., None], face_tint * 0.92 + albedo * 0.08, albedo)
-    # Sparse muted moss in sheltered joints only
-    moss = (mortar > 0.5) & (pit > 0.75) & (grain < 0.22)
-    albedo = np.where(moss[..., None], albedo * np.array([0.93, 0.97, 0.91]), albedo)
-    albedo = albedo * (1.0 - streaks[..., None] * 0.35) * (1.0 - damp[..., None] * 0.75)
-    albedo = albedo + 0.025 * (grain - 0.5)[..., None] * mask[..., None]
-    # Pull saturation toward cohesive blue-grey
+    albedo = np.where(
+        mask[..., None],
+        face_tint * (0.78 + 0.14 * pit[..., None]) + 0.045 * (grain - 0.5)[..., None],
+        albedo,
+    )
+    moss = (~mask) & (pit > 0.78) & (grain < 0.18)
+    albedo = np.where(moss[..., None], albedo * 0.55 + np.array([0.34, 0.40, 0.30]) * 0.45, albedo)
+    albedo = albedo * (1.0 - streaks[..., None])
     grey = albedo.mean(axis=-1, keepdims=True)
-    albedo = grey + (albedo - grey) * 0.48
+    albedo = grey + (albedo - grey) * 0.72
     albedo = np.clip(albedo, 0, 1)
 
-    rough = np.where(mask, face_rough + 0.06 * (pit - 0.5), 0.9 + 0.04 * pit)
+    rough = np.where(mask, face_rough + 0.05 * (pit - 0.5), 0.92)
+    rough = np.where(moss, 0.96, rough)
     rough = np.clip(rough, 0.72, 0.97)
-
     height_s = _blur(height, 1)
-    nor = _normal_from_height(height_s, strength=3.2)
-    return _to_u8(albedo), nor, _to_u8(np.stack([rough] * 3, axis=-1))
+    nor = _normal_from_height(height_s, strength=4.2)
+    return _to_u8(albedo), nor, _to_u8(np.stack([rough] * 3, axis=-1)), height_s
 
 
 def gen_timber(size=2048):
-    """Old dark oak — fine grain, muted umber, edge fade."""
+    """Aged dark oak. Grain runs along U. The top band is faded red-brown trim.
+
+    Faces map V across the member (0–1 in the oak, or into the trim band), so
+    edge wear lands on the arrises and grain density stays metric along U.
+    """
     rng = np.random.default_rng(7)
-    yy, xx = np.meshgrid(np.linspace(0, 1, size), np.linspace(0, 8, size), indexing="ij")
-    # Longitudinal grain
-    grain = np.sin(xx * math.pi * 2 + 0.35 * np.sin(yy * 18)) * 0.5 + 0.5
-    grain += 0.25 * _fbm(size, size, 5, seed=11, base=12)
-    grain += 0.12 * np.sin(xx * 40 + yy * 2.5)
-    grain -= grain.min()
-    grain /= grain.max()
+    v = np.linspace(0, 1, size)[:, None]
+    u = np.linspace(0, 6, size)[None, :]
+    # Fine, low-contrast grain so a beam stays one colour at street distance
+    grain = 0.5 + 0.16 * np.sin(u * math.pi * 2 * 7.0 + 0.18 * np.sin(v * 22))
+    grain = grain + 0.10 * _fbm(size, size, 4, seed=11, base=14)
+    grain = grain + 0.04 * np.sin(u * 140 + v * 2)
+    grain = np.clip(grain, 0.05, 0.95)
 
     knots = np.zeros((size, size))
-    for _ in range(18):
+    ys = np.arange(size)[:, None]
+    xs = np.arange(size)[None, :]
+    for _ in range(7):
         cx, cy = rng.uniform(0, size, 2)
-        rad = rng.uniform(18, 55)
-        yy2 = (np.arange(size)[:, None] - cy) ** 2
-        xx2 = (np.arange(size)[None, :] - cx) ** 2
-        d = np.sqrt(xx2 + yy2) / rad
-        knots += np.clip(1.0 - d, 0, 1) * rng.uniform(0.3, 0.7)
+        rad = rng.uniform(10, 28)
+        d = np.sqrt((xs - cx) ** 2 + (ys - cy) ** 2) / rad
+        knots += np.clip(1.0 - d, 0, 1) ** 1.4 * rng.uniform(0.25, 0.55)
 
-    base = np.array([0.22, 0.14, 0.09])  # deep brown
-    rich = np.array([0.28, 0.16, 0.10])
-    fade = np.array([0.34, 0.24, 0.18])  # exposed edge grey-cast
-    painted = np.array([0.36, 0.18, 0.12])  # faded reddish-brown fascia
+    # Occasional shallow splits along the grain
+    splits = np.zeros((size, size))
+    for _ in range(5):
+        cy = int(rng.integers(size // 10, size - size // 10))
+        x0 = int(rng.integers(0, size // 2))
+        length = int(rng.integers(size // 8, size // 3))
+        width = float(rng.uniform(0.6, 1.4))
+        band = np.exp(-0.5 * ((np.arange(size) - cy) / width) ** 2)
+        span = np.zeros(size)
+        span[x0 : min(size, x0 + length)] = 1.0
+        splits += band[:, None] * span[None, :] * 0.65
 
-    board = (_fbm(size, size, 3, seed=5, base=3) > 0.55).astype(np.float64)
-    albedo = base + (rich - base) * grain[..., None] * 0.55
-    albedo = albedo * (1.0 - 0.18 * knots[..., None])
-    albedo = np.where(board[..., None] > 0.5, albedo * 0.92 + painted * 0.08, albedo)
-    # Edge wear bands
-    edge = np.minimum(np.minimum(yy, 1 - yy), np.minimum(xx / 8.0, 1 - xx / 8.0))
-    edge = np.clip(1.0 - edge * 14, 0, 1)
-    albedo = albedo * (1 - 0.25 * edge[..., None]) + fade * (0.25 * edge[..., None])
+    # Small cross-grain tool marks
+    tools = np.zeros((size, size))
+    for _ in range(14):
+        cx = int(rng.integers(0, size))
+        cy = int(rng.integers(0, size))
+        band = np.exp(-0.5 * ((np.arange(size) - cx) / 1.2) ** 2)
+        span = np.exp(-0.5 * ((np.arange(size) - cy) / rng.uniform(6, 14)) ** 2)
+        tools += band[None, :] * span[:, None] * 0.35
+
+    oak = np.array([0.16, 0.10, 0.065])
+    rich = np.array([0.24, 0.14, 0.085])
+    greyed = np.array([0.30, 0.26, 0.22])
+    albedo = oak + (rich - oak) * (0.42 + 0.28 * grain)[..., None]
+    albedo = albedo * (1.0 - 0.22 * np.clip(knots, 0, 1)[..., None])
+    albedo = albedo * (1.0 - 0.35 * np.clip(splits, 0, 1)[..., None])
+    albedo = albedo * (1.0 - 0.08 * np.clip(tools, 0, 1)[..., None])
+    # Arris wear — V is across the member, so the tile's top and bottom are the edges
+    edge = np.clip(1.0 - np.minimum(v, 1 - v) * 9.0, 0, 1)
+    albedo = albedo * (1 - 0.35 * edge[..., None]) + greyed * (0.35 * edge[..., None])
+    # Faded red-brown trim occupies the top of the image.
+    # Numpy row 0 is the top of the file, which Blender reads as V = 1,
+    # and the fascia UVs sit in V 0.85–0.98.
+    trim = (v < 0.16).astype(np.float64)
+    red = np.array([0.40, 0.20, 0.13]) * (0.78 + 0.22 * grain)[..., None]
+    red = red * (1 - 0.25 * edge[..., None]) + greyed * (0.2 * edge[..., None])
+    albedo = albedo * (1 - trim[..., None]) + red * trim[..., None]
     albedo = np.clip(albedo, 0, 1)
 
-    rough = 0.62 + 0.22 * grain + 0.08 * knots - 0.12 * edge
-    rough = np.clip(rough, 0.5, 0.9)
-    height = _blur(0.45 + 0.2 * grain + 0.15 * knots - 0.08 * edge, 1)
-    nor = _normal_from_height(height, strength=2.4)
-    return _to_u8(albedo), nor, _to_u8(np.stack([rough] * 3, axis=-1))
+    rough = 0.58 + 0.22 * grain + 0.1 * knots + 0.06 * splits - 0.1 * edge
+    rough = np.where(trim > 0.5, rough + 0.06, rough)
+    rough = np.clip(rough, 0.48, 0.88)
+    height = _blur(0.42 + 0.16 * grain + 0.2 * knots - 0.12 * splits - 0.05 * edge, 1)
+    nor = _normal_from_height(height, strength=2.0)
+    return _to_u8(albedo), nor, _to_u8(np.stack([rough] * 3, axis=-1)), height
 
 
 def gen_plaster(size=2048):
-    """Aged lime plaster — warm ivory, soft trowel, quiet staining."""
-    base = np.array([0.90, 0.86, 0.76])
-    chalk = np.array([0.93, 0.90, 0.84])
-    stain = np.array([0.72, 0.66, 0.58])
-    broad = _fbm(size, size, 4, seed=2, base=3)
-    fine = _fbm(size, size, 6, seed=8, base=24)
-    cracks = (_fbm(size, size, 2, seed=30, base=6) > 0.78).astype(np.float64)
-    # Soft vertical eaves stain
-    yy = np.linspace(0, 1, size)[:, None]
-    eaves = np.clip(1.0 - yy * 3.5, 0, 1) * 0.18 * (0.5 + 0.5 * broad)
+    """Warm ivory limewash. Mostly quiet, with a chalky grain and a few cracks.
 
-    albedo = base + (chalk - base) * broad[..., None] * 0.35
-    albedo = albedo + (fine - 0.5)[..., None] * 0.04
-    albedo = albedo * (1.0 - eaves[..., None]) + stain * eaves[..., None]
-    albedo = albedo * (1.0 - 0.12 * cracks[..., None])
+    Eaves staining is vertex colour, not a repeating band.
+    """
+    base = np.array([0.93, 0.89, 0.80])
+    chalk = np.array([0.96, 0.93, 0.86])
+    warm = np.array([0.90, 0.84, 0.72])
+    broad = _fbm(size, size, 4, seed=2, base=2.5)
+    fine = _fbm(size, size, 5, seed=8, base=28)
+    trowel = 0.5 + 0.5 * np.sin(np.linspace(0, math.pi * 3.0, size)[:, None] + 1.4 * _fbm(size, size, 3, seed=14, base=4))
+    trowel = _blur(trowel, 2)
+    # A handful of short hairlines — most of the tile stays quiet
+    rng = np.random.default_rng(30)
+    ys = np.arange(size)[:, None]
+    xs = np.arange(size)[None, :]
+    cracks = np.zeros((size, size), dtype=np.float64)
+    for _ in range(5):
+        x0 = rng.uniform(0.08, 0.92) * size
+        amp = rng.uniform(6, 22)
+        freq = rng.uniform(1.2, 3.4)
+        phase = rng.uniform(0, 6)
+        cx = x0 + amp * np.sin(np.linspace(0, math.pi * freq, size) + phase)
+        y0 = rng.uniform(0.04, 0.7) * size
+        y1 = y0 + rng.uniform(0.06, 0.22) * size
+        span = ((ys >= y0) & (ys <= y1)).astype(np.float64)
+        d = np.abs(xs - cx[:, None])
+        cracks += np.clip(1.0 - d / 1.15, 0, 1) * span
+    cracks = np.clip(_blur(cracks, 1), 0, 1)
+
+    albedo = base + (chalk - base) * (broad * 0.55)[..., None]
+    albedo = albedo + (warm - base) * np.clip(broad - 0.62, 0, 1)[..., None] * 0.35
+    albedo = albedo + (fine - 0.5)[..., None] * 0.055
+    albedo = albedo + (trowel - 0.5)[..., None] * 0.028
+    albedo = albedo * (1.0 - 0.10 * cracks[..., None])
     albedo = np.clip(albedo, 0, 1)
 
-    rough = 0.88 + 0.08 * fine
-    rough = np.clip(rough, 0.84, 0.98)
-    height = _blur(0.5 + 0.08 * broad + 0.04 * fine - 0.06 * cracks, 1)
-    nor = _normal_from_height(height, strength=1.4)
-    return _to_u8(albedo), nor, _to_u8(np.stack([rough] * 3, axis=-1))
+    rough = np.clip(0.90 + 0.06 * fine - 0.04 * trowel, 0.84, 0.98)
+    height = _blur(0.5 + 0.045 * broad + 0.03 * fine + 0.04 * (trowel - 0.5) - 0.07 * cracks, 1)
+    nor = _normal_from_height(height, strength=1.15)
+    return _to_u8(albedo), nor, _to_u8(np.stack([rough] * 3, axis=-1)), height
 
 
 def gen_slate(size=2048):
-    """Aged charcoal slate with blue-green undertones, readable courses."""
+    """Charcoal slate. 18 courses per tile; UVs make one course ~16 cm on the slope."""
     rng = np.random.default_rng(13)
-    n_rows = 22
+    n_rows = 18
     row_h = size / n_rows
     albedo = np.zeros((size, size, 3))
     height = np.zeros((size, size))
-    rough = np.zeros((size, size))
+    rough = np.full((size, size), 0.8)
     palette = np.array(
         [
-            [0.22, 0.24, 0.27],
-            [0.20, 0.24, 0.26],
-            [0.24, 0.26, 0.25],  # greenish
-            [0.28, 0.28, 0.27],  # warmer grey
-            [0.18, 0.20, 0.23],
+            [0.20, 0.22, 0.25],
+            [0.18, 0.22, 0.24],
+            [0.22, 0.25, 0.23],
+            [0.26, 0.26, 0.25],
+            [0.16, 0.18, 0.21],
+            [0.21, 0.23, 0.26],
         ]
     )
     for r in range(n_rows):
         y0 = int(r * row_h)
         y1 = int((r + 1) * row_h)
-        offset = (r % 2) * (size // 10)
+        offset = (r % 2) * (size // 11)
         x = -offset
         while x < size:
-            w = int(rng.integers(size // 12, size // 6))
+            w = int(rng.integers(size // 14, size // 8))
             x0, x1 = max(0, x), min(size, x + w)
-            # overlap lip
-            yy0 = y0 + 1
-            yy1 = y1 - 2
-            xx0 = x0 + 1
-            xx1 = x1 - 1
-            if yy1 <= yy0 or xx1 <= xx0:
-                x += w
+            yy0, yy1 = y0 + 1, y1 - 3
+            xx0, xx1 = x0 + 2, x1 - 2
+            if yy1 <= yy0 + 2 or xx1 <= xx0 + 2:
+                x += max(8, w)
                 continue
             tint = palette[int(rng.integers(0, len(palette)))].copy()
-            tint += rng.normal(0, 0.015, 3)
+            tint += rng.normal(0, 0.012, 3)
             albedo[yy0:yy1, xx0:xx1] = tint
-            height[yy0:yy1, xx0:xx1] = 0.55 + rng.uniform(-0.08, 0.1)
-            # front edge lip
-            height[yy1 : min(size, yy1 + 2), xx0:xx1] = 0.75
-            rough[yy0:yy1, xx0:xx1] = rng.uniform(0.68, 0.9)
+            height[yy0:yy1, xx0:xx1] = 0.48 + rng.uniform(-0.06, 0.08)
+            lip = slice(max(0, yy1 - 2), min(size, yy1 + 1))
+            height[lip, xx0:xx1] = 0.82
+            # Occasional chipped corner
+            if rng.random() < 0.18:
+                ch = int(rng.integers(3, 8))
+                height[yy0 : yy0 + ch, xx0 : xx0 + ch] *= 0.4
+                albedo[yy0 : yy0 + ch, xx0 : xx0 + ch] *= 0.75
+            rough[yy0:yy1, xx0:xx1] = rng.uniform(0.66, 0.90)
             x += w
-    fine = _fbm(size, size, 5, seed=4, base=20)
-    green = _fbm(size, size, 3, seed=19, base=5)
-    albedo = albedo + (fine - 0.5)[..., None] * 0.04
-    moss = green > 0.7
-    albedo = np.where(moss[..., None], albedo * np.array([0.9, 1.05, 0.95]), albedo)
+    fine = _fbm(size, size, 4, seed=4, base=26)
+    cleavage = 0.5 + 0.5 * np.sin(np.linspace(0, 40, size)[:, None] * 0.35 + fine * 2)
+    green = _fbm(size, size, 3, seed=19, base=4)
+    albedo = albedo + (fine - 0.5)[..., None] * 0.035 + (cleavage - 0.5)[..., None] * 0.015
+    moss = (green > 0.78) & (height < 0.4)
+    albedo = np.where(moss[..., None], albedo * 0.75 + np.array([0.20, 0.26, 0.20]) * 0.25, albedo)
     albedo = np.clip(albedo, 0, 1)
-    rough = np.clip(rough + 0.05 * (fine - 0.5), 0.62, 0.92)
-    height = _blur(height + 0.05 * fine, 1)
-    nor = _normal_from_height(height, strength=2.8)
-    return _to_u8(albedo), nor, _to_u8(np.stack([rough] * 3, axis=-1))
+    rough = np.clip(rough + 0.04 * (fine - 0.5), 0.62, 0.92)
+    height = _blur(height + 0.04 * fine + 0.03 * (cleavage - 0.5), 1)
+    nor = _normal_from_height(height, strength=3.4)
+    return _to_u8(albedo), nor, _to_u8(np.stack([rough] * 3, axis=-1)), height
 
 
-def _write_set(name, albedo, nor, rough, out_dir):
+def gen_glass_rough(size=1024):
+    """Soft pane variation and edge dirt. No directional streaks."""
+    fine = _fbm(size, size, 4, seed=17, base=6)
+    broad = _fbm(size, size, 3, seed=4, base=3)
+    u = np.linspace(0, 1, size)[None, :]
+    v = np.linspace(0, 1, size)[:, None]
+    # A few pane cells; dirt gathers on their borders
+    cells_u = np.abs((u * 4) % 1 - 0.5)
+    cells_v = np.abs((v * 5) % 1 - 0.5)
+    edge = np.clip(1.0 - np.minimum(cells_u, cells_v) * 14.0, 0, 1) ** 2.2
+    # Centres stay near-clear. Dirt is a thin border, not a frost over the pane.
+    rough = 0.045 + 0.05 * broad + 0.02 * fine + 0.42 * edge
+    rough = np.clip(rough, 0, 1)
+    return _to_u8(np.stack([rough] * 3, axis=-1))
+
+
+def gen_iron(size=512):
+    """Dark iron with small brighter rubbed spots."""
+    pit = _fbm(size, size, 4, seed=9, base=8)
+    rub = _fbm(size, size, 3, seed=2, base=3)
+    rubbed = rub > 0.72
+    albedo = np.array([0.12, 0.12, 0.13]) + (pit - 0.5)[..., None] * 0.04
+    albedo = np.where(rubbed[..., None], albedo + 0.10, albedo)
+    albedo = np.clip(albedo, 0, 1)
+    rough = np.clip(0.62 - 0.28 * rubbed + 0.08 * (pit - 0.5), 0.28, 0.78)
+    return _to_u8(albedo), _to_u8(np.stack([rough] * 3, axis=-1))
+
+
+def _write_set(name, albedo, nor, rough, out_dir, height=None):
     os.makedirs(out_dir, exist_ok=True)
     _save_jpg(os.path.join(out_dir, f"{name}_diff.jpg"), albedo, 92)
     _save_png(os.path.join(out_dir, f"{name}_nor.png"), nor)
     _save_jpg(os.path.join(out_dir, f"{name}_rough.jpg"), rough, 90)
+    if height is not None:
+        _save_png(os.path.join(out_dir, f"{name}_height.png"), _to_u8(np.stack([height] * 3, axis=-1)))
     print("wrote", name, "→", out_dir)
 
 
@@ -363,20 +504,26 @@ def main():
     size = args.size
 
     print("generating stone…", flush=True)
-    s_a, s_n, s_r = gen_stone(size)
-    _write_set("stone", s_a, s_n, s_r, OUT)
+    s_a, s_n, s_r, s_h = gen_stone(size)
+    _write_set("stone", s_a, s_n, s_r, OUT, s_h)
 
     print("generating timber…", flush=True)
-    t_a, t_n, t_r = gen_timber(size)
-    _write_set("timber", t_a, t_n, t_r, OUT)
+    t_a, t_n, t_r, t_h = gen_timber(size)
+    _write_set("timber", t_a, t_n, t_r, OUT, t_h)
 
     print("generating plaster…", flush=True)
-    p_a, p_n, p_r = gen_plaster(size)
-    _write_set("plaster", p_a, p_n, p_r, OUT)
+    p_a, p_n, p_r, p_h = gen_plaster(size)
+    _write_set("plaster", p_a, p_n, p_r, OUT, p_h)
 
     print("generating slate…", flush=True)
-    sl_a, sl_n, sl_r = gen_slate(size)
-    _write_set("slate", sl_a, sl_n, sl_r, OUT)
+    sl_a, sl_n, sl_r, sl_h = gen_slate(size)
+    _write_set("slate", sl_a, sl_n, sl_r, OUT, sl_h)
+
+    print("generating glass + iron…", flush=True)
+    _save_jpg(os.path.join(OUT, "glass_rough.jpg"), gen_glass_rough(1024), 90)
+    iron_a, iron_r = gen_iron(512)
+    _save_jpg(os.path.join(OUT, "iron_diff.jpg"), iron_a, 90)
+    _save_jpg(os.path.join(OUT, "iron_rough.jpg"), iron_r, 90)
 
     if args.shared:
         # Shared game maps (jpg normals expected by ValleyMesh for stone/slate)
