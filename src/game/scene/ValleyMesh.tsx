@@ -456,6 +456,7 @@ export function ValleyMesh() {
       const record = assetRecord(asset)
       const parts = record?.parts?.length ? record.parts : [{ node: record?.node ?? asset, material: record?.material ?? 'wood' }]
       for (const part of parts) {
+        if (part.node.startsWith('bay_ollivanders__door_')) continue
         const hosts: Array<[Object3D, Mesh | null]> = [
           [gltf.scene, findMesh(gltf.scene, part.node)],
           [dress.scene, findMesh(dress.scene, part.node)],

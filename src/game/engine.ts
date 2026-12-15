@@ -38,7 +38,7 @@ import { CATALOG_SPELLS, type CarriedWand } from '../data/spellKit'
 import type { Account } from '../rules/progression'
 import type { ElementKind, InventoryItem, SpellDef } from '../data/types'
 import { sfx } from './audio'
-import { doorCenter, doorIsOpen, doorOnPath, doorStates, requestOpen, resetDoors, tickDoors, toggleDoor, type DoorState } from './doors'
+import { doorCenter, doorIsOpen, doorOnPath, doorStates, openAway, requestOpen, resetDoors, tickDoors, type DoorState } from './doors'
 import { addAmmo, addReserve, catalogOf, effectMag, giveSupply, makeKit, noteElement, refreshKitStats, spellDamage, spendAmmo, takeSupply, type PlayerKit, type SupplyKey } from './playerKit'
 import { advanceClock, beginCast, beginSwitch, beginWard, cancelReload, clearCombat, freshClock, releaseButton, specFor, startReload, type CastSpec, type Clock } from './combatClock'
 import { feetRate, galeLaunch, integrateVelocity, jumpSpeed, targetVelocity, type Stance } from './locomotion'
@@ -895,7 +895,7 @@ export class GameEngine {
     }
     const door = this.aimedDoor()
     if (door) {
-      toggleDoor(door.spec.id)
+      openAway(door.spec.id, p.x, p.z)
       return
     }
     if (node) {

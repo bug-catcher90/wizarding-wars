@@ -49,7 +49,7 @@ RIDGE_H = ATTIC_TOP + 1.55    # ridge above east wall top
 Y3 = ATTIC_TOP
 WALL_TOP = RIDGE_H
 ATTIC_WALL_H = ATTIC_H
-LEFT_Z = 12.35                # northern bay — more gap to door with wider facade
+LEFT_Z = 12.95                # northern east bay, kept south of the stone corner
 CORNER_X, CORNER_Z = X1, Z1   # building SE corner of the footprint
 # Bow center inset, then nudged OUT a little so the curve expands past the
 # natural corner (more interior shop space) while stone still meets the glass.
@@ -1017,7 +1017,7 @@ def _stone_shell(stone_m):
     # Opening for the NE cylinder bay (ground only) — match deeper bulge
     _boolean_diff(
         shell,
-        _cube("olli_left_cut_lo", (X1 + 0.55, -LEFT_Z, GROUND + 1.5), (1.35, 1.7, 1.6), None),
+        _cube("olli_left_cut_lo", (X1 + 0.28, -LEFT_Z, GROUND + 1.5), (0.85, 1.05, 1.5), None),
     )
     # Slim mid-floor square window opening (flush frame)
     _boolean_diff(
@@ -1675,16 +1675,16 @@ def _cyl_glass_shell(bm, cx, cz, radius, y0, y1, ang0, ang1, segs=40, point_fn=N
 
 
 def _left_ground_bay(timber_m, glass_m, slate_m):
-    """NE east cylinder — same glass technique as SE bow, readable half-cylinder bulge."""
+    """NE east cylinder — same wooden bows as the big SE windows, narrower than the stone."""
     y0, y1 = GROUND + 0.85, GROUND + 2.15
-    # Deep half-cylinder like SE bow — readable bulge past the east wall
-    r = 0.92
-    ang0, ang1 = -1.15, 1.15
-    out = 0.55
+    # Narrower than the stone pier so the curve stays off the north corner.
+    r = 0.62
+    ang0, ang1 = -0.72, 0.72
+    out = 0.28
     cx = EAST_FACE - r + out
     cz = LEFT_Z
     bow_r = r + 0.02
-    cols = 5
+    cols = 4
 
     def _pt(radius, a):
         return cx + radius * math.cos(a), cz + radius * math.sin(a)
@@ -1694,9 +1694,9 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
     # Glass on the OUTER cylinder (same radius family as timber bows)
     glass_r = bow_r - 0.008
     _cyl_glass_shell(gbm, cx, cz, glass_r, y0 + 0.1, y1 - 0.1, ang0, ang1, segs=64, point_fn=_pt)
-    # Thick curved wooden bows — keep radial thickness moderate so glass reads
-    _arc_panels(tbm, bow_r + 0.02, y0 - 0.12, y0 + 0.12, ang0, ang1, 28, 0.42, point_fn=_pt)
-    _arc_panels(tbm, bow_r + 0.02, y1 - 0.12, y1 + 0.12, ang0, ang1, 28, 0.42, point_fn=_pt)
+    # Same kind of curved wooden bow as the SE window: a deep hoop, not a flat rail.
+    _arc_panels(tbm, bow_r + 0.06, y0 - 0.16, y0 + 0.18, ang0, ang1, 32, 0.28, point_fn=_pt)
+    _arc_panels(tbm, bow_r + 0.06, y1 - 0.18, y1 + 0.16, ang0, ang1, 32, 0.28, point_fn=_pt)
     # Flush mullions / rails on the same curve
     mull_r = bow_r - 0.01
     mid_y = (y0 + y1) / 2
@@ -1712,8 +1712,8 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
     # Closed top + bottom lids
     _sector_cap(tbm, cx, cz, bow_r + 0.05, 0.08, y1 + 0.07, ang0, ang1, segs=22, thick=0.12)
     _sector_cap(tbm, cx, cz, bow_r + 0.05, 0.08, y0 - 0.07, ang0, ang1, segs=22, thick=0.12)
-    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y1 + 0.07, 0.16, r * 1.15, 0.12)
-    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y0 - 0.07, 0.16, r * 1.15, 0.12)
+    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y1 + 0.04, 0.14, r * 0.95, 0.16)
+    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y0 - 0.04, 0.14, r * 0.95, 0.16)
     timber = _obj_from_bm("olli_left_bay_timber", tbm, timber_m)
     _bevel(timber, width=0.01, segments=2)
     glass = _obj_from_bm("olli_left_bay_glass", gbm, glass_m)
@@ -2509,6 +2509,9 @@ def _rigidify_casements(leaves, amount=0.22, seed=19):
         groups.setdefault(ob["pivot_id"], []).append(ob)
     for obs in groups.values():
         src = obs[0]
+        # Doors stay with the leaned opening so the closed leaf fills the frame.
+        if str(src["pivot_id"]).startswith("bay_ollivanders__door_"):
+            continue
         hx, hy = _whimsy_offset(
             float(src["hinge_x"]), float(src["hinge_y"]), float(src["hinge_z"]), amount, seed
         )
@@ -2626,8 +2629,8 @@ def _tri_height(vs, x, y):
     return None
 
 
-def _tag_keep_above(ob):
-    """Mark a shell that must stay above the roof when the north wall is trimmed."""
+def _tag_keep_above(ob, value=1.0):
+    """Mark a shell the roof trim must not pull down. 2 = the boarded roof itself."""
     if ob is None or ob.type != "MESH":
         return
     me = ob.data
@@ -2635,7 +2638,7 @@ def _tag_keep_above(ob):
         me.attributes.new("keep_above", "FLOAT", "POINT")
     attr = me.attributes["keep_above"]
     for i in range(len(me.vertices)):
-        attr.data[i].value = 1.0
+        attr.data[i].value = value
 
 
 def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
@@ -2849,130 +2852,124 @@ def _tuck_timber_behind_dormers(timber, plaster):
 # ── Door + fascia lettering ─────────────────────────────────────────────────
 
 
-def _door(timber_m, glass_m, wood_m):
-    """Flush east door (ref image 3): blends into stone; four small lights only at the top."""
-    face = X1 + 0.2  # coplanar with east stone outer
-    parts = []
-    # Thin flush frame — no deep tunnel / protruding surround
-    parts.append(
-        _cube(
-            "olli_door_frame",
-            (face, -DOOR_Z, GROUND + DOOR_H / 2),
-            (0.06, DOOR_HALF * 2 + 0.1, DOOR_H + 0.08),
-            timber_m,
-        )
-    )
-    leaf = _cube(
-        "olli_door_leaf",
-        (face + 0.02, -DOOR_Z, GROUND + DOOR_H / 2 - 0.02),
-        (0.05, DOOR_HALF * 2 - 0.02, DOOR_H - 0.1),
-        timber_m,
-    )
-    parts.append(leaf)
-    # Solid lower/mid panels + center stile
+def _door_leaf(name, hinge_y, latch_y, x, y0, y1, thick, outward, timber_m, glass_m):
+    """A panelled leaf. The hinge is the north stile. It can swing either way.
+
+    `outward` is +1 on the east street and -1 on the west. The leaf is centred
+    in the wall so neither swing starts inside the stone.
+    """
+    z0, z1 = (hinge_y, latch_y) if hinge_y < latch_y else (latch_y, hinge_y)
+    width = abs(latch_y - hinge_y)
+    height = y1 - y0
     tbm = bmesh.new()
-    _add_box_bm(tbm, face + 0.04, -DOOR_Z, GROUND + DOOR_H * 0.42, 0.04, DOOR_HALF * 1.7, DOOR_H * 0.7)
-    _add_box_bm(tbm, face + 0.045, -DOOR_Z, GROUND + DOOR_H * 0.55, 0.03, 0.04, DOOR_H * 0.85)
-    for zy in (-0.22, 0.22):
-        _add_box_bm(tbm, face + 0.05, -(DOOR_Z + zy), GROUND + 0.7, 0.03, 0.28, 0.55)
-        _add_box_bm(tbm, face + 0.05, -(DOOR_Z + zy), GROUND + 1.35, 0.03, 0.28, 0.4)
-    parts.append(_obj_from_bm("olli_door_panels", tbm, timber_m))
-    # Four small top lights in a single row (ref)
     gbm = bmesh.new()
-    top_y = GROUND + DOOR_H - 0.28
-    span = DOOR_HALF * 1.55
-    for i in range(4):
-        zz = DOOR_Z - span * 0.5 + (i + 0.5) * (span / 4)
-        _add_box_bm(gbm, face + 0.05, -zz, top_y, 0.04, 0.14, 0.16)
-    door_glass = _obj_from_bm("olli_door_glass", gbm, glass_m)
-    # Tiny rail under the lights
-    rail = _cube(
-        "olli_door_top_rail",
-        (face + 0.04, -DOOR_Z, top_y - 0.12),
-        (0.04, DOOR_HALF * 1.7, 0.05),
+    rail = 0.07
+    stile = 0.07
+    mid_z = (z0 + z1) * 0.5
+    mid_y = (y0 + y1) * 0.5
+    _add_box_bm(tbm, x, -mid_z, y0 + rail * 0.5, thick, width, rail)
+    _add_box_bm(tbm, x, -mid_z, y1 - rail * 0.5, thick, width, rail)
+    _add_box_bm(tbm, x, -z0, mid_y, thick, stile, height)
+    _add_box_bm(tbm, x, -z1, mid_y, thick, stile, height)
+    # Two raised panels below a row of lights.
+    panel_z0 = z0 + stile
+    panel_z1 = z1 - stile
+    panel_w = panel_z1 - panel_z0
+    _add_box_bm(tbm, x, -(panel_z0 + panel_z1) * 0.5, y0 + rail + 0.55, thick * 0.55, panel_w, 0.9)
+    _add_box_bm(tbm, x, -(panel_z0 + panel_z1) * 0.5, y0 + rail + 1.35, thick * 0.55, panel_w, 0.45)
+    light_y = y1 - rail - 0.16
+    for i in range(3):
+        zz = panel_z0 + panel_w * ((i + 0.5) / 3)
+        _add_box_bm(gbm, x, -zz, light_y, 0.02, panel_w / 3 - 0.04, 0.22)
+    # Latch handle on the outer face, opposite the hinge.
+    _add_box_bm(tbm, x + outward * (thick * 0.5 + 0.02), -z1, y0 + 1.05, 0.04, 0.05, 0.16)
+    timber = _obj_from_bm(f"{name}__timber", tbm, timber_m)
+    glass = _obj_from_bm(f"{name}__glass", gbm, glass_m)
+    for poly in glass.data.polygons:
+        poly.use_smooth = True
+    # Local +X runs from the north hinge toward the south latch (blender -Y).
+    toward = Vector((0.0, -1.0, 0.0))
+    yaw = math.atan2(toward.y, toward.x)
+    hinge = Vector((x, -hinge_y, (y0 + y1) * 0.5))
+    for ob in (timber, glass):
+        ob["hinge_x"] = hinge.x
+        ob["hinge_y"] = hinge.y
+        ob["hinge_z"] = hinge.z
+        ob["pivot_yaw"] = yaw
+        ob["open_sign"] = 1.0
+        ob["pivot_id"] = name
+        ob["leaf_w"] = width
+        ob["leaf_h"] = height
+        ob["leaf_t"] = thick
+    return timber, glass
+
+
+def _door(timber_m, glass_m, wood_m):
+    """East street door. A lined opening and a leaf thick enough to swing both ways."""
+    x = (X1 + EAST_FACE) * 0.5
+    thick = 0.14
+    gap = 0.012
+    leaf_half = DOOR_HALF - 0.045
+    y0, y1 = 0.02, DOOR_H - 0.06
+    # North stile is the hinge. Plan z grows south.
+    hinge_z = DOOR_Z - leaf_half
+    latch_z = DOOR_Z + leaf_half
+    frame = bmesh.new()
+    jamb = 0.07
+    # Jambs and head fill the stone cut. The leaf clears them on every side.
+    _add_box_bm(frame, x, -(hinge_z - gap - jamb * 0.5), (y0 + DOOR_H) * 0.5, 0.28, jamb, DOOR_H)
+    _add_box_bm(frame, x, -(latch_z + gap + jamb * 0.5), (y0 + DOOR_H) * 0.5, 0.28, jamb, DOOR_H)
+    _add_box_bm(frame, x, -DOOR_Z, DOOR_H - 0.04, 0.28, leaf_half * 2 + gap * 2 + jamb * 2, 0.08)
+    frame_ob = _obj_from_bm("olli_door_frame", frame, timber_m)
+    leaf, glass = _door_leaf(
+        "bay_ollivanders__door_east",
+        hinge_z,
+        latch_z,
+        x,
+        y0,
+        y1,
+        thick,
+        1.0,
         timber_m,
+        glass_m,
     )
-    parts.append(rail)
-    handle = _cube(
-        "olli_door_handle",
-        (face + 0.06, -(DOOR_Z - DOOR_HALF + 0.14), GROUND + 1.1),
-        (0.05, 0.04, 0.16),
-        timber_m,
-    )
-    parts.append(handle)
-    timber = _join(parts, "olli_door_timber", timber_m)
     stoop = _cube(
         "olli_stoop",
-        (face + 0.28, -DOOR_Z, GROUND + 0.06),
-        (0.45, DOOR_HALF * 2 + 0.25, 0.1),
+        (EAST_FACE + 0.22, -DOOR_Z, GROUND + 0.05),
+        (0.4, DOOR_HALF * 2 + 0.2, 0.08),
         wood_m,
     )
-    return timber, door_glass, stoop
+    return frame_ob, leaf, glass, stoop
 
 
 def _west_door(timber_m, glass_m):
-    """West door flush with the outer stone face — fills the cut so no tunnel walls show."""
-    # Outer west stone ≈ X0−0.34; pack the cut solid and put leaf on the outer plane
-    face = X0 - 0.34
-    z = WEST_DOOR_Z
-    parts = []
-    # Oversize plug vs cut — covers every stone jamb so no tunnel rim remains
-    parts.append(
-        _cube(
-            "olli_wd_fill",
-            (face + 0.16, -z, GROUND + WEST_DOOR_H / 2),
-            (0.4, WEST_DOOR_HALF * 2 + 0.16, WEST_DOOR_H + 0.14),
-            timber_m,
-        )
+    """West door, same construction, hinged on its north stile."""
+    x = X0 - 0.16
+    thick = 0.14
+    gap = 0.012
+    leaf_half = WEST_DOOR_HALF - 0.035
+    y0, y1 = 0.02, WEST_DOOR_H - 0.06
+    hinge_z = WEST_DOOR_Z - leaf_half
+    latch_z = WEST_DOOR_Z + leaf_half
+    frame = bmesh.new()
+    jamb = 0.06
+    _add_box_bm(frame, x, -(hinge_z - gap - jamb * 0.5), (y0 + WEST_DOOR_H) * 0.5, 0.32, jamb, WEST_DOOR_H)
+    _add_box_bm(frame, x, -(latch_z + gap + jamb * 0.5), (y0 + WEST_DOOR_H) * 0.5, 0.32, jamb, WEST_DOOR_H)
+    _add_box_bm(frame, x, -WEST_DOOR_Z, WEST_DOOR_H - 0.04, 0.32, leaf_half * 2 + gap * 2 + jamb * 2, 0.08)
+    frame_ob = _obj_from_bm("olli_wd_frame", frame, timber_m)
+    leaf, glass = _door_leaf(
+        "bay_ollivanders__door_west",
+        hinge_z,
+        latch_z,
+        x,
+        y0,
+        y1,
+        thick,
+        -1.0,
+        timber_m,
+        glass_m,
     )
-    # Thin applied frame/leaf coplanar on the outer face only
-    parts.append(
-        _cube(
-            "olli_wd_frame",
-            (face - 0.015, -z, GROUND + WEST_DOOR_H / 2 + 0.01),
-            (0.03, WEST_DOOR_HALF * 2 + 0.12, WEST_DOOR_H + 0.06),
-            timber_m,
-        )
-    )
-    parts.append(
-        _cube(
-            "olli_wd_leaf",
-            (face - 0.02, -z, GROUND + WEST_DOOR_H / 2 - 0.02),
-            (0.03, WEST_DOOR_HALF * 2 - 0.02, WEST_DOOR_H - 0.1),
-            timber_m,
-        )
-    )
-    parts.append(
-        _cube(
-            "olli_wd_stoop",
-            (face - 0.05, -z, GROUND + 0.03),
-            (0.12, WEST_DOOR_HALF * 2 + 0.12, 0.06),
-            timber_m,
-        )
-    )
-    parts.append(
-        _cube(
-            "olli_west_kick",
-            (X0 - 0.2, -((Z0 + Z1) / 2), GROUND + 0.03),
-            (0.12, Z1 - Z0 + 0.08, 0.06),
-            timber_m,
-        )
-    )
-    gbm = bmesh.new()
-    for c in range(2):
-        for r in range(2):
-            _add_box_bm(
-                gbm,
-                face - 0.04,
-                -(z - 0.12 + c * 0.16),
-                GROUND + 1.52 + r * 0.2,
-                0.025,
-                0.1,
-                0.14,
-            )
-    glass = _obj_from_bm("olli_wd_glass", gbm, glass_m)
-    timber = _join(parts, "olli_west_door", timber_m)
-    return timber, glass
+    return frame_ob, leaf, glass
 
 
 def _safe_gold_text(
@@ -3272,23 +3269,16 @@ def _hollow_attic(timber, slate):
         if cy > -face_n + 0.02 or cy < -face_s - 0.02:
             continue
         span = max(max(p.x for p in co) - min(p.x for p in co), max(p.y for p in co) - min(p.y for p in co))
-        if span < 1.4:
+        if span < 0.45:
             continue
-        samples = list(co)
-        samples.append(Vector((cx, cy, cz)))
-        over = False
-        for p in samples:
-            rz = roof_z(p.x, p.y)
-            if rz is not None and p.z > rz + 0.05:
-                over = True
-                break
-        if not over:
-            rz = roof_z(cx, cy)
-            high = max(p.z for p in co)
-            if rz is not None and high > rz + 0.05:
-                over = True
-        # Long interior boards are what come through the tiles.
-        if over:
+        rz = roof_z(cx, cy)
+        high = max(p.z for p in co)
+        low = min(p.z for p in co)
+        over = rz is not None and high > rz + 0.02
+        # A board laid onto the tiles z-fights as a stripe even when it is not proud.
+        on_tiles = rz is not None and abs(cz - rz) < 0.07 and abs(face.normal.z) > 0.45
+        crosses = rz is not None and high > rz + 0.02 and low < rz - 0.02
+        if over or on_tiles or crosses:
             doomed.append(face)
     if doomed:
         bmesh.ops.delete(bm, geom=doomed, context="FACES")
@@ -3299,6 +3289,76 @@ def _hollow_attic(timber, slate):
     bm.free()
     me.update()
     print("hollow attic removed", len(doomed), "faces")
+    _seat_roof_shell(timber, slate)
+    _sink_timber_through_roof(timber, slate)
+
+
+def _roof_tops(slate):
+    tops = []
+    for poly in slate.data.polygons:
+        if poly.normal.z < 0.45 or poly.area < 0.05:
+            continue
+        tops.append([slate.data.vertices[i].co.copy() for i in poly.vertices])
+    return tops
+
+
+def _roof_z_at(tops, x, y):
+    best = None
+    for vs in tops:
+        z = _tri_height(vs, x, y)
+        if z is None:
+            continue
+        best = z if best is None else min(best, z)
+    return best
+
+
+def _seat_roof_shell(timber, slate):
+    """Keep the boarded layer under the tiles after the lean shears it.
+
+    The shell is tagged 2. Dormers stay at 1 and are left standing on the slope.
+    """
+    tops = _roof_tops(slate)
+    keep = timber.data.attributes.get("keep_above")
+    if not tops or keep is None:
+        return
+    moved = 0
+    for v in timber.data.vertices:
+        if keep.data[v.index].value < 1.5:
+            continue
+        rz = _roof_z_at(tops, v.co.x, v.co.y)
+        if rz is None:
+            continue
+        # Anything of the shell that the lean slid onto the tiles goes back under.
+        if v.co.z > rz - 0.04:
+            v.co.z = rz - 0.08
+            moved += 1
+    timber.data.update()
+    print("roof shell seated", moved)
+
+
+def _sink_timber_through_roof(timber, slate):
+    """A flat board that crosses the slope shows as a stripe. Tuck the proud end under.
+
+    Dormers and the roof shell are tagged and left alone. Wall framing that is
+    already under the tiles is not moved.
+    """
+    tops = _roof_tops(slate)
+    if not tops:
+        return
+    keep = timber.data.attributes.get("keep_above")
+    moved = 0
+    for v in timber.data.vertices:
+        if keep is not None and keep.data[v.index].value > 0.5:
+            continue
+        if v.co.z < Y2 + 0.2:
+            continue
+        rz = _roof_z_at(tops, v.co.x, v.co.y)
+        if rz is None or v.co.z <= rz - 0.02:
+            continue
+        v.co.z = rz - 0.05
+        moved += 1
+    timber.data.update()
+    print("sunk timber through roof", moved)
 
 
 def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
@@ -3314,8 +3374,9 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     eaves_h = rm["eaves_h"]
     ridge = rm["ridge"]
     mid_z = rm["mid_z"]
-    depth = 0.42
-    skin = 0.012
+    # Deep enough that the gable reads as a roof, not a tile sheet.
+    depth = 0.95
+    skin = 0.05
 
     nw = Vector((x_w, -z_n, eaves_h))
     ne = Vector((x_e, -z_n, eaves_h))
@@ -3386,6 +3447,33 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     add((under_n["nw"], under_n["ne"], deep_n["ne"], deep_n["nw"]), Vector((0.0, 1.0, 0.0)))
     add((under_s["sw"], deep_s["sw"], deep_s["se"], under_s["se"]), Vector((0.0, -1.0, 0.0)))
     bmesh.ops.subdivide_edges(tbm, edges=list(tbm.edges), cuts=4, use_grid_fill=True)
+
+    # Barge and fascia sit proud of the tiles so the verge is a board, not a cut edge.
+    verge = 0.22
+    proud = 0.07
+
+    def hang(p, normal):
+        return p - normal * (depth + verge)
+
+    def shift_x(p, x):
+        return Vector((x, p.y, p.z))
+
+    x_out_w = x_w - proud
+    x_out_e = x_e + proud
+    # West verge, both slopes.
+    add((shift_x(under_n["nw"], x_out_w), shift_x(under_n["rw"], x_out_w), shift_x(hang(top["rw"], n_north), x_out_w), shift_x(hang(top["nw"], n_north), x_out_w)), Vector((-1.0, 0.0, 0.0)))
+    add((shift_x(under_s["rw"], x_out_w), shift_x(under_s["sw"], x_out_w), shift_x(hang(top["sw"], n_south), x_out_w), shift_x(hang(top["rw"], n_south), x_out_w)), Vector((-1.0, 0.0, 0.0)))
+    add((shift_x(under_n["ne"], x_out_e), shift_x(hang(top["ne"], n_north), x_out_e), shift_x(hang(top["re"], n_north), x_out_e), shift_x(under_n["re"], x_out_e)), Vector((1.0, 0.0, 0.0)))
+    add((shift_x(under_s["se"], x_out_e), shift_x(under_s["re"], x_out_e), shift_x(hang(top["re"], n_south), x_out_e), shift_x(hang(top["se"], n_south), x_out_e)), Vector((1.0, 0.0, 0.0)))
+    # Eave fascia, hanging past the soffit.
+    y_n = -z_n + proud
+    y_s = -z_s - proud
+
+    def shift_y(p, y):
+        return Vector((p.x, y, p.z))
+
+    add((shift_y(under_n["nw"], y_n), shift_y(hang(top["nw"], n_north), y_n), shift_y(hang(top["ne"], n_north), y_n), shift_y(under_n["ne"], y_n)), Vector((0.0, 1.0, 0.0)))
+    add((shift_y(under_s["sw"], y_s), shift_y(under_s["se"], y_s), shift_y(hang(top["se"], n_south), y_s), shift_y(hang(top["sw"], n_south), y_s)), Vector((0.0, -1.0, 0.0)))
     shell = _obj_from_bm("olli_roof_shell", tbm, timber_m)
     for poly in shell.data.polygons:
         poly.use_smooth = False
@@ -3528,8 +3616,9 @@ def build_ollivanders():
     casement_leaves.extend(s_leaves)
     casement_leaves.extend(n_leaves)
 
-    door_t, door_g, stoop = _door(timber_m, glass_m, stone_m)
-    wd_t, wd_g = _west_door(timber_m, glass_m)
+    door_frame, door_leaf, door_glass, stoop = _door(timber_m, glass_m, stone_m)
+    wd_frame, wd_leaf, wd_glass = _west_door(timber_m, glass_m)
+    casement_leaves.extend((door_leaf, door_glass, wd_leaf, wd_glass))
     fascia_t, gold = _street_fascia(timber_m, gold_m)
     jetty_t = _jetty_fascia(timber_m)
     # North mirrors south face offset (lean-compensated via fascia / attic pride)
@@ -3539,7 +3628,7 @@ def build_ollivanders():
     floors, _gallery_stub = _floors(wood_m, timber_m)
     roof, eaves, barge_fills = _main_roof(slate_m, timber_m, stone_m, plaster_m)
     # The boarded layer under the tiles is the roof, not attic clutter.
-    _tag_keep_above(eaves)
+    _tag_keep_above(eaves, 2.0)
     iron, moss, leaf, bloom = _dress(iron_m, leaf_m, moss_m, bloom_m)
 
     plaster = _join([p3, s_p, n_p] + barge_fills, "bay_ollivanders__plaster", plaster_m)
@@ -3553,8 +3642,8 @@ def build_ollivanders():
             gable_w,
             s_t,
             n_t,
-            door_t,
-            wd_t,
+            door_frame,
+            wd_frame,
             fascia_t,
             jetty_t,
             south_w,
@@ -3567,7 +3656,7 @@ def build_ollivanders():
         timber_m,
     )
     glass = _join(
-        [ob for ob in (bow_g, left_g, s_g, n_g, door_g, wd_g) if ob is not None],
+        [ob for ob in (bow_g, left_g, s_g, n_g) if ob is not None],
         "bay_ollivanders__glass",
         glass_m,
     )
@@ -3629,7 +3718,8 @@ def build_ollivanders():
     _rigidify_casements(casement_leaves)
     _shift_west_casements(casement_leaves)
     _trim_north_roof_penetration(plaster, slate, clearance=0.10, drop_cap=0.70)
-    _trim_north_roof_penetration(timber, slate, clearance=0.08, drop_cap=0.35)
+    # Timber is not shaved onto the tiles. That left the stripes. The hollow
+    # pass removes boards that enter the roof instead.
     _hollow_attic(timber, slate)
     _seat_lettering(gold, timber)
     # Drop only the near-vertical rim the lean folds up. Roof slopes stay.
@@ -3696,9 +3786,31 @@ def build_ollivanders():
                 if line.startswith("export const PIPPIN_SHELL"):
                     pip_line = line
                     break
+    seen = set()
+    door_rows = []
+    for ob in casement_leaves:
+        pid = str(ob.get("pivot_id", ""))
+        if not pid.startswith("bay_ollivanders__door_") or pid in seen:
+            continue
+        seen.add(pid)
+        door_rows.append(
+            "  {{ id: '{pid}', hinge: [{hx:.4f}, {hy:.4f}, {hz:.4f}], width: {w:.3f}, height: {h:.3f}, thick: {t:.3f} }}".format(
+                pid=pid,
+                hx=float(ob["hinge_x"]),
+                hy=float(ob["hinge_y"]),
+                hz=float(ob["hinge_z"]),
+                w=float(ob["leaf_w"]),
+                h=float(ob["leaf_h"]),
+                t=float(ob["leaf_t"]),
+            )
+        )
     text = (
         "/** Generated by tools/bay_ollivanders.py + bay_shops.py. Ground authored at 0. */\n"
         f"export const OLLIVANDERS_SHELL = {{ x: {center[0]:.4f}, y: {center[1]:.4f}, z: {center[2]:.4f} }}\n"
+        "/** Authored hinge before centring. id matches the glTF pivot. */\n"
+        "export const OLLIVANDERS_DOORS = [\n"
+        + (",\n".join(door_rows) + "\n" if door_rows else "")
+        + "]\n"
         f"{pip_line if pip_line.endswith(chr(10)) else pip_line + chr(10)}"
     )
     with open(SHOP_TS, "w", encoding="utf-8") as handle:

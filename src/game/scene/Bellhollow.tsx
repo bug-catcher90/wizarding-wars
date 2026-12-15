@@ -4,6 +4,7 @@ import { type DirectionalLight, type HemisphereLight } from 'three'
 import { BELLHOLLOW_VIEWS } from '../../data/bellhollow'
 import type { GameEngine } from '../engine'
 import { useCanvasQuality } from '../graphics'
+import { OllivandersDoors } from './OllivandersDoors'
 import { ValleyMesh } from './ValleyMesh'
 
 function Sun({ engine }: { engine: GameEngine }) {
@@ -100,6 +101,7 @@ export function BellhollowVillage({ engine }: { engine: GameEngine }) {
   return (
     <group>
       <ValleyMesh />
+      <OllivandersDoors />
       <Sun engine={engine} />
       <InnFill engine={engine} />
     </group>

@@ -11,6 +11,8 @@ export type DoorSpec = {
   closed: number
   /** Yaw when the leaf has swung about 95 degrees into a free side of the frame. */
   open: number
+  /** The other swing, so the leaf can open inward or outward. */
+  openAlt?: number
   width: number
   height: number
   thick: number
@@ -66,6 +68,27 @@ export function toggleDoor(id: string) {
   if (!door) return
   const towardOpen = Math.abs(door.target - door.spec.open) <= Math.abs(door.target - door.spec.closed)
   door.target = towardOpen ? door.spec.closed : door.spec.open
+}
+
+/** Shut a door, or swing it away from the person standing at (x, z). */
+export function openAway(id: string, x: number, z: number) {
+  const door = doorById(id)
+  if (!door || door.spec.openAlt == null) {
+    toggleDoor(id)
+    return
+  }
+  const shut = Math.abs(door.target - door.spec.closed) < 0.12
+  if (!shut) {
+    door.target = door.spec.closed
+    return
+  }
+  const reach = door.spec.width * 0.5
+  const score = (yaw: number) => {
+    const cx = door.spec.hx + Math.cos(yaw) * reach
+    const cz = door.spec.hz - Math.sin(yaw) * reach
+    return Math.hypot(cx - x, cz - z)
+  }
+  door.target = score(door.spec.open) >= score(door.spec.openAlt) ? door.spec.open : door.spec.openAlt
 }
 
 export function requestOpen(id: string) {

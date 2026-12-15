@@ -3821,7 +3821,7 @@ function buildDoorSpecs() {
       return shotBlocked(x, z, hy + 1)
     }
     if (centerBlocked(closed + swing * SWING) && !centerBlocked(closed - swing * SWING)) swing = -swing
-    DOOR_SPECS.push({
+    const spec: DoorSpec = {
       id: `${entrance.building}:${entrance.side}:${floor}:${entrance.at.toFixed(1)}`,
       building: entrance.building,
       floor,
@@ -3833,7 +3833,25 @@ function buildDoorSpecs() {
       width: LEAF_W,
       height: LEAF_H,
       thick: LEAF_T,
-    })
+    }
+    if (entrance.building === 'ollivanders') {
+      const away = spec.open - spec.closed
+      spec.openAlt = spec.closed - away
+      if (entrance.side === 'e') {
+        spec.hx = 0.11
+        spec.hz = 14.115
+        spec.width = 0.87
+        spec.height = 2.37
+        spec.thick = 0.14
+      } else if (entrance.side === 'w') {
+        spec.hx = -9.16
+        spec.hz = 15.355
+        spec.width = 0.69
+        spec.height = 2.12
+        spec.thick = 0.14
+      }
+    }
+    DOOR_SPECS.push(spec)
   }
   for (const leaf of INTERIOR_LEAVES) {
     DOOR_SPECS.push({

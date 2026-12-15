@@ -51,6 +51,7 @@ export function DoorLeaves() {
     <group ref={root}>
       {Array.from({ length: count }, (_, i) => {
         const door = doorStates()[i]
+        if (door?.spec.building === 'ollivanders') return <group key={i} />
         const street = door?.spec.id.startsWith('inn:w:') || door?.spec.id.startsWith('inn:e:')
         const parts = street ? arched : village
         return (

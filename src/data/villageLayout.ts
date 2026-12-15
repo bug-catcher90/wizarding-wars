@@ -99,8 +99,8 @@ export const VILLAGE_LOTS: VillageLot[] = [
     floors: 2,
     wall: 'plaster',
     roof: 'slate',
-    door: { side: 'e', at: 13.6 },
-    back: { side: 'w', at: 13.6 },
+    door: { side: 'e', at: 14.55 },
+    back: { side: 'w', at: 15.7 },
     windows: { e: [15.2] },
   },
   {
