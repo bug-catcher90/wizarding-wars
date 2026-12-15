@@ -1,0 +1,108 @@
+"""Interior stills of the open shop. Cameras stay inside the lining.
+
+  blender -b tools/sources/bellhollow-ollivanders.blend --python tools/render_ollivanders_interior.py
+"""
+import os
+import sys
+
+import bpy
+from mathutils import Vector
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+OUT = os.path.join(ROOT, "docs", "bellhollow", "ollivanders", "stills", "interior")
+
+
+def _bounds(ob):
+    mn = Vector((1e9, 1e9, 1e9))
+    mx = Vector((-1e9, -1e9, -1e9))
+    for corner in ob.bound_box:
+        world = ob.matrix_world @ Vector(corner)
+        mn = Vector((min(mn[i], world[i]) for i in range(3)))
+        mx = Vector((max(mx[i], world[i]) for i in range(3)))
+    return mn, mx
+
+
+def _cam(name, loc, target, lens):
+    data = bpy.data.cameras.new(name)
+    data.lens = lens
+    data.clip_start = 0.04
+    data.clip_end = 80.0
+    cam = bpy.data.objects.new(name, data)
+    bpy.context.scene.collection.objects.link(cam)
+    cam.location = Vector(loc)
+    direction = Vector(target) - cam.location
+    cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    return cam
+
+
+def _area(name, loc, target, energy, size, color):
+    light = bpy.data.lights.new(name, "AREA")
+    light.energy = energy
+    light.size = size
+    light.color = color
+    ob = bpy.data.objects.new(name, light)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = Vector(loc)
+    aim = Vector(target) - ob.location
+    ob.rotation_euler = aim.to_track_quat("-Z", "Y").to_euler()
+    return ob
+
+
+def main():
+    sage = bpy.data.objects.get("bay_ollivanders__sage")
+    if sage is None:
+        print("no interior lining", flush=True)
+        sys.exit(1)
+    mn, mx = _bounds(sage)
+    center = (mn + mx) * 0.5
+    print(
+        "interior bounds",
+        tuple(round(v, 2) for v in mn),
+        tuple(round(v, 2) for v in mx),
+        flush=True,
+    )
+    eye = mn.z + 1.62
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 40
+    scene.cycles.use_denoising = True
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 1200
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+
+    # Daylight from the street door and a warm shop fill.
+    _area("shop_day", (mx.x - 0.15, center.y, eye + 0.6), (center.x, center.y, eye), 160, 2.2, (0.86, 0.91, 1.0))
+    _area("shop_fill", (center.x, center.y, mx.z - 0.45), (center.x, center.y, mn.z + 1.2), 140, 4.0, (1.0, 0.92, 0.78))
+    _area("shop_west", (mn.x + 1.2, center.y, eye + 1.4), (center.x, center.y, eye + 0.4), 70, 2.4, (1.0, 0.88, 0.72))
+
+    shots = {
+        "look-west": ((mx.x - 1.15, center.y + 0.15, eye), (mn.x + 1.2, center.y, eye + 1.05), 28),
+        "look-east": ((mn.x + 2.6, center.y - 0.1, eye), (mx.x - 0.15, center.y, eye + 0.15), 28),
+        "door": ((mx.x - 2.4, center.y - 0.35, eye - 0.05), (mx.x - 0.05, center.y + 0.05, eye - 0.15), 32),
+        "south-wall": ((center.x + 0.4, center.y + 0.15, eye), (center.x - 0.2, mn.y + 0.2, eye - 0.15), 30),
+        "north-wall": ((center.x - 0.3, center.y - 0.2, eye), (center.x + 0.2, mx.y - 0.15, eye - 0.1), 30),
+        "balcony": ((mx.x - 2.8, center.y, eye), (mn.x + 1.6, center.y, mn.z + 3.4), 26),
+    }
+    os.makedirs(OUT, exist_ok=True)
+    only = os.environ.get("OLLI_INTERIOR", "")
+    for name, (loc, target, lens) in shots.items():
+        if only and not name.startswith(only):
+            continue
+        cam = _cam(f"interior_{name}", loc, target, lens)
+        scene.camera = cam
+        path = os.path.join(OUT, f"{name}.png")
+        scene.render.filepath = path
+        print("rendering", name, tuple(round(v, 2) for v in loc), flush=True)
+        bpy.ops.render.render(write_still=True)
+        print("wrote", path, flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        import traceback
+
+        traceback.print_exc()
+        sys.exit(1)

@@ -111,6 +111,23 @@ def _mat(name, color, rough=0.72, metal=0.0, emit=0.0, alpha=1.0):
     return new_mat(name, color, rough, metal, emit, alpha)
 
 
+def _tint_shop_walls(ob):
+    """Daylight blue plaster. The scan stays, the colour is the shop's."""
+    mesh = ob.data
+    if not mesh.vertices:
+        return
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    layer = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
+    blue = (0.55, 0.68, 0.76, 1.0)
+    for face in bm.faces:
+        for loop in face.loops:
+            loop[layer] = blue
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
 def _paint_white(ob):
     mesh = ob.data
     if not mesh.vertices:
@@ -828,7 +845,26 @@ def _weather_timber(ob):
     bm.from_mesh(me)
     layer = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
     band_layer = bm.verts.layers.float.get("bow_band")
+    interior_layer = bm.verts.layers.float.get("interior")
     for face in bm.faces:
+        if interior_layer is not None and all(loop.vert[interior_layer] > 0.5 for loop in face.loops):
+            tone = max(loop.vert[interior_layer] for loop in face.loops)
+            if tone > 1.5:
+                c = face.calc_center_median()
+                h = math.sin(c.x * 12.1 + c.y * 4.7 + c.z * 9.3) * 0.5 + 0.5
+                tones = (
+                    (0.62, 0.46, 0.30),
+                    (0.40, 0.50, 0.34),
+                    (0.62, 0.34, 0.30),
+                    (0.36, 0.42, 0.56),
+                    (0.30, 0.24, 0.18),
+                )
+                col = tones[min(4, int(h * 5))]
+            else:
+                col = (0.34, 0.24, 0.16) if face.normal.z < -0.35 else (0.46, 0.32, 0.20)
+            for loop in face.loops:
+                loop[layer] = (*col, 1.0)
+            continue
         banded = band_layer is not None and all(loop.vert[band_layer] > 0.5 for loop in face.loops)
         framed = _timber_frame(face)
         board_layer = bm.verts.layers.float.get("roof_board")
@@ -4234,14 +4270,12 @@ def build_ollivanders():
     bloom_m = _mat("bay_ollivanders_bloom", (0.5, 0.32, 0.65), 0.7)
     hay_m = _mat("bay_ollivanders_hay", (0.78, 0.62, 0.28), 0.96)
     gold_m = _mat("bay_ollivanders_gold", (0.78, 0.58, 0.24), 0.42, 0.55, emit=0.12)
-    sage_m = _mat("bay_ollivanders_sage", (0.55, 0.48, 0.36), 0.9)
+    sage_m = _mat("bay_ollivanders_sage", (0.50, 0.64, 0.72), 0.9)
     plaster_m = _mat("bay_ollivanders_plaster", (0.96, 0.93, 0.86), 0.92)
     paint_m = _mat("bay_ollivanders_paint", (0.32, 0.18, 0.12), 0.68)
 
     # 1) Hollow two-storey stone shell; SE corner open so glass is the wall
     stone = _stone_shell(stone_m)
-    # Keep sage material slot alive with a buried stub (no interior lining for now)
-    sage = _cube("bay_ollivanders__sage", (X0 + 0.4, -(Z0 + 0.4), -2.0), (0.05, 0.05, 0.05), sage_m)
 
     # 2) Attic jetty past stone; N/S walls meet roof eaves
     p3, t3, attic_win_y, attic_win_h, attic_face_e, attic_face_w = _attic_under_roof(
@@ -4290,7 +4324,40 @@ def build_ollivanders():
     south_w = _side_w_stripes(timber_m, Z1 + 0.16, "olli_south_w", X0 + 0.35, _X_SOUTH_MEET - 0.25)
     north_w = _side_w_stripes(timber_m, Z0 - 0.16, "olli_north_w", X0 + 0.35, X1 - 0.35)
     corners = _corner_posts(timber_m)
-    floors, _gallery_stub = _floors(wood_m, timber_m)
+    import sys
+    sys.path.insert(0, os.path.dirname(__file__))
+    import ollivanders_interior
+
+    wall_t = 0.36
+    north_c = -(Z0 - wall_t * 0.5 + 0.02)
+    south_c = -((Z1 + SOUTH_FACE) * 0.5)
+    south_th = SOUTH_FACE - Z1 + 0.02
+    east_c = (X1 + EAST_FACE) * 0.5
+    east_th = EAST_FACE - X1 + 0.02
+    west_c = X0 - wall_t * 0.5 + 0.02
+    sage, wood, interior_timber = ollivanders_interior.build_interior(
+        {
+            "east": east_c - east_th * 0.5,
+            "west": west_c + wall_t * 0.5,
+            "north": north_c - wall_t * 0.5,
+            "south": south_c + south_th * 0.5,
+            "attic": Y2,
+            "balcony": Y1,
+            "sill": SILL_H,
+            "door_e": (-DOOR_Z, DOOR_HALF, DOOR_H * 0.5, DOOR_H),
+            "door_w": (-WEST_DOOR_Z, WEST_DOOR_HALF, WEST_DOOR_H * 0.5, WEST_DOOR_H),
+            "windows": (
+                ("olli_in_cut_ne_lo", -LEFT_Z, 1.50, 0.52, 0.65),
+                ("olli_in_cut_ne_hi", -LEFT_Z, Y1 + STOREY * 0.5, 0.50, 0.60),
+            ),
+            "bow": (BOW_CX, -BOW_CZ, R_BOW - 0.12),
+            "chimney": (X0 + 0.7, -(Z0 + 1.1), 1.0, 1.15),
+        },
+        timber_m,
+        wood_m,
+        sage_m,
+    )
+    _project_wall_uv(sage, PLASTER_TILE)
     roof, eaves, barge_fills = _main_roof(slate_m, timber_m, stone_m, plaster_m)
     # The boarded layer under the tiles is the roof, not attic clutter.
     _tag_keep_above(eaves, 2.0)
@@ -4299,28 +4366,27 @@ def build_ollivanders():
 
     plaster = _join([p3, s_p, n_p] + barge_fills, "bay_ollivanders__plaster", plaster_m)
     plaster.name = "bay_ollivanders__plaster"
-    timber = _join(
-        [
-            t3,
-            bow_t,
-            left_t,
-            gable_e,
-            gable_w,
-            s_t,
-            n_t,
-            door_frame,
-            wd_frame,
-            fascia_t,
-            jetty_t,
-            south_w,
-            north_w,
-            corners,
-            eaves,
-        ]
-        + casement_fixed,
-        "bay_ollivanders__timber",
-        timber_m,
-    )
+    timber_parts = [
+        t3,
+        bow_t,
+        left_t,
+        gable_e,
+        gable_w,
+        s_t,
+        n_t,
+        door_frame,
+        wd_frame,
+        fascia_t,
+        jetty_t,
+        south_w,
+        north_w,
+        corners,
+        eaves,
+    ] + casement_fixed + interior_timber
+    for ob in timber_parts:
+        if ob is not None and "interior" not in ob.data.attributes:
+            ob.data.attributes.new("interior", "FLOAT", "POINT")
+    timber = _join(timber_parts, "bay_ollivanders__timber", timber_m)
     glass = _join(
         [ob for ob in (bow_g, left_g, s_g, n_g) if ob is not None],
         "bay_ollivanders__glass",
@@ -4335,11 +4401,8 @@ def build_ollivanders():
         slate_m,
     )
     _reuv_slate(slate)
-    # Floors only (hollow interior — drop wand boxes / rails)
     if bow_boxes is not None:
         bpy.data.objects.remove(bow_boxes, do_unlink=True)
-    bpy.data.objects.remove(_gallery_stub, do_unlink=True)
-    wood = floors
     wood.name = "bay_ollivanders__wood"
     # Stoop is stone — join into stone mesh (same rocky UV family)
     stone = _join([stone, stoop], "bay_ollivanders__stone", stone_m)
@@ -4442,6 +4505,7 @@ def build_ollivanders():
         except Exception:
             for poly in part.data.polygons:
                 poly.use_smooth = True
+    _tint_shop_walls(sage)
     _tint_slate(slate)
     # Base damp after the white vertex-colour fill. Timber weather replaces the white.
     _damp_vertex_colors(stone, reach=1.2, amount=0.22, tint=(0.90, 0.94, 1.0))

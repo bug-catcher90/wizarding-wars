@@ -482,7 +482,7 @@ export function ValleyMesh() {
           'bay_inn__soot': '#24160f',
           'bay_inn__teal': '#3e5c66',
           // Near-white multipliers — ollivanders PBR maps carry weathering
-          'bay_ollivanders__sage': '#e8e4d8',
+          'bay_ollivanders__sage': '#ffffff',
           'bay_ollivanders__timber': '#ffffff',
           'bay_ollivanders__paint': '#b88868',
           'bay_ollivanders__gold': '#e0b24a',

@@ -208,6 +208,18 @@ def _bind_still_textures():
         nor_strength=0.4,
     )
     _bind_mat_tex(
+        "bay_ollivanders_sage",
+        os.path.join(tex, "plaster_diff.jpg"),
+        os.path.join(tex, "plaster_nor.png"),
+        rough=os.path.join(tex, "plaster_rough.jpg"),
+        height=os.path.join(tex, "plaster_height.png"),
+        scale=1.0,
+        nor_strength=0.35,
+        bump=0.08,
+        bump_distance=0.002,
+        use_vcol=True,
+    )
+    _bind_mat_tex(
         "bay_ollivanders_plaster",
         os.path.join(tex, "plaster_diff.jpg"),
         os.path.join(tex, "plaster_nor.png"),
