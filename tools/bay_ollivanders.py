@@ -2053,9 +2053,7 @@ def _gable_framing(face_x, outward, win_y, win_h, win_half, timber_m, name):
     center_x = plaster_x + outward * (0.012 + proud * 0.5)
     thick = Vector((outward * proud, 0.0, 0.0))
     base = JETTY_Y1
-    # West is seated onto a flatter wall afterwards. Keep its rake further under
-    # the tiles so the bars finish on the facade instead of coming out of the roof.
-    clearance = 0.16 if outward < 0 else 0.055
+    clearance = 0.055
     centers = (mid_z - 1.0, mid_z + 1.0)
     bm = bmesh.new()
 
@@ -2492,13 +2490,40 @@ def _flatten_leaned_xy(x, y, z, amount=0.22, seed=19, keep=0.64, inset=0.016):
     return ox + dx, oy + dy
 
 
-def _flatten_west_attic(plaster, timber=None, amount=0.22, seed=19):
-    """Ease the west gable's lean back. The full lean bows it past the centre post.
+def _ease_west_x(x, y, z, amount=0.22, seed=19):
+    """Pull a west-gable point in, and leave its north-south place alone.
 
-    The timbers get the same ease, or they stay on the old bow and cut the wall.
+    Easing Y as well walks the gable past the north edge of the roof.
+    """
+    fx, _fy = _flatten_leaned_xy(x, y, z, amount, seed)
+    return fx, y
+
+
+def _west_gable_xy(x, y, z, z_ref, amount=0.22, seed=19):
+    """Eased stand-off, and the lean sampled at one height.
+
+    The twist shears the west posts into the windows. On the east the same
+    twist carries the posts clear, so only the west gable is straightened.
+    X still eases back. Y is the lean at the window line, so a post stays
+    straight and the stripes keep the pattern they were built with.
+    """
+    ox, oy = _undo_whimsy(x, y, z, amount, seed)
+    fx, _fy = _flatten_leaned_xy(x, y, z, amount, seed)
+    _dx, dy = _whimsy_offset(ox, oy, z_ref, amount, seed)
+    return fx, oy + dy
+
+
+def _flatten_west_attic(plaster, timber=None, z_ref=7.32, amount=0.22, seed=19):
+    """Ease how far the west gable stands out, without shearing the stripes.
+
+    North-south is taken at the window height. A height-dependent twist walks
+    the north rake past the tiles and the posts through the glass.
     """
     face_w = _attic_faces()[1]
     me = plaster.data
+    if "west_gable" not in me.attributes:
+        me.attributes.new("west_gable", "FLOAT", "POINT")
+    tag = me.attributes["west_gable"]
     n = 0
     for v in me.vertices:
         if v.co.z < JETTY_Y1 - 0.05:
@@ -2506,31 +2531,106 @@ def _flatten_west_attic(plaster, timber=None, amount=0.22, seed=19):
         ox, _oy = _undo_whimsy(v.co.x, v.co.y, v.co.z, amount, seed)
         if ox > face_w + 0.40:
             continue
-        v.co.x, v.co.y = _flatten_leaned_xy(v.co.x, v.co.y, v.co.z, amount, seed)
+        v.co.x, v.co.y = _west_gable_xy(v.co.x, v.co.y, v.co.z, z_ref, amount, seed)
+        tag.data[v.index].value = 1.0
         n += 1
     me.update()
     nt = 0
     if timber is not None:
         glue = timber.data.attributes.get("glue_w")
         if glue is not None:
-            # One move for the whole frame, the same kind the windows get.
-            # Per-vertex easing shears the posts through the glass and the rake
-            # out of the roof.
-            face_w = _attic_faces()[1]
-            hx = face_w - 0.08
-            hy = -((Z0 + Z1) * 0.5)
-            hz = JETTY_Y1 + 0.9
-            ldx, ldy = _whimsy_offset(hx, hy, hz, amount, seed)
-            flat = _flatten_leaned_xy(hx + ldx, hy + ldy, hz, amount, seed)
-            sx, sy = flat[0] - (hx + ldx), flat[1] - (hy + ldy)
             for i, v in enumerate(timber.data.vertices):
                 if glue.data[i].value <= 0.004 or v.co.z < JETTY_Y1 - 0.05:
                     continue
-                v.co.x += sx
-                v.co.y += sy
+                v.co.x, v.co.y = _west_gable_xy(v.co.x, v.co.y, v.co.z, z_ref, amount, seed)
                 nt += 1
             timber.data.update()
     print("west attic flattened", n, "timber", nt)
+
+
+def _tuck_west_rake(plaster, timber, slate, margin=0.10, band=0.20):
+    """Seat the west north rake just under the tiles.
+
+    Straightening the stripes leaves that edge north of the verge. Only verts
+    already on the rake move, onto the verge line, so the posts stay put.
+    """
+    # West silhouette: the westernmost slate point at each height. The lean
+    # walks the ridge east of the eave, so a fixed x band misses the peak.
+    buckets = {}
+    for v in slate.data.vertices:
+        if v.co.z < Y2:
+            continue
+        buckets.setdefault(round(v.co.z * 4) / 4, []).append(v.co.copy())
+    if len(buckets) < 2:
+        print("west rake tuck: no verge")
+        return
+    edge = [min(pts, key=lambda c: c.x) for _, pts in sorted(buckets.items())]
+    north = max(edge, key=lambda c: c.y)
+    peak = max(edge, key=lambda c: c.z)
+    print(
+        "west verge",
+        len(edge),
+        "north",
+        tuple(round(v, 2) for v in north),
+        "peak",
+        tuple(round(v, 2) for v in peak),
+    )
+    span = peak.z - north.z
+    if span < 0.2:
+        print("west rake tuck: verge degenerate")
+        return
+
+    def roof_y(z):
+        t = (z - north.z) / span
+        return north.y + t * (peak.y - north.y)
+
+    def pull(v):
+        if v.co.z < north.z - 0.02:
+            return False
+        limit = roof_y(v.co.z) - margin
+        if v.co.y < limit - band:
+            return False
+        v.co.y = limit
+        return True
+
+    n = 0
+    tag = plaster.data.attributes.get("west_gable")
+    topped = [v.co.copy() for v in plaster.data.vertices if tag and tag.data[v.index].value > 0.5]
+    if topped:
+        top = max(topped, key=lambda c: c.z)
+        print(
+            "west rake peak before",
+            tuple(round(v, 2) for v in top),
+            "limit",
+            round(roof_y(top.z) - margin, 2),
+            "north_z",
+            round(north.z, 2),
+        )
+    for v in plaster.data.vertices:
+        if tag is None or tag.data[v.index].value < 0.5:
+            continue
+        if pull(v):
+            n += 1
+    plaster.data.update()
+    nt = 0
+    glue = timber.data.attributes.get("glue_w") if timber is not None else None
+    if glue is not None:
+        for i, v in enumerate(timber.data.vertices):
+            if glue.data[i].value <= 0.004 or v.co.z < JETTY_Y1 - 0.05:
+                continue
+            if pull(v):
+                nt += 1
+        timber.data.update()
+    topped = [v for v in plaster.data.vertices if tag and tag.data[v.index].value > 0.5]
+    if topped:
+        top = max(topped, key=lambda v: v.co.z)
+        print(
+            "west rake peak",
+            tuple(round(v, 2) for v in top.co),
+            "limit",
+            round(roof_y(top.co.z) - margin, 2),
+        )
+    print("west rake tucked", n, "timber", nt)
 
 
 def _shift_west_casements(leaves, amount=0.22, seed=19):
@@ -2540,11 +2640,10 @@ def _shift_west_casements(leaves, amount=0.22, seed=19):
             continue
         hx, hy, hz = float(ob["hinge_x"]), float(ob["hinge_y"]), float(ob["hinge_z"])
         dx, dy = _whimsy_offset(hx, hy, hz, amount, seed)
-        flat = _flatten_leaned_xy(hx + dx, hy + dy, hz, amount, seed)
-        sx, sy = flat[0] - (hx + dx), flat[1] - (hy + dy)
+        flat_x, _flat_y = _ease_west_x(hx + dx, hy + dy, hz, amount, seed)
+        sx = flat_x - (hx + dx)
         for v in ob.data.vertices:
             v.co.x += sx
-            v.co.y += sy
         ob.data.update()
 
 
@@ -3415,13 +3514,15 @@ def _sink_timber_through_roof(timber, slate):
     if not tops:
         return
     keep = timber.data.attributes.get("keep_above")
+    glue_w = timber.data.attributes.get("glue_w")
     glue_e = timber.data.attributes.get("glue_e")
     moved = 0
     for v in timber.data.vertices:
         if keep is not None and keep.data[v.index].value > 0.5:
             continue
-        # East bars already sit under the tiles. West ones are eased onto a
-        # flatter wall, so only those get tucked back under the roof.
+        # Gable bars stay straight on the wall. Sinking them kinks the pattern.
+        if glue_w is not None and glue_w.data[v.index].value > 0.004:
+            continue
         if glue_e is not None and glue_e.data[v.index].value > 0.004:
             continue
         if v.co.z < Y2 + 0.2:
@@ -3911,7 +4012,8 @@ def build_ollivanders():
     _whimsy_lean_parts(parts, amount=0.22, seed=19)
     _tuck_under_slate(hay, slate)
     # The west attic bow was covering the centre post. Flatten it before the glue.
-    _flatten_west_attic(plaster, timber)
+    _flatten_west_attic(plaster, timber, z_ref=attic_win_y)
+    _tuck_west_rake(plaster, timber, slate)
     # North fascia / W / attic studs: lean sinks or floats them — glue back onto the wall
     _glue_north_wood(timber, stone, plaster)
     _glue_south_wood(timber, stone)
