@@ -58,10 +58,10 @@ def grade_stone() -> None:
     img = _load("rustic_stone_wall_diff_2k.jpg")
     lin = _lin(img)
     lum = _lum(lin)
-    # Keep the scan's earth and moss, pull the body toward weathered grey-blue.
+    # Earth and moss stay. The body is weathered grey, not a blue cast.
     chroma = lin - lum[..., None]
-    cool = np.array([0.86, 0.97, 1.08], dtype=np.float32)
-    out = lum[..., None] * cool + chroma * 0.38
+    body = np.array([0.94, 0.93, 0.90], dtype=np.float32)
+    out = lum[..., None] * body + chroma * 0.55
     out_lum = np.maximum(_lum(out), 1e-4)
     out *= (lum / out_lum)[..., None]
     _save_jpg(os.path.join(OUT, "stone_diff.jpg"), _srgb(out))
@@ -95,8 +95,9 @@ def grade_plaster() -> None:
     mid = _blur(height, 8) - _blur(height, 24)
     high = height - _blur(height, 1.4)
     ivory = _lin(np.array([228, 214, 188], dtype=np.float32))
-    tone = (low - low.mean()) * 0.85 + mid * 1.6 + high * 0.45
-    out = ivory.reshape(1, 1, 3) * (1.0 + tone[..., None] * 0.85)
+    high = _blur(high, 1.6)
+    tone = (low - low.mean()) * 0.45 + mid * 0.7 + high * 0.12
+    out = ivory.reshape(1, 1, 3) * (1.0 + tone[..., None] * 0.45)
     # A few soft warm stains, broad and quiet.
     rng = np.random.default_rng(3)
     stain = np.zeros_like(height)
@@ -116,9 +117,28 @@ def grade_plaster() -> None:
     rough = np.clip(rough * 0.35 + 0.62, 0, 1)
     rough_u8 = np.clip(np.round(rough * 255), 0, 255).astype(np.uint8)
     Image.fromarray(rough_u8, mode="L").convert("RGB").save(os.path.join(OUT, "plaster_rough.jpg"), quality=92)
-    h_u8 = np.clip(np.round(height * 255), 0, 255).astype(np.uint8)
+    soft_h = _blur(height, 3.5) * 0.82 + height * 0.18
+    h_u8 = np.clip(np.round(soft_h * 255), 0, 255).astype(np.uint8)
     Image.fromarray(h_u8, mode="L").convert("RGB").save(os.path.join(OUT, "plaster_height.png"))
     print("plaster mean srgb", _srgb(out).mean(axis=(0, 1)))
+
+
+def grade_slate() -> None:
+    src = os.path.join(SRC, "slate_diff_src.jpg")
+    current = os.path.join(OUT, "slate_diff.jpg")
+    if not os.path.isfile(src):
+        Image.open(current).save(src, quality=95, subsampling=0)
+    img = np.asarray(Image.open(src).convert("RGB"))
+    lin = _lin(img)
+    lum = _lum(lin)
+    chroma = lin - lum[..., None]
+    # Weathered charcoal, with only a little of the scan's blue-green left in.
+    body = np.array([0.78, 0.82, 0.84], dtype=np.float32)
+    out = lum[..., None] * body + chroma * 0.35
+    out_lum = np.maximum(_lum(out), 1e-4)
+    out *= (lum / out_lum)[..., None] * 0.72
+    _save_jpg(os.path.join(OUT, "slate_diff.jpg"), _srgb(out))
+    print("slate mean srgb", _srgb(out).mean(axis=(0, 1)))
 
 
 def grade_glass() -> None:
@@ -142,6 +162,7 @@ def main() -> None:
     grade_stone()
     grade_wood()
     grade_plaster()
+    grade_slate()
     grade_glass()
     print("wrote", OUT)
 

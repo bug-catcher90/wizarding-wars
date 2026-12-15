@@ -158,9 +158,9 @@ def _bind_still_textures():
         rough=os.path.join(tex, "stone_rough.jpg"),
         height=os.path.join(tex, "stone_height.png"),
         scale=1.0,
-        nor_strength=1.0,
-        bump=0.65,
-        bump_distance=0.018,
+        nor_strength=0.62,
+        bump=0.32,
+        bump_distance=0.01,
         use_vcol=True,
     )
     _bind_mat_tex(
@@ -213,9 +213,9 @@ def _bind_still_textures():
         rough=os.path.join(tex, "plaster_rough.jpg"),
         height=os.path.join(tex, "plaster_height.png"),
         scale=1.0,
-        nor_strength=1.0,
-        bump=0.45,
-        bump_distance=0.008,
+        nor_strength=0.4,
+        bump=0.16,
+        bump_distance=0.003,
         use_vcol=True,
     )
     _bind_mat_tex(
@@ -242,17 +242,21 @@ def _bind_still_textures():
             if "Alpha" in bsdf.inputs:
                 bsdf.inputs["Alpha"].default_value = 1.0
             if "Specular IOR Level" in bsdf.inputs:
-                bsdf.inputs["Specular IOR Level"].default_value = 0.5
+                bsdf.inputs["Specular IOR Level"].default_value = 0.42
+            bsdf.inputs["Roughness"].default_value = 0.04
             tree = glass.node_tree
-            noise = tree.nodes.new("ShaderNodeTexNoise")
-            noise.inputs["Scale"].default_value = 2.2
-            noise.inputs["Detail"].default_value = 2.0
-            noise.inputs["Roughness"].default_value = 0.35
-            bump = tree.nodes.new("ShaderNodeBump")
-            bump.inputs["Strength"].default_value = 0.015
-            bump.inputs["Distance"].default_value = 0.002
-            tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
-            tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+            if tree.nodes.get("olli_glass_bump") is None:
+                noise = tree.nodes.new("ShaderNodeTexNoise")
+                noise.name = "olli_glass_noise"
+                noise.inputs["Scale"].default_value = 1.4
+                noise.inputs["Detail"].default_value = 2.0
+                noise.inputs["Roughness"].default_value = 0.35
+                bump = tree.nodes.new("ShaderNodeBump")
+                bump.name = "olli_glass_bump"
+                bump.inputs["Strength"].default_value = 0.004
+                bump.inputs["Distance"].default_value = 0.001
+                tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+                tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
             rough_path = os.path.join(tex, "glass_rough.jpg")
             if os.path.isfile(rough_path):
                 rimg = bpy.data.images.load(rough_path, check_existing=True)
@@ -465,12 +469,14 @@ def main():
         export_yup=True,
         export_apply=True,
         export_materials="EXPORT",
+        export_extras=True,
         use_selection=False,
     )
     print("exported", OLLIE_GLB, flush=True)
 
     _bind_still_textures()
-    _render_stills()
+    if os.environ.get("OLLI_SKIP_STILLS") != "1":
+        _render_stills()
     # The clay still flattens every shader. Put the scanned materials back before saving.
     _bind_still_textures()
     _setup_render(studio=True)

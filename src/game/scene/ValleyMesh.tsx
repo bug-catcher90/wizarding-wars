@@ -56,6 +56,18 @@ function chunkGeometry(items: Prop[]) {
   return merged
 }
 
+function kitGeometry(source: Mesh, root: Object3D) {
+  source.updateWorldMatrix(true, false)
+  root.updateWorldMatrix(true, false)
+  const rel = new Matrix4().copy(root.matrixWorld).invert().multiply(source.matrixWorld)
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+  const moved = rel.elements.some((value, index) => Math.abs(value - identity[index]) > 1e-5)
+  if (!moved) return source.geometry
+  const geometry = source.geometry.clone()
+  geometry.applyMatrix4(rel)
+  return geometry
+}
+
 function findMesh(root: Object3D, name: string) {
   const node = root.getObjectByName(name)
   if (!node) return null
@@ -444,8 +456,15 @@ export function ValleyMesh() {
       const record = assetRecord(asset)
       const parts = record?.parts?.length ? record.parts : [{ node: record?.node ?? asset, material: record?.material ?? 'wood' }]
       for (const part of parts) {
-        const source = findMesh(gltf.scene, part.node) ?? findMesh(dress.scene, part.node) ?? findMesh(bay.scene, part.node)
-        if (!source) continue
+        const hosts: Array<[Object3D, Mesh | null]> = [
+          [gltf.scene, findMesh(gltf.scene, part.node)],
+          [dress.scene, findMesh(dress.scene, part.node)],
+          [bay.scene, findMesh(bay.scene, part.node)],
+        ]
+        const hosted = hosts.find((entry) => entry[1])
+        if (!hosted || !hosted[1]) continue
+        const source = hosted[1]
+        const geometry = kitGeometry(source, hosted[0])
         const embedded = source.material
         const embeddedMat = (Array.isArray(embedded) ? embedded[0] : embedded) as MeshStandardMaterial | undefined
         let material = part.material === 'source' && embeddedMat?.isMeshStandardMaterial ? embeddedMat : (materials[part.material] ?? materials.wood)
@@ -521,11 +540,11 @@ export function ValleyMesh() {
           material.color.set(innTint[part.node] ?? '#ffffff')
           material.roughness = olli ? 0.94 : 0.92
           if (material.normalScale) {
-            material.normalScale.set(olli ? 1 : 1.2, olli ? 1 : 1.2)
+            material.normalScale.set(olli ? 0.62 : 1.2, olli ? 0.62 : 1.2)
           }
           if (olli) {
             material.bumpMap = maps.olliStoneHeight
-            material.bumpScale = 0.02
+            material.bumpScale = 0.012
             material.vertexColors = true
           }
           material.needsUpdate = true
@@ -555,13 +574,14 @@ export function ValleyMesh() {
           if (olli) {
             material.roughnessMap = maps.olliPlasterRough
             material.bumpMap = maps.olliPlasterHeight
-            material.bumpScale = 0.01
+            material.bumpScale = 0.004
             material.vertexColors = true
-            if (material.normalScale) material.normalScale.set(1, 1)
+            if (material.normalScale) material.normalScale.set(0.4, 0.4)
           }
           material.needsUpdate = true
         }
-        if (timberNodes.has(part.node) && material.isMeshStandardMaterial) {
+        const caseTimber = part.node.startsWith('bay_ollivanders__case_') && part.node.endsWith('__timber')
+        if ((timberNodes.has(part.node) || caseTimber) && material.isMeshStandardMaterial) {
           material = material.clone()
           const olli = part.node.startsWith('bay_ollivanders__')
           material.map = olli ? maps.olliTimber : maps.timber
@@ -595,11 +615,11 @@ export function ValleyMesh() {
             material.emissive.set('#000000')
             material.emissiveIntensity = 0
             material.opacity = 0.62
-            material.roughness = 0.05
             material.roughnessMap = maps.olliGlassRough
             material.metalness = 0
             material.envMap = glassSky
-            material.envMapIntensity = 1.15
+            material.envMapIntensity = 0.9
+            material.roughness = 0.08
           } else {
             material.color.set('#6e5438')
             material.emissive.set('#ffb45a')
@@ -639,7 +659,7 @@ export function ValleyMesh() {
           if (kitItems.length === 0) return
           kits.push({
             key: `${key}:${part.node}${suffix}`,
-            geometry: source.geometry,
+            geometry,
             material: kitMaterial,
             items: kitItems,
             shadow: !glassy && !leafy,
