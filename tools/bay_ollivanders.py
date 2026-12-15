@@ -1674,16 +1674,43 @@ def _cyl_glass_shell(bm, cx, cz, radius, y0, y1, ang0, ang1, segs=40, point_fn=N
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
 
+def _solid_sector(bm, cx, cz, radius, y_mid, thick, ang0, ang1, segs=28):
+    """Flat wooden lid. The pie includes the centre, so the top has no hole."""
+    top_z = y_mid + thick * 0.5
+    bot_z = y_mid - thick * 0.5
+
+    def ring(z):
+        verts = [bm.verts.new((cx, -cz, z))]
+        for i in range(segs + 1):
+            a = ang0 + (ang1 - ang0) * (i / segs)
+            verts.append(
+                bm.verts.new((cx + radius * math.cos(a), -(cz + radius * math.sin(a)), z))
+            )
+        return verts
+
+    top = ring(top_z)
+    bot = ring(bot_z)
+    for i in range(segs):
+        bm.faces.new((top[0], top[i + 1], top[i + 2]))
+        bm.faces.new((bot[0], bot[i + 2], bot[i + 1]))
+        bm.faces.new((top[i + 1], bot[i + 1], bot[i + 2], top[i + 2]))
+    bm.faces.new((top[0], bot[0], bot[1], top[1]))
+    bm.faces.new((top[0], top[segs + 1], bot[segs + 1], bot[0]))
+
+
 def _left_ground_bay(timber_m, glass_m, slate_m):
-    """NE east cylinder — same wooden bows as the big SE windows, narrower than the stone."""
+    """NE east cylinder. The arc runs out to the wall on both sides, glass with it."""
     y0, y1 = GROUND + 0.85, GROUND + 2.15
-    # Narrower than the stone pier so the curve stays off the north corner.
-    r = 0.62
-    ang0, ang1 = -0.72, 0.72
-    out = 0.28
-    cx = EAST_FACE - r + out
+    # Crown stands off the stone. The circle is then cut where it meets the wall.
+    r = 0.68
+    bulge = 0.36
+    cx = EAST_FACE + bulge - r
     cz = LEFT_Z
     bow_r = r + 0.02
+    cos_a = max(-0.2, min(0.98, (EAST_FACE - cx) / bow_r))
+    # A little past the wall plane so the ends seat in the stone instead of stopping short.
+    ang = math.acos(cos_a) + 0.05
+    ang0, ang1 = -ang, ang
     cols = 4
 
     def _pt(radius, a):
@@ -1691,29 +1718,27 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
 
     tbm = bmesh.new()
     gbm = bmesh.new()
-    # Glass on the OUTER cylinder (same radius family as timber bows)
-    glass_r = bow_r - 0.008
-    _cyl_glass_shell(gbm, cx, cz, glass_r, y0 + 0.1, y1 - 0.1, ang0, ang1, segs=64, point_fn=_pt)
-    # Same kind of curved wooden bow as the SE window: a deep hoop, not a flat rail.
-    _arc_panels(tbm, bow_r + 0.06, y0 - 0.16, y0 + 0.18, ang0, ang1, 32, 0.28, point_fn=_pt)
-    _arc_panels(tbm, bow_r + 0.06, y1 - 0.18, y1 + 0.16, ang0, ang1, 32, 0.28, point_fn=_pt)
-    # Flush mullions / rails on the same curve
+    # Glass on the same cylinder, carried to the wall with the bows.
+    glass_r = bow_r - 0.006
+    # Glass runs into the wooden lid so the top of the cylinder is closed.
+    _cyl_glass_shell(gbm, cx, cz, glass_r, y0 + 0.06, y1 + 0.02, ang0, ang1, segs=72, point_fn=_pt)
+    _arc_panels(tbm, bow_r + 0.06, y0 - 0.16, y0 + 0.18, ang0, ang1, 36, 0.28, point_fn=_pt)
+    # Top hoop stops under the lid. The lid itself is the flat wood.
+    _arc_panels(tbm, bow_r + 0.06, y1 - 0.20, y1 - 0.02, ang0, ang1, 36, 0.22, point_fn=_pt)
     mull_r = bow_r - 0.01
     mid_y = (y0 + y1) / 2
     for frac in (0.33, 0.67):
         yy = y0 + (y1 - y0) * frac
-        _arc_panels(tbm, mull_r, yy - 0.016, yy + 0.016, ang0, ang1, 24, 0.035, point_fn=_pt)
+        _arc_panels(tbm, mull_r, yy - 0.016, yy + 0.016, ang0, ang1, 28, 0.035, point_fn=_pt)
     for i in range(cols + 1):
-        ang = ang0 + (ang1 - ang0) * (i / cols)
-        fx, fz = _pt(mull_r, ang)
+        a = ang0 + (ang1 - ang0) * (i / cols)
+        fx, fz = _pt(mull_r, a)
         _add_oriented_box_bm(
-            tbm, fx, -fz, mid_y, 0.04, 0.028, (y1 - y0) - 0.14, yaw=-ang
+            tbm, fx, -fz, mid_y, 0.04, 0.028, (y1 - y0) - 0.16, yaw=-a
         )
-    # Closed top + bottom lids
-    _sector_cap(tbm, cx, cz, bow_r + 0.05, 0.08, y1 + 0.07, ang0, ang1, segs=22, thick=0.12)
-    _sector_cap(tbm, cx, cz, bow_r + 0.05, 0.08, y0 - 0.07, ang0, ang1, segs=22, thick=0.12)
-    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y1 + 0.04, 0.14, r * 0.95, 0.16)
-    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y0 - 0.04, 0.14, r * 0.95, 0.16)
+    # Solid flat lids. The top one closes the cylinder; there is no opening in it.
+    _solid_sector(tbm, cx, cz, bow_r + 0.08, y1 + 0.02, 0.14, ang0, ang1, segs=32)
+    _solid_sector(tbm, cx, cz, bow_r + 0.08, y0 - 0.02, 0.11, ang0, ang1, segs=32)
     timber = _obj_from_bm("olli_left_bay_timber", tbm, timber_m)
     _bevel(timber, width=0.01, segments=2)
     glass = _obj_from_bm("olli_left_bay_glass", gbm, glass_m)
@@ -2028,7 +2053,9 @@ def _gable_framing(face_x, outward, win_y, win_h, win_half, timber_m, name):
     center_x = plaster_x + outward * (0.012 + proud * 0.5)
     thick = Vector((outward * proud, 0.0, 0.0))
     base = JETTY_Y1
-    clearance = 0.055
+    # West is seated onto a flatter wall afterwards. Keep its rake further under
+    # the tiles so the bars finish on the facade instead of coming out of the roof.
+    clearance = 0.16 if outward < 0 else 0.055
     centers = (mid_z - 1.0, mid_z + 1.0)
     bm = bmesh.new()
 
@@ -2486,10 +2513,21 @@ def _flatten_west_attic(plaster, timber=None, amount=0.22, seed=19):
     if timber is not None:
         glue = timber.data.attributes.get("glue_w")
         if glue is not None:
+            # One move for the whole frame, the same kind the windows get.
+            # Per-vertex easing shears the posts through the glass and the rake
+            # out of the roof.
+            face_w = _attic_faces()[1]
+            hx = face_w - 0.08
+            hy = -((Z0 + Z1) * 0.5)
+            hz = JETTY_Y1 + 0.9
+            ldx, ldy = _whimsy_offset(hx, hy, hz, amount, seed)
+            flat = _flatten_leaned_xy(hx + ldx, hy + ldy, hz, amount, seed)
+            sx, sy = flat[0] - (hx + ldx), flat[1] - (hy + ldy)
             for i, v in enumerate(timber.data.vertices):
                 if glue.data[i].value <= 0.004 or v.co.z < JETTY_Y1 - 0.05:
                     continue
-                v.co.x, v.co.y = _flatten_leaned_xy(v.co.x, v.co.y, v.co.z, amount, seed)
+                v.co.x += sx
+                v.co.y += sy
                 nt += 1
             timber.data.update()
     print("west attic flattened", n, "timber", nt)
@@ -3359,9 +3397,9 @@ def _tuck_under_slate(ob, slate):
     moved = 0
     for v in ob.data.vertices:
         rz = _roof_z_at(tops, v.co.x, v.co.y)
-        if rz is None or v.co.z <= rz - 0.03:
+        if rz is None or v.co.z <= rz - 0.012:
             continue
-        v.co.z = rz - 0.05
+        v.co.z = rz - 0.008
         moved += 1
     ob.data.update()
     print("tucked under slate", ob.name, moved)
@@ -3377,15 +3415,13 @@ def _sink_timber_through_roof(timber, slate):
     if not tops:
         return
     keep = timber.data.attributes.get("keep_above")
-    glue_w = timber.data.attributes.get("glue_w")
     glue_e = timber.data.attributes.get("glue_e")
     moved = 0
     for v in timber.data.vertices:
         if keep is not None and keep.data[v.index].value > 0.5:
             continue
-        # Gable bars stay straight on the wall. Sinking them breaks the pattern.
-        if glue_w is not None and glue_w.data[v.index].value > 0.004:
-            continue
+        # East bars already sit under the tiles. West ones are eased onto a
+        # flatter wall, so only those get tucked back under the roof.
         if glue_e is not None and glue_e.data[v.index].value > 0.004:
             continue
         if v.co.z < Y2 + 0.2:
@@ -3577,10 +3613,10 @@ def _eave_packing(hay_m):
     """
     rm = _roof_metrics()
     face_e, face_w, face_s, face_n = rm["face_e"], rm["face_w"], rm["face_s"], rm["face_n"]
-    under = 0.07
-    thick = 0.09
-    # Stay behind the barge board so the hay is the packing, not a new edge.
-    inset = 0.20
+    # Sit on the tile underside and run down past the wall top, so the slit closes.
+    under = 0.012
+    thick = 0.18
+    inset = 0.04
     bm = bmesh.new()
 
     def band(samples, point_fn):
@@ -3607,9 +3643,8 @@ def _eave_packing(hay_m):
     def gable(x_wall, x_out, z0, z1):
         def pt(t):
             z = z0 + (z1 - z0) * t
-            sag = 0.012 * math.sin(t * math.pi * 8.0)
-            top = rm["height_at"](z) - under - sag * 0.25
-            bot = top - thick - sag
+            top = rm["height_at"](z) - under
+            bot = top - thick
             return (
                 (x_wall, -z, bot),
                 (x_wall, -z, top),
@@ -3622,22 +3657,22 @@ def _eave_packing(hay_m):
     def eave(z_wall, z_out, x0, x1):
         def pt(t):
             x = x0 + (x1 - x0) * t
-            sag = 0.014 * math.sin(t * math.pi * 10.0)
-            top_w = rm["height_at"](z_wall) - under - sag
-            top_o = rm["height_at"](z_out) - under - sag * 0.35
+            top_w = rm["height_at"](z_wall) - under
+            top_o = rm["height_at"](z_out) - under
             return (
                 (x, -z_wall, top_w - thick),
                 (x, -z_wall, top_w),
                 (x, -z_out, top_o),
-                (x, -z_out, top_o - thick * 0.75),
+                (x, -z_out, top_o - thick),
             )
 
         band(18, pt)
 
-    gable(face_e + 0.02, face_e + rm["barge"] - inset, face_n + 0.06, face_s - 0.06)
-    gable(face_w - 0.02, face_w - rm["barge"] + inset, face_n + 0.06, face_s - 0.06)
-    eave(face_n - 0.02, rm["z_n"] + 0.18, face_w + 0.35, face_e - 0.35)
-    eave(face_s + 0.02, rm["z_s"] - 0.18, face_w + 0.35, face_e - 0.35)
+    gable(face_e - 0.02, face_e + rm["barge"] - inset, face_n - 0.05, face_s + 0.05)
+    gable(face_w + 0.02, face_w - rm["barge"] + inset, face_n - 0.05, face_s + 0.05)
+    # Overlap the gable packing at the corners so the eaves fill has no seam.
+    eave(face_n + 0.02, rm["z_n"] + inset, face_w - 0.15, face_e + 0.15)
+    eave(face_s - 0.02, rm["z_s"] - inset, face_w - 0.15, face_e + 0.15)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     _hay_texture(hay_m)
     ob = _obj_from_bm("bay_ollivanders__hay", bm, hay_m)
