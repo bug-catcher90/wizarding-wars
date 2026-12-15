@@ -172,6 +172,7 @@ def _bind_still_textures():
         scale=1.0,
         nor_strength=0.9,
         bump=0.14,
+        use_vcol=True,
     )
     slate = bpy.data.materials.get("bay_ollivanders_slate")
     if slate:

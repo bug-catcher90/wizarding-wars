@@ -558,11 +558,12 @@ export function ValleyMesh() {
           material.map = olli ? maps.olliSlate : maps.slate
           material.normalMap = olli ? maps.olliSlateNor : maps.slateNor
           material.color.set(innTint[part.node] ?? '#ffffff')
-          material.roughness = olli ? 0.78 : 0.82
+          material.roughness = olli ? 0.86 : 0.82
           if (olli) {
             material.roughnessMap = maps.olliSlateRough
             material.bumpMap = maps.olliSlateHeight
             material.bumpScale = 0.035
+            material.vertexColors = true
             if (material.normalScale) material.normalScale.set(0.9, 0.9)
           }
           material.needsUpdate = true

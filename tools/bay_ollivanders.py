@@ -831,6 +831,20 @@ def _weather_timber(ob):
     for face in bm.faces:
         banded = band_layer is not None and all(loop.vert[band_layer] > 0.5 for loop in face.loops)
         framed = _timber_frame(face)
+        board_layer = bm.verts.layers.float.get("roof_board")
+        boarded = board_layer is not None and all(loop.vert[board_layer] > 0.5 for loop in face.loops)
+        if boarded and framed is not None:
+            _g, _b, _us, _vs, nrm, _trim, member = framed
+            shift = 0.5 + 0.5 * math.sin(member[0] * 2.1 + member[2] * 1.7)
+            d = 0.46 + 0.05 * shift
+            if nrm.z < -0.25:
+                d *= 0.78
+            elif nrm.z < 0.2:
+                d *= 0.9
+            col = (d * 1.04, d * 0.70, d * 0.46)
+            for loop in face.loops:
+                loop[layer] = (*col, 1.0)
+            continue
         if framed is None:
             col = (0.72, 0.54, 0.38)
         else:
@@ -1989,21 +2003,101 @@ def _roof_dormers(timber_m, glass_m, slate_m, plaster_m=None, side="south"):
         bmesh.ops.recalc_face_normals(pbm, faces=pbm.faces)
         fronts.append(_obj_from_bm(f"olli_dorm_cheek_{tag}_{x:.0f}", pbm, face_m))
 
-        # Slate roof planes only — eaves stop at cream gable (no slate front triangle)
+        # Same slate thickness as the main roof. The outer corners stay put.
         dbm = bmesh.new()
+        lip = set()
         ox = 0.08
         roof_front_z = gable_z - front_dir * 0.02
         y_tip_roof = y_tip_wall + 0.12
-        fl = dbm.verts.new((x - half_w - ox, -roof_front_z, y_eave + 0.04))
-        fr = dbm.verts.new((x + half_w + ox, -roof_front_z, y_eave + 0.04))
-        ft = dbm.verts.new((x, -roof_front_z, y_tip_roof))
-        bl = dbm.verts.new((x - half_w - ox, -meet_z, y_meet_eave))
-        br = dbm.verts.new((x + half_w + ox, -meet_z, y_meet_eave))
-        bt = dbm.verts.new((x, -meet_z, y_meet_ridge))
-        dbm.faces.new((fl, ft, bt, bl))
-        dbm.faces.new((fr, br, bt, ft))
-        bmesh.ops.recalc_face_normals(dbm, faces=dbm.faces)
-        roofs.append(_obj_from_bm(f"olli_dorm_roof_{tag}_{x:.0f}", dbm, slate_m))
+        fl = Vector((x - half_w - ox, -roof_front_z, y_eave + 0.04))
+        fr = Vector((x + half_w + ox, -roof_front_z, y_eave + 0.04))
+        ft = Vector((x, -roof_front_z, y_tip_roof))
+        bl = Vector((x - half_w - ox, -meet_z, y_meet_eave))
+        br = Vector((x + half_w + ox, -meet_z, y_meet_eave))
+        bt = Vector((x, -meet_z, y_meet_ridge))
+
+        def nrm_of(a, b, c):
+            n = (b - a).cross(c - a)
+            if n.length_squared < 1e-8:
+                return Vector((0.0, 0.0, 1.0))
+            n.normalize()
+            if n.z < 0.0:
+                n.negate()
+            return n
+
+        nL = nrm_of(fl, ft, bl)
+        nR = nrm_of(fr, br, ft)
+        thick = 0.05
+
+        def DV(co, edge=False):
+            v = dbm.verts.new(co)
+            if edge:
+                lip.add(v)
+            return v
+
+        def dquad(a, b, c, d, outward):
+            face = dbm.faces.new((a, b, c, d))
+            n = (b.co - a.co).cross(c.co - a.co)
+            if n.dot(outward) < 0.0:
+                face.normal_flip()
+
+        o = {k: DV(p, True) for k, p in (("fl", fl), ("fr", fr), ("ft", ft), ("bl", bl), ("br", br), ("bt", bt))}
+        i = {
+            "fl": DV(fl - nL * thick, True),
+            "ft": DV(ft - nL * thick, True),
+            "bl": DV(bl - nL * thick, True),
+            "bt": DV(bt - ((nL + nR) * 0.5).normalized() * thick, True),
+            "fr": DV(fr - nR * thick, True),
+            "br": DV(br - nR * thick, True),
+        }
+        dquad(o["fl"], o["ft"], o["bt"], o["bl"], nL)
+        dquad(o["fr"], o["br"], o["bt"], o["ft"], nR)
+        dquad(i["fl"], i["bl"], i["bt"], i["ft"], -nL)
+        dquad(i["fr"], i["ft"], i["bt"], i["br"], -nR)
+        # Front edge, side edges, and a small ridge cap. The back sits on the main roof.
+        dquad(o["fl"], o["fr"], i["fr"], i["fl"], Vector((0.0, -front_dir, 0.0)))
+        dquad(o["bl"], i["bl"], i["br"], o["br"], Vector((0.0, front_dir, 0.0)))
+        dquad(o["fl"], i["fl"], i["bl"], o["bl"], Vector((-1.0, 0.0, 0.0)))
+        dquad(o["fr"], o["br"], i["br"], i["fr"], Vector((1.0, 0.0, 0.0)))
+        # A small ridge tile sitting on the dormer apex, wider than the meeting line.
+        hw, lift = 0.055, 0.03
+        cap_top = [
+            DV(ft + Vector((hw, 0.0, lift)), True),
+            DV(ft + Vector((-hw, 0.0, lift)), True),
+            DV(bt + Vector((-hw, 0.0, lift)), True),
+            DV(bt + Vector((hw, 0.0, lift)), True),
+        ]
+        cap_bed = [
+            DV(ft + Vector((hw * 1.15, 0.0, 0.004)), True),
+            DV(ft + Vector((-hw * 1.15, 0.0, 0.004)), True),
+            DV(bt + Vector((-hw * 1.15, 0.0, 0.004)), True),
+            DV(bt + Vector((hw * 1.15, 0.0, 0.004)), True),
+        ]
+        dquad(cap_top[0], cap_top[1], cap_top[2], cap_top[3], Vector((0.0, 0.0, 1.0)))
+        for i in range(4):
+            j = (i + 1) % 4
+            cap_out = (cap_top[j].co - cap_top[i].co).cross(Vector((0.0, 0.0, 1.0)))
+            dquad(cap_top[i], cap_top[j], cap_bed[j], cap_bed[i], cap_out)
+        # Lead skirt onto the main slope: up the roof from the back, and out past each cheek.
+        skirt = 0.10
+        back = Vector((0.0, front_dir * skirt, 0.0))
+
+        def skirt_strip(a, b, move):
+            far_a, far_b = a + move, b + move
+            far_a.z = rm["height_at"](-far_a.y) + 0.012
+            far_b.z = rm["height_at"](-far_b.y) + 0.012
+            dquad(
+                DV(a, True),
+                DV(b, True),
+                DV(far_b, True),
+                DV(far_a, True),
+                Vector((0.0, 0.0, 1.0)),
+            )
+
+        skirt_strip(bl, br, back)
+        skirt_strip(bl, fl, Vector((-skirt, 0.0, 0.0)))
+        skirt_strip(br, fr, Vector((skirt, 0.0, 0.0)))
+        roofs.append(_slate_from_bm(f"olli_dorm_roof_{tag}_{x:.0f}", dbm, slate_m, lip))
     timber = _join(frames, f"olli_{tag}_wins_t", timber_m)
     cheeks = _join(fronts, f"olli_{tag}_wins_p", face_m)
     # The north-roof trim pulls stray wall verts down. These shells are meant
@@ -3343,8 +3437,44 @@ def _seat_lettering(gold, timber):
 # ── Roof ────────────────────────────────────────────────────────────────────
 
 
+def _tint_slate(ob):
+    """Restrained course variation, and darker edges so the thickness reads."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    layer = bm.loops.layers.color.get("Color") or bm.loops.layers.color.new("Color")
+    for face in bm.faces:
+        nrm = face.normal
+        center = face.calc_center_median()
+        lip_layer = bm.verts.layers.float.get("roof_lip")
+        lead = lip_layer is not None and all(v[lip_layer] > 1.5 for v in face.verts)
+        if lead:
+            col = (0.70, 0.73, 0.74)
+        elif abs(nrm.z) < 0.35:
+            col = (0.62, 0.66, 0.68)
+        else:
+            course = int(center.z * 5.5 + center.y * 0.35)
+            across = int(center.x * 3.1)
+            h = math.sin(course * 1.7 + across * 0.4)
+            if h > 0.45:
+                col = (0.90, 0.94, 0.98)
+            elif h < -0.45:
+                col = (0.90, 0.96, 0.90)
+            else:
+                col = (0.96, 0.96, 0.95)
+        for loop in face.loops:
+            loop[layer] = (*col, 1.0)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
 def _reuv_slate(ob):
-    """Courses run across the slope and step down it. Same slate size on dormers."""
+    """One course scale for the whole roof. Overlap runs downhill, from a shared origin.
+
+    Edge thickness and the ridge cap use a side projection so the texture is
+    not stretched across a face that has no slope.
+    """
     me = ob.data
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -3353,19 +3483,20 @@ def _reuv_slate(ob):
     for face in bm.faces:
         nrm = face.normal.normalized()
         slope = down - nrm * down.dot(nrm)
-        if slope.length < 0.2:
-            slope = Vector((0.0, 1.0, 0.0))
-        else:
-            slope.normalize()
+        if slope.length < 0.25:
+            for loop in face.loops:
+                p = loop.vert.co
+                loop[uv_layer].uv = (p.x / SLATE_TILE, p.z / SLATE_TILE)
+            continue
+        slope.normalize()
         across = nrm.cross(slope)
         if across.length < 1e-5:
             across = Vector((1.0, 0.0, 0.0))
         else:
             across.normalize()
-        origin = face.verts[0].co
         for loop in face.loops:
-            d = loop.vert.co - origin
-            loop[uv_layer].uv = (d.dot(across) / SLATE_TILE, d.dot(slope) / SLATE_TILE)
+            p = loop.vert.co
+            loop[uv_layer].uv = (p.dot(across) / SLATE_TILE, p.dot(slope) / SLATE_TILE)
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -3481,8 +3612,10 @@ def _seat_roof_shell(timber, slate):
         if rz is None:
             continue
         # Anything of the shell that the lean slid onto the tiles goes back under.
-        if v.co.z > rz - 0.04:
-            v.co.z = rz - 0.08
+        # Only a vert that has actually crossed the tiles. Boards that sit
+        # just under the slate are the eaves and must stay there.
+        if v.co.z > rz - 0.004:
+            v.co.z = rz - 0.016
             moved += 1
     timber.data.update()
     print("roof shell seated", moved)
@@ -3536,12 +3669,33 @@ def _sink_timber_through_roof(timber, slate):
     print("sunk timber through roof", moved)
 
 
-def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
-    """Tile skin on a thick boarded roof. The layer below reads from east and west.
+def _slate_from_bm(name, bm, mat, lip, lead=()):
+    """Slate mesh. `lip` verts keep their faces when the lean-folded rim is dropped.
 
-    The slate is only the top surface. Under it, a timber shell (soffit, eaves
-    and the rake edges) gives the roof its depth. The attic under that shell
-    stays empty.
+    `lead` verts are also kept, and tinted as flashing rather than slate.
+    """
+    bm.verts.index_update()
+    lip_idx = [v.index for v in bm.verts if v in lip]
+    lead_idx = [v.index for v in bm.verts if v in lead]
+    ob = _obj_from_bm(name, bm, mat)
+    me = ob.data
+    if "roof_lip" not in me.attributes:
+        me.attributes.new("roof_lip", "FLOAT", "POINT")
+    attr = me.attributes["roof_lip"]
+    for i in lip_idx:
+        attr.data[i].value = 1.0
+    for i in lead_idx:
+        attr.data[i].value = 2.0
+    return ob
+
+
+def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
+    """Closed roof: slate skin, perpendicular thickness, soffit, fascia and barge.
+
+    The outer corners stay where they are, so the pitch, ridge and overhangs
+    do not move. The thickness runs along each slope normal and the two
+    slopes meet at the ridge. Edge boards tuck under a slate lip, so the
+    gable no longer opens into a triangular gap.
     """
     rm = _roof_metrics()
     x_w, x_e = rm["face_w"] - rm["barge"], rm["face_e"] + rm["barge"]
@@ -3549,10 +3703,13 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     eaves_h = rm["eaves_h"]
     ridge = rm["ridge"]
     mid_z = rm["mid_z"]
-    # A barge board under the tiles, not a deep box. The reference gable
-    # shows a thin fascia with the slates overhanging it.
-    depth = 0.16
-    skin = 0.02
+    # Perpendicular build-up. The slate lip is the part that catches light.
+    depth = 0.18
+    lip_d = 0.034
+    board_out = 0.026
+    board_t = 0.058
+    board_top = 0.012
+    board_drop = 0.05
 
     nw = Vector((x_w, -z_n, eaves_h))
     ne = Vector((x_e, -z_n, eaves_h))
@@ -3572,112 +3729,334 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
 
     n_north = _up(nw, ne, re)
     n_south = _up(sw, rw, re)
+    nu, nv = 14, 8
 
-    def _down(p, normal):
-        return p - normal * depth
+    def grid(p00, p10, p11, p01):
+        rows = []
+        for j in range(nv + 1):
+            v = j / nv
+            row = []
+            a = p00.lerp(p01, v)
+            b = p10.lerp(p11, v)
+            for i in range(nu + 1):
+                row.append(a.lerp(b, i / nu))
+            rows.append(row)
+        return rows
 
-    def _skin(p, normal):
-        return p - normal * skin
+    def shift(rows, normal, dist):
+        return [[p - normal * dist for p in row] for row in rows]
 
-    # Names: outer slate corners, then the boarded layer just under the tiles
-    # and the deep soffit. North and south each keep their own ridge line so
-    # the thickness follows the slope instead of collapsing to a flat leaf.
-    top = {
-        "nw": nw, "ne": ne, "se": se, "sw": sw, "rw": rw, "re": re,
-    }
-    under_n = {k: _skin(top[k], n_north) for k in ("nw", "ne", "re", "rw")}
-    under_s = {k: _skin(top[k], n_south) for k in ("sw", "se", "re", "rw")}
-    deep_n = {k: _down(top[k], n_north) for k in ("nw", "ne", "re", "rw")}
-    deep_s = {k: _down(top[k], n_south) for k in ("sw", "se", "re", "rw")}
+    # North: eave west/east, then ridge west/east. South the same.
+    gN = grid(nw, ne, re, rw)
+    gS = grid(sw, se, re, rw)
 
     sbm = bmesh.new()
-    sv = {k: sbm.verts.new(top[k]) for k in top}
-    sbm.faces.new((sv["nw"], sv["ne"], sv["re"], sv["rw"]))
-    sbm.faces.new((sv["sw"], sv["rw"], sv["re"], sv["se"]))
-    bmesh.ops.subdivide_edges(sbm, edges=list(sbm.edges), cuts=6, use_grid_fill=True)
-    bmesh.ops.triangulate(sbm, faces=list(sbm.faces))
-    bmesh.ops.recalc_face_normals(sbm, faces=list(sbm.faces))
-    roof = _obj_from_bm("olli_roof_main", sbm, slate_m)
+    lip = set()
 
-    tbm = bmesh.new()
+    def SV(co, edge=False):
+        v = sbm.verts.new(co)
+        if edge:
+            lip.add(v)
+        return v
 
-    def add(pts, outward):
-        vs = [tbm.verts.new(p) for p in pts]
-        face = tbm.faces.new(vs)
-        nrm = (pts[1] - pts[0]).cross(pts[2] - pts[0])
+    def squad(a, b, c, d, outward):
+        vs = [a, b, c, d]
+        face = sbm.faces.new(vs)
+        nrm = (b.co - a.co).cross(c.co - a.co)
         if nrm.dot(outward) < 0.0:
             face.normal_flip()
         return face
 
-    # Soffit, the layer you see from underneath and at the gable edge.
-    add((deep_n["nw"], deep_n["rw"], deep_n["re"], deep_n["ne"]), -n_north)
-    add((deep_s["sw"], deep_s["se"], deep_s["re"], deep_s["rw"]), -n_south)
-    # Close the ridge so the two slopes are one volume.
-    add((deep_n["rw"], deep_s["rw"], deep_s["re"], deep_n["re"]), Vector((0.0, 0.0, -1.0)))
-    # Rakes — the depth visible from west and east.
-    add((under_n["nw"], under_n["rw"], deep_n["rw"], deep_n["nw"]), Vector((-1.0, 0.0, 0.0)))
-    add((under_s["sw"], deep_s["sw"], deep_s["rw"], under_s["rw"]), Vector((-1.0, 0.0, 0.0)))
-    add((under_n["ne"], deep_n["ne"], deep_n["re"], under_n["re"]), Vector((1.0, 0.0, 0.0)))
-    add((under_s["se"], under_s["re"], deep_s["re"], deep_s["se"]), Vector((1.0, 0.0, 0.0)))
-    # Eaves.
-    add((under_n["nw"], under_n["ne"], deep_n["ne"], deep_n["nw"]), Vector((0.0, 1.0, 0.0)))
-    add((under_s["sw"], deep_s["sw"], deep_s["se"], under_s["se"]), Vector((0.0, -1.0, 0.0)))
-    bmesh.ops.subdivide_edges(tbm, edges=list(tbm.edges), cuts=4, use_grid_fill=True)
+    def slope_mesh(rows, normal):
+        verts = [[SV(p, edge=(i in (0, nu) or j in (0, nv))) for i, p in enumerate(row)] for j, row in enumerate(rows)]
+        inner = [
+            [SV(p, edge=(i in (0, nu) or j in (0, nv))) for i, p in enumerate(row)]
+            for j, row in enumerate(shift(rows, normal, lip_d))
+        ]
+        for j in range(nv):
+            for i in range(nu):
+                squad(verts[j][i], verts[j][i + 1], verts[j + 1][i + 1], verts[j + 1][i], normal)
+                squad(inner[j][i], inner[j + 1][i], inner[j + 1][i + 1], inner[j][i + 1], -normal)
+        # Thickness of the covering on the eaves and the rakes. The ridge is capped.
+        for i in range(nu):
+            squad(verts[0][i], inner[0][i], inner[0][i + 1], verts[0][i + 1], -normal)
+        for j in range(nv):
+            squad(verts[j][0], verts[j + 1][0], inner[j + 1][0], inner[j][0], Vector((-1.0, 0.0, 0.0)))
+            squad(verts[j][nu], inner[j][nu], inner[j + 1][nu], verts[j + 1][nu], Vector((1.0, 0.0, 0.0)))
+        return verts
 
-    # The board hangs just past the soffit. Negative proud tucks it under the
-    # tile edge, so the slates overhang the fascia the way the reference does.
-    verge = 0.05
-    proud = -0.035
+    vN = slope_mesh(gN, n_north)
+    vS = slope_mesh(gS, n_south)
 
-    def hang(p, normal):
-        return p - normal * (depth + verge)
+    # Ridge cap, fitted on the existing ridge and closed at both gables.
+    cap_w = 0.10
+    cap_h = 0.045
 
-    def shift_x(p, x):
-        return Vector((x, p.y, p.z))
+    def cap_section(p, edge):
+        crown = SV(p + Vector((0.0, 0.0, cap_h)), True)
+        north = SV(p + Vector((0.0, cap_w, -0.012)), True)
+        south = SV(p + Vector((0.0, -cap_w, -0.012)), True)
+        return north, crown, south
 
-    x_out_w = x_w - proud
-    x_out_e = x_e + proud
-    # West verge, both slopes.
-    add((shift_x(under_n["nw"], x_out_w), shift_x(under_n["rw"], x_out_w), shift_x(hang(top["rw"], n_north), x_out_w), shift_x(hang(top["nw"], n_north), x_out_w)), Vector((-1.0, 0.0, 0.0)))
-    add((shift_x(under_s["rw"], x_out_w), shift_x(under_s["sw"], x_out_w), shift_x(hang(top["sw"], n_south), x_out_w), shift_x(hang(top["rw"], n_south), x_out_w)), Vector((-1.0, 0.0, 0.0)))
-    add((shift_x(under_n["ne"], x_out_e), shift_x(hang(top["ne"], n_north), x_out_e), shift_x(hang(top["re"], n_north), x_out_e), shift_x(under_n["re"], x_out_e)), Vector((1.0, 0.0, 0.0)))
-    add((shift_x(under_s["se"], x_out_e), shift_x(under_s["re"], x_out_e), shift_x(hang(top["re"], n_south), x_out_e), shift_x(hang(top["se"], n_south), x_out_e)), Vector((1.0, 0.0, 0.0)))
-    # Eave fascia, hanging past the soffit.
-    y_n = -z_n + proud
-    y_s = -z_s - proud
+    def stri(a, b, c, outward):
+        face = sbm.faces.new((a, b, c))
+        nrm = (b.co - a.co).cross(c.co - a.co)
+        if nrm.dot(outward) < 0.0:
+            face.normal_flip()
+        return face
 
-    def shift_y(p, y):
-        return Vector((p.x, y, p.z))
+    caps = [cap_section(gN[nv][i], True) for i in range(nu + 1)]
+    for i in range(nu):
+        a, b = caps[i], caps[i + 1]
+        squad(a[0], b[0], b[1], a[1], Vector((0.0, 0.4, 1.0)))
+        squad(a[1], b[1], b[2], a[2], Vector((0.0, -0.4, 1.0)))
+    stri(caps[0][0], caps[0][2], caps[0][1], Vector((-1.0, 0.0, 0.0)))
+    stri(caps[-1][0], caps[-1][1], caps[-1][2], Vector((1.0, 0.0, 0.0)))
 
-    add((shift_y(under_n["nw"], y_n), shift_y(hang(top["nw"], n_north), y_n), shift_y(hang(top["ne"], n_north), y_n), shift_y(under_n["ne"], y_n)), Vector((0.0, 1.0, 0.0)))
-    add((shift_y(under_s["sw"], y_s), shift_y(under_s["se"], y_s), shift_y(hang(top["se"], n_south), y_s), shift_y(hang(top["sw"], n_south), y_s)), Vector((0.0, -1.0, 0.0)))
+    # First exposed course: a shallow step one slate down from each eave.
+    course = SLATE_TILE / 18.0
 
-    def pendant(x, y, z_top, sign_x, length):
-        """Pointed drop on the gable, the same silhouette as the reference barge."""
-        half = 0.05
-        top_p = Vector((x, y, z_top))
-        left = Vector((x, y - half, z_top - length * 0.28))
-        right = Vector((x, y + half, z_top - length * 0.28))
-        tip = Vector((x + sign_x * 0.012, y, z_top - length))
-        add((top_p, left, tip), Vector((sign_x, 0.0, 0.0)))
-        add((top_p, tip, right), Vector((sign_x, 0.0, 0.0)))
+    def course_step(rows, normal):
+        for i in range(nu):
+            a = rows[0][i].lerp(rows[nv][i], course / max((rows[nv][i] - rows[0][i]).length, 0.2))
+            b = rows[0][i + 1].lerp(rows[nv][i + 1], course / max((rows[nv][i + 1] - rows[0][i + 1]).length, 0.2))
+            lift = normal * 0.011
+            qa, qb = SV(a, True), SV(b, True)
+            qa2, qb2 = SV(a + lift, True), SV(b + lift, True)
+            back_a = a + (rows[nv][i] - rows[0][i]).normalized() * 0.018
+            back_b = b + (rows[nv][i + 1] - rows[0][i + 1]).normalized() * 0.018
+            ra, rb = SV(back_a + lift, True), SV(back_b + lift, True)
+            squad(qa, qb, qb2, qa2, -normal)
+            squad(qa2, qb2, rb, ra, normal)
 
-    def barge_z(corner, normal):
-        return hang(corner, normal).z
+    course_step(gN, n_north)
+    course_step(gS, n_south)
 
-    pendant(x_out_w, y_n, barge_z(top["nw"], n_north), -1.0, 0.30)
-    pendant(x_out_w, y_s, barge_z(top["sw"], n_south), -1.0, 0.30)
-    pendant(x_out_e, y_n, barge_z(top["ne"], n_north), 1.0, 0.30)
-    pendant(x_out_e, y_s, barge_z(top["se"], n_south), 1.0, 0.30)
-    pendant(x_out_w, -mid_z, barge_z(top["rw"], n_north), -1.0, 0.16)
-    pendant(x_out_e, -mid_z, barge_z(top["re"], n_north), 1.0, 0.16)
+    # Lead flashing. The stack stays put. The apron laps the slates and tucks
+    # under the stone, and a short upstand closes the wall.
+    cx, cy = X0 + 0.7, -(Z0 + 1.1)
+    hx, hy = 0.50, 0.575
+    apron = 0.20
+    upstand = 0.10
+    tuck = 0.035
+    lead = set()
+
+    def on_roof(x, y, lift=0.016):
+        return Vector((x, y, rm["height_at"](-y) + lift))
+
+    def LV(co):
+        v = SV(co, True)
+        lead.add(v)
+        return v
+
+    def flash_side(inner_a, inner_b, outer_a, outer_b, up_out):
+        # Apron from inside the stone face out onto the slates, with a lip.
+        ia, ib = LV(inner_a), LV(inner_b)
+        oa, ob = LV(outer_a), LV(outer_b)
+        squad(ia, ib, ob, oa, Vector((0.0, 0.0, 1.0)))
+        lift = Vector((0.0, 0.0, 0.008))
+        edge_a, edge_b = LV(outer_a + lift), LV(outer_b + lift)
+        squad(oa, ob, edge_b, edge_a, Vector((0.0, 0.0, 1.0)))
+        # Upstand just outside the stone, so the lead is visible against it.
+        ua, ub = LV(inner_a + Vector((0.0, 0.0, upstand))), LV(inner_b + Vector((0.0, 0.0, upstand)))
+        squad(ia, ib, ub, ua, up_out)
+
+    x_w, x_e = cx - hx, cx + hx
+    y_n, y_s = cy + hy, cy - hy
+    flash_side(
+        on_roof(x_w + tuck, y_n - tuck), on_roof(x_e - tuck, y_n - tuck),
+        on_roof(x_w - 0.02, y_n + apron), on_roof(x_e + 0.02, y_n + apron),
+        Vector((0.0, 1.0, 0.0)),
+    )
+    flash_side(
+        on_roof(x_e - tuck, y_s + tuck), on_roof(x_w + tuck, y_s + tuck),
+        on_roof(x_e + 0.02, y_s - apron), on_roof(x_w - 0.02, y_s - apron),
+        Vector((0.0, -1.0, 0.0)),
+    )
+    flash_side(
+        on_roof(x_w + tuck, y_n - tuck), on_roof(x_w + tuck, y_s + tuck),
+        on_roof(x_w - apron, y_n + 0.02), on_roof(x_w - apron, y_s - 0.02),
+        Vector((-1.0, 0.0, 0.0)),
+    )
+    flash_side(
+        on_roof(x_e - tuck, y_s + tuck), on_roof(x_e - tuck, y_n - tuck),
+        on_roof(x_e + apron, y_s - 0.02), on_roof(x_e + apron, y_n + 0.02),
+        Vector((1.0, 0.0, 0.0)),
+    )
+
+    roof = _slate_from_bm("olli_roof_main", sbm, slate_m, lip, lead)
+
+    # Boarded underside, fascia and bargeboards. Grain follows each board.
+    tbm = bmesh.new()
+
+    def TV(co):
+        return tbm.verts.new(co)
+
+    def tquad(a, b, c, d, outward):
+        face = tbm.faces.new((a, b, c, d))
+        nrm = (b.co - a.co).cross(c.co - a.co)
+        if nrm.dot(outward) < 0.0:
+            face.normal_flip()
+        return face
+
+    def soffit(rows, normal):
+        # Reach the back of the fascia and both bargeboards, so the underside
+        # meets the boards instead of stopping short of them.
+        bot = []
+        # The board's inner face sits board_out outside the slate. Tuck the soffit into it.
+        reach = board_out + 0.006
+        slope_len = max((rows[nv][0] - rows[0][0]).length, 0.2)
+        eave_over = reach / slope_len
+        for j in range(nv + 1):
+            vt = j / nv
+            t = -eave_over if j == 0 else vt
+            line_w = rows[0][0].lerp(rows[nv][0], t)
+            line_e = rows[0][nu].lerp(rows[nv][nu], t)
+            span = line_e - line_w
+            cut = reach / max(span.length, 0.2)
+            bot.append([])
+            for i in range(nu + 1):
+                u = -cut + (1.0 + 2.0 * cut) * (i / nu)
+                p = line_w.lerp(line_e, u) - normal * depth
+                bot[j].append(TV(p))
+        for j in range(nv):
+            for i in range(nu):
+                tquad(bot[j][i], bot[j][i + 1], bot[j + 1][i + 1], bot[j + 1][i], -normal)
+        return bot
+
+    sof_n = soffit(gN, n_north)
+    sof_s = soffit(gS, n_south)
+    # The two soffits meet on a ridge board.
+    for i in range(nu):
+        tquad(sof_n[nv][i], sof_s[nv][i], sof_s[nv][i + 1], sof_n[nv][i + 1], Vector((0.0, 0.0, -1.0)))
+
+    def board_run(samples, outward, pendant_at, cap_ends=(0, -1)):
+        """A fascia or bargeboard. `samples` are points on the slate edge."""
+        outer = []
+        inner = []
+        for p, normal in samples:
+            top = p - normal * board_top
+            bot = p - normal * (depth + board_drop)
+            outer.append((TV(top + outward * board_out), TV(bot + outward * board_out)))
+            inner.append(
+                (
+                    TV(top + outward * (board_out + board_t)),
+                    TV(bot + outward * (board_out + board_t)),
+                )
+            )
+        for i in range(len(samples) - 1):
+            tquad(outer[i][0], outer[i + 1][0], outer[i + 1][1], outer[i][1], outward)
+            tquad(inner[i][0], inner[i][1], inner[i + 1][1], inner[i + 1][0], -outward)
+            tquad(outer[i][0], inner[i][0], inner[i + 1][0], outer[i + 1][0], samples[i][1])
+            tquad(outer[i][1], outer[i + 1][1], inner[i + 1][1], inner[i][1], -samples[i][1])
+        # Close the run ends that are not mitred into another board.
+        for i in cap_ends:
+            sign = -1.0 if i == 0 else 1.0
+            along = samples[min(i + 1, len(samples) - 1)][0] - samples[max(i - 1, 0)][0]
+            if along.length > 1e-6:
+                along.normalize()
+            tquad(outer[i][0], outer[i][1], inner[i][1], inner[i][0], along * sign)
+        for idx, length in pendant_at:
+            top = outer[idx][1].co
+            tip = top - Vector((0.0, 0.0, length)) + outward * 0.01
+            half = outward.cross(Vector((0.0, 0.0, 1.0)))
+            if half.length < 1e-6:
+                half = Vector((1.0, 0.0, 0.0))
+            half = half.normalized() * 0.045
+            a, b, c = TV(top - half), TV(top + half), TV(tip)
+            face = tbm.faces.new((a, b, c))
+            nrm = (b.co - a.co).cross(c.co - a.co)
+            if nrm.dot(outward) < 0.0:
+                face.normal_flip()
+        return outer, inner
+
+    def close_apex(north, south, outward):
+        """Fill the wedge where the two bargeboards meet on the ridge."""
+        n_out, n_in = north
+        s_out, s_in = south
+        tquad(n_out[0], s_out[0], s_out[1], n_out[1], outward)
+        tquad(n_in[0], n_in[1], s_in[1], s_in[0], -outward)
+        tquad(n_out[0], n_in[0], s_in[0], s_out[0], Vector((0.0, 0.0, 1.0)))
+        tquad(n_out[1], s_out[1], s_in[1], n_in[1], Vector((0.0, 0.0, -1.0)))
+
+    def edge_samples(rows, normal, count):
+        out = []
+        for j in range(count + 1):
+            t = j / count
+            out.append((rows[0][0].lerp(rows[nv][0], t), normal))
+        return out
+
+    def tuck_ends(samples):
+        """Stop a fascia where the bargeboard's inner face takes the corner."""
+        a = samples[0][0]
+        b = samples[-1][0]
+        span = (b - a).length
+        # Extend into the back of the bargeboard, which sits just outside the slate.
+        cut = -(board_out + 0.004) / max(span, 0.2)
+        last = len(samples) - 1
+        tucked = []
+        for i, (_point, normal) in enumerate(samples):
+            t = cut + (1.0 - 2.0 * cut) * (i / max(last, 1))
+            tucked.append((a.lerp(b, t), normal))
+        return tucked
+
+    # West and east bargeboards. The apex is mitred; the eave end keeps its pendant.
+    wn = board_run(
+        edge_samples(gN, n_north, nv),
+        Vector((-1.0, 0.0, 0.0)),
+        [(0, 0.28), (nv, 0.14)],
+        cap_ends=(0,),
+    )
+    ws = board_run(
+        list(reversed(edge_samples(gS, n_south, nv))),
+        Vector((-1.0, 0.0, 0.0)),
+        [(nv, 0.28)],
+        cap_ends=(-1,),
+    )
+    close_apex((wn[0][nv], wn[1][nv]), (ws[0][0], ws[1][0]), Vector((-1.0, 0.0, 0.0)))
+    en = board_run(
+        [(gN[j][nu], n_north) for j in range(nv + 1)],
+        Vector((1.0, 0.0, 0.0)),
+        [(0, 0.28), (nv, 0.14)],
+        cap_ends=(0,),
+    )
+    es = board_run(
+        [(gS[j][nu], n_south) for j in range(nv, -1, -1)],
+        Vector((1.0, 0.0, 0.0)),
+        [(nv, 0.28)],
+        cap_ends=(-1,),
+    )
+    close_apex((en[0][nv], en[1][nv]), (es[0][0], es[1][0]), Vector((1.0, 0.0, 0.0)))
+    # Fascia along the horizontal eaves, butted into the bargeboards.
+    board_run(
+        tuck_ends([(gN[0][i], n_north) for i in range(nu + 1)]),
+        Vector((0.0, 1.0, 0.0)),
+        [],
+    )
+    board_run(
+        tuck_ends([(gS[0][i], n_south) for i in range(nu, -1, -1)]),
+        Vector((0.0, -1.0, 0.0)),
+        [],
+    )
+    # The tquad of a pendant used a repeated vert. Drop the empty faces.
+    tbm.faces.ensure_lookup_table()
+    dead = [f for f in tbm.faces if f.calc_area() < 1e-8]
+    if dead:
+        bmesh.ops.delete(tbm, geom=dead, context="FACES")
+    loose = [v for v in tbm.verts if not v.link_faces]
+    if loose:
+        bmesh.ops.delete(tbm, geom=loose, context="VERTS")
     shell = _obj_from_bm("olli_roof_shell", tbm, timber_m)
     for poly in shell.data.polygons:
         poly.use_smooth = False
+    _bevel(shell, width=0.004, segments=1, angle=52)
+    for poly in shell.data.polygons:
+        poly.use_smooth = False
+    board_attr = shell.data.attributes.new("roof_board", "FLOAT", "POINT")
+    for item in board_attr.data:
+        item.value = 1.0
 
-    slate = _join([roof], "bay_ollivanders__slate", slate_m)
-    _reuv_slate(slate)
-    return slate, shell, []
+    return roof, shell, []
 
 
 def _hay_texture(mat):
@@ -3707,78 +4086,13 @@ def _hay_texture(mat):
 
 
 def _eave_packing(hay_m):
-    """Straw packed into the slit between the wall and the roof.
-
-    A soffit that follows the tile plane, tucked under it and inside the barge.
-    The roof thickness does not change, and the fill never sits on the slates.
-    """
-    rm = _roof_metrics()
-    face_e, face_w, face_s, face_n = rm["face_e"], rm["face_w"], rm["face_s"], rm["face_n"]
-    # Sit on the tile underside and run down past the wall top, so the slit closes.
-    under = 0.012
-    thick = 0.18
-    inset = 0.04
-    bm = bmesh.new()
-
-    def band(samples, point_fn):
-        rings = []
-        for i in range(samples + 1):
-            ib, it, ot, ob = point_fn(i / samples)
-            rings.append(
-                [
-                    bm.verts.new(ib),
-                    bm.verts.new(it),
-                    bm.verts.new(ot),
-                    bm.verts.new(ob),
-                ]
-            )
-        for i in range(samples):
-            a, b = rings[i], rings[i + 1]
-            bm.faces.new((a[0], b[0], b[1], a[1]))
-            bm.faces.new((a[2], a[3], b[3], b[2]))
-            bm.faces.new((a[1], b[1], b[2], a[2]))
-            bm.faces.new((a[0], a[3], b[3], b[0]))
-        bm.faces.new(tuple(rings[0]))
-        bm.faces.new(tuple(reversed(rings[-1])))
-
-    def gable(x_wall, x_out, z0, z1):
-        def pt(t):
-            z = z0 + (z1 - z0) * t
-            top = rm["height_at"](z) - under
-            bot = top - thick
-            return (
-                (x_wall, -z, bot),
-                (x_wall, -z, top),
-                (x_out, -z, top),
-                (x_out, -z, bot),
-            )
-
-        band(22, pt)
-
-    def eave(z_wall, z_out, x0, x1):
-        def pt(t):
-            x = x0 + (x1 - x0) * t
-            top_w = rm["height_at"](z_wall) - under
-            top_o = rm["height_at"](z_out) - under
-            return (
-                (x, -z_wall, top_w - thick),
-                (x, -z_wall, top_w),
-                (x, -z_out, top_o),
-                (x, -z_out, top_o - thick),
-            )
-
-        band(18, pt)
-
-    gable(face_e - 0.02, face_e + rm["barge"] - inset, face_n - 0.05, face_s + 0.05)
-    gable(face_w + 0.02, face_w - rm["barge"] + inset, face_n - 0.05, face_s + 0.05)
-    # Overlap the gable packing at the corners so the eaves fill has no seam.
-    eave(face_n + 0.02, rm["z_n"] + inset, face_w - 0.15, face_e + 0.15)
-    eave(face_s - 0.02, rm["z_s"] - inset, face_w - 0.15, face_e + 0.15)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    _hay_texture(hay_m)
-    ob = _obj_from_bm("bay_ollivanders__hay", bm, hay_m)
-    _project_wall_uv(ob, 0.32)
-    return ob
+    """The boarded soffit closes the eaves. Keep the hay node buried so it cannot show."""
+    return _cube(
+        "bay_ollivanders__hay",
+        (X0 + 0.2, -(Z0 + 0.2), -2.0),
+        (0.04, 0.04, 0.04),
+        hay_m,
+    )
 
 
 # ── Floors / dress ──────────────────────────────────────────────────────────
@@ -3960,6 +4274,9 @@ def build_ollivanders():
         "bay_ollivanders__glass",
         glass_m,
     )
+    for _slate_part in (roof, bow_s, left_hood, s_h, n_h):
+        if _slate_part is not None and "roof_lip" not in _slate_part.data.attributes:
+            _slate_part.data.attributes.new("roof_lip", "FLOAT", "POINT")
     slate = _join(
         [roof, bow_s, left_hood, s_h, n_h],
         "bay_ollivanders__slate",
@@ -4025,11 +4342,18 @@ def build_ollivanders():
     # pass removes boards that enter the roof instead.
     _hollow_attic(timber, slate)
     _seat_lettering(gold, timber)
-    # Drop only the near-vertical rim the lean folds up. Roof slopes stay.
+    # Drop only the near-vertical rim the lean folds up. Slate edges, the
+    # ridge cap and the flashing are tagged and stay.
     me = slate.data
     bm = bmesh.new()
     bm.from_mesh(me)
-    doomed = [f for f in bm.faces if abs(f.normal.z) < 0.18]
+    lip_layer = bm.verts.layers.float.get("roof_lip")
+    doomed = []
+    for face in bm.faces:
+        if lip_layer is not None and all(v[lip_layer] > 0.5 for v in face.verts):
+            continue
+        if abs(face.normal.z) < 0.18:
+            doomed.append(face)
     if doomed:
         bmesh.ops.delete(bm, geom=doomed, context="FACES")
     bm.to_mesh(me)
@@ -4054,9 +4378,11 @@ def build_ollivanders():
             part.select_set(True)
             bpy.context.view_layer.objects.active = part
             # Angle-limited smooth keeps thin W bars / mullions rectangular
-            if part.name.endswith("__timber"):
+            if part.name.endswith("__timber") or part.name.endswith("__slate"):
                 try:
-                    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(28))
+                    # Slate edges and barge arrises stay crisp. The slopes still shade.
+                    angle = 35 if part.name.endswith("__slate") else 28
+                    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(angle))
                 except Exception:
                     bpy.ops.object.shade_flat()
             else:
@@ -4064,6 +4390,7 @@ def build_ollivanders():
         except Exception:
             for poly in part.data.polygons:
                 poly.use_smooth = True
+    _tint_slate(slate)
     # Base damp after the white vertex-colour fill. Timber weather replaces the white.
     _damp_vertex_colors(stone, reach=1.2, amount=0.22, tint=(0.90, 0.94, 1.0))
     _damp_vertex_colors(plaster, reach=0.85, amount=0.16, tint=(0.96, 0.90, 0.80))
