@@ -121,16 +121,16 @@ def _bind_still_textures():
         os.path.join(tex, "stone_diff.jpg"),
         os.path.join(tex, "stone_nor.png"),
         rough=os.path.join(tex, "stone_rough.jpg"),
-        scale=0.12,
-        nor_strength=0.85,
+        scale=0.11,
+        nor_strength=1.15,
     )
     _bind_mat_tex(
         "bay_ollivanders_slate",
         os.path.join(tex, "slate_diff.jpg"),
         os.path.join(tex, "slate_nor.png"),
         rough=os.path.join(tex, "slate_rough.jpg"),
-        scale=0.48,
-        nor_strength=0.9,
+        scale=0.45,
+        nor_strength=1.05,
     )
     slate = bpy.data.materials.get("bay_ollivanders_slate")
     if slate:
@@ -140,16 +140,16 @@ def _bind_still_textures():
         os.path.join(tex, "timber_diff.jpg"),
         os.path.join(tex, "timber_nor.png"),
         rough=os.path.join(tex, "timber_rough.jpg"),
-        scale=0.75,
-        nor_strength=0.55,
+        scale=0.7,
+        nor_strength=0.7,
     )
     _bind_mat_tex(
         "bay_ollivanders_wood",
         os.path.join(tex, "timber_diff.jpg"),
         os.path.join(tex, "timber_nor.png"),
         rough=os.path.join(tex, "timber_rough.jpg"),
-        scale=0.65,
-        nor_strength=0.5,
+        scale=0.6,
+        nor_strength=0.65,
     )
     _bind_mat_tex(
         "bay_ollivanders_paint",
@@ -179,36 +179,29 @@ def _bind_still_textures():
     if glass and glass.use_nodes:
         bsdf = next((n for n in glass.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if bsdf:
-            bsdf.inputs["Base Color"].default_value = (0.32, 0.40, 0.38, 1.0)
-            bsdf.inputs["Roughness"].default_value = 0.1
+            bsdf.inputs["Base Color"].default_value = (0.36, 0.44, 0.42, 1.0)
+            bsdf.inputs["Roughness"].default_value = 0.14
             bsdf.inputs["Metallic"].default_value = 0.0
             if "IOR" in bsdf.inputs:
                 bsdf.inputs["IOR"].default_value = 1.45
             if "Transmission Weight" in bsdf.inputs:
-                bsdf.inputs["Transmission Weight"].default_value = 0.82
+                bsdf.inputs["Transmission Weight"].default_value = 0.78
             if "Emission Strength" in bsdf.inputs:
-                bsdf.inputs["Emission Strength"].default_value = 0.08
+                bsdf.inputs["Emission Strength"].default_value = 0.05
             if "Emission Color" in bsdf.inputs:
-                bsdf.inputs["Emission Color"].default_value = (0.9, 0.75, 0.45, 1.0)
+                bsdf.inputs["Emission Color"].default_value = (0.88, 0.74, 0.48, 1.0)
             if "Alpha" in bsdf.inputs:
-                bsdf.inputs["Alpha"].default_value = 0.48
-            # Subtle normal for uneven historic glass
-            glass_nor = os.path.join(tex, "plaster_nor.png")
-            if os.path.isfile(glass_nor):
-                nimg = bpy.data.images.load(glass_nor, check_existing=True)
-                nimg.colorspace_settings.name = "Non-Color"
-                tree = glass.node_tree
-                ntex = tree.nodes.new("ShaderNodeTexImage")
-                ntex.image = nimg
-                mapping = tree.nodes.new("ShaderNodeMapping")
-                mapping.inputs["Scale"].default_value = (2.4, 2.4, 2.4)
-                coord = tree.nodes.new("ShaderNodeTexCoord")
-                tree.links.new(coord.outputs["UV"], mapping.inputs["Vector"])
-                tree.links.new(mapping.outputs["Vector"], ntex.inputs["Vector"])
-                nmap = tree.nodes.new("ShaderNodeNormalMap")
-                nmap.inputs["Strength"].default_value = 0.18
-                tree.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
-                tree.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+                bsdf.inputs["Alpha"].default_value = 0.5
+            # Tiny noise bump only — avoid plaster normals (caused vertical streaks)
+            tree = glass.node_tree
+            noise = tree.nodes.new("ShaderNodeTexNoise")
+            noise.inputs["Scale"].default_value = 18.0
+            noise.inputs["Detail"].default_value = 4.0
+            bump = tree.nodes.new("ShaderNodeBump")
+            bump.inputs["Strength"].default_value = 0.04
+            bump.inputs["Distance"].default_value = 0.02
+            tree.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+            tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
         if hasattr(glass, "blend_method"):
             glass.blend_method = "BLEND"
         try:
@@ -267,17 +260,12 @@ def _setup_render(studio=True):
     rim.data.energy = 380
     rim.data.size = 8
     rim.data.color = (1.0, 0.93, 0.85)
-    # Local warm interior only (bow / shop depth)
-    bpy.ops.object.light_add(type="POINT", location=(2.5, -2.8, -3.5))
+    # Soft local warm only — avoid hard vertical reflection streaks on glass
+    bpy.ops.object.light_add(type="AREA", location=(2.2, -2.5, -3.2))
     warm = bpy.context.active_object
-    warm.data.energy = 420
-    warm.data.color = (1.0, 0.68, 0.38)
-    warm.data.shadow_soft_size = 0.55
-    bpy.ops.object.light_add(type="POINT", location=(1.0, -1.5, -4.5))
-    warm2 = bpy.context.active_object
-    warm2.data.energy = 280
-    warm2.data.color = (1.0, 0.72, 0.4)
-    warm2.data.shadow_soft_size = 0.4
+    warm.data.energy = 220
+    warm.data.size = 2.5
+    warm.data.color = (1.0, 0.72, 0.42)
     # Soft front fill — preserve detail under jetty without flattening
     bpy.ops.object.light_add(type="AREA", location=(8.0, -1.0, -2.0))
     front = bpy.context.active_object

@@ -513,10 +513,10 @@ def _stone_shell(stone_m):
             None,
         ),
     )
-    # Opening for the short north cylinder bay (ground only)
+    # Opening for the NE cylinder bay (ground only) — match deeper bulge
     _boolean_diff(
         shell,
-        _cube("olli_left_cut_lo", (X1 + 0.2, -LEFT_Z, GROUND + 1.5), (0.75, 1.15, 1.5), None),
+        _cube("olli_left_cut_lo", (X1 + 0.55, -LEFT_Z, GROUND + 1.5), (1.35, 1.7, 1.6), None),
     )
     # Slim mid-floor square window opening (flush frame)
     _boolean_diff(
@@ -651,13 +651,14 @@ def _attic_under_roof(timber_m, plaster_m):
     south = _cube(
         "olli_attic_south",
         (mid_x, -(face_s - 0.05), y0 + h_side / 2),
-        (side_span, 0.12, h_side),
+        (side_span, 0.16, h_side),
         plaster_m,
     )
+    # Extra north pride — SE lean sinks the north face; keep attic wall visible like south
     north = _cube(
         "olli_attic_north",
-        (mid_x, -(face_n + 0.05), y0 + h_side / 2),
-        (side_span, 0.12, h_side),
+        (mid_x, -(face_n - 0.22), y0 + h_side / 2),
+        (side_span, 0.28, h_side),
         plaster_m,
     )
     plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
@@ -668,7 +669,8 @@ def _attic_under_roof(timber_m, plaster_m):
     post_h = max(0.5, wall_top - stud_y0 - 0.06)
     n_studs = 7
     for face_z, outward in ((face_s, +1.0), (face_n, -1.0)):
-        pad = 0.26 if outward < 0 else 0.18
+        # Match south stud pride; north gets lean clearance so studs stay outside
+        pad = 0.48 if outward < 0 else 0.18
         stud_z = face_z + outward * pad
         for i in range(n_studs):
             t = (i + 0.5) / n_studs
@@ -705,10 +707,11 @@ def _bow_tier(name, radius, y0, y1, cols, rows, timber_m, glass_m, box_m=None):
     tbm = bmesh.new()
     gbm = bmesh.new()
     bbm = bmesh.new()
-    # Glass inset so its OUTER face sits on the bow curve (no panes sticking out)
-    glass_t = 0.028
-    glass_r = radius - glass_t * 0.5
-    _arc_panels(gbm, glass_r, y0 + 0.05, y1 - 0.05, ang0, ang1, 48, glass_t)
+    # Continuous curved glass shell on the bow (not arc-box facets → no vertical streaks)
+    glass_r = radius - 0.014
+    _cyl_glass_shell(
+        gbm, BOW_CX, BOW_CZ, glass_r, y0 + 0.05, y1 - 0.05, ang0, ang1, segs=56
+    )
     # Mullions / rails flush on the same curve (thin, sit in the glass surface)
     mull_r = radius - 0.01
     for r in range(1, rows):
@@ -861,10 +864,10 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         (depth, Z1 - Z0 - post_in * 2, h),
         timber_m,
     )
-    # South sits just outside SOUTH_FACE; north needs LESS pride because SE lean
-    # tips the north mid-span outward and would float an equal offset off the stone.
+    # Mirror south on north. SE lean tips mid-span south (+Z) — add north pride so
+    # after lean the bar sits on the wall like south (not buried, not floating).
     s_pride = SOUTH_FACE - Z1 + 0.28
-    n_pride = depth * 0.42  # ~half depth — inner face seats into north stone
+    n_pride = s_pride + 0.38
     south_x0, south_x1 = X0 - 0.05, _X_SOUTH_MEET + 0.12
     south = _cube(
         f"{name_prefix}_south",
@@ -909,8 +912,8 @@ def _jetty_fascia(timber_m):
         ),
         _cube(
             "olli_jetty_north",
-            (((face_w + face_e) / 2), -(face_n + d * 0.5), y_c),
-            (face_e - face_w, d, h),
+            (((face_w + face_e) / 2), -(face_n - 0.12), y_c),
+            (face_e - face_w, d + 0.1, h),
             timber_m,
         ),
     ]
@@ -937,9 +940,9 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
     ]
     mid_plan_z = (Z0 + Z1) / 2
     is_north = face_z < mid_plan_z
-    # South reference clearance; north sits tighter (lean would float a matched offset)
+    # Identical N/S clearance; north face_z is already mirrored past the wall
     depth, thick = 0.11, 0.07
-    clearance = 0.14 if is_north else 0.32
+    clearance = 0.32
     if is_north:
         face_out = face_z - (depth * 0.5 + clearance)
     else:
@@ -1008,44 +1011,45 @@ def _cyl_glass_shell(bm, cx, cz, radius, y0, y1, ang0, ang1, segs=40, point_fn=N
 
 
 def _left_ground_bay(timber_m, glass_m, slate_m):
-    """Shallow east cylinder: glass follows bow arcs, lids close top+bottom."""
+    """NE east cylinder — same glass technique as SE bow, readable half-cylinder bulge."""
     y0, y1 = GROUND + 0.85, GROUND + 2.15
-    # Shallow but readable bulge (sagitta ~0.22m)
-    r = 0.52
-    ang0, ang1 = -0.85, 0.85
-    cx = EAST_FACE - r * math.cos(ang1)
+    # Deep half-cylinder like SE bow — readable bulge past the east wall
+    r = 0.92
+    ang0, ang1 = -1.15, 1.15
+    out = 0.55
+    cx = EAST_FACE - r + out
     cz = LEFT_Z
     bow_r = r + 0.02
+    cols = 5
 
     def _pt(radius, a):
         return cx + radius * math.cos(a), cz + radius * math.sin(a)
 
     tbm = bmesh.new()
     gbm = bmesh.new()
-    # Same technique as SE bow: thick arc glass on the cylinder + smooth shade
-    glass_t = 0.03
-    glass_r = bow_r - glass_t * 0.5
-    _arc_panels(gbm, glass_r, y0 + 0.1, y1 - 0.1, ang0, ang1, 36, glass_t, point_fn=_pt)
-    # Continuous curved shell under the arc boxes so panes read as one round surface
-    _cyl_glass_shell(gbm, cx, cz, glass_r, y0 + 0.1, y1 - 0.1, ang0, ang1, segs=48, point_fn=_pt)
-    # Thick curved wooden bows — glass rides these arcs
-    _arc_panels(tbm, bow_r, y0 - 0.1, y0 + 0.12, ang0, ang1, 28, 0.58, point_fn=_pt)
-    _arc_panels(tbm, bow_r, y1 - 0.12, y1 + 0.1, ang0, ang1, 28, 0.58, point_fn=_pt)
-    # Thin flush lead lines (do not flatten the glass into big chords)
-    mull_r = bow_r - 0.012
+    # Glass on the OUTER cylinder (same radius family as timber bows)
+    glass_r = bow_r - 0.008
+    _cyl_glass_shell(gbm, cx, cz, glass_r, y0 + 0.1, y1 - 0.1, ang0, ang1, segs=64, point_fn=_pt)
+    # Thick curved wooden bows — keep radial thickness moderate so glass reads
+    _arc_panels(tbm, bow_r + 0.02, y0 - 0.12, y0 + 0.12, ang0, ang1, 28, 0.42, point_fn=_pt)
+    _arc_panels(tbm, bow_r + 0.02, y1 - 0.12, y1 + 0.12, ang0, ang1, 28, 0.42, point_fn=_pt)
+    # Flush mullions / rails on the same curve
+    mull_r = bow_r - 0.01
     mid_y = (y0 + y1) / 2
-    _arc_panels(tbm, mull_r, mid_y - 0.014, mid_y + 0.014, ang0, ang1, 24, 0.028, point_fn=_pt)
-    for i in range(5):
-        ang = ang0 + (ang1 - ang0) * (i / 4)
+    for frac in (0.33, 0.67):
+        yy = y0 + (y1 - y0) * frac
+        _arc_panels(tbm, mull_r, yy - 0.016, yy + 0.016, ang0, ang1, 24, 0.035, point_fn=_pt)
+    for i in range(cols + 1):
+        ang = ang0 + (ang1 - ang0) * (i / cols)
         fx, fz = _pt(mull_r, ang)
         _add_oriented_box_bm(
-            tbm, fx, -fz, mid_y, 0.032, 0.024, (y1 - y0) - 0.18, yaw=-ang
+            tbm, fx, -fz, mid_y, 0.04, 0.028, (y1 - y0) - 0.14, yaw=-ang
         )
-    # Closed top + bottom — solid sector lids (no open cylinder)
-    _sector_cap(tbm, cx, cz, bow_r + 0.04, 0.06, y1 + 0.06, ang0, ang1, segs=20, thick=0.12)
-    _sector_cap(tbm, cx, cz, bow_r + 0.04, 0.06, y0 - 0.06, ang0, ang1, segs=20, thick=0.12)
-    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y1 + 0.06, 0.14, r * 1.2, 0.12)
-    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y0 - 0.06, 0.14, r * 1.2, 0.12)
+    # Closed top + bottom lids
+    _sector_cap(tbm, cx, cz, bow_r + 0.05, 0.08, y1 + 0.07, ang0, ang1, segs=22, thick=0.12)
+    _sector_cap(tbm, cx, cz, bow_r + 0.05, 0.08, y0 - 0.07, ang0, ang1, segs=22, thick=0.12)
+    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y1 + 0.07, 0.16, r * 1.15, 0.12)
+    _add_box_bm(tbm, EAST_FACE + 0.02, -cz, y0 - 0.07, 0.16, r * 1.15, 0.12)
     timber = _obj_from_bm("olli_left_bay_timber", tbm, timber_m)
     _bevel(timber, width=0.01, segments=2)
     glass = _obj_from_bm("olli_left_bay_glass", gbm, glass_m)
@@ -1764,9 +1768,9 @@ def build_ollivanders():
     wd_t, wd_g = _west_door(timber_m, glass_m)
     fascia_t, gold = _street_fascia(timber_m, gold_m)
     jetty_t = _jetty_fascia(timber_m)
-    # North mirrors south exactly (same face offset, same W span style)
+    # North mirrors south face offset (lean-compensated via fascia / attic pride)
     south_w = _side_w_stripes(timber_m, Z1 + 0.16, "olli_south_w", X0 + 0.35, _X_SOUTH_MEET - 0.25)
-    north_w = _side_w_stripes(timber_m, Z0 - 0.02, "olli_north_w", X0 + 0.35, X1 - 0.35)
+    north_w = _side_w_stripes(timber_m, Z0 - 0.16, "olli_north_w", X0 + 0.35, X1 - 0.35)
     corners = _corner_posts(timber_m)
     floors, _gallery_stub = _floors(wood_m, timber_m)
     roof, eaves, barge_fills = _main_roof(slate_m, timber_m, stone_m, plaster_m)

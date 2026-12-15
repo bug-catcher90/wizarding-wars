@@ -124,23 +124,23 @@ def gen_stone(size=2048):
     """Weathered blue-grey coursed masonry — readable stones, quiet mortar."""
     rng = np.random.default_rng(42)
     # Course layout
-    n_rows = 18
+    n_rows = 16
     row_h = size / n_rows
     stone_id = np.zeros((size, size), dtype=np.int32)
-    mortar = np.zeros((size, size), dtype=np.float64)
+    mortar = np.ones((size, size), dtype=np.float64)
     face_tint = np.zeros((size, size, 3), dtype=np.float64)
-    face_rough = np.zeros((size, size), dtype=np.float64)
-    height = np.zeros((size, size), dtype=np.float64)
+    face_rough = np.full((size, size), 0.9, dtype=np.float64)
+    height = np.full((size, size), 0.18, dtype=np.float64)
 
     palette = np.array(
         [
-            [0.46, 0.49, 0.52],  # slate grey
-            [0.44, 0.48, 0.52],  # dusty blue-grey
-            [0.45, 0.49, 0.48],  # muted sage-grey
-            [0.50, 0.50, 0.48],  # warmer grey
-            [0.40, 0.44, 0.48],  # deeper slate
-            [0.48, 0.50, 0.52],  # pale grey
-            [0.43, 0.46, 0.50],  # mid blue-grey
+            [0.48, 0.51, 0.54],
+            [0.45, 0.49, 0.53],
+            [0.47, 0.50, 0.49],
+            [0.52, 0.52, 0.50],
+            [0.42, 0.46, 0.50],
+            [0.50, 0.52, 0.54],
+            [0.44, 0.47, 0.51],
         ]
     )
 
@@ -152,30 +152,30 @@ def gen_stone(size=2048):
         offset = (r % 2) * (size // 7)
         x = -offset
         while x < size:
-            # Varied stone widths — avoid uniform pebble look beside a door
-            w = int(rng.choice([size // 11, size // 9, size // 8, size // 7, size // 6]))
+            # Varied course heights + irregular widths (roughly dressed)
+            w = int(rng.choice([size // 10, size // 8, size // 7, size // 6, size // 5]))
             x0 = max(0, x)
             x1 = min(size, x + w)
-            # mortar band
-            mt = max(2, int(row_h * 0.07 + rng.integers(0, 3)))
-            mx = max(2, int(w * 0.035 + rng.integers(0, 2)))
-            # Slight irregular top/bottom edges
-            jitter = int(rng.integers(-2, 3))
-            yy0, yy1 = y0 + mt, min(size, y1 - mt + jitter)
+            # Uneven mortar width — not a continuous pale grid
+            mt = max(1, int(row_h * rng.uniform(0.04, 0.11)))
+            mx = max(1, int(w * rng.uniform(0.02, 0.06)))
+            jitter_t = int(rng.integers(-3, 4))
+            jitter_b = int(rng.integers(-3, 4))
+            yy0 = max(y0 + mt // 2, y0 + mt + jitter_t)
+            yy1 = min(size, y1 - mt + jitter_b)
             xx0, xx1 = x0 + mx, x1 - mx
-            if yy1 <= yy0 or xx1 <= xx0:
+            if yy1 <= yy0 + 4 or xx1 <= xx0 + 4:
                 x += w
                 continue
             tint = palette[int(rng.integers(0, len(palette)))].copy()
-            tint += rng.normal(0, 0.012, 3)
-            rough = float(rng.uniform(0.78, 0.94))
-            h0 = float(rng.uniform(0.38, 0.68))
+            tint += rng.normal(0, 0.01, 3)
+            rough = float(rng.uniform(0.76, 0.93))
+            h0 = float(rng.uniform(0.42, 0.72))
+            # Soften stone rectangle corners slightly via inset noise later
             stone_id[yy0:yy1, xx0:xx1] = sid
             face_tint[yy0:yy1, xx0:xx1] = tint
             face_rough[yy0:yy1, xx0:xx1] = rough
             height[yy0:yy1, xx0:xx1] = h0
-            # soft mortar around
-            mortar[y0:y1, x0:x1] = 1.0
             mortar[yy0:yy1, xx0:xx1] = 0.0
             sid += 1
             x += w
@@ -202,17 +202,21 @@ def gen_stone(size=2048):
     # Base damp near bottom of tile (reads as wall base when V aligned)
     damp = np.linspace(0.14, 0.0, size)[:, None] * (0.7 + 0.3 * pit)
 
-    mortar_col = np.array([0.58, 0.56, 0.52])
-    albedo = face_tint.copy()
-    albedo = np.where(mortar[..., None] > 0.5, mortar_col + 0.03 * (pit[..., None] - 0.5), albedo)
+    # Soften mortar boundaries (break the continuous pale grid)
+    mortar_soft = _blur(mortar, 2)
+    mortar_col = np.array([0.48, 0.47, 0.44]) + 0.05 * (pit - 0.5)[..., None]
+    mix = np.clip(mortar_soft, 0, 1)[..., None]
+    albedo = face_tint * (1.0 - mix) + mortar_col * mix
+    # Restore clear stone faces
+    albedo = np.where(mask[..., None], face_tint * 0.92 + albedo * 0.08, albedo)
     # Sparse muted moss in sheltered joints only
-    moss = (mortar > 0.5) & (pit > 0.72) & (grain < 0.28)
-    albedo = np.where(moss[..., None], albedo * np.array([0.92, 0.96, 0.90]), albedo)
-    albedo = albedo * (1.0 - streaks[..., None] * 0.4) * (1.0 - damp[..., None] * 0.85)
-    albedo = albedo + 0.02 * (grain - 0.5)[..., None] * mask[..., None]
-    # Pull saturation toward blue-grey cohesion
+    moss = (mortar > 0.5) & (pit > 0.75) & (grain < 0.22)
+    albedo = np.where(moss[..., None], albedo * np.array([0.93, 0.97, 0.91]), albedo)
+    albedo = albedo * (1.0 - streaks[..., None] * 0.35) * (1.0 - damp[..., None] * 0.75)
+    albedo = albedo + 0.025 * (grain - 0.5)[..., None] * mask[..., None]
+    # Pull saturation toward cohesive blue-grey
     grey = albedo.mean(axis=-1, keepdims=True)
-    albedo = grey + (albedo - grey) * 0.55
+    albedo = grey + (albedo - grey) * 0.48
     albedo = np.clip(albedo, 0, 1)
 
     rough = np.where(mask, face_rough + 0.06 * (pit - 0.5), 0.9 + 0.04 * pit)
