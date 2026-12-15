@@ -2568,12 +2568,8 @@ def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
     if not polys:
         return
     ridge_y = -((Z0 + Z1) * 0.5)
-    # Dormers stand on the slope, more than a metre south of the north wall.
-    # Only that wall should be pushed back under the slate; the opening in a
-    # dormer is up in the same height band and must not be flattened.
-    high = [v.co.y for v in host.data.vertices if v.co.z > Y2]
-    north_most = max(high) if high else ridge_y
-    wall_y = north_most - 0.85
+    # North of the ridge only. Dormer shells are tagged keep_above so their
+    # windows are not flattened onto the main slate.
     moved = 0
     max_drop = 0.0
     seen = 0
@@ -2582,7 +2578,7 @@ def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
     for v in host.data.vertices:
         if keep is not None and keep.data[v.index].value > 0.5:
             continue
-        if v.co.y < wall_y or v.co.z < Y2:
+        if v.co.y < ridge_y - 0.15 or v.co.z < Y2:
             continue
         seen += 1
         best = None
@@ -2608,7 +2604,7 @@ def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
     for v in host.data.vertices:
         if keep is not None and keep.data[v.index].value > 0.5:
             continue
-        if v.co.y < wall_y or v.co.z < Y2 + 0.3:
+        if v.co.y < ridge_y + 0.25 or v.co.z < Y2 + 0.3:
             continue
         nearest = None
         best_d = 0.2
@@ -2637,8 +2633,6 @@ def _trim_north_roof_penetration(host, slate, clearance=0.06, drop_cap=0.22):
         seen,
         "missed",
         missed,
-        "wall_y",
-        round(wall_y, 3),
     )
 
 
