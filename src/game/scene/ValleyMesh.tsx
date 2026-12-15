@@ -379,6 +379,7 @@ export function ValleyMesh() {
     olliGlassRough: '/textures/ollivanders/glass_rough.jpg',
     olliIron: '/textures/ollivanders/iron_diff.jpg',
     olliIronRough: '/textures/ollivanders/iron_rough.jpg',
+    olliHay: '/textures/ollivanders/hay_diff.jpg',
   })
   const built = useMemo(() => {
     for (const [name, tex] of Object.entries(maps))
@@ -404,6 +405,7 @@ export function ValleyMesh() {
       cobble: mat('#d4cfc4', maps.cobble, 0.92, 0.02, maps.cobbleNor, maps.cobbleRough),
       leaf: mat('#3f7a32', maps.grass, 0.86),
       wheat: mat('#d7b44a', maps.grass, 0.86),
+      hay: mat('#ffffff', maps.olliHay, 0.96),
       herb: mat('#5ea84a', maps.grass, 0.84),
       cloth: mat('#9a3d4c', undefined, 0.84),
       metal: mat('#b7bcc2', undefined, 0.32, 0.45),

@@ -661,7 +661,7 @@ def _glue_gable_wood(timber, plaster):
     def _wall_x(skins, y, z, pick):
         best = None
         for nrm, vs in skins:
-            if abs(nrm.x) < 0.2 or not _poly_near(vs, y, z, 0.2, "y", "z"):
+            if abs(nrm.x) < 0.2 or not _poly_near(vs, y, z, 0.45, "y", "z"):
                 continue
             x = vs[0].x - (nrm.y * (y - vs[0].y) + nrm.z * (z - vs[0].z)) / nrm.x
             if best is None or (pick == "min" and x < best) or (pick == "max" and x > best):
@@ -1455,11 +1455,9 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
     e_depth = 0.32 if east_letter else depth
     # East fascia stays on the stone face (bow arc timber handles the SE bulge)
     e_pride = EAST_FACE - X1 + 0.08
-    # North beam's outer face. The east letter band runs out to meet it.
+    # The letter band ends at the north wall, just short of the corner post.
     reveal_n = 0.008
-    n_center_y_plan = _north_stone_outer_y() + reveal_n + depth * 0.5
-    n_outer_plan_z = -(n_center_y_plan + depth * 0.5)
-    east_z0, east_z1 = n_outer_plan_z - 0.01, _Z_EAST_MEET + 0.12
+    east_z0, east_z1 = Z0 + 0.10, _Z_EAST_MEET + 0.12
     east = _cube(
         f"{name_prefix}_east",
         (X1 + e_pride, -((east_z0 + east_z1) / 2), e_yc),
@@ -1486,9 +1484,10 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         (south_x1 - south_x0, depth, h),
         timber_m,
     )
-    # Eastern end dies into the east letter band so the corner is one joint.
+    # Eastern end dies into the east letter band. The lean twists this bar west,
+    # so the authored end sits further in and still stops at the corner post.
     e_outer_x = X1 + e_pride + e_depth * 0.5
-    north_x0, north_x1 = X0 - 0.05, e_outer_x - 0.015
+    north_x0, north_x1 = X0 + 0.32, e_outer_x - 0.015
     north = _cube(
         f"{name_prefix}_north",
         ((north_x0 + north_x1) / 2, -(Z0 - n_pride), y_c),
@@ -2466,8 +2465,11 @@ def _flatten_leaned_xy(x, y, z, amount=0.22, seed=19, keep=0.64, inset=0.016):
     return ox + dx, oy + dy
 
 
-def _flatten_west_attic(plaster, amount=0.22, seed=19):
-    """Ease the west gable's lean back. The full lean bows it past the centre post."""
+def _flatten_west_attic(plaster, timber=None, amount=0.22, seed=19):
+    """Ease the west gable's lean back. The full lean bows it past the centre post.
+
+    The timbers get the same ease, or they stay on the old bow and cut the wall.
+    """
     face_w = _attic_faces()[1]
     me = plaster.data
     n = 0
@@ -2480,7 +2482,17 @@ def _flatten_west_attic(plaster, amount=0.22, seed=19):
         v.co.x, v.co.y = _flatten_leaned_xy(v.co.x, v.co.y, v.co.z, amount, seed)
         n += 1
     me.update()
-    print("west attic flattened", n)
+    nt = 0
+    if timber is not None:
+        glue = timber.data.attributes.get("glue_w")
+        if glue is not None:
+            for i, v in enumerate(timber.data.vertices):
+                if glue.data[i].value <= 0.004 or v.co.z < JETTY_Y1 - 0.05:
+                    continue
+                v.co.x, v.co.y = _flatten_leaned_xy(v.co.x, v.co.y, v.co.z, amount, seed)
+                nt += 1
+            timber.data.update()
+    print("west attic flattened", n, "timber", nt)
 
 
 def _shift_west_casements(leaves, amount=0.22, seed=19):
@@ -2882,8 +2894,7 @@ def _door_leaf(name, hinge_y, latch_y, x, y0, y1, thick, outward, timber_m, glas
     for i in range(3):
         zz = panel_z0 + panel_w * ((i + 0.5) / 3)
         _add_box_bm(gbm, x, -zz, light_y, 0.02, panel_w / 3 - 0.04, 0.22)
-    # Latch handle on the outer face, opposite the hinge.
-    _add_box_bm(tbm, x + outward * (thick * 0.5 + 0.02), -z1, y0 + 1.05, 0.04, 0.05, 0.16)
+    # No extra bar on the face. The stile is the closing edge.
     timber = _obj_from_bm(f"{name}__timber", tbm, timber_m)
     glass = _obj_from_bm(f"{name}__glass", gbm, glass_m)
     for poly in glass.data.polygons:
@@ -2918,9 +2929,11 @@ def _door(timber_m, glass_m, wood_m):
     frame = bmesh.new()
     jamb = 0.07
     # Jambs and head fill the stone cut. The leaf clears them on every side.
-    _add_box_bm(frame, x, -(hinge_z - gap - jamb * 0.5), (y0 + DOOR_H) * 0.5, 0.28, jamb, DOOR_H)
-    _add_box_bm(frame, x, -(latch_z + gap + jamb * 0.5), (y0 + DOOR_H) * 0.5, 0.28, jamb, DOOR_H)
-    _add_box_bm(frame, x, -DOOR_Z, DOOR_H - 0.04, 0.28, leaf_half * 2 + gap * 2 + jamb * 2, 0.08)
+    # A lining flush with the leaf. A deeper jamb reads as a bar standing in front of the door.
+    lining = 0.12
+    _add_box_bm(frame, x, -(hinge_z - gap - jamb * 0.5), (y0 + DOOR_H) * 0.5, lining, jamb, DOOR_H)
+    _add_box_bm(frame, x, -(latch_z + gap + jamb * 0.5), (y0 + DOOR_H) * 0.5, lining, jamb, DOOR_H)
+    _add_box_bm(frame, x, -DOOR_Z, DOOR_H - 0.04, lining, leaf_half * 2 + gap * 2 + jamb * 2, 0.08)
     frame_ob = _obj_from_bm("olli_door_frame", frame, timber_m)
     leaf, glass = _door_leaf(
         "bay_ollivanders__door_east",
@@ -2954,9 +2967,10 @@ def _west_door(timber_m, glass_m):
     latch_z = WEST_DOOR_Z + leaf_half
     frame = bmesh.new()
     jamb = 0.06
-    _add_box_bm(frame, x, -(hinge_z - gap - jamb * 0.5), (y0 + WEST_DOOR_H) * 0.5, 0.32, jamb, WEST_DOOR_H)
-    _add_box_bm(frame, x, -(latch_z + gap + jamb * 0.5), (y0 + WEST_DOOR_H) * 0.5, 0.32, jamb, WEST_DOOR_H)
-    _add_box_bm(frame, x, -WEST_DOOR_Z, WEST_DOOR_H - 0.04, 0.32, leaf_half * 2 + gap * 2 + jamb * 2, 0.08)
+    lining = 0.12
+    _add_box_bm(frame, x, -(hinge_z - gap - jamb * 0.5), (y0 + WEST_DOOR_H) * 0.5, lining, jamb, WEST_DOOR_H)
+    _add_box_bm(frame, x, -(latch_z + gap + jamb * 0.5), (y0 + WEST_DOOR_H) * 0.5, lining, jamb, WEST_DOOR_H)
+    _add_box_bm(frame, x, -WEST_DOOR_Z, WEST_DOOR_H - 0.04, lining, leaf_half * 2 + gap * 2 + jamb * 2, 0.08)
     frame_ob = _obj_from_bm("olli_wd_frame", frame, timber_m)
     leaf, glass = _door_leaf(
         "bay_ollivanders__door_west",
@@ -3337,6 +3351,22 @@ def _seat_roof_shell(timber, slate):
     print("roof shell seated", moved)
 
 
+def _tuck_under_slate(ob, slate):
+    """Keep a fill from poking through the tiles after the lean."""
+    tops = _roof_tops(slate)
+    if not tops or ob is None:
+        return
+    moved = 0
+    for v in ob.data.vertices:
+        rz = _roof_z_at(tops, v.co.x, v.co.y)
+        if rz is None or v.co.z <= rz - 0.03:
+            continue
+        v.co.z = rz - 0.05
+        moved += 1
+    ob.data.update()
+    print("tucked under slate", ob.name, moved)
+
+
 def _sink_timber_through_roof(timber, slate):
     """A flat board that crosses the slope shows as a stripe. Tuck the proud end under.
 
@@ -3347,9 +3377,16 @@ def _sink_timber_through_roof(timber, slate):
     if not tops:
         return
     keep = timber.data.attributes.get("keep_above")
+    glue_w = timber.data.attributes.get("glue_w")
+    glue_e = timber.data.attributes.get("glue_e")
     moved = 0
     for v in timber.data.vertices:
         if keep is not None and keep.data[v.index].value > 0.5:
+            continue
+        # Gable bars stay straight on the wall. Sinking them breaks the pattern.
+        if glue_w is not None and glue_w.data[v.index].value > 0.004:
+            continue
+        if glue_e is not None and glue_e.data[v.index].value > 0.004:
             continue
         if v.co.z < Y2 + 0.2:
             continue
@@ -3506,6 +3543,108 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     return slate, shell, []
 
 
+def _hay_texture(mat):
+    """Straw fibers on the eaves fill, so the stills match the thatch packing."""
+    path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "public",
+        "textures",
+        "ollivanders",
+        "hay_diff.jpg",
+    )
+    if not os.path.isfile(path) or not mat.use_nodes:
+        return
+    img = bpy.data.images.load(path, check_existing=True)
+    try:
+        img.colorspace_settings.name = "sRGB"
+    except (TypeError, AttributeError):
+        pass
+    nt = mat.node_tree
+    bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        return
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    tex.location = (-300, 200)
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+
+
+def _eave_packing(hay_m):
+    """Straw packed into the slit between the wall and the roof.
+
+    A soffit that follows the tile plane, tucked under it and inside the barge.
+    The roof thickness does not change, and the fill never sits on the slates.
+    """
+    rm = _roof_metrics()
+    face_e, face_w, face_s, face_n = rm["face_e"], rm["face_w"], rm["face_s"], rm["face_n"]
+    under = 0.07
+    thick = 0.09
+    # Stay behind the barge board so the hay is the packing, not a new edge.
+    inset = 0.20
+    bm = bmesh.new()
+
+    def band(samples, point_fn):
+        rings = []
+        for i in range(samples + 1):
+            ib, it, ot, ob = point_fn(i / samples)
+            rings.append(
+                [
+                    bm.verts.new(ib),
+                    bm.verts.new(it),
+                    bm.verts.new(ot),
+                    bm.verts.new(ob),
+                ]
+            )
+        for i in range(samples):
+            a, b = rings[i], rings[i + 1]
+            bm.faces.new((a[0], b[0], b[1], a[1]))
+            bm.faces.new((a[2], a[3], b[3], b[2]))
+            bm.faces.new((a[1], b[1], b[2], a[2]))
+            bm.faces.new((a[0], a[3], b[3], b[0]))
+        bm.faces.new(tuple(rings[0]))
+        bm.faces.new(tuple(reversed(rings[-1])))
+
+    def gable(x_wall, x_out, z0, z1):
+        def pt(t):
+            z = z0 + (z1 - z0) * t
+            sag = 0.012 * math.sin(t * math.pi * 8.0)
+            top = rm["height_at"](z) - under - sag * 0.25
+            bot = top - thick - sag
+            return (
+                (x_wall, -z, bot),
+                (x_wall, -z, top),
+                (x_out, -z, top),
+                (x_out, -z, bot),
+            )
+
+        band(22, pt)
+
+    def eave(z_wall, z_out, x0, x1):
+        def pt(t):
+            x = x0 + (x1 - x0) * t
+            sag = 0.014 * math.sin(t * math.pi * 10.0)
+            top_w = rm["height_at"](z_wall) - under - sag
+            top_o = rm["height_at"](z_out) - under - sag * 0.35
+            return (
+                (x, -z_wall, top_w - thick),
+                (x, -z_wall, top_w),
+                (x, -z_out, top_o),
+                (x, -z_out, top_o - thick * 0.75),
+            )
+
+        band(18, pt)
+
+    gable(face_e + 0.02, face_e + rm["barge"] - inset, face_n + 0.06, face_s - 0.06)
+    gable(face_w - 0.02, face_w - rm["barge"] + inset, face_n + 0.06, face_s - 0.06)
+    eave(face_n - 0.02, rm["z_n"] + 0.18, face_w + 0.35, face_e - 0.35)
+    eave(face_s + 0.02, rm["z_s"] - 0.18, face_w + 0.35, face_e - 0.35)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    _hay_texture(hay_m)
+    ob = _obj_from_bm("bay_ollivanders__hay", bm, hay_m)
+    _project_wall_uv(ob, 0.32)
+    return ob
+
+
 # ── Floors / dress ──────────────────────────────────────────────────────────
 
 
@@ -3591,6 +3730,7 @@ def build_ollivanders():
     leaf_m = _mat("bay_ollivanders_leaf", (0.2, 0.4, 0.16), 0.88)
     moss_m = _mat("bay_ollivanders_moss", (0.28, 0.42, 0.22), 0.95)
     bloom_m = _mat("bay_ollivanders_bloom", (0.5, 0.32, 0.65), 0.7)
+    hay_m = _mat("bay_ollivanders_hay", (0.78, 0.62, 0.28), 0.96)
     gold_m = _mat("bay_ollivanders_gold", (1.0, 0.84, 0.38), 0.4, 0.08, emit=1.1)
     sage_m = _mat("bay_ollivanders_sage", (0.55, 0.48, 0.36), 0.9)
     plaster_m = _mat("bay_ollivanders_plaster", (0.96, 0.93, 0.86), 0.92)
@@ -3653,6 +3793,7 @@ def build_ollivanders():
     # The boarded layer under the tiles is the roof, not attic clutter.
     _tag_keep_above(eaves, 2.0)
     iron, moss, leaf, bloom = _dress(iron_m, leaf_m, moss_m, bloom_m)
+    hay = _eave_packing(hay_m)
 
     plaster = _join([p3, s_p, n_p] + barge_fills, "bay_ollivanders__plaster", plaster_m)
     plaster.name = "bay_ollivanders__plaster"
@@ -3722,18 +3863,20 @@ def build_ollivanders():
     stone.name = "bay_ollivanders__stone"
     sage.name = "bay_ollivanders__sage"
     plaster.name = "bay_ollivanders__plaster"
+    hay.name = "bay_ollivanders__hay"
     moss.name = "bay_ollivanders__moss"
     leaf.name = "bay_ollivanders__leaf"
     bloom.name = "bay_ollivanders__bloom"
     gold.name = "bay_ollivanders__gold"
     iron.name = "bay_ollivanders__iron"
 
-    parts = [plaster, timber, stone, slate, paint, glass, iron, wood, leaf, moss, bloom, gold, sage]
+    parts = [plaster, timber, stone, slate, paint, glass, iron, wood, leaf, moss, bloom, gold, sage, hay]
     parts.extend(casement_leaves)
     # One shared HL lean so wall corners + windows tilt together (no opened gaps)
     _whimsy_lean_parts(parts, amount=0.22, seed=19)
+    _tuck_under_slate(hay, slate)
     # The west attic bow was covering the centre post. Flatten it before the glue.
-    _flatten_west_attic(plaster)
+    _flatten_west_attic(plaster, timber)
     # North fascia / W / attic studs: lean sinks or floats them — glue back onto the wall
     _glue_north_wood(timber, stone, plaster)
     _glue_south_wood(timber, stone)
