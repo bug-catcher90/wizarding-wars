@@ -3231,15 +3231,17 @@ def _safe_gold_text(
     curve = bpy.data.curves.new(name=f"olli_txt_{body[:8]}", type="FONT")
     curve.body = body
     curve.size = size
-    curve.extrude = 0.018
-    curve.bevel_depth = 0.0
+    curve.extrude = 0.012
+    curve.bevel_depth = 0.0012
+    if hasattr(curve, "bevel_resolution"):
+        curve.bevel_resolution = 1
     curve.align_x = "CENTER"
     curve.align_y = "CENTER"
     curve.space_character = space_character
     curve.space_word = space_word
-    # Front-filled glyphs only — no text-box / plaque plate behind the lettering
+    # Solid glyphs. FRONT left the letters open; a text box is still rejected below.
     if hasattr(curve, "fill_mode"):
-        curve.fill_mode = "FRONT"
+        curve.fill_mode = "BOTH"
     if os.path.isfile(font_path):
         curve.font = bpy.data.fonts.load(font_path)
     ob = bpy.data.objects.new(f"olli_gold_{body[:8]}", curve)
@@ -3312,15 +3314,16 @@ def _place_fascia_lettering(gold_m, y_c):
     e_pride = EAST_FACE - X1 + 0.08
     e_depth = 0.32
     face_x = X1 + e_pride + e_depth * 0.5
-    # Caps stay large. Word spacing is wide enough to read as four words.
-    size = 0.50
+    # Caps stay clear of each other. The band is about three metres, so the
+    # size is chosen to fit without crushing the letters together.
+    size = 0.26
     ob = _safe_gold_text(
         "MAKERS OF FINE WANDS",
         (face_x, -((Z0 + Z1) * 0.5), y_c),
         size,
         gold_m,
-        space_character=0.52,
-        space_word=1.70,
+        space_character=1.0,
+        space_word=1.45,
     )
     if ob is None:
         print("lettering failed to build")
@@ -3336,8 +3339,8 @@ def _place_fascia_lettering(gold_m, y_c):
             (face_x, -((Z0 + Z1) * 0.5), y_c),
             size,
             gold_m,
-            space_character=0.52,
-            space_word=1.70,
+            space_character=1.0,
+            space_word=1.45,
         )
         if ob is None:
             return None
@@ -3386,7 +3389,8 @@ def _seat_lettering(gold, timber):
     if max(ys) + delta > north_limit and span > 0.2:
         # Keep the south end and compress only if the corner would be overrun.
         room = north_limit - target_south
-        scale = max(0.82, min(1.0, room / span))
+        # Squashing the line makes the letters collide. Fit by a small scale only.
+        scale = max(0.94, min(1.0, room / span))
         origin = min(ys)
         for v in verts:
             v.co.y = target_south + (v.co.y - origin) * scale
@@ -3813,6 +3817,30 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     stri(caps[0][0], caps[0][2], caps[0][1], Vector((-1.0, 0.0, 0.0)))
     stri(caps[-1][0], caps[-1][1], caps[-1][2], Vector((1.0, 0.0, 0.0)))
 
+    def seal_gable(ridge_pt, eave_a, eave_b, slope_a, slope_b, outward):
+        """Close the gable end of the ridge so the peak does not show sky."""
+        reach = 0.28
+        foot_a = ridge_pt + (eave_a - ridge_pt).normalized() * reach
+        foot_b = ridge_pt + (eave_b - ridge_pt).normalized() * reach
+        shift = outward * 0.016
+        crown = SV(ridge_pt + Vector((0.0, 0.0, cap_h + 0.008)) + shift, True)
+        pa = SV(foot_a + shift, True)
+        pb = SV(foot_b + shift, True)
+        stri(pa, crown, pb, outward)
+        # The same plate, dropped through the slate thickness, so the end is solid.
+        lip = 0.036
+        pa2 = SV(foot_a + shift - slope_a * lip, True)
+        pb2 = SV(foot_b + shift - slope_b * lip, True)
+        crown2 = SV(ridge_pt + shift - Vector((0.0, 0.0, 0.012)), True)
+        stri(pa2, pb2, crown2, outward)
+        stri(pa, pa2, crown2, outward)
+        stri(pa, crown2, crown, outward)
+        stri(pb, crown, crown2, outward)
+        stri(pb, crown2, pb2, outward)
+
+    seal_gable(rw, nw, sw, n_north, n_south, Vector((-1.0, 0.0, 0.0)))
+    seal_gable(re, ne, se, n_north, n_south, Vector((1.0, 0.0, 0.0)))
+
     # First exposed course: a shallow step one slate down from each eave.
     course = SLATE_TILE / 18.0
 
@@ -4181,7 +4209,7 @@ def build_ollivanders():
     moss_m = _mat("bay_ollivanders_moss", (0.28, 0.42, 0.22), 0.95)
     bloom_m = _mat("bay_ollivanders_bloom", (0.5, 0.32, 0.65), 0.7)
     hay_m = _mat("bay_ollivanders_hay", (0.78, 0.62, 0.28), 0.96)
-    gold_m = _mat("bay_ollivanders_gold", (1.0, 0.84, 0.38), 0.4, 0.08, emit=1.1)
+    gold_m = _mat("bay_ollivanders_gold", (0.78, 0.58, 0.24), 0.42, 0.55, emit=0.12)
     sage_m = _mat("bay_ollivanders_sage", (0.55, 0.48, 0.36), 0.9)
     plaster_m = _mat("bay_ollivanders_plaster", (0.96, 0.93, 0.86), 0.92)
     paint_m = _mat("bay_ollivanders_paint", (0.32, 0.18, 0.12), 0.68)
