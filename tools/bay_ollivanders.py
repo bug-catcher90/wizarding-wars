@@ -3817,30 +3817,6 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     stri(caps[0][0], caps[0][2], caps[0][1], Vector((-1.0, 0.0, 0.0)))
     stri(caps[-1][0], caps[-1][1], caps[-1][2], Vector((1.0, 0.0, 0.0)))
 
-    def seal_gable(ridge_pt, eave_a, eave_b, slope_a, slope_b, outward):
-        """Close the gable end of the ridge so the peak does not show sky."""
-        reach = 0.28
-        foot_a = ridge_pt + (eave_a - ridge_pt).normalized() * reach
-        foot_b = ridge_pt + (eave_b - ridge_pt).normalized() * reach
-        shift = outward * 0.016
-        crown = SV(ridge_pt + Vector((0.0, 0.0, cap_h + 0.008)) + shift, True)
-        pa = SV(foot_a + shift, True)
-        pb = SV(foot_b + shift, True)
-        stri(pa, crown, pb, outward)
-        # The same plate, dropped through the slate thickness, so the end is solid.
-        lip = 0.036
-        pa2 = SV(foot_a + shift - slope_a * lip, True)
-        pb2 = SV(foot_b + shift - slope_b * lip, True)
-        crown2 = SV(ridge_pt + shift - Vector((0.0, 0.0, 0.012)), True)
-        stri(pa2, pb2, crown2, outward)
-        stri(pa, pa2, crown2, outward)
-        stri(pa, crown2, crown, outward)
-        stri(pb, crown, crown2, outward)
-        stri(pb, crown2, pb2, outward)
-
-    seal_gable(rw, nw, sw, n_north, n_south, Vector((-1.0, 0.0, 0.0)))
-    seal_gable(re, ne, se, n_north, n_south, Vector((1.0, 0.0, 0.0)))
-
     # First exposed course: a shallow step one slate down from each eave.
     course = SLATE_TILE / 18.0
 
@@ -3998,14 +3974,66 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
                 face.normal_flip()
         return outer, inner
 
-    def close_apex(north, south, outward):
-        """Fill the wedge where the two bargeboards meet on the ridge."""
-        n_out, n_in = north
-        s_out, s_in = south
-        tquad(n_out[0], s_out[0], s_out[1], n_out[1], outward)
-        tquad(n_in[0], n_in[1], s_in[1], s_in[0], -outward)
-        tquad(n_out[0], n_in[0], s_in[0], s_out[0], Vector((0.0, 0.0, 1.0)))
-        tquad(n_out[1], s_out[1], s_in[1], n_in[1], Vector((0.0, 0.0, -1.0)))
+    def tri(p, q, r, hint):
+        face = tbm.faces.new((p, q, r))
+        nrm = (q.co - p.co).cross(r.co - p.co)
+        if nrm.dot(hint) < 0.0:
+            face.normal_flip()
+        return face
+
+    def trim_ridge(samples, at_start, dist):
+        """Pull the ridge end of a barge back so the apex point can take the peak."""
+        if at_start:
+            origin, toward = samples[0][0], samples[1][0]
+            normal = samples[0][1]
+            step = toward - origin
+            moved = origin + step.normalized() * dist if step.length > dist else toward
+            return [(moved, normal)] + list(samples[1:])
+        origin, toward = samples[-1][0], samples[-2][0]
+        normal = samples[-1][1]
+        step = toward - origin
+        moved = origin + step.normalized() * dist if step.length > dist else toward
+        return list(samples[:-1]) + [(moved, normal)]
+
+    def apex_point(ridge, eave_a, eave_b, normal_a, normal_b, outward):
+        """One timber point. The bargeboards run into it instead of stopping short."""
+        reach = 0.42
+        outer = outward * (board_out + board_t + 0.002)
+        # Lap back over the ridge cap so the gable end does not show a slit of sky.
+        inner = outward * -0.07
+        tip = ridge + Vector((0.0, 0.0, cap_h + 0.006))
+        foot_a = ridge + (eave_a - ridge).normalized() * reach - normal_a * board_top
+        foot_b = ridge + (eave_b - ridge).normalized() * reach - normal_b * board_top
+        # Bite down into the boards so the point is not a fin sitting on top.
+        foot_a_low = foot_a - normal_a * 0.055
+        foot_b_low = foot_b - normal_b * 0.055
+        tip_low = ridge - Vector((0.0, 0.0, 0.01))
+
+        def pair(co):
+            return TV(co + outer), TV(co + inner)
+
+        ot, it = pair(tip)
+        oa, ia = pair(foot_a)
+        ob, ib = pair(foot_b)
+        ot2, it2 = pair(tip_low)
+        oa2, ia2 = pair(foot_a_low)
+        ob2, ib2 = pair(foot_b_low)
+        tri(oa, ot, ob, outward)
+        tri(oa2, ob2, ot2, outward)
+        tri(oa, ob, ob2, outward)
+        tri(oa, ob2, oa2, outward)
+        tri(ia, ib, it, -outward)
+        tri(ia2, it2, ib2, -outward)
+        tri(ia, ib2, ib, -outward)
+        tri(ia, ia2, ib2, -outward)
+        tquad(ot, it, ia, oa, normal_a)
+        tquad(ot, oa, oa2, ot2, normal_a)
+        tquad(ot2, oa2, ia2, it2, normal_a)
+        tquad(ot, ob, ib, it, normal_b)
+        tquad(ot, ot2, ob2, ob, normal_b)
+        tquad(ot2, it2, ib2, ob2, normal_b)
+        tquad(oa, ia, ib, ob, Vector((0.0, 0.0, -1.0)))
+        tquad(oa2, ob2, ib2, ia2, Vector((0.0, 0.0, -1.0)))
 
     def edge_samples(rows, normal, count):
         out = []
@@ -4028,33 +4056,29 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
             tucked.append((a.lerp(b, t), normal))
         return tucked
 
-    # West and east bargeboards. The apex is mitred; the eave end keeps its pendant.
-    wn = board_run(
-        edge_samples(gN, n_north, nv),
+    # West and east bargeboards stop short of the ridge. A single point closes it.
+    board_run(
+        trim_ridge(edge_samples(gN, n_north, nv), False, 0.40),
         Vector((-1.0, 0.0, 0.0)),
-        [(0, 0.28), (nv, 0.14)],
-        cap_ends=(0,),
+        [(0, 0.28)],
     )
-    ws = board_run(
-        list(reversed(edge_samples(gS, n_south, nv))),
+    board_run(
+        trim_ridge(list(reversed(edge_samples(gS, n_south, nv))), True, 0.40),
         Vector((-1.0, 0.0, 0.0)),
         [(nv, 0.28)],
-        cap_ends=(-1,),
     )
-    close_apex((wn[0][nv], wn[1][nv]), (ws[0][0], ws[1][0]), Vector((-1.0, 0.0, 0.0)))
-    en = board_run(
-        [(gN[j][nu], n_north) for j in range(nv + 1)],
+    apex_point(rw, nw, sw, n_north, n_south, Vector((-1.0, 0.0, 0.0)))
+    board_run(
+        trim_ridge([(gN[j][nu], n_north) for j in range(nv + 1)], False, 0.40),
         Vector((1.0, 0.0, 0.0)),
-        [(0, 0.28), (nv, 0.14)],
-        cap_ends=(0,),
+        [(0, 0.28)],
     )
-    es = board_run(
-        [(gS[j][nu], n_south) for j in range(nv, -1, -1)],
+    board_run(
+        trim_ridge([(gS[j][nu], n_south) for j in range(nv, -1, -1)], True, 0.40),
         Vector((1.0, 0.0, 0.0)),
         [(nv, 0.28)],
-        cap_ends=(-1,),
     )
-    close_apex((en[0][nv], en[1][nv]), (es[0][0], es[1][0]), Vector((1.0, 0.0, 0.0)))
+    apex_point(re, ne, se, n_north, n_south, Vector((1.0, 0.0, 0.0)))
     # Fascia along the horizontal eaves, butted into the bargeboards.
     board_run(
         tuck_ends([(gN[0][i], n_north) for i in range(nu + 1)]),
