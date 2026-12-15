@@ -402,6 +402,139 @@ def _whimsy_lean_parts(parts, amount=0.22, seed=19):
         _bend_mesh(ob, amount=amount, seed=seed)
 
 
+def _north_stone_outer_y():
+    """Blender +Y of the north stone outer face (before lean)."""
+    wall_t = 0.36
+    return -(Z0 - wall_t * 0.5 + 0.02) + wall_t * 0.5
+
+
+def _tag_glue_out(ob, wall_y, y_min=None, y_max=None, z_min=None, z_max=None, kind=1.0):
+    """Store stand-off outside a wall (+Y = north). kind 1=stone, 2=attic plaster."""
+    me = ob.data
+    if "glue_n" not in me.attributes:
+        me.attributes.new("glue_n", "FLOAT", "POINT")
+    if "glue_k" not in me.attributes:
+        me.attributes.new("glue_k", "FLOAT", "POINT")
+    attr = me.attributes["glue_n"]
+    kind_attr = me.attributes["glue_k"]
+    for i, v in enumerate(me.vertices):
+        if y_min is not None and v.co.y < y_min:
+            continue
+        if y_max is not None and v.co.y > y_max:
+            continue
+        if z_min is not None and v.co.z < z_min:
+            continue
+        if z_max is not None and v.co.z > z_max:
+            continue
+        out = v.co.y - wall_y
+        if out > 0.004:
+            attr.data[i].value = out
+            kind_attr.data[i].value = kind
+
+
+def _glue_north_wood(timber, stone, plaster):
+    """After lean, seat tagged north timber on the actual wall face.
+
+    glue_n is the authored stand-off (+Y). Rewriting Y to wall_outer + glue_n
+    keeps the bar, W and attic studs on the wall for their full height.
+    """
+    me = timber.data
+    if "glue_n" not in me.attributes:
+        print("glue_n missing on timber")
+        return
+    attr = me.attributes["glue_n"]
+    kind_attr = me.attributes.get("glue_k")
+    tagged = [i for i, d in enumerate(attr.data) if d.value > 0.004]
+    if not tagged:
+        print("glue_n: no tagged verts")
+        return
+
+    def _field(ob, z_lo, z_hi):
+        """Outer +Y of north-facing faces, rasterized so a cube wall has a mid-span."""
+        buckets = {}
+        cell = 0.2
+        faces = 0
+        me = ob.data
+
+        def _keep(p):
+            if p.z < z_lo or p.z > z_hi or p.y < -14.0:
+                return
+            key = (int(p.x / cell), int(p.z / cell))
+            prev = buckets.get(key)
+            buckets[key] = p.y if prev is None else max(prev, p.y)
+
+        for poly in me.polygons:
+            if poly.normal.y < 0.45:
+                continue
+            vs = [me.vertices[i].co for i in poly.vertices]
+            if max(v.y for v in vs) < -14.0:
+                continue
+            if max(v.z for v in vs) < z_lo or min(v.z for v in vs) > z_hi:
+                continue
+            faces += 1
+            n = len(vs)
+            span = max(v.x for v in vs) - min(v.x for v in vs)
+            span = max(span, max(v.z for v in vs) - min(v.z for v in vs))
+            steps = max(6, int(span / cell) + 1)
+            if n == 4:
+                for ia in range(steps + 1):
+                    for ib in range(steps + 1):
+                        u, vv = ia / steps, ib / steps
+                        p = (
+                            (1 - u) * (1 - vv) * vs[0]
+                            + u * (1 - vv) * vs[1]
+                            + u * vv * vs[2]
+                            + (1 - u) * vv * vs[3]
+                        )
+                        _keep(p)
+            else:
+                for i in range(1, max(2, n - 1)):
+                    a, b = vs[i], vs[min(n - 1, i + 1)]
+                    for ia in range(steps + 1):
+                        for ib in range(steps + 1 - ia):
+                            u, vv = ia / steps, ib / steps
+                            p = vs[0] + u * (a - vs[0]) + vv * (b - vs[0])
+                            _keep(p)
+        return buckets, cell, faces, len(buckets)
+
+    stone_f, cell, ns, nsb = _field(stone, -0.2, Y2 + 0.45)
+    plas_f, _, np_, npb = _field(plaster, JETTY_Y0 - 0.55, RIDGE_H + 0.2)
+
+    def _sample(field, x, z):
+        """Highest nearby outer skin. Nearest-cell misses the wall at corners
+        and glues the timber into a recessed return."""
+        if not field:
+            return None
+        ix, iz = int(x / cell), int(z / cell)
+        for rad in (2, 5):
+            best = None
+            for dx in range(-rad, rad + 1):
+                for dz in range(-rad, rad + 1):
+                    y = field.get((ix + dx, iz + dz))
+                    if y is None:
+                        continue
+                    best = y if best is None else max(best, y)
+            if best is not None:
+                return best
+        return None
+
+    moved = 0
+    for i in tagged:
+        v = me.vertices[i]
+        use_plaster = kind_attr is not None and kind_attr.data[i].value > 1.5
+        field = plas_f if use_plaster else stone_f
+        wall_y = _sample(field, v.co.x, v.co.z)
+        if wall_y is None:
+            continue
+        v.co.y = wall_y + attr.data[i].value
+        moved += 1
+    me.update()
+    print(
+        f"glue_n seated {moved}/{len(tagged)} verts "
+        f"(stone faces {ns} bins {nsb}, plaster faces {np_} bins {npb})"
+    )
+
+
 # ── Two-storey stone shell (glass is the SE corner wall) ────────────────────
 
 
@@ -654,14 +787,13 @@ def _attic_under_roof(timber_m, plaster_m):
         (side_span, 0.16, h_side),
         plaster_m,
     )
-    # Extra north pride — SE lean sinks the north face; keep attic wall visible like south
+    # Match south wall thickness; studs are glued onto this face afterwards
     north = _cube(
         "olli_attic_north",
-        (mid_x, -(face_n - 0.22), y0 + h_side / 2),
-        (side_span, 0.28, h_side),
+        (mid_x, -(face_n + 0.05), y0 + h_side / 2),
+        (side_span, 0.16, h_side),
         plaster_m,
     )
-    plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
 
     win_h = 0.95
     win_y = min(y0 + h_side * 0.5, wall_top - win_h * 0.55 - 0.1)
@@ -669,8 +801,8 @@ def _attic_under_roof(timber_m, plaster_m):
     post_h = max(0.5, wall_top - stud_y0 - 0.06)
     n_studs = 7
     for face_z, outward in ((face_s, +1.0), (face_n, -1.0)):
-        # Match south stud pride; north gets lean clearance so studs stay outside
-        pad = 0.48 if outward < 0 else 0.18
+        # Same stand-off both sides; north is re-seated on the leaned wall
+        pad = 0.20
         stud_z = face_z + outward * pad
         for i in range(n_studs):
             t = (i + 0.5) / n_studs
@@ -679,22 +811,26 @@ def _attic_under_roof(timber_m, plaster_m):
 
     timber = _obj_from_bm("olli_attic_timber", tbm, timber_m)
     _bevel(timber, width=0.008, segments=2)
-    # Cut attic window openings so E/W frames aren't buried in plaster (esp. after SE lean)
-    for face_x, outward, z_off in (
-        (face_e, +1.0, -1.0),
-        (face_e, +1.0, +1.0),
-        (face_w, -1.0, -1.0),
-        (face_w, -1.0, +1.0),
-    ):
-        _boolean_diff(
-            plaster,
-            _cube(
-                f"olli_attic_win_cut_{face_x:.0f}_{z_off:.0f}",
-                (face_x + 0.06 * outward, -((Z0 + Z1) * 0.5 + z_off), win_y),
-                (0.55, 1.05, win_h + 0.2),
-                None,
-            ),
-        )
+    # North attic studs only (south Y is far more negative)
+    attic_outer_y = -(face_n + 0.05) + 0.08
+    _tag_glue_out(timber, attic_outer_y, y_min=-14.2, kind=2.0)
+    # Cut attic windows on the gables BEFORE joining N/S walls. A boolean on the
+    # joined shell deletes the north plaster face (exact solver).
+    def _cut_gable(ob, face_x, outward):
+        for z_off in (-1.0, 1.0):
+            _boolean_diff(
+                ob,
+                _cube(
+                    f"olli_attic_win_cut_{face_x:.0f}_{z_off:.0f}",
+                    (face_x + 0.06 * outward, -((Z0 + Z1) * 0.5 + z_off), win_y),
+                    (0.55, 1.05, win_h + 0.2),
+                    None,
+                ),
+            )
+
+    _cut_gable(east, face_e, +1.0)
+    _cut_gable(west, face_w, -1.0)
+    plaster = _join([east, west, south, north], "olli_attic_plaster", plaster_m)
     return plaster, timber, win_y, win_h, face_e, face_w
 
 
@@ -864,10 +1000,12 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         (depth, Z1 - Z0 - post_in * 2, h),
         timber_m,
     )
-    # Mirror south on north. SE lean tips mid-span south (+Z) — add north pride so
-    # after lean the bar sits on the wall like south (not buried, not floating).
+    # South is the reference. North bar sits 6cm outside ITS stone face
+    # (north stone is tucked, so this is not a copy of s_pride).
     s_pride = SOUTH_FACE - Z1 + 0.28
-    n_pride = s_pride + 0.38
+    outer_y = _north_stone_outer_y()
+    n_center_y = outer_y + 0.10 + depth * 0.5
+    n_pride = Z0 + n_center_y
     south_x0, south_x1 = X0 - 0.05, _X_SOUTH_MEET + 0.12
     south = _cube(
         f"{name_prefix}_south",
@@ -882,6 +1020,7 @@ def _fascia_ring(timber_m, y0, y1, name_prefix, lean=True, east_letter=False):
         (north_x1 - north_x0, depth, h),
         timber_m,
     )
+    _tag_glue_out(north, outer_y)
     return [east, west, south, north]
 
 
@@ -912,8 +1051,8 @@ def _jetty_fascia(timber_m):
         ),
         _cube(
             "olli_jetty_north",
-            (((face_w + face_e) / 2), -(face_n - 0.12), y_c),
-            (face_e - face_w, d + 0.1, h),
+            (((face_w + face_e) / 2), -(face_n + d * 0.5), y_c),
+            (face_e - face_w, d, h),
             timber_m,
         ),
     ]
@@ -940,12 +1079,14 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
     ]
     mid_plan_z = (Z0 + Z1) / 2
     is_north = face_z < mid_plan_z
-    # Identical N/S clearance; north face_z is already mirrored past the wall
     depth, thick = 0.11, 0.07
-    clearance = 0.32
     if is_north:
-        face_out = face_z - (depth * 0.5 + clearance)
+        # Inner face ~3cm outside the stone; post-lean glue keeps it there
+        outer_y = _north_stone_outer_y()
+        center_y = outer_y + 0.045 + depth * 0.5
+        face_out = -center_y
     else:
+        clearance = 0.32
         face_out = face_z + (depth * 0.5 + clearance)
     overlap = 0.08
     for i in range(3):
@@ -959,6 +1100,8 @@ def _side_w_stripes(timber_m, face_z, name, x_lo=None, x_hi=None):
     timber = _obj_from_bm(name, tbm, timber_m)
     for poly in timber.data.polygons:
         poly.use_smooth = False
+    if is_north:
+        _tag_glue_out(timber, _north_stone_outer_y())
     return timber
 
 
@@ -1848,6 +1991,8 @@ def build_ollivanders():
     parts = [plaster, timber, stone, slate, paint, glass, iron, wood, leaf, moss, bloom, gold, sage]
     # One shared HL lean so wall corners + windows tilt together (no opened gaps)
     _whimsy_lean_parts(parts, amount=0.22, seed=19)
+    # North fascia / W / attic studs: lean sinks or floats them — glue back onto the wall
+    _glue_north_wood(timber, stone, plaster)
     # Drop near-vertical slate faces folded by lean (those read as the light-grey SE rim)
     me = slate.data
     bm = bmesh.new()
