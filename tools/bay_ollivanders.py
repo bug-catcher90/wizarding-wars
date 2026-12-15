@@ -2440,6 +2440,48 @@ def _rigidify_casements(leaves, amount=0.22, seed=19):
                 v.co.x = ox + hx
                 v.co.y = oy + hy
             ob.data.update()
+    _flush_ns_meetings(groups, amount, seed)
+
+
+def _flush_ns_meetings(groups, amount, seed):
+    """Bring the two meeting stiles of a north or south casement onto one depth.
+
+    Each hinge keeps the lean of the wall at that stile. Without this, the
+    bowed wall leaves a dark slit between the closed leaves.
+    """
+    pairs = {}
+    for pivot_id, obs in groups.items():
+        if not (pivot_id.endswith("_l") or pivot_id.endswith("_r")):
+            continue
+        yaw = abs(float(obs[0]["pivot_yaw"])) % math.pi
+        if yaw > 0.4 and abs(yaw - math.pi) > 0.4:
+            continue
+        pairs.setdefault(pivot_id[:-2], {})[pivot_id[-1]] = obs
+    for sides in pairs.values():
+        if "l" not in sides or "r" not in sides:
+            continue
+
+        def hinge_xy(obs):
+            src = obs[0]
+            hx, hy, hz = float(src["hinge_x"]), float(src["hinge_y"]), float(src["hinge_z"])
+            dx, dy = _whimsy_offset(hx, hy, hz, amount, seed)
+            return hx + dx, hy + dy
+
+        x_l, y_l = hinge_xy(sides["l"])
+        x_r, y_r = hinge_xy(sides["r"])
+        y_meet = (y_l + y_r) * 0.5
+        for obs, hx, hy in ((sides["l"], x_l, y_l), (sides["r"], x_r, y_r)):
+            reach = 0.0
+            for ob in obs:
+                for v in ob.data.vertices:
+                    reach = max(reach, abs(v.co.x - hx))
+            if reach < 0.02:
+                continue
+            for ob in obs:
+                for v in ob.data.vertices:
+                    t = min(1.0, abs(v.co.x - hx) / reach)
+                    v.co.y += t * (y_meet - hy)
+                ob.data.update()
 
 
 def _seat_pivots(meshes, delta):
