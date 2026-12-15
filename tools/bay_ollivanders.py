@@ -1170,9 +1170,10 @@ def _attic_gable_wall(face_x, mid_z, z_n, z_s, plaster_m, name, outward=+1.0):
     # Same flush face both sides — roof barge is what overhangs
     ox = 0.02 * outward
     x_out, x_in = face_x + ox, face_x - ox * 0.5
-    # Clear well under the slate on both gables (no cream lip at barge)
-    eave_h = rm["height_at"](z_n) - 0.2
-    tip = rm["ridge"] - 0.38
+    # Meet the thin barge. The board is only ~0.16 under the tiles, so the
+    # gable has to come up to it or the peak reads as a hole.
+    eave_h = rm["height_at"](z_n) - 0.14
+    tip = rm["ridge"] - 0.15
     bm = bmesh.new()
     o = [
         bm.verts.new((x_out, -z_n, y0)),
@@ -3374,9 +3375,10 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     eaves_h = rm["eaves_h"]
     ridge = rm["ridge"]
     mid_z = rm["mid_z"]
-    # Deep enough that the gable reads as a roof, not a tile sheet.
-    depth = 0.95
-    skin = 0.05
+    # A barge board under the tiles, not a deep box. The reference gable
+    # shows a thin fascia with the slates overhanging it.
+    depth = 0.16
+    skin = 0.02
 
     nw = Vector((x_w, -z_n, eaves_h))
     ne = Vector((x_e, -z_n, eaves_h))
@@ -3448,9 +3450,10 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
     add((under_s["sw"], deep_s["sw"], deep_s["se"], under_s["se"]), Vector((0.0, -1.0, 0.0)))
     bmesh.ops.subdivide_edges(tbm, edges=list(tbm.edges), cuts=4, use_grid_fill=True)
 
-    # Barge and fascia sit proud of the tiles so the verge is a board, not a cut edge.
-    verge = 0.22
-    proud = 0.07
+    # The board hangs just past the soffit. Negative proud tucks it under the
+    # tile edge, so the slates overhang the fascia the way the reference does.
+    verge = 0.05
+    proud = -0.035
 
     def hang(p, normal):
         return p - normal * (depth + verge)
@@ -3474,6 +3477,26 @@ def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
 
     add((shift_y(under_n["nw"], y_n), shift_y(hang(top["nw"], n_north), y_n), shift_y(hang(top["ne"], n_north), y_n), shift_y(under_n["ne"], y_n)), Vector((0.0, 1.0, 0.0)))
     add((shift_y(under_s["sw"], y_s), shift_y(under_s["se"], y_s), shift_y(hang(top["se"], n_south), y_s), shift_y(hang(top["sw"], n_south), y_s)), Vector((0.0, -1.0, 0.0)))
+
+    def pendant(x, y, z_top, sign_x, length):
+        """Pointed drop on the gable, the same silhouette as the reference barge."""
+        half = 0.05
+        top_p = Vector((x, y, z_top))
+        left = Vector((x, y - half, z_top - length * 0.28))
+        right = Vector((x, y + half, z_top - length * 0.28))
+        tip = Vector((x + sign_x * 0.012, y, z_top - length))
+        add((top_p, left, tip), Vector((sign_x, 0.0, 0.0)))
+        add((top_p, tip, right), Vector((sign_x, 0.0, 0.0)))
+
+    def barge_z(corner, normal):
+        return hang(corner, normal).z
+
+    pendant(x_out_w, y_n, barge_z(top["nw"], n_north), -1.0, 0.30)
+    pendant(x_out_w, y_s, barge_z(top["sw"], n_south), -1.0, 0.30)
+    pendant(x_out_e, y_n, barge_z(top["ne"], n_north), 1.0, 0.30)
+    pendant(x_out_e, y_s, barge_z(top["se"], n_south), 1.0, 0.30)
+    pendant(x_out_w, -mid_z, barge_z(top["rw"], n_north), -1.0, 0.16)
+    pendant(x_out_e, -mid_z, barge_z(top["re"], n_north), 1.0, 0.16)
     shell = _obj_from_bm("olli_roof_shell", tbm, timber_m)
     for poly in shell.data.polygons:
         poly.use_smooth = False

@@ -57,13 +57,13 @@ def main():
 
         text = re.sub(
             r"export const BAY_FILE = '/models/bay\.glb\?v=[^']+'",
-            "export const BAY_FILE = '/models/bay.glb?v=ollivanders-facade20f'",
+            "export const BAY_FILE = '/models/bay.glb?v=ollivanders-facade20g'",
             text,
         )
         # Update ollivanders size if present
         text = re.sub(
             r"(bay_ollivanders: \{ id: 'bay_ollivanders', node: '[^']+', size: )\[[^\]]+\]",
-            r"\1[13.304, 15.68, 11.016]",
+            r"\1[13.19, 15.68, 10.954]",
             text,
         )
         open(MANIFEST, "w", encoding="utf-8").write(text)
