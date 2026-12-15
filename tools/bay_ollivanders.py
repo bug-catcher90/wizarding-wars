@@ -3222,62 +3222,177 @@ def _reuv_slate(ob):
     me.update()
 
 
+def _hollow_attic(timber, slate):
+    """Remove interior timber that comes up through the roof.
+
+    The attic stays an empty room. Wall framing, dormer casements and the
+    boarded roof shell stay. Anything else above the tile line goes.
+    """
+    tops = []
+    for poly in slate.data.polygons:
+        if poly.normal.z < 0.45 or poly.area < 0.05:
+            continue
+        tops.append([slate.data.vertices[i].co.copy() for i in poly.vertices])
+    if not tops:
+        print("hollow attic: no roof")
+        return
+
+    def roof_z(x, y):
+        best = None
+        for vs in tops:
+            z = _tri_height(vs, x, y)
+            if z is None:
+                continue
+            best = z if best is None else min(best, z)
+        return best
+
+    face_e, face_w, face_s, face_n = _attic_faces()
+    me = timber.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    layer = bm.verts.layers.float.get("keep_above")
+    if layer is None:
+        bm.free()
+        print("hollow attic: keep_above missing, left the timber alone")
+        return
+    doomed = []
+    for face in bm.faces:
+        if any(v[layer] > 0.5 for v in face.verts):
+            continue
+        co = [v.co for v in face.verts]
+        cx = sum(p.x for p in co) / len(co)
+        cy = sum(p.y for p in co) / len(co)
+        cz = sum(p.z for p in co) / len(co)
+        if cz < Y2 + 0.35:
+            continue
+        # Gable posts and the rake sit on the east and west walls.
+        if cx < face_w + 0.45 or cx > face_e - 0.45:
+            continue
+        # North and south studs stand outside the wall. Boards inside it do not.
+        if cy > -face_n + 0.02 or cy < -face_s - 0.02:
+            continue
+        span = max(max(p.x for p in co) - min(p.x for p in co), max(p.y for p in co) - min(p.y for p in co))
+        if span < 1.4:
+            continue
+        samples = list(co)
+        samples.append(Vector((cx, cy, cz)))
+        over = False
+        for p in samples:
+            rz = roof_z(p.x, p.y)
+            if rz is not None and p.z > rz + 0.05:
+                over = True
+                break
+        if not over:
+            rz = roof_z(cx, cy)
+            high = max(p.z for p in co)
+            if rz is not None and high > rz + 0.05:
+                over = True
+        # Long interior boards are what come through the tiles.
+        if over:
+            doomed.append(face)
+    if doomed:
+        bmesh.ops.delete(bm, geom=doomed, context="FACES")
+        loose = [v for v in bm.verts if not v.link_faces]
+        if loose:
+            bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    print("hollow attic removed", len(doomed), "faces")
+
+
 def _main_roof(slate_m, timber_m, stone_m, plaster_m=None):
-    """One N/S slate plane that extends past the walls — no second wall-born roof."""
-    cx, cz = (X0 + X1) / 2, (Z0 + Z1) / 2
+    """Tile skin on a thick boarded roof. The layer below reads from east and west.
+
+    The slate is only the top surface. Under it, a timber shell (soffit, eaves
+    and the rake edges) gives the roof its depth. The attic under that shell
+    stays empty.
+    """
     rm = _roof_metrics()
     x_w, x_e = rm["face_w"] - rm["barge"], rm["face_e"] + rm["barge"]
     z_n, z_s = rm["z_n"], rm["z_s"]
-    eaves = rm["eaves_h"]
+    eaves_h = rm["eaves_h"]
     ridge = rm["ridge"]
     mid_z = rm["mid_z"]
-    bm = bmesh.new()
-    # True full-width ridge (no inset) — inset tips made a light-grey SE triangle
-    v = [
-        bm.verts.new((x_w, -z_n, eaves)),
-        bm.verts.new((x_e, -z_n, eaves)),
-        bm.verts.new((x_e, -z_s, eaves)),
-        bm.verts.new((x_w, -z_s, eaves)),
-        bm.verts.new((x_w, -mid_z, ridge)),
-        bm.verts.new((x_e, -mid_z, ridge)),
-    ]
-    bm.faces.new((v[0], v[1], v[5], v[4]))  # north slope
-    bm.faces.new((v[3], v[4], v[5], v[2]))  # south slope
-    # Subdivide so HL lean can't fold a big quad into a light-grey SE crease
-    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=6, use_grid_fill=True)
-    bmesh.ops.triangulate(bm, faces=list(bm.faces))
-    # Top faces only — slate material uses backface cull (no underside rim)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    roof = _obj_from_bm("olli_roof_main", bm, slate_m)
+    depth = 0.42
+    skin = 0.012
 
-    # Slate soffit under E/W barges — hides cream gable edge that read as SE light-grey lip
-    soffits = []
-    mid_z = rm["mid_z"]
-    for face_x, outward in ((rm["face_e"], +1.0), (rm["face_w"], -1.0)):
-        sx = face_x + outward * (rm["barge"] * 0.45)
-        sbm = bmesh.new()
-        a = sbm.verts.new((sx, -rm["z_n"], eaves - 0.04))
-        b = sbm.verts.new((sx, -rm["z_s"], eaves - 0.04))
-        c = sbm.verts.new((sx, -mid_z, ridge - 0.04))
-        d = sbm.verts.new((sx - outward * 0.22, -rm["z_n"], eaves - 0.04))
-        e = sbm.verts.new((sx - outward * 0.22, -rm["z_s"], eaves - 0.04))
-        f = sbm.verts.new((sx - outward * 0.22, -mid_z, ridge - 0.04))
-        sbm.faces.new((a, c, b))
-        sbm.faces.new((d, e, f))
-        sbm.faces.new((a, d, f, c))
-        sbm.faces.new((b, c, f, e))
-        bmesh.ops.recalc_face_normals(sbm, faces=sbm.faces)
-        soffits.append(_obj_from_bm(f"olli_soffit_{'e' if outward > 0 else 'w'}", sbm, slate_m))
+    nw = Vector((x_w, -z_n, eaves_h))
+    ne = Vector((x_e, -z_n, eaves_h))
+    se = Vector((x_e, -z_s, eaves_h))
+    sw = Vector((x_w, -z_s, eaves_h))
+    rw = Vector((x_w, -mid_z, ridge))
+    re = Vector((x_e, -mid_z, ridge))
 
-    slate = _join([roof] + soffits, "bay_ollivanders__slate", slate_m)
+    def _up(a, b, c):
+        n = (b - a).cross(c - a)
+        if n.length_squared < 1e-8:
+            return Vector((0.0, 0.0, 1.0))
+        n.normalize()
+        if n.z < 0.0:
+            n.negate()
+        return n
+
+    n_north = _up(nw, ne, re)
+    n_south = _up(sw, rw, re)
+
+    def _down(p, normal):
+        return p - normal * depth
+
+    def _skin(p, normal):
+        return p - normal * skin
+
+    # Names: outer slate corners, then the boarded layer just under the tiles
+    # and the deep soffit. North and south each keep their own ridge line so
+    # the thickness follows the slope instead of collapsing to a flat leaf.
+    top = {
+        "nw": nw, "ne": ne, "se": se, "sw": sw, "rw": rw, "re": re,
+    }
+    under_n = {k: _skin(top[k], n_north) for k in ("nw", "ne", "re", "rw")}
+    under_s = {k: _skin(top[k], n_south) for k in ("sw", "se", "re", "rw")}
+    deep_n = {k: _down(top[k], n_north) for k in ("nw", "ne", "re", "rw")}
+    deep_s = {k: _down(top[k], n_south) for k in ("sw", "se", "re", "rw")}
+
+    sbm = bmesh.new()
+    sv = {k: sbm.verts.new(top[k]) for k in top}
+    sbm.faces.new((sv["nw"], sv["ne"], sv["re"], sv["rw"]))
+    sbm.faces.new((sv["sw"], sv["rw"], sv["re"], sv["se"]))
+    bmesh.ops.subdivide_edges(sbm, edges=list(sbm.edges), cuts=6, use_grid_fill=True)
+    bmesh.ops.triangulate(sbm, faces=list(sbm.faces))
+    bmesh.ops.recalc_face_normals(sbm, faces=list(sbm.faces))
+    roof = _obj_from_bm("olli_roof_main", sbm, slate_m)
+
+    tbm = bmesh.new()
+
+    def add(pts, outward):
+        vs = [tbm.verts.new(p) for p in pts]
+        face = tbm.faces.new(vs)
+        nrm = (pts[1] - pts[0]).cross(pts[2] - pts[0])
+        if nrm.dot(outward) < 0.0:
+            face.normal_flip()
+        return face
+
+    # Soffit, the layer you see from underneath and at the gable edge.
+    add((deep_n["nw"], deep_n["rw"], deep_n["re"], deep_n["ne"]), -n_north)
+    add((deep_s["sw"], deep_s["se"], deep_s["re"], deep_s["rw"]), -n_south)
+    # Close the ridge so the two slopes are one volume.
+    add((deep_n["rw"], deep_s["rw"], deep_s["re"], deep_n["re"]), Vector((0.0, 0.0, -1.0)))
+    # Rakes — the depth visible from west and east.
+    add((under_n["nw"], under_n["rw"], deep_n["rw"], deep_n["nw"]), Vector((-1.0, 0.0, 0.0)))
+    add((under_s["sw"], deep_s["sw"], deep_s["rw"], under_s["rw"]), Vector((-1.0, 0.0, 0.0)))
+    add((under_n["ne"], deep_n["ne"], deep_n["re"], under_n["re"]), Vector((1.0, 0.0, 0.0)))
+    add((under_s["se"], under_s["re"], deep_s["re"], deep_s["se"]), Vector((1.0, 0.0, 0.0)))
+    # Eaves.
+    add((under_n["nw"], under_n["ne"], deep_n["ne"], deep_n["nw"]), Vector((0.0, 1.0, 0.0)))
+    add((under_s["sw"], deep_s["sw"], deep_s["se"], under_s["se"]), Vector((0.0, -1.0, 0.0)))
+    bmesh.ops.subdivide_edges(tbm, edges=list(tbm.edges), cuts=4, use_grid_fill=True)
+    shell = _obj_from_bm("olli_roof_shell", tbm, timber_m)
+    for poly in shell.data.polygons:
+        poly.use_smooth = False
+
+    slate = _join([roof], "bay_ollivanders__slate", slate_m)
     _reuv_slate(slate)
-    eaves_board = _cube(
-        "olli_eaves",
-        (cx, -cz, -3.0),
-        (0.05, 0.05, 0.05),
-        timber_m,
-    )
-    return slate, eaves_board, []
+    return slate, shell, []
 
 
 # ── Floors / dress ──────────────────────────────────────────────────────────
@@ -3423,6 +3538,8 @@ def build_ollivanders():
     corners = _corner_posts(timber_m)
     floors, _gallery_stub = _floors(wood_m, timber_m)
     roof, eaves, barge_fills = _main_roof(slate_m, timber_m, stone_m, plaster_m)
+    # The boarded layer under the tiles is the roof, not attic clutter.
+    _tag_keep_above(eaves)
     iron, moss, leaf, bloom = _dress(iron_m, leaf_m, moss_m, bloom_m)
 
     plaster = _join([p3, s_p, n_p] + barge_fills, "bay_ollivanders__plaster", plaster_m)
@@ -3513,7 +3630,7 @@ def build_ollivanders():
     _shift_west_casements(casement_leaves)
     _trim_north_roof_penetration(plaster, slate, clearance=0.10, drop_cap=0.70)
     _trim_north_roof_penetration(timber, slate, clearance=0.08, drop_cap=0.35)
-    _tuck_timber_behind_dormers(timber, plaster)
+    _hollow_attic(timber, slate)
     _seat_lettering(gold, timber)
     # Drop only the near-vertical rim the lean folds up. Roof slopes stay.
     me = slate.data
