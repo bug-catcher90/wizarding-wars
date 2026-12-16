@@ -486,6 +486,8 @@ export function ValleyMesh() {
           'bay_ollivanders__timber': '#ffffff',
           'bay_ollivanders__paint': '#b88868',
           'bay_ollivanders__gold': '#e0b24a',
+          'bay_ollivanders__gilt': '#e0b24a',
+          'bay_ollivanders__ink': '#1a2e26',
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',

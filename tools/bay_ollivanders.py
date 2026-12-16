@@ -4327,6 +4327,7 @@ def build_ollivanders():
     sage_m = _mat("bay_ollivanders_sage", (0.50, 0.64, 0.72), 0.9)
     plaster_m = _mat("bay_ollivanders_plaster", (0.96, 0.93, 0.86), 0.92)
     paint_m = _mat("bay_ollivanders_paint", (0.32, 0.18, 0.12), 0.68)
+    ink_m = _mat("bay_ollivanders_ink", (0.10, 0.15, 0.12), 0.48)
 
     # 1) Hollow two-storey stone shell; SE corner open so glass is the wall
     stone = _stone_shell(stone_m)
@@ -4389,7 +4390,7 @@ def build_ollivanders():
     east_c = (X1 + EAST_FACE) * 0.5
     east_th = EAST_FACE - X1 + 0.02
     west_c = X0 - wall_t * 0.5 + 0.02
-    sage, wood, interior_timber, stair_stone = ollivanders_interior.build_interior(
+    sage, wood, interior_timber, stair_stone, ink, gilt = ollivanders_interior.build_interior(
         {
             "east": east_c - east_th * 0.5,
             "west": west_c + wall_t * 0.5,
@@ -4411,6 +4412,8 @@ def build_ollivanders():
         wood_m,
         sage_m,
         stone_m,
+        gold_m,
+        ink_m,
     )
     _project_wall_uv(sage, PLASTER_TILE)
     roof, eaves, barge_fills = _main_roof(slate_m, timber_m, stone_m, plaster_m)
@@ -4494,9 +4497,11 @@ def build_ollivanders():
     leaf.name = "bay_ollivanders__leaf"
     bloom.name = "bay_ollivanders__bloom"
     gold.name = "bay_ollivanders__gold"
+    ink.name = "bay_ollivanders__ink"
+    gilt.name = "bay_ollivanders__gilt"
     iron.name = "bay_ollivanders__iron"
 
-    parts = [plaster, timber, stone, slate, paint, glass, iron, wood, leaf, moss, bloom, gold, sage, hay]
+    parts = [plaster, timber, stone, slate, paint, glass, iron, wood, leaf, moss, bloom, gold, gilt, sage, hay, ink]
     parts.extend(casement_leaves)
     # One shared HL lean so wall corners + windows tilt together (no opened gaps)
     _whimsy_lean_parts(parts, amount=0.22, seed=19)

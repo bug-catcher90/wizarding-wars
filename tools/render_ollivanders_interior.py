@@ -77,7 +77,7 @@ def main():
     _area("shop_west", (mn.x + 1.2, center.y, eye + 1.4), (center.x, center.y, eye + 0.4), 70, 2.4, (1.0, 0.88, 0.72))
 
     shots = {
-        "look-west": ((mx.x - 1.15, center.y + 0.15, eye), (mn.x + 1.2, center.y, eye + 1.05), 28),
+        "look-west": ((mx.x - 1.05, center.y + 0.12, eye), (center.x - 0.35, center.y + 0.05, eye + 0.2), 28),
         "look-east": ((mn.x + 2.6, center.y - 0.1, eye), (mx.x - 0.15, center.y, eye + 0.15), 28),
         "door": ((mx.x - 2.4, center.y - 0.35, eye - 0.05), (mx.x - 0.05, center.y + 0.05, eye - 0.15), 32),
         "south-wall": ((center.x + 0.4, center.y + 0.15, eye), (center.x - 0.2, mn.y + 0.2, eye - 0.15), 30),

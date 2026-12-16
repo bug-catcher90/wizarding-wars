@@ -153,7 +153,7 @@ def _uv_floor(ob):
     me.update()
 
 
-def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
+def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     """Walls, floors, ceiling, open balcony, north stone ladder, and shelves.
 
     `spec` carries the stone inner faces and the openings already cut in the shell.
@@ -780,40 +780,137 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     # South wall of the walkway. The cases stand proud of the plaster.
     bay_x(face + shelf_d + 0.12, gal_e - 0.28, y_s + 0.03, 0.55, deck_z + 0.14, z1 - 0.18, 1.0, 0.34)
 
-    # Counter in the open floor, east of the balcony. The long side faces the door.
-    cx = gal_e + 1.15
+    ibm = bmesh.new()
+    gbm = bmesh.new()
+
+    def star(bm, x, y, z, s=0.11):
+        _box(bm, x, y, z, 0.012, s, 0.016)
+        _box(bm, x, y, z, 0.012, 0.016, s)
+        _box_rot(bm, x, y, z, 0.01, s * 0.72, 0.014, (0.78, 0.0, 0.0))
+
+    # Counter. Long side faces the street door. The right-hand lid (north end,
+    # which is screen-right when looking west) is open, and the body is hollow.
+    cx = gal_e + 1.22
     cy = (y0w + y1w) * 0.5
-    _box(tbm, cx, cy, 0.15, 0.78, 2.42, 0.12)
-    _box(tbm, cx, cy - 1.14, 0.56, 0.7, 0.1, 0.82)
-    _box(tbm, cx, cy + 1.14, 0.56, 0.7, 0.1, 0.82)
-    _box(tbm, cx + 0.33, cy, 0.92, 0.05, 2.22, 0.08)
-    _box(tbm, cx + 0.33, cy, 0.26, 0.05, 2.22, 0.12)
-    _box(tbm, cx + 0.31, cy, 0.58, 0.03, 2.02, 0.5)
-    _box(tbm, cx + 0.34, cy, 0.58, 0.04, 0.07, 0.5)
-    _box(tbm, cx - 0.33, cy, 0.56, 0.05, 2.22, 0.82)
-    _box(tbm, cx + 0.02, cy, 1.03, 0.9, 2.56, 0.07)
+    depth = 0.84
+    length = 2.32
+    top_z = 1.02
+    y_south = cy - length * 0.5
+    y_north = cy + length * 0.5
+    hinge_y = y_north - 0.64
+    for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        _box(
+            ibm,
+            cx + sx * (depth * 0.5 - 0.045),
+            y_south + 0.06 if sy < 0 else y_north - 0.06,
+            0.46,
+            0.08,
+            0.08,
+            0.86,
+        )
+    panel_y0, panel_y1 = y_south + 0.14, hinge_y - 0.06
+    _box(ibm, cx + depth * 0.5 - 0.035, (panel_y0 + panel_y1) * 0.5, 0.52, 0.045, panel_y1 - panel_y0, 0.7)
+    _box(ibm, cx + depth * 0.5 - 0.012, (panel_y0 + panel_y1) * 0.5, 0.52, 0.016, panel_y1 - panel_y0 - 0.1, 0.56)
+    # Apron under the closed top. The north bay and the shopkeeper side stay open.
+    _box(tbm, cx, (y_south + hinge_y) * 0.5, top_z - 0.045, depth - 0.16, hinge_y - y_south - 0.08, 0.045)
+    _box(tbm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south, 0.05)
+    theta = math.radians(66)
+    half = 0.30
+    _box_rot(
+        tbm,
+        cx,
+        hinge_y + half * math.cos(theta),
+        top_z + half * math.sin(theta),
+        depth - 0.04,
+        0.60,
+        0.04,
+        (theta, 0.0, 0.0),
+    )
+    gx = cx + depth * 0.5 + 0.012
+    gy = (panel_y0 + panel_y1) * 0.5
+    gw, gh = panel_y1 - panel_y0 - 0.16, 0.58
+    _box(gbm, gx, gy, 0.52 + gh * 0.5, 0.012, gw, 0.018)
+    _box(gbm, gx, gy, 0.52 - gh * 0.5, 0.012, gw, 0.018)
+    _box(gbm, gx, gy - gw * 0.5, 0.52, 0.012, 0.018, gh)
+    _box(gbm, gx, gy + gw * 0.5, 0.52, 0.012, 0.018, gh)
+    turns, n = 1.7, 26
+    for i in range(n):
+        t = i / (n - 1)
+        ang = t * turns * math.tau
+        r = 0.05 + 0.22 * t
+        _box(gbm, gx, gy + math.cos(ang) * r * (gw * 0.42), 0.52 + math.sin(ang) * r * (gh * 0.85), 0.014, 0.04, 0.04)
+    for sy, sz in ((-0.34, 0.22), (0.34, 0.22), (0.0, -0.2), (0.0, 0.24), (-0.28, -0.16), (0.28, -0.16)):
+        star(gbm, gx + 0.004, gy + sy * gw, 0.52 + sz * gh, 0.09)
 
-    def case(x, y):
-        """Three drawers below, open shelves above. The fronts face the counter."""
-        _box(tbm, x, y, 0.06, 0.54, 1.1, 0.07)
-        _box(tbm, x - 0.24, y, 0.46, 0.04, 1.02, 0.74)
-        for dz in (0.26, 0.5, 0.74):
-            _box(tbm, x, y, dz, 0.46, 1.0, 0.16)
-            _box(tbm, x + 0.25, y, dz, 0.03, 0.06, 0.03)
-        _box(tbm, x - 0.22, y, 1.28, 0.04, 1.02, 0.84)
-        _box(tbm, x, y - 0.51, 1.28, 0.46, 0.04, 0.84)
-        _box(tbm, x, y + 0.51, 1.28, 0.46, 0.04, 0.84)
-        _box(tbm, x, y, 0.92, 0.48, 1.02, 0.04)
-        for sz in (1.18, 1.44, 1.68):
-            _box(tbm, x + 0.01, y, sz, 0.4, 0.9, 0.03)
-        _box(tbm, x, y, 1.86, 0.5, 1.08, 0.045)
-        for sz in (1.21, 1.47):
-            _box(bbm, x + 0.04, y - 0.18, sz + 0.07, 0.12, 0.16, 0.08)
-            _box(bbm, x + 0.04, y + 0.18, sz + 0.07, 0.12, 0.16, 0.08)
+    def along_wall(x0, x1, y_back, depth, z_top, face):
+        """A cabinet on a north or south wall. `face` is the direction it looks into the room."""
+        yc = y_back + face * depth * 0.5
+        yf = y_back + face * (depth - 0.02)
+        _box(tbm, (x0 + x1) * 0.5, y_back + face * 0.02, z_top * 0.5, x1 - x0, 0.04, z_top)
+        _box(tbm, x0, yc, z_top * 0.5, 0.045, depth, z_top)
+        _box(tbm, x1, yc, z_top * 0.5, 0.045, depth, z_top)
+        _box(tbm, (x0 + x1) * 0.5, yc, 0.06, x1 - x0 - 0.06, depth - 0.04, 0.08)
+        _box(tbm, (x0 + x1) * 0.5, yc, z_top - 0.03, x1 - x0 + 0.04, depth + 0.04, 0.06)
+        return yc, yf
 
-    # East of the shelf wall, so the south opening stays a full pace wide.
-    case(wall_x + 1.72, y1w - 0.95)
-    case(wall_x + 1.72, y_s + 0.7)
+    # North wall. Tall enough that the balcony deck sits on its cornice.
+    # The front looks south, into the room, so it is not parallel to the counter.
+    nx0, nx1 = gal_e - 1.48, gal_e - 0.02
+    nyc, nyf = along_wall(nx0, nx1, -12.30, 0.6, deck_z - 0.02, -1.0)
+    gap = 0.06
+    dw = (nx1 - nx0) * 0.5 - gap
+    for col in (nx0 + dw * 0.5 + 0.03, nx1 - dw * 0.5 - 0.03):
+        for dz in (0.28, 0.52, 0.76):
+            _box(tbm, col, nyf - 0.015, dz, dw - 0.04, 0.04, 0.18)
+            _box(tbm, col, nyf - 0.045, dz, 0.06, 0.02, 0.032)
+    z = 1.12
+    while z < deck_z - 0.28:
+        _box(tbm, (nx0 + nx1) * 0.5, nyc, z, nx1 - nx0 - 0.1, 0.52, 0.03)
+        span = nx1 - nx0 - 0.2
+        nbox = 7
+        for s in range(nbox):
+            if (int(z * 10) + s) % 5 == 0:
+                continue
+            w = 0.14 + 0.04 * ((s + int(z * 4)) % 3)
+            h = 0.07 + 0.03 * ((s * 2) % 3)
+            _box(
+                bbm,
+                nx0 + 0.12 + span * (s + 0.5) / nbox,
+                nyf - 0.01,
+                z + 0.02 + h * 0.5,
+                w,
+                0.12,
+                h,
+            )
+        z += 0.30
+    # A ledge and a lamp, the way the tall piece carries a light in the reference.
+    _box(tbm, (nx0 + nx1) * 0.5 + 0.15, nyf - 0.08, 1.08, 0.42, 0.16, 0.035)
+    _box(tbm, (nx0 + nx1) * 0.5 + 0.15, nyf - 0.12, 1.2, 0.06, 0.06, 0.2)
+    _box(gbm, (nx0 + nx1) * 0.5 + 0.15, nyf - 0.12, 1.36, 0.1, 0.1, 0.1)
+
+    # South wall. Lower, facing north into the room, with wand cases piled on the top.
+    sx0, sx1 = -6.15, -4.45
+    s_top = 1.02
+    syc, syf = along_wall(sx0, sx1, y_s + 0.03, 0.5, s_top, 1.0)
+    for dz in (0.32, 0.62):
+        _box(tbm, (sx0 + sx1) * 0.5, syf + 0.015, dz, sx1 - sx0 - 0.12, 0.04, 0.2)
+        _box(tbm, (sx0 + sx1) * 0.5 - 0.28, syf + 0.045, dz, 0.06, 0.02, 0.03)
+        _box(tbm, (sx0 + sx1) * 0.5 + 0.28, syf + 0.045, dz, 0.06, 0.02, 0.03)
+    _box(tbm, (sx0 + sx1) * 0.5, syc, s_top, sx1 - sx0 + 0.02, 0.54, 0.045)
+    columns = (sx0 + 0.28, (sx0 + sx1) * 0.5, sx1 - 0.28)
+    for c, x in enumerate(columns):
+        zz = s_top + 0.02
+        layers = 6 + (c % 2)
+        for i in range(layers):
+            w = 0.28 + 0.06 * ((i + c) % 3)
+            d = 0.16 + 0.03 * ((i + 1) % 2)
+            h = 0.07 + 0.025 * ((i + c) % 3)
+            oy = 0.03 * math.sin(i * 1.4 + c)
+            ox = 0.02 * math.cos(i * 0.9 + c)
+            target = bbm if (i + c) % 4 else ibm
+            yaw = 0.08 * math.sin(i + c)
+            _box_rot(target, x + ox, syc + oy, zz + h * 0.5, w, d, h, (0.0, 0.0, yaw))
+            zz += h * 0.92
 
     # The upper north window keeps the casement's own frame, set in the reveal.
     # The lower one is the cylinder: no extra rectangle on the plaster.
@@ -828,6 +925,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
 
     structure = _obj_from_bm("olli_in_structure", tbm, timber_m)
     boxes = _obj_from_bm("olli_in_boxes", bbm, timber_m)
+    ink = _obj_from_bm("olli_in_ink", ibm, ink_m)
+    gilt = _obj_from_bm("olli_in_gilt", gbm, gold_m)
     _mark(structure, 1.0)
     _mark(boxes, 2.0)
     print(
@@ -838,4 +937,4 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         "boxes",
         len(boxes.data.polygons),
     )
-    return sage, wood, [structure, boxes], None
+    return sage, wood, [structure, boxes], None, ink, gilt
