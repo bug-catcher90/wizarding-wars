@@ -2,7 +2,8 @@
 
 The attic slab is the ceiling. The west end is a balcony you can walk, then a
 cross wall: a door on the north, a shelf over the door, and shelves to the
-south. Under that wall the shelves run up to the floor and carry it. Behind
+south. Under that wall the south end is open and the shelves north of it
+carry the floor. The balcony's north side is shelves too. Behind
 the wall both rooms stay empty. Stairs stay out. Loose props stay out.
 """
 
@@ -688,7 +689,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         z1 - z0,
     )
     shelf_run(gal_e + 0.04, x_e - 0.35, north_back, 0.52, z0, z1 - 0.10, -1.0)
-    # Wood along the north side of the walkway, so the cross wall meets the tall cases.
+    # Wood back on the north side of the walkway. Shelves stand on it at balcony level.
     _box(
         tbm,
         (wall_x + gal_e) * 0.5,
@@ -698,20 +699,26 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         0.48,
         z1 - z0,
     )
+    nx0, nx1 = wall_x + 0.2, gal_e - 0.18
+    ncuts = (0.0, 0.34, 0.67, 1.0)
+    for i, step in enumerate((0.34, 0.4, 0.32)):
+        a = nx0 + (nx1 - nx0) * ncuts[i]
+        b = nx0 + (nx1 - nx0) * ncuts[i + 1]
+        bay_x(a + 0.02, b - 0.02, north_back, 0.42, deck_z + 0.14, z1 - 0.16, -1.0, step)
 
-    # Ground floor under the balcony is a shelf wall, not an arch. The cases
-    # run up to the soffit and carry the floor. West of them stays empty.
+    # Ground floor: the south end is open under the balcony. North of that,
+    # shelves run up to the soffit and carry the floor. No arch.
     face = wall_x + wall_t * 0.5
-    _box(tbm, wall_x, (y0w + y1w) * 0.5, (z0 + deck_z) * 0.5, wall_t, y1w - y0w, deck_z - z0)
-    post_y = y0w + (y1w - y0w) * 0.48
-    _box(tbm, face + 0.05, post_y, (z0 + deck_z) * 0.5, 0.18, 0.14, deck_z - z0)
-    g_cuts = (0.0, 0.22, 0.48, 0.74, 1.0)
-    g_steps = (0.38, 0.32, 0.42, 0.34)
-    g0, g1 = y0w + 0.06, y1w - 0.06
-    for i, step in enumerate(g_steps):
+    open_n = y0w + (y1w - y0w) * 0.42
+    _box(tbm, wall_x, (y0w + open_n) * 0.5, deck_z - 0.11, wall_t + 0.04, open_n - y0w, 0.2)
+    _box(tbm, face + 0.04, open_n, (z0 + deck_z) * 0.5, 0.18, 0.14, deck_z - z0)
+    _box(tbm, wall_x, (open_n + y1w) * 0.5, (z0 + deck_z) * 0.5, wall_t, y1w - open_n, deck_z - z0)
+    g_cuts = (0.0, 0.36, 0.7, 1.0)
+    g0, g1 = open_n + 0.1, y1w - 0.06
+    for i, step in enumerate((0.36, 0.32, 0.4)):
         a = g0 + (g1 - g0) * g_cuts[i]
         b = g0 + (g1 - g0) * g_cuts[i + 1]
-        bay_y(a + 0.03, b - 0.03, face, shelf_d, z0 + 0.16, deck_z - 0.1, 1.0, step)
+        bay_y(a + 0.02, b - 0.02, face, shelf_d, z0 + 0.16, deck_z - 0.12, 1.0, step)
 
     # Balcony wall. Door at the north end, a shelf straight across above it,
     # and even bays of shelves from there to the south.
