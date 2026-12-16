@@ -948,20 +948,20 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(bm, x, y, z, 0.012, 0.016, s)
         _box_rot(bm, x, y, z, 0.01, s * 0.72, 0.014, (0.78, 0.0, 0.0))
 
-    # Counter. The customer face is one painted front. The north leaf is a
-    # hinged section, shown closed and flush with the rest of the top.
+    # Counter. Independent of both cabinets. The south cabinet sits against
+    # the wall, and the counter starts just north of it. The lid, and the
+    # hole under it, are the south end. The north end is closed.
     cx = gal_e + 1.22
     cy = (y0w + y1w) * 0.5
     depth = 0.84
     top_z = 1.02
-    # North end stays where it was. The south end runs to the south wall.
-    y_north = cy + 1.16
-    y_south = y_s + 0.05
+    south_cab_d = 0.48
+    y_south = y_s + 0.02 + south_cab_d + 0.1
+    y_north = cy + 0.55
     length = y_north - y_south
-    hinge_y = y_north - 0.64
+    hinge_y = y_south + 0.64
     counter_bm = bmesh.new()
-    # Two legs only. South leg at the wall, north leg where the cabinet begins.
-    # The space under the north lid stays open.
+
     def _turned_leg(lx, ly):
         for zc, rad, hh in (
             (0.08, 0.09, 0.14),
@@ -973,19 +973,20 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         ):
             _cyl(counter_bm, lx, ly, zc, rad, hh)
 
-    _turned_leg(cx + depth * 0.5 - 0.08, y_south + 0.14)
-    panel_y0, panel_y1 = y_south + 0.12, hinge_y - 0.04
+    _turned_leg(cx + depth * 0.5 - 0.08, y_south + 0.12)
+    _turned_leg(cx + depth * 0.5 - 0.08, y_north - 0.12)
+    panel_y0, panel_y1 = hinge_y + 0.06, y_north - 0.08
     _box(ibm, cx + depth * 0.5 - 0.04, (panel_y0 + panel_y1) * 0.5, 0.5, 0.05, panel_y1 - panel_y0, 0.78)
     _box(ibm, cx + depth * 0.5 - 0.012, (panel_y0 + panel_y1) * 0.5, 0.5, 0.018, panel_y1 - panel_y0 - 0.12, 0.62)
-    _box(ibm, cx + depth * 0.5 - 0.03, (y_south + hinge_y) * 0.5, 0.1, 0.07, hinge_y - y_south - 0.1, 0.08)
-    _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z - 0.04, depth - 0.14, hinge_y - y_south - 0.08, 0.04)
-    # One top. The north leaf is the lid, same width, with the hole beneath it.
+    _box(ibm, cx + depth * 0.5 - 0.03, (hinge_y + y_north) * 0.5, 0.1, 0.07, y_north - hinge_y - 0.12, 0.08)
+    _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z - 0.04, depth - 0.14, y_north - hinge_y - 0.1, 0.04)
+    # One top. The south leaf is the lid. Nothing is built under it.
     _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south - 0.02, 0.05)
     _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z, depth - 0.02, y_north - hinge_y - 0.02, 0.05)
     # Eased oak arris on the customer edge of both leaves.
     for y_c, y_span in (((y_south + hinge_y) * 0.5, hinge_y - y_south - 0.08), (hinge_y + 0.30, 0.52)):
         _box_rot(counter_bm, cx + depth * 0.5 - 0.018, y_c, top_z + 0.012, 0.016, y_span, 0.016, (0.0, 0.78, 0.0))
-    for hy in (hinge_y + 0.06, hinge_y + 0.52):
+    for hy in (hinge_y - 0.5, hinge_y - 0.06):
         _box(gbm, cx - depth * 0.28, hy, top_z + 0.02, 0.05, 0.045, 0.028)
     gx = cx + depth * 0.5 + 0.012
     gy = (panel_y0 + panel_y1) * 0.5
@@ -1074,83 +1075,96 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(gbm, hx + math.cos(ang) * 0.095, hy + math.sin(ang) * 0.095, hz, 0.012, 0.012, 0.26)
     print("LAMPS roof", round(hx, 3), round(-hy, 3), round(hz, 3))
 
-    # South cabinet sits behind the counter, on the staff side. The counter
-    # keeps its own south leg. Shelves open north.
+    # South cabinet against the south wall. The counter's own leg is just
+    # north of it. Shelves open north.
     left_bm = bmesh.new()
-    cab_w, cab_d, hutch_top = 0.46, 0.58, 2.05
-    sx1 = cx - depth * 0.5 - 0.14
-    sx0 = sx1 - cab_w
-    sy0 = y_south + 0.7
-    sy1 = sy0 + cab_d
+    cab_w, hutch_top = 0.74, 1.92
+    sy0 = y_s + 0.02
+    sy1 = sy0 + south_cab_d
+    sx0 = cx - cab_w * 0.5
+    sx1 = cx + cab_w * 0.5
     scx, scy = (sx0 + sx1) * 0.5, (sy0 + sy1) * 0.5
-    _box(left_bm, scx, sy0 + 0.02, hutch_top * 0.5, cab_w - 0.04, 0.04, hutch_top)
-    _box(left_bm, sx0 + 0.025, scy, hutch_top * 0.5, 0.045, cab_d, hutch_top)
-    _box(left_bm, sx1 - 0.025, scy, hutch_top * 0.5, 0.045, cab_d, hutch_top)
-    _box(left_bm, scx, scy, 0.05, cab_w + 0.02, cab_d + 0.02, 0.1)
-    _box(left_bm, scx, scy, hutch_top - 0.03, cab_w + 0.03, cab_d + 0.02, 0.055)
-    z = 0.4
-    while z < hutch_top - 0.26:
-        _box(left_bm, scx, scy, z, cab_w - 0.1, cab_d - 0.08, 0.026)
-        painted_box(cbm, ccol, scx, scy - 0.04, z + 0.045, 0.16, 0.18, 0.07, (0.4, 0.24, 0.14))
+    _box(left_bm, scx, sy0 + 0.02, hutch_top * 0.5, cab_w - 0.06, 0.04, hutch_top)
+    _box(left_bm, sx0 + 0.025, scy, hutch_top * 0.5, 0.045, south_cab_d, hutch_top)
+    _box(left_bm, sx1 - 0.025, scy, hutch_top * 0.5, 0.045, south_cab_d, hutch_top)
+    _box(left_bm, scx, scy, 0.05, cab_w + 0.02, south_cab_d + 0.02, 0.1)
+    _box(left_bm, scx, scy, hutch_top - 0.03, cab_w + 0.04, south_cab_d + 0.03, 0.055)
+    z = 0.42
+    while z < hutch_top - 0.24:
+        _box(left_bm, scx, scy, z, cab_w - 0.12, south_cab_d - 0.08, 0.026)
+        painted_box(cbm, ccol, scx - 0.12, scy - 0.02, z + 0.05, 0.18, 0.16, 0.08, (0.4, 0.24, 0.14))
+        painted_box(cbm, ccol, scx + 0.14, scy + 0.02, z + 0.04, 0.14, 0.14, 0.06, (0.32, 0.2, 0.12))
         z += 0.4
 
-    # North cabinet. The counter's own leg is south of it. Just north of
-    # that leg the lower cabinet is round: that is the door-and-drawer end.
-    # Shelves stand on top of it, and the case steps west under the balcony.
+    # North cabinet, its own piece. A gap separates it from the counter.
+    # Both ends are cylinders. The whole case, shelves included, stops
+    # below the balcony soffit, and the west end sits under the deck.
     lamp_bm = bmesh.new()
     ktop = top_z
-    cab_top = deck_z - 0.04
-    leg_x = cx + depth * 0.5 - 0.1
-    leg_y = y_north - 0.12
-    _turned_leg(leg_x, leg_y)
-    col_r = 0.30
-    col_x = leg_x - 0.02
-    # The round drawer case starts at the counter's north edge, north of the leg.
-    col_y = y_north + col_r - 0.04
-    west_x = gal_e - 0.22
-    wy0 = y_north - 0.03
-    wy1 = col_y + col_r * 0.75
-    _cyl(lamp_bm, col_x, col_y, ktop * 0.46, col_r, ktop * 0.88, segments=28)
-    # Round top sits a hair above the counter so it covers the joint.
-    _cyl(lamp_bm, col_x, col_y, ktop + 0.012, col_r + 0.05, 0.04, segments=28)
-    # West return, same height as the drawer case, just under the balcony.
-    _box(lamp_bm, (west_x + col_x) * 0.5, (wy0 + wy1) * 0.5, ktop * 0.46, col_x - west_x, wy1 - wy0, ktop * 0.86)
-    _box(lamp_bm, (west_x + col_x) * 0.5, (wy0 + wy1) * 0.5 + 0.02, ktop + 0.012, col_x - west_x + col_r * 0.5, wy1 - wy0 + 0.06, 0.04)
-    for dz in (0.26, 0.5, 0.74):
-        drawer_front_x(lamp_bm, col_x + col_r * 0.62, col_y - 0.02, dz, 0.34, 0.18, 1.0)
-        _ball(gbm, col_x + col_r * 0.72, col_y - 0.02, dz, 0.02)
-    for dz in (0.34, 0.66):
-        drawer_front(lamp_bm, col_x - 0.04, col_y - col_r * 0.62, dz, 0.3, 0.18, -1.0)
-        _ball(gbm, col_x - 0.04, col_y - col_r * 0.72, dz, 0.02)
-    span = col_x - west_x
-    for i, dz in enumerate((0.3, 0.58)):
-        fx = west_x + 0.28 + i * (span * 0.28)
-        drawer_front(lamp_bm, fx, wy0, dz, 0.32, 0.18, -1.0)
-        _ball(gbm, fx, wy0 - 0.02, dz, 0.018)
-    # Shelves only above the drawer case. The back is the north side.
-    _box(lamp_bm, (west_x + col_x) * 0.5, wy1 - 0.02, (ktop + cab_top) * 0.5, col_x - west_x + col_r * 0.5, 0.04, cab_top - ktop)
-    _box(lamp_bm, west_x + 0.03, (wy0 + wy1) * 0.5, (ktop + cab_top) * 0.5, 0.05, wy1 - wy0, cab_top - ktop)
-    _box(lamp_bm, (west_x + col_x) * 0.5, (wy0 + wy1) * 0.5, cab_top - 0.025, col_x - west_x + col_r * 0.6, wy1 - wy0 + 0.04, 0.05)
-    z = ktop + 0.42
-    while z < cab_top - 0.2:
-        _box(lamp_bm, (west_x + col_x) * 0.5, col_y, z, col_x - west_x - 0.08, (wy1 - wy0) * 0.86, 0.026)
-        z += 0.36
-    for oy in (0.0, 0.07):
-        _box(lamp_bm, col_x - 0.1, col_y - 0.02, ktop + 0.58 + oy, 0.045, 0.035, 0.26)
-    _ball(gbm, col_x - 0.02, col_y - 0.04, ktop + 0.52, 0.07)
+    cab_top = deck_z - 0.24
+    col_r = 0.36
+    col_x = cx + 0.06
+    col_y = y_north + 0.1 + col_r
+    west_x = gal_e - 0.62
+    wy0 = col_y - col_r
+    wy1 = col_y + col_r
+    for end_x in (col_x, west_x):
+        _cyl(lamp_bm, end_x, col_y, 0.05, col_r + 0.03, 0.1, segments=28)
+        _cyl(lamp_bm, end_x, col_y, ktop * 0.48, col_r, ktop * 0.82, segments=28)
+        _cyl(lamp_bm, end_x, col_y, ktop, col_r + 0.02, 0.045, segments=28)
+    neck_w = col_r * 1.35
+    _box(lamp_bm, (west_x + col_x) * 0.5, col_y, ktop * 0.46, col_x - west_x, neck_w, ktop * 0.82)
+    _box(lamp_bm, (west_x + col_x) * 0.5, col_y, ktop, col_x - west_x, neck_w + 0.06, 0.045)
+    for dz in (0.28, 0.52, 0.76):
+        drawer_front_x(lamp_bm, col_x + col_r - 0.01, col_y, dz, 0.32, 0.18, 1.0)
+        _ball(gbm, col_x + col_r + 0.02, col_y, dz, 0.02)
+        drawer_front(lamp_bm, col_x, col_y - (col_r - 0.01), dz, 0.3, 0.18, -1.0)
+        _ball(gbm, col_x, col_y - col_r - 0.02, dz, 0.02)
+    for dz in (0.36, 0.64):
+        drawer_front(lamp_bm, west_x, col_y - (col_r - 0.01), dz, 0.28, 0.18, -1.0)
+        _ball(gbm, west_x, col_y - col_r - 0.02, dz, 0.018)
+    def _arc_wall(end_x, keep):
+        geom = bmesh.ops.create_cone(
+            lamp_bm, cap_ends=False, segments=36, radius1=col_r, radius2=col_r, depth=cab_top - ktop,
+        )
+        faces = {face for vert in geom["verts"] for face in vert.link_faces}
+        drop = []
+        for face in faces:
+            center = face.calc_center_median()
+            if not keep(math.atan2(center.y, center.x)):
+                drop.append(face)
+        if drop:
+            bmesh.ops.delete(lamp_bm, geom=drop, context="FACES")
+        for vert in geom["verts"]:
+            if vert.is_valid:
+                vert.co.x += end_x
+                vert.co.y += col_y
+                vert.co.z += (ktop + cab_top) * 0.5
+
+    _arc_wall(col_x, lambda ang: -0.45 <= ang <= 1.35)
+    _arc_wall(west_x, lambda ang: ang > 2.15 or ang < -2.15)
+    _box(lamp_bm, (west_x + col_x) * 0.5, wy1 - 0.03, (ktop + cab_top) * 0.5, col_x - west_x, 0.04, cab_top - ktop)
+    _box(lamp_bm, (west_x + col_x) * 0.5, col_y, cab_top - 0.025, col_x - west_x + col_r, neck_w, 0.05)
+    z = ktop + 0.38
+    while z < cab_top - 0.18:
+        _box(lamp_bm, (west_x + col_x) * 0.5, col_y - 0.02, z, col_x - west_x - 0.1, neck_w - 0.08, 0.026)
+        z += 0.34
+    for oy in (0.0, 0.08):
+        _box(lamp_bm, col_x - 0.16, col_y, ktop + 0.55 + oy, 0.04, 0.035, 0.26)
+    _ball(gbm, col_x - 0.04, col_y + 0.02, ktop + 0.5, 0.065)
 
     # Working surface. Papers and an open case sit to the south; the middle stays clear.
     tz = top_z + 0.04
-    painted_box(cbm, ccol, cx - 0.08, y_south + 0.42, tz, 0.28, 0.2, 0.025, (0.55, 0.46, 0.32))
-    painted_box(cbm, ccol, cx + 0.16, y_south + 0.55, tz + 0.004, 0.1, 0.07, 0.004, (0.72, 0.66, 0.5))
-    painted_box(cbm, ccol, cx + 0.05, y_south + 0.62, tz + 0.004, 0.08, 0.05, 0.004, (0.68, 0.6, 0.44))
-    stock_box(cx - 0.22, y_south + 0.72, tz + 0.02, 0.26, 0.1, 0.035, 1, (0, -1, 0))
-    _box(tbm, cx - 0.22, y_south + 0.72, tz + 0.045, 0.18, 0.012, 0.012)
-    _box(gbm, cx + 0.22, y_south + 0.38, tz + 0.03, 0.04, 0.04, 0.05)
-    _box(tbm, cx + 0.28, y_south + 0.36, tz + 0.02, 0.012, 0.09, 0.012)
+    painted_box(cbm, ccol, cx - 0.08, hinge_y + 0.4, tz, 0.28, 0.2, 0.025, (0.55, 0.46, 0.32))
+    painted_box(cbm, ccol, cx + 0.16, hinge_y + 0.55, tz + 0.004, 0.1, 0.07, 0.004, (0.72, 0.66, 0.5))
+    painted_box(cbm, ccol, cx + 0.05, hinge_y + 0.7, tz + 0.004, 0.08, 0.05, 0.004, (0.68, 0.6, 0.44))
+    stock_box(cx - 0.22, hinge_y + 0.85, tz + 0.02, 0.26, 0.1, 0.035, 1, (0, -1, 0))
+    _box(tbm, cx - 0.22, hinge_y + 0.85, tz + 0.045, 0.18, 0.012, 0.012)
+    _box(gbm, cx + 0.22, hinge_y + 0.32, tz + 0.03, 0.04, 0.04, 0.05)
+    _box(tbm, cx + 0.28, hinge_y + 0.3, tz + 0.02, 0.012, 0.09, 0.012)
     # One desk lamp, centred on the lamp cabinet. A ledger sits beside it.
-    dx = col_x - 0.06
-    dy = col_y - 0.08
+    dx = col_x - 0.02
+    dy = col_y - 0.06
     dz = ktop + 0.16
     _box(gbm, dx, dy, ktop + 0.05, 0.1, 0.1, 0.016)
     _box(gbm, dx, dy, ktop + 0.1, 0.016, 0.016, 0.09)
@@ -1161,7 +1175,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(tbm, stool_x + sx * 0.1, stool_y + sy * 0.1, 0.22, 0.035, 0.035, 0.4)
     _box(tbm, stool_x, stool_y, 0.45, 0.32, 0.32, 0.04)
     # Coat stand against the south wall, clear of both doors.
-    coat_x, coat_y = scx, sy1 + 0.38
+    coat_x, coat_y = sx1 + 0.32, (sy0 + sy1) * 0.5
     _box(tbm, coat_x, coat_y, 0.85, 0.04, 0.04, 1.6)
     for ang in (-0.6, 0.5, 2.2):
         _box(tbm, coat_x + math.cos(ang) * 0.12, coat_y + math.sin(ang) * 0.08, 1.55, 0.16, 0.03, 0.025)
