@@ -12,7 +12,7 @@ import { BAY as BAY_MESH } from './bayManifest'
 import { DRESS } from './dressManifest'
 import { INN_SHELL } from './innAssembly'
 import { KIT } from './kitManifest'
-import { OLLIVANDERS_SHELL, PIPPIN_SHELL } from './shopAssembly'
+import { OLLIVANDERS_DOORS, OLLIVANDERS_SHELL, PIPPIN_SHELL } from './shopAssembly'
 import type { DoorSpec } from '../game/doors'
 import {
   VILLAGE_ALLEYS,
@@ -1581,6 +1581,17 @@ function house(
   }
   const meshed = id === 'inn' || id === 'ollivanders' || id === 'apothecary'
   if (!meshed) placeCorners(b, wallK, blocks, openUpper)
+  if (!open && id === 'ollivanders') {
+    // The drawn shell is the room. Kit floors, the SW stair and the painted
+    // ceiling were the old interior and would sit inside the shop.
+    floorSolids(x0, z0, x1, z1, y + 0.02, [])
+    const wallTop = y + floors * STOREY
+    const w = x1 - x0
+    const d = z1 - z0
+    solid((x0 + x1) / 2, (z0 + z1) / 2, w - THICK * 2, d - THICK * 2, wallTop - 0.18, wallTop + 0.04)
+    buryFootprint(b)
+    return b
+  }
   if (!open) {
     // The inn well is the north-west corner. A second dogleg in that shaft reaches the attic.
     // The taproom well runs to the south wall on both upper floors. The doglegs stay in the north-west shaft.
@@ -1715,21 +1726,6 @@ function shelf(x: number, y: number, z: number, sx: number, sz: number, bottles 
     prop(kinds[(i + 1) % 4], px, y + SHELF_BOARDS[1], pz, i * 0.7)
     if (i % 2 === 0) prop(kinds[(i + 2) % 4], px, y + SHELF_BOARDS[2], pz, i)
     else prop('book', px, y + SHELF_BOARDS[2], pz, 0.4)
-  }
-}
-
-/** Place authored `bay_wand_shelf` units along a wall run (concept 03 wand boxes). */
-function wandShelfRun(y: number, along: 'x' | 'z', cx: number, cz: number, run: number, yaw: number) {
-  const unit = sized('bay_wand_shelf')
-  const span = unit?.[0] ?? 1.15
-  const n = Math.max(1, Math.floor(run / (span * 0.98)))
-  const used = n * span
-  const start = -used / 2 + span / 2
-  for (let i = 0; i < n; i++) {
-    const o = start + i * span
-    const x = along === 'x' ? cx + o : cx
-    const z = along === 'z' ? cz + o : cz
-    prop('bay_wand_shelf', x, y, z, yaw, true)
   }
 }
 
@@ -2313,69 +2309,13 @@ function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgu
   glow(gableX, wallTop + 0.4, gableZ, { color: '#ffc48a', intensity: 1.6, distance: 4 })
 }
 
-/** Lean wand shop — footprint (−9..0)×(12..16.5); door lane z 13.3–13.9 empty E→W. */
+/** Shop interior. The shell is the room; the old kit furniture stays out. */
 function furnishOllivanders(b: Building) {
   const y = b.y
-  const up = y + b.storey
-  const west = b.x0 + THICK
-  const east = b.x1 - THICK
-  const south = b.z1 - THICK
-  prop('bay_wand_counter', -2.15, y, 14.35, -Math.PI / 2, true)
-  prop('bay_chair', -1.25, y, 14.05, Math.PI / 2, false)
-  prop('bay_wand_lamp', -2.15, y + 1.08, 14.2, 0.2, false)
-  prop('bay_ledger_open', -2.25, y + 1.08, 14.5, 0.15, false)
-  wandShelfRun(y, 'z', -2.85, 14.85, 2.4, Math.PI / 2)
-  wandShelfRun(y, 'z', west + 0.22, 14.7, 2.2, -Math.PI / 2)
-  // South wall shelves stop before the SE corner bow volume (bow owns z≳15.6).
-  wandShelfRun(y, 'x', -3.55, Math.min(south - 0.22, 15.35), 1.7, 0)
-  prop('bay_wand_rack', -2.85, y, 13.85, Math.PI / 2, true)
-  prop('bay_wand_ladder', -3.05, y, 14.55, Math.PI / 2 + 0.08, false)
-  for (const [bx, bz, yaw] of [
-    [-2.55, 15.05, 0.2],
-    [-2.6, 14.1, 0.5],
-    [-3.7, 14.2, -0.2],
-    [-3.85, 14.45, 0.3],
-    [-3.55, 15.25, -0.35],
-    [-4.35, 14.3, -0.35],
-    [-4.2, 15.15, 0.4],
-  ] as const) {
-    prop('bay_wand_box', bx, y + 0.02, bz, yaw, false)
-  }
-  prop('bay_wand_coatrack', -1.05, y, 13.85, 0.4, false)
-  hang('bay_wand_cage', -1.15, y + 2.85, 14.0, 0.2)
-  hang('bay_wand_bulb', -1.85, y + 3.05, 14.15, 0)
-  hang('bay_wand_pot', -3.5, y + 2.95, 14.7, 0.15)
-  table(-3.85, y, 15.45, 0.95, 0.5)
-  prop('bay_chair', -3.85, y, 15.95, 0, false)
-  prop('bay_wand_tools', -3.65, y + 0.72, 15.55, -0.35, false)
-  prop('bay_key', -3.55, y + 0.74, 15.45, 0.4, false)
-  kitProp('crate', -4.35, y, 15.85, 0.4, true)
-  kitProp('barrel', -3.25, y, 16.0, -0.3, true)
-  glow(-3.7, y + 2.35, 14.7, { color: '#ffc48a', intensity: 5.2, distance: 7 })
-  glow(-2.15, y + 1.55, 14.35, { color: '#ffb060', intensity: 3.4, distance: 5 })
-  glow(-1.85, y + 2.7, 14.15, { color: '#ffd090', intensity: 2.6, distance: 4 })
-  glow(east - 0.45, y + 1.9, 14.1, { color: '#ffc070', intensity: 3.2, distance: 5 })
-  glow(east - 0.45, y + 1.9, 14.7, { color: '#ffc070', intensity: 3.0, distance: 5 })
-  bed(-3.75, up, 15.55)
-  prop('bay_quilt', -3.75, up + 0.55, 15.55, 0.1, false)
-  table(-3.85, up, 13.95, 0.95, 0.5)
-  prop('bay_chair', -3.85, up, 13.45, Math.PI, false)
-  prop('bay_wand_lamp', -3.65, up + 0.72, 13.9, 0.12, false)
-  prop('bay_ledger_open', -3.9, up + 0.72, 13.85, -0.2, false)
-  prop('bay_key', -3.55, up + 0.74, 14.0, 0.3, false)
-  wandShelfRun(up, 'z', west + 0.22, 14.5, 1.8, -Math.PI / 2)
-  kitProp('crate', -4.35, up, 15.85, 0.35, true)
-  kitProp('sack', -3.1, up, 15.9, -0.4, false)
-  prop('bay_settle', -2.85, up, 13.55, Math.PI / 2, true)
-  prop('bay_chair', -1.65, up, 15.15, -0.4, false)
-  hang('bay_wand_cage', -2.95, up + 2.55, 13.9, 0.25)
-  hang('bay_wand_pot', -3.5, up + 2.65, 14.4, 0.3)
-  prop('bay_curtain', -1.55, up + 0.15, 12.55, Math.PI / 2, false)
-  prop('bay_runner', -3.35, up + 0.02, 14.5, 0.2, false)
-  glow(-3.6, up + 1.65, 14.7, { color: '#ffc48a', intensity: 3.8, distance: 6 })
-  glow(-2.7, up + 1.5, 13.6, { color: '#ffd090', intensity: 2.4, distance: 4 })
-  glow(-1.4, up + 1.8, 14.4, { color: '#ffc070', intensity: 2.2, distance: 4 })
-  // Street curb: wall lantern lives on the mesh; no barrel/crate/parcel/broom at the door.
+  // South wall, just inside the plaster: three portraits and a cupboard above.
+  const wallZ = 16.9
+  for (const x of [-6.15, -5.15, -4.15]) hang('bay_portrait', x, y + 2.7, wallZ, Math.PI)
+  hang('bay_cupboard', -5.15, y + 3.78, wallZ - 0.16, Math.PI)
   glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
 }
 
@@ -3837,18 +3777,13 @@ function buildDoorSpecs() {
     if (entrance.building === 'ollivanders') {
       const away = spec.open - spec.closed
       spec.openAlt = spec.closed - away
-      if (entrance.side === 'e') {
-        spec.hx = 0.11
-        spec.hz = 14.115
-        spec.width = 0.87
-        spec.height = 2.37
-        spec.thick = 0.14
-      } else if (entrance.side === 'w') {
-        spec.hx = -9.16
-        spec.hz = 15.355
-        spec.width = 0.69
-        spec.height = 2.12
-        spec.thick = 0.14
+      const drawn = OLLIVANDERS_DOORS.find((door) => door.id.endsWith(entrance.side === 'e' ? 'door_east' : 'door_west'))
+      if (drawn) {
+        spec.hx = drawn.hinge[0]
+        spec.hz = -drawn.hinge[1]
+        spec.width = drawn.width
+        spec.height = drawn.height
+        spec.thick = drawn.thick
       }
     }
     DOOR_SPECS.push(spec)

@@ -2,7 +2,7 @@
 export const OLLIVANDERS_SHELL = { x: -4.3843, y: 3.8200, z: 14.1980 }
 /** Authored hinge before centring. id matches the glTF pivot. */
 export const OLLIVANDERS_DOORS = [
-  { id: 'bay_ollivanders__door_east', hinge: [0.1100, -14.1150, 1.2050], width: 0.870, height: 2.370, thick: 0.140 },
+  { id: 'bay_ollivanders__door_east', hinge: [0.1100, -14.1150, 1.1950], width: 0.870, height: 2.350, thick: 0.140 },
   { id: 'bay_ollivanders__door_west', hinge: [-9.1600, -15.3550, 1.0800], width: 0.690, height: 2.120, thick: 0.140 }
 ]
 export const PIPPIN_SHELL = { x: -2.7126, y: 5.1000, z: 5.5750 }

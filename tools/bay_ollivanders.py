@@ -849,7 +849,9 @@ def _weather_timber(ob):
     for face in bm.faces:
         if interior_layer is not None and all(loop.vert[interior_layer] > 0.5 for loop in face.loops):
             tone = max(loop.vert[interior_layer] for loop in face.loops)
-            if tone > 1.5:
+            if tone > 2.5:
+                col = (0.78, 0.64, 0.46)
+            elif tone > 1.5:
                 c = face.calc_center_median()
                 h = math.sin(c.x * 12.1 + c.y * 4.7 + c.z * 9.3) * 0.5 + 0.5
                 tones = (
@@ -1045,12 +1047,14 @@ def _stone_shell(stone_m):
 
     # Hollow — walls only (no solid stone core that read as a recessed east face)
     shell = _join([east, south, north, west], "olli_stone_shell", stone_m)
+    # Leaf plus a fixed transom. The cut is the whole lined opening.
+    open_top = DOOR_H + 0.36
     _boolean_diff(
         shell,
         _cube(
             "olli_door_cut_e",
-            (X1 + 0.12, -DOOR_Z, GROUND + DOOR_H / 2),
-            (0.5, DOOR_HALF * 2 + 0.06, DOOR_H + 0.08),
+            (X1 + 0.12, -DOOR_Z, open_top * 0.5),
+            (0.5, DOOR_HALF * 2 + 0.06, open_top + 0.06),
             None,
         ),
     )
@@ -1425,6 +1429,7 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
         timber_m=timber_m,
         glass_m=glass_m,
         box_m=box_m,
+        shell_outer=r + 0.04,
     )
     # Thick ground base bow — one continuous shell, same outer radius and depth.
     r_out = r + 0.04
@@ -1437,8 +1442,7 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
     _bevel(base_band, width=0.006, segments=2, angle=50)
     _mark_bow_band(base_band)
     sbm = bmesh.new()
-    # Hollow open interior of the cylinder (no solid fill)
-    _arc_panels(sbm, r - 0.35, GROUND + 0.08, bow_top - 0.05, BOW_ANG0, BOW_ANG1, 18, 0.08)
+    # The cylinder stays open to the glass. Only the jambs and the lid remain.
     # Jambs at the wall–circle meets (seal the extended-cylinder ends)
     jamb_h = bow_top - GROUND + 0.08
     jamb_yc = (GROUND + bow_top) / 2
@@ -1724,6 +1728,19 @@ def _cyl_glass_shell(bm, cx, cz, radius, y0, y1, ang0, ang1, segs=40, point_fn=N
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
 
+def _drop_faces_west_of(ob, x_max):
+    """Drop faces that sit entirely inside the room, west of the east wall."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    doomed = [face for face in bm.faces if all(v.co.x < x_max for v in face.verts)]
+    if doomed:
+        bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
 def _solid_sector(bm, cx, cz, radius, y_mid, thick, ang0, ang1, segs=28):
     """Flat wooden lid. The pie includes the centre, so the top has no hole."""
     top_z = y_mid + thick * 0.5
@@ -1786,10 +1803,11 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
         _add_oriented_box_bm(
             tbm, fx, -fz, mid_y, 0.04, 0.028, (y1 - y0) - 0.16, yaw=-a
         )
-    # Solid flat lids. The top one closes the cylinder; there is no opening in it.
-    _solid_sector(tbm, cx, cz, bow_r + 0.08, y1 + 0.02, 0.14, ang0, ang1, segs=32)
-    _solid_sector(tbm, cx, cz, bow_r + 0.08, y0 - 0.02, 0.11, ang0, ang1, segs=32)
+    # Annular lids. A solid pie would fill the shop; the bows stay outside the room.
+    _sector_cap(tbm, cx, cz, bow_r + 0.08, 0.36, y1 + 0.02, ang0, ang1, segs=24, thick=0.12)
+    _sector_cap(tbm, cx, cz, bow_r + 0.08, 0.36, y0 - 0.02, ang0, ang1, segs=24, thick=0.10)
     timber = _obj_from_bm("olli_left_bay_timber", tbm, timber_m)
+    _drop_faces_west_of(timber, -0.02)
     _bevel(timber, width=0.01, segments=2)
     glass = _obj_from_bm("olli_left_bay_glass", gbm, glass_m)
     for poly in glass.data.polygons:
@@ -3149,18 +3167,40 @@ def _door_leaf(name, hinge_y, latch_y, x, y0, y1, thick, outward, timber_m, glas
     mid_y = (y0 + y1) * 0.5
     _add_box_bm(tbm, x, -mid_z, y0 + rail * 0.5, thick, width, rail)
     _add_box_bm(tbm, x, -mid_z, y1 - rail * 0.5, thick, width, rail)
-    _add_box_bm(tbm, x, -z0, mid_y, thick, stile, height)
-    _add_box_bm(tbm, x, -z1, mid_y, thick, stile, height)
-    # Two raised panels below a row of lights.
+    # Stiles sit inside the opening. The hinge is the outer face of the north stile.
+    _add_box_bm(tbm, x, -(z0 + stile * 0.5), mid_y, thick, stile, height)
+    _add_box_bm(tbm, x, -(z1 - stile * 0.5), mid_y, thick, stile, height)
+    # Two stacked panels under a 3-by-2 sash. Each bay is a solid board, so the leaf has no slit.
     panel_z0 = z0 + stile
     panel_z1 = z1 - stile
     panel_w = panel_z1 - panel_z0
-    _add_box_bm(tbm, x, -(panel_z0 + panel_z1) * 0.5, y0 + rail + 0.55, thick * 0.55, panel_w, 0.9)
-    _add_box_bm(tbm, x, -(panel_z0 + panel_z1) * 0.5, y0 + rail + 1.35, thick * 0.55, panel_w, 0.45)
-    light_y = y1 - rail - 0.16
-    for i in range(3):
-        zz = panel_z0 + panel_w * ((i + 0.5) / 3)
-        _add_box_bm(gbm, x, -zz, light_y, 0.02, panel_w / 3 - 0.04, 0.22)
+    sash = y0 + rail + (height - rail * 2.0) * 0.54
+    bay_bot = y0 + rail
+    bay_top = sash
+    mid = (bay_bot + bay_top) * 0.5
+    _add_box_bm(tbm, x, -(panel_z0 + panel_z1) * 0.5, (bay_bot + mid) * 0.5, thick * 0.72, panel_w, mid - bay_bot)
+    _add_box_bm(tbm, x, -(panel_z0 + panel_z1) * 0.5, mid, thick, panel_w, 0.07)
+    _add_box_bm(tbm, x, -(panel_z0 + panel_z1) * 0.5, (mid + bay_top) * 0.5, thick * 0.72, panel_w, bay_top - mid)
+    # Latch grip on both faces so the door reads from the street and the shop.
+    grip_z = z1 - stile * 0.35
+    _add_box_bm(tbm, x + thick * 0.55, -grip_z, y0 + 1.02, 0.028, 0.04, 0.20)
+    _add_box_bm(tbm, x - thick * 0.55, -grip_z, y0 + 1.02, 0.028, 0.04, 0.20)
+    glaze_bot = sash
+    glaze_top = y1 - rail
+    cols, rows = 3, 2
+    pane_w = panel_w / cols
+    pane_h = (glaze_top - glaze_bot) / rows
+    for c in range(1, cols):
+        zz = panel_z0 + pane_w * c
+        _add_box_bm(tbm, x, -zz, (glaze_bot + glaze_top) * 0.5, thick * 0.7, 0.035, glaze_top - glaze_bot)
+    for r in range(1, rows):
+        yy = glaze_bot + pane_h * r
+        _add_box_bm(tbm, x, -(panel_z0 + panel_z1) * 0.5, yy, thick * 0.7, panel_w, 0.035)
+    for c in range(cols):
+        for r in range(rows):
+            zz = panel_z0 + pane_w * (c + 0.5)
+            yy = glaze_bot + pane_h * (r + 0.5)
+            _add_box_bm(gbm, x, -zz, yy, 0.016, pane_w - 0.06, pane_h - 0.06)
     # No extra bar on the face. The stile is the closing edge.
     timber = _obj_from_bm(f"{name}__timber", tbm, timber_m)
     glass = _obj_from_bm(f"{name}__glass", gbm, glass_m)
@@ -3184,24 +3224,37 @@ def _door_leaf(name, hinge_y, latch_y, x, y0, y1, thick, outward, timber_m, glas
 
 
 def _door(timber_m, glass_m, wood_m):
-    """East street door. A lined opening and a leaf thick enough to swing both ways."""
+    """East street door. Full-depth frame, fixed transom, leaf that fills the opening."""
     x = (X1 + EAST_FACE) * 0.5
     thick = 0.14
     gap = 0.012
     leaf_half = DOOR_HALF - 0.045
-    y0, y1 = 0.02, DOOR_H - 0.06
+    y0, y1 = 0.02, DOOR_H - 0.08
+    open_top = DOOR_H + 0.36
+    # The lining reaches the plaster inside and the stone face outside.
+    depth = (EAST_FACE - X1) + 0.10
     # North stile is the hinge. Plan z grows south.
     hinge_z = DOOR_Z - leaf_half
     latch_z = DOOR_Z + leaf_half
     frame = bmesh.new()
-    jamb = 0.07
-    # Jambs and head fill the stone cut. The leaf clears them on every side.
-    # A lining flush with the leaf. A deeper jamb reads as a bar standing in front of the door.
-    lining = 0.12
-    _add_box_bm(frame, x, -(hinge_z - gap - jamb * 0.5), (y0 + DOOR_H) * 0.5, lining, jamb, DOOR_H)
-    _add_box_bm(frame, x, -(latch_z + gap + jamb * 0.5), (y0 + DOOR_H) * 0.5, lining, jamb, DOOR_H)
-    _add_box_bm(frame, x, -DOOR_Z, DOOR_H - 0.04, lining, leaf_half * 2 + gap * 2 + jamb * 2, 0.08)
+    gbm = bmesh.new()
+    jamb = 0.09
+    _add_box_bm(frame, x, -(hinge_z - gap - jamb * 0.5), open_top * 0.5, depth, jamb, open_top)
+    _add_box_bm(frame, x, -(latch_z + gap + jamb * 0.5), open_top * 0.5, depth, jamb, open_top)
+    clear_w = leaf_half * 2 + gap * 2
+    # Rail under the transom, and a head that closes the stone cut.
+    _add_box_bm(frame, x, -DOOR_Z, DOOR_H - 0.04, depth, clear_w, 0.08)
+    _add_box_bm(frame, x, -DOOR_Z, open_top - 0.035, depth, clear_w + jamb * 2, 0.07)
+    trans_bot = DOOR_H + 0.02
+    trans_top = open_top - 0.07
+    pane_w = clear_w / 3.0
+    for c in range(1, 3):
+        _add_box_bm(frame, x, -(DOOR_Z - clear_w * 0.5 + pane_w * c), (trans_bot + trans_top) * 0.5, depth * 0.55, 0.035, trans_top - trans_bot)
+    for c in range(3):
+        zz = DOOR_Z - clear_w * 0.5 + pane_w * (c + 0.5)
+        _add_box_bm(gbm, x, -zz, (trans_bot + trans_top) * 0.5, 0.016, pane_w - 0.06, trans_top - trans_bot - 0.02)
     frame_ob = _obj_from_bm("olli_door_frame", frame, timber_m)
+    transom = _obj_from_bm("olli_door_transom", gbm, glass_m)
     leaf, glass = _door_leaf(
         "bay_ollivanders__door_east",
         hinge_z,
@@ -3220,7 +3273,7 @@ def _door(timber_m, glass_m, wood_m):
         (0.4, DOOR_HALF * 2 + 0.2, 0.08),
         wood_m,
     )
-    return frame_ob, leaf, glass, stoop
+    return frame_ob, leaf, glass, stoop, transom
 
 
 def _west_door(timber_m, glass_m):
@@ -4315,7 +4368,7 @@ def build_ollivanders():
     casement_leaves.extend(s_leaves)
     casement_leaves.extend(n_leaves)
 
-    door_frame, door_leaf, door_glass, stoop = _door(timber_m, glass_m, stone_m)
+    door_frame, door_leaf, door_glass, stoop, door_transom = _door(timber_m, glass_m, stone_m)
     wd_frame, wd_leaf, wd_glass = _west_door(timber_m, glass_m)
     casement_leaves.extend((door_leaf, door_glass, wd_leaf, wd_glass))
     fascia_t, gold = _street_fascia(timber_m, gold_m)
@@ -4344,11 +4397,11 @@ def build_ollivanders():
             "attic": Y2,
             "balcony": Y1,
             "sill": SILL_H,
-            "door_e": (-DOOR_Z, DOOR_HALF, DOOR_H * 0.5, DOOR_H),
+            "door_e": (-DOOR_Z, DOOR_HALF, DOOR_H * 0.5, DOOR_H + 0.36),
             "door_w": (-WEST_DOOR_Z, WEST_DOOR_HALF, WEST_DOOR_H * 0.5, WEST_DOOR_H),
             "windows": (
-                ("olli_in_cut_ne_lo", -LEFT_Z, 1.50, 0.52, 0.65),
-                ("olli_in_cut_ne_hi", -LEFT_Z, Y1 + STOREY * 0.5, 0.50, 0.60),
+                ("olli_in_cut_ne_lo", -LEFT_Z, 1.50, 0.42, 0.50),
+                ("olli_in_cut_ne_hi", -LEFT_Z, Y1 + STOREY * 0.5, 0.40, 0.48),
             ),
             "bow": (BOW_CX, -BOW_CZ, R_BOW - 0.12, BOW_ANG0, BOW_ANG1),
             "chimney": (X0 + 0.7, -(Z0 + 1.1), 1.0, 1.15),
@@ -4389,7 +4442,7 @@ def build_ollivanders():
             ob.data.attributes.new("interior", "FLOAT", "POINT")
     timber = _join(timber_parts, "bay_ollivanders__timber", timber_m)
     glass = _join(
-        [ob for ob in (bow_g, left_g, s_g, n_g) if ob is not None],
+        [ob for ob in (bow_g, left_g, s_g, n_g, door_transom) if ob is not None],
         "bay_ollivanders__glass",
         glass_m,
     )
@@ -4406,7 +4459,10 @@ def build_ollivanders():
         bpy.data.objects.remove(bow_boxes, do_unlink=True)
     wood.name = "bay_ollivanders__wood"
     # Stoop is stone — join into stone mesh (same rocky UV family)
-    stone = _join([stone, stoop, stair_stone], "bay_ollivanders__stone", stone_m)
+    stone_parts = [stone, stoop]
+    if stair_stone is not None:
+        stone_parts.append(stair_stone)
+    stone = _join(stone_parts, "bay_ollivanders__stone", stone_m)
     _reuv_stone(stone)
     # London stack: four clay pots on the stone coping, bottoms touching the cap.
     pot_base = RIDGE_H + 0.35 + 0.13

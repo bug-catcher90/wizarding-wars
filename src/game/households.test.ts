@@ -125,10 +125,14 @@ test('High Street pilot maps inn, Ollivanders, and Pippin interiors with facade 
   const wand = BUILDINGS.find((item) => item.id === 'ollivanders')!
   const apo = BUILDINGS.find((item) => item.id === 'apothecary')!
   assert.ok(
-    INSTANCES.some((item) => item.asset === 'bay_wand_counter' && item.x > wand.x0 && item.x < wand.x1),
-    'Ollivanders counter',
+    !INSTANCES.some((item) => item.asset === 'bay_wand_counter' && item.x > wand.x0 && item.x < wand.x1),
+    'old Ollivanders counter is gone',
   )
-  assert.ok(INSTANCES.some((item) => item.asset === 'bay_wand_shelf' && item.x > wand.x0 && item.x < wand.x1), 'Ollivanders wand shelves')
+  assert.ok(
+    !INSTANCES.some((item) => item.asset.startsWith('bay_wand_') && item.x > wand.x0 && item.x < wand.x1),
+    'old Ollivanders kit furniture is gone',
+  )
+  assert.equal(INSTANCES.filter((item) => item.asset === 'bay_portrait' && item.z > 16).length, 3)
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > apo.x0 && item.x < apo.x1), 'Pippin counter')
   // Ollivanders drawn shell present; Pippin mesh skipped while isolating the thin shop.
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_ollivanders'), 'Ollivanders drawn shell')

@@ -208,11 +208,13 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     chim_x1 = chim[0] + chim[2] * 0.5 + 0.06
     chim_y0 = chim[1] - chim[3] * 0.5 - 0.06
     # East wall stops short of the bow. Door and the two north windows are open.
+    # Clear opening sits inside the jambs. Window holes match the glass, not the stone cut.
+    clear = door[1] - 0.10
     east_holes = [
-        (door[0] - door[1] - 0.04, door[0] + door[1] + 0.04, z0, door[2] + door[3] * 0.5 + 0.04),
+        (door[0] - clear, door[0] + clear, z0, door[3] - 0.04),
     ]
     for _name, yy, zz, hw, hh in spec["windows"]:
-        east_holes.append((yy - hw - 0.04, yy + hw + 0.04, zz - hh - 0.02, zz + hh + 0.02))
+        east_holes.append((yy - hw, yy + hw, zz - hh, zz + hh))
     panel("y", x_e, (y_s + 1.15, y_n - t, z0, z1), east_holes, -1)
     panel("y", x_w, (y_s + t, chim_y0, z0, z1), [
         (wdoor[0] - wdoor[1] - 0.04, wdoor[0] + wdoor[1] + 0.04, z0, wdoor[2] + wdoor[3] * 0.5 + 0.04),
@@ -223,27 +225,15 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     lining.name = "bay_ollivanders__sage"
     sage = lining
 
-    # Stone ladder on the north wall, behind the bow. It climbs west to the
-    # balcony, then keeps climbing the same wall to the attic.
-    stair_w = 0.68
-    going = 0.22
-    n_low, n_high = 14, 14
-    attic_top = spec["attic"] + 0.07
-    rise_low = (deck_z - z0) / n_low
-    rise_high = (attic_top - deck_z) / n_high
-    x_stair0 = x_e - 0.95
-    x_mid = x_stair0 - n_low * going
-    x_top = x_mid - n_high * going
-    stair_y = y_n - 0.08 - stair_w * 0.5
-    stair_south = y_n - 0.08 - stair_w
-    shelf_s = y_s + 0.52
-    # Shelf wall just east of the chimney, the back wall of the open balcony.
+    # Stairs stay out this pass. The balcony floor remains, clear of the north shelves.
+    shelf_s = y_s + 0.55
     shelf_x = chim_x1 + 0.08
     shelf_d = 0.44
     deck_w = shelf_x + shelf_d + 0.06
-    deck_e = x_mid + 0.22
+    deck_e = x_w + 5.2
+    deck_n = y_n - 0.55
 
-    # Floors. Ground stays open. The attic is notched along the upper flight.
+    # Floors. Ground stays open under the balcony. The attic is one slab.
     floor = _cube(
         "olli_in_floor",
         ((x_e + x_w) * 0.5, (y_n + y_s) * 0.5, 0.045),
@@ -256,43 +246,43 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         (1.15, 1.15, 0.07),
         wood_m,
     )
-    attic_z = spec["attic"] + 0.035
+    # Boards follow the curve so the open cylinder is not a hole in the floor.
+    fbm = bmesh.new()
+    ang0 = bow[3] if len(bow) > 4 else 0.15
+    ang1 = bow[4] if len(bow) > 4 else 2.2
+    r0, r1 = 0.05, bow[2] + 0.16
+    nseg = 12
+    for i in range(nseg):
+        a0 = ang0 + (ang1 - ang0) * (i / nseg)
+        a1 = ang0 + (ang1 - ang0) * ((i + 1) / nseg)
+        amid = (a0 + a1) * 0.5
+        rm = (r0 + r1) * 0.5
+        fx = bow[0] + rm * math.cos(amid)
+        fy = bow[1] - rm * math.sin(amid)
+        _box_rot(
+            fbm,
+            fx,
+            fy,
+            0.045,
+            abs(rm * (a1 - a0)) + 0.08,
+            (r1 - r0) + 0.06,
+            0.07,
+            (0.0, 0.0, -amid - math.pi * 0.5),
+        )
+    bow_fan = _obj_from_bm("olli_in_bow_fan", fbm, wood_m)
     attic = _cube(
         "olli_in_attic_floor",
-        ((x_e + x_w) * 0.5, (y_s + stair_south) * 0.5, attic_z),
-        (x_e - x_w + 0.08, stair_south - y_s + 0.04, 0.07),
-        wood_m,
-    )
-    attic_east = _cube(
-        "olli_in_attic_east",
-        ((x_stair0 + 0.25 + x_e) * 0.5, (stair_south + y_n - 0.04) * 0.5, attic_z),
-        (x_e - (x_stair0 + 0.25), (y_n - 0.04) - stair_south, 0.07),
-        wood_m,
-    )
-    attic_west = _cube(
-        "olli_in_attic_west",
-        ((x_w + x_top - 0.2) * 0.5, (stair_south + y_n - 0.04) * 0.5, attic_z),
-        ((x_top - 0.2) - x_w, (y_n - 0.04) - stair_south, 0.07),
-        wood_m,
-    )
-    # Landing at the top of the ladder, joined to the attic floor.
-    land = _cube(
-        "olli_in_attic_land",
-        (x_top + 0.10, (stair_south - 0.10 + stair_y) * 0.5, attic_z),
-        (0.55, stair_y - (stair_south - 0.10), 0.07),
+        ((x_e + x_w) * 0.5, (y_n + y_s) * 0.5, spec["attic"] + 0.035),
+        (x_e - x_w + 0.08, y_n - y_s + 0.08, 0.07),
         wood_m,
     )
     deck = _cube(
         "olli_in_deck",
-        ((deck_w + deck_e) * 0.5, (shelf_s + stair_south) * 0.5, deck_z - 0.04),
-        (deck_e - deck_w, stair_south - shelf_s, 0.08),
+        ((deck_w + deck_e) * 0.5, (shelf_s + deck_n) * 0.5, deck_z - 0.04),
+        (deck_e - deck_w, deck_n - shelf_s, 0.08),
         wood_m,
     )
-    wood = _join(
-        [floor, bow_floor, attic, attic_east, attic_west, land, deck],
-        "bay_ollivanders__wood",
-        wood_m,
-    )
+    wood = _join([floor, bow_floor, bow_fan, attic, deck], "bay_ollivanders__wood", wood_m)
     _uv_floor(wood)
 
     tbm = bmesh.new()
@@ -304,79 +294,29 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     def rail(x0, x1, y0, y1, z, sx, sy, sz):
         _box(tbm, (x0 + x1) * 0.5, (y0 + y1) * 0.5, z, abs(x1 - x0) + sx, abs(y1 - y0) + sy, sz)
 
-    # Perimeter plate and the rails that frame the plaster. The north rails
-    # stop for the ladder so they do not cut through the treads.
-    for z, sz in ((z0 + 0.08, 0.12), (2.55, 0.09), (4.55, 0.08), (z1 - 0.06, 0.12)):
-        if z < 1.0:
-            rail(x_w, x_e, y_n, y_n, z, 0.0, 0.08, sz)
-        else:
-            rail(x_w, x_top - 0.2, y_n, y_n, z, 0.0, 0.08, sz)
-            rail(x_stair0 + 0.25, x_e, y_n, y_n, z, 0.0, 0.08, sz)
+    # North, south and west plates only. The east wall stays a flat plaster plane.
+    for z, sz in ((z0 + 0.08, 0.12), (z1 - 0.06, 0.12)):
+        rail(x_w, x_e, y_n, y_n, z, 0.0, 0.08, sz)
         rail(x_w, x_e, y_s, y_s, z, 0.0, 0.08, sz)
         rail(x_w, x_w, y_s, y_n, z, 0.08, 0.0, sz)
-        rail(x_e, x_e, y_s + 1.2, y_n, z, 0.08, 0.0, sz)
 
-    # Ceiling joists stop short of the ladder well.
     x = x_w + 0.45
     while x < x_e - 0.3:
-        if x_top - 0.3 < x < x_stair0 + 0.3:
-            y_lo, y_hi = y_s + 0.15, stair_south - 0.05
-            _box(tbm, x, (y_lo + y_hi) * 0.5, z1 - 0.12, 0.07, y_hi - y_lo, 0.14)
-        else:
-            _box(tbm, x, (y_n + y_s) * 0.5, z1 - 0.12, 0.07, (y_n - y_s) - 0.2, 0.14)
+        _box(tbm, x, (y_n + y_s) * 0.5, z1 - 0.12, 0.07, (y_n - y_s) - 0.2, 0.14)
         x += 0.85
-    for y in (y_s + (stair_south - y_s) * 0.38, y_s + (stair_south - y_s) * 0.72):
+    for y in (y_s + (y_n - y_s) * 0.38, y_s + (y_n - y_s) * 0.72):
         _box(tbm, (x_e + x_w) * 0.5, y, z1 - 0.22, (x_e - x_w) - 0.3, 0.12, 0.16)
 
-    # Railing on the open east edge of the balcony, with a gap at the ladder.
     rail_z = deck_z + 0.03
     y = shelf_s + 0.08
-    arrive = stair_south - 0.75
-    while y < arrive:
+    while y < deck_n - 0.08:
         post(deck_e, y, rail_z, rail_z + 0.92, 0.035, 0.035)
         y += 0.13
-    rail(deck_e, deck_e, shelf_s, arrive, rail_z + 0.90, 0.05, 0.0, 0.04)
-    rail(deck_e, deck_e, shelf_s, arrive, rail_z + 0.48, 0.03, 0.0, 0.03)
+    rail(deck_e, deck_e, shelf_s, deck_n, rail_z + 0.90, 0.05, 0.0, 0.04)
+    rail(deck_e, deck_e, shelf_s, deck_n, rail_z + 0.48, 0.03, 0.0, 0.03)
     post(deck_w + 0.08, shelf_s, rail_z, rail_z + 0.92, 0.05, 0.05)
     post(deck_e, shelf_s, rail_z, rail_z + 0.92, 0.05, 0.05)
     rail(deck_w, deck_e, shelf_s, shelf_s, rail_z + 0.90, 0.0, 0.045, 0.04)
-
-    # Stone ladder. Treads overlap so the building lean cannot open a gap.
-    sbm_stone = bmesh.new()
-
-    def stone_flight(x_from, count, z_from, rise):
-        for i in range(count):
-            top = z_from + rise * (i + 1)
-            cx = x_from - (i + 0.5) * going
-            _box(sbm_stone, cx, stair_y, top - 0.05, going + 0.14, stair_w, 0.10)
-            _box(
-                sbm_stone,
-                cx,
-                y_n - 0.09,
-                top - rise * 0.5,
-                going * 0.85,
-                0.16,
-                rise + 0.04,
-            )
-
-    def stone_stringer(x_from, count, z_from, rise):
-        run = count * going
-        height = count * rise
-        _box_rot(
-            sbm_stone,
-            x_from - run * 0.5,
-            y_n - 0.11,
-            z_from + height * 0.5,
-            math.hypot(run, height) * 0.94,
-            0.18,
-            0.22,
-            (0.0, math.pi + math.atan2(height, run), 0.0),
-        )
-
-    stone_flight(x_stair0, n_low, z0, rise_low)
-    stone_stringer(x_stair0, n_low, z0, rise_low)
-    stone_flight(x_mid, n_high, deck_z, rise_high)
-    stone_stringer(x_mid, n_high, deck_z, rise_high)
 
     def shelf_run(x0, x1, y_back, depth, z_lo, z_hi, sign):
         """A run of bays. `sign` is the direction from the wall into the room."""
@@ -511,18 +451,44 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
                 (0.0, 0.0, -a - math.pi * 0.5),
             )
 
-    # South wall, the short north bay east of the ladder, the balcony's
-    # back wall, and the bow.
-    shelf_run(x_stair0 + 0.30, x_e - 0.30, y_n - 0.02, 0.40, z0, z1 - 0.18, -1.0)
-    shelf_run(x_w + 0.20, x_e - 1.70, y_s + 0.02, 0.46, z0, z1 - 0.18, 1.0)
-    shelf_run_y(shelf_s, stair_south - 0.05, shelf_x, shelf_d, deck_z + 0.02, z1 - 0.15, 1.0)
-    arc_shelves()
+    # Shelves move to the north wall. The south wall is left for the portraits.
+    shelf_run(chim_x1 + 0.12, x_e - 0.35, y_n - 0.02, 0.46, z0, z1 - 0.18, -1.0)
+    shelf_run_y(shelf_s, deck_n - 0.05, shelf_x, shelf_d, deck_z + 0.02, z1 - 0.15, 1.0)
+
+    # Light oak beam at the door head, a high beam, posts in the piers, and window liners.
+    lbm = bmesh.new()
+    lx = x_e - 0.05
+    north_jamb = door[0] + door[1]
+    south_jamb = door[0] - door[1]
+    bow_y = y_s + 1.22
+    beam = door[3] + 0.08
+    _box(lbm, lx, (y_n + bow_y) * 0.5, beam, 0.055, y_n - bow_y, 0.14)
+    _box(lbm, lx, (y_n + bow_y) * 0.5, z1 - 0.16, 0.045, y_n - bow_y, 0.08)
+    for yy in (north_jamb, south_jamb, y_n - 0.08):
+        _box(lbm, lx, yy, (beam + 0.2) * 0.5, 0.05, 0.07, beam - 0.15)
+    win_y = spec["windows"][0][1]
+    win_hw = spec["windows"][0][3]
+    for _name, yy, zz, hw, hh in spec["windows"]:
+        # Liner boards sit in the reveal so the stone cut never shows.
+        into = x_e + 0.06
+        _box(lbm, into, yy, zz + hh + 0.03, 0.16, hw * 2 + 0.10, 0.06)
+        _box(lbm, into, yy, zz - hh - 0.03, 0.16, hw * 2 + 0.10, 0.06)
+        _box(lbm, into, yy - hw - 0.03, zz, 0.16, 0.06, hh * 2)
+        _box(lbm, into, yy + hw + 0.03, zz, 0.16, 0.06, hh * 2)
+        _box(lbm, lx, yy, zz + hh + 0.035, 0.05, hw * 2 + 0.16, 0.055)
+        _box(lbm, lx, yy, zz - hh - 0.035, 0.05, hw * 2 + 0.16, 0.055)
+        _box(lbm, lx, yy - hw - 0.035, zz, 0.05, 0.055, hh * 2 + 0.04)
+        _box(lbm, lx, yy + hw + 0.035, zz, 0.05, 0.055, hh * 2 + 0.04)
+    # Pier post between the window stack and the door.
+    pier = (north_jamb + (win_y - win_hw)) * 0.5
+    _box(lbm, lx, pier, (beam + 0.2) * 0.5, 0.05, 0.07, beam - 0.15)
 
     structure = _obj_from_bm("olli_in_structure", tbm, timber_m)
     boxes = _obj_from_bm("olli_in_boxes", bbm, timber_m)
-    stair = _obj_from_bm("olli_in_stair", sbm_stone, stone_m)
+    light = _obj_from_bm("olli_in_light", lbm, timber_m)
     _mark(structure, 1.0)
     _mark(boxes, 2.0)
+    _mark(light, 3.0)
     print(
         "interior lining",
         len(sage.data.polygons),
@@ -530,14 +496,5 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         len(structure.data.polygons),
         "boxes",
         len(boxes.data.polygons),
-        "stair",
-        len(stair.data.polygons),
-        "x",
-        round(x_stair0, 2),
-        round(x_mid, 2),
-        round(x_top, 2),
-        "y",
-        round(stair_south, 2),
-        round(stair_y, 2),
     )
-    return sage, wood, [structure, boxes], stair
+    return sage, wood, [structure, boxes, light], None
