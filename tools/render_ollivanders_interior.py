@@ -85,7 +85,7 @@ def main():
     # A little daylight at the door. The two lamps carry the room.
     _area("shop_day", (mx.x - 0.15, center.y, eye + 0.6), (center.x, center.y, eye), 70, 1.6, (0.86, 0.91, 1.0))
     _area("shop_fill", (center.x, center.y, mx.z - 0.45), (center.x, center.y, mn.z + 1.2), 28, 3.2, (1.0, 0.9, 0.75))
-    for name, energy in (("bay_ollivanders__lamp_roof", 520), ("bay_ollivanders__lamp_north", 110)):
+    for name, energy in (("bay_ollivanders__lamp_roof", 520), ("bay_ollivanders__lamp_north", 90), ("bay_ollivanders__lamp_desk", 46)):
         bulb = bpy.data.objects.get(name)
         if bulb is None:
             print("missing", name, flush=True)

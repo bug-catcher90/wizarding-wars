@@ -523,6 +523,7 @@ export function ValleyMesh() {
           'bay_ollivanders__timber',
           'bay_pippin__timber',
           'bay_ollivanders__wood',
+          'bay_ollivanders__joinery',
           'bay_pippin__wood',
           'bay_wand_shelf__wood',
           'bay_wand_counter__wood',
@@ -599,7 +600,7 @@ export function ValleyMesh() {
             material.bumpScale = 0.008
             material.vertexColors = true
           }
-          material.color.set(olli ? '#ffffff' : '#c48955')
+          material.color.set(part.node === 'bay_ollivanders__joinery' ? '#6b5644' : olli ? '#ffffff' : '#c48955')
           material.roughness = olli ? 0.82 : 0.8
           material.needsUpdate = true
         }
