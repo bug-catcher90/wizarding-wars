@@ -2323,11 +2323,11 @@ function furnishOllivanders(b: Building) {
   // The drawn shell has no collision. These boxes are the measured mesh, after the
   // building lean, so walking stops on the same furniture the stills show.
   // Counter, east of the balcony. The open lid rises at the north end.
-  solid(-3.388, 14.58, 0.9, 2.34, y + 0.02, y + 1.6)
+  solid(-3.39, 15.2, 0.95, 3.6, y + 0.02, y + 1.6)
   // Tall north cabinet along the north wall. The balcony deck sits on it.
   solid(-5.49, 12.71, 1.82, 0.9, y + 0.02, y + 3.16)
   // South cabinet, facing the entrance at the counter's south end.
-  solid(-4.06, 16.2, 0.72, 0.88, y + 0.02, y + 2.8)
+  solid(-4.2, 16.83, 0.62, 0.46, y + 0.02, y + 2.2)
   // Shelf wall that carries the balcony, with the fitted stock on its east face.
   // The south opening (z > 14.9) stays clear.
   solid(-7.32, 13.7, 0.7, 2.28, y + 0.02, y + 3.12)
@@ -2336,7 +2336,7 @@ function furnishOllivanders(b: Building) {
   // Stool on the customer side of the counter, south of the door axis.
   solid(-1.79, 15.63, 0.36, 0.36, y + 0.02, y + 0.5)
   // Coat stand on the south wall, east of the staff passage.
-  solid(-3.25, 16.47, 0.42, 0.42, y + 0.02, y + 1.6)
+  solid(-4.2, 16.26, 0.42, 0.42, y + 0.02, y + 1.6)
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */
