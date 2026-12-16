@@ -85,7 +85,8 @@ def main():
     # A little daylight at the door. The two lamps carry the room.
     _area("shop_day", (mx.x - 0.15, center.y, eye + 0.6), (center.x, center.y, eye), 70, 1.6, (0.86, 0.91, 1.0))
     _area("shop_fill", (center.x, center.y, mx.z - 0.45), (center.x, center.y, mn.z + 1.2), 28, 3.2, (1.0, 0.9, 0.75))
-    for name, energy in (("bay_ollivanders__lamp_roof", 520), ("bay_ollivanders__lamp_north", 90), ("bay_ollivanders__lamp_desk", 46)):
+    desk_at = None
+    for name, energy in (("bay_ollivanders__lamp_roof", 380), ("bay_ollivanders__lamp_desk", 10)):
         bulb = bpy.data.objects.get(name)
         if bulb is None:
             print("missing", name, flush=True)
@@ -95,6 +96,11 @@ def main():
         bulb.visible_shadow = False
         print("lamp light", name, tuple(round(c, 3) for c in at), flush=True)
         _point(name + "_light", at, energy, (1.0, 0.68, 0.36))
+        if name.endswith("lamp_desk"):
+            desk_at = at
+    shade = bpy.data.objects.get("bay_ollivanders__shade")
+    if shade is not None:
+        shade.visible_shadow = False
 
     shots = {
         "look-west": ((mx.x - 1.05, center.y + 0.12, eye), (center.x - 0.35, center.y + 0.05, eye + 0.2), 28),
@@ -124,6 +130,29 @@ def main():
             26,
         ),
     }
+    if desk_at is not None:
+        shots["lamp-side"] = (
+            (desk_at.x + 0.95, desk_at.y - 0.15, desk_at.z + 0.08),
+            (desk_at.x - 0.05, desk_at.y + 0.02, desk_at.z - 0.06),
+            42,
+        )
+        shots["lamp-depth"] = (
+            (desk_at.x + 0.55, desk_at.y - 1.45, desk_at.z + 0.02),
+            (desk_at.x - 0.2, desk_at.y + 0.35, desk_at.z - 0.08),
+            34,
+        )
+    left = bpy.data.objects.get("bay_ollivanders__furn_cabinet_left")
+    if left is not None:
+        pts = [left.matrix_world @ v.co for v in left.data.vertices]
+        lx0, lx1 = min(p.x for p in pts), max(p.x for p in pts)
+        ly0, ly1 = min(p.y for p in pts), max(p.y for p in pts)
+        lz0, lz1 = min(p.z for p in pts), max(p.z for p in pts)
+        shots["left-cabinet"] = (
+            ((lx0 + lx1) * 0.5 + 0.35, ly1 + 0.95, (lz0 + lz1) * 0.5 + 0.12),
+            ((lx0 + lx1) * 0.5, (ly0 + ly1) * 0.5, (lz0 + lz1) * 0.5),
+            36,
+        )
+        print("left cabinet", tuple(round(v, 2) for v in (lx0, lx1, ly0, ly1, lz0, lz1)), flush=True)
     os.makedirs(OUT, exist_ok=True)
     only = {s for s in os.environ.get("OLLI_INTERIOR", "").split(",") if s}
     for name, (loc, target, lens) in shots.items():
@@ -134,6 +163,24 @@ def main():
         path = os.path.join(OUT, f"{name}.png")
         scene.render.filepath = path
         print("rendering", name, tuple(round(v, 2) for v in loc), flush=True)
+        bpy.ops.render.render(write_still=True)
+        print("wrote", path, flush=True)
+
+    if not only or "plan" in only:
+        data = bpy.data.cameras.new("plan_cam")
+        data.type = "ORTHO"
+        data.ortho_scale = 7.4
+        cam = bpy.data.objects.new("plan_cam", data)
+        bpy.context.scene.collection.objects.link(cam)
+        # Just under the balcony deck, so the plan shows the counter floor and not the roof.
+        cam.location = (-1.8, -0.7, -1.02)
+        cam.rotation_euler = (0.0, 0.0, 0.0)
+        data.clip_start = 0.02
+        data.clip_end = 8.0
+        scene.camera = cam
+        path = os.path.join(OUT, "plan.png")
+        scene.render.filepath = path
+        print("rendering plan", tuple(round(v, 3) for v in cam.location), data.ortho_scale, flush=True)
         bpy.ops.render.render(write_still=True)
         print("wrote", path, flush=True)
 

@@ -120,7 +120,7 @@ def _bulb_mat():
     bsdf = next(node for node in mat.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
     bsdf.inputs["Base Color"].default_value = (1.0, 0.78, 0.45, 1.0)
     bsdf.inputs["Emission Color"].default_value = (1.0, 0.74, 0.38, 1.0)
-    bsdf.inputs["Emission Strength"].default_value = 14.0
+    bsdf.inputs["Emission Strength"].default_value = 1.2
     bsdf.inputs["Roughness"].default_value = 0.28
     return mat
 
@@ -169,6 +169,37 @@ def _uv_floor(ob):
                 loop[uv_layer].uv = ((-p.y) / 0.16, p.z / 0.22)
             else:
                 loop[uv_layer].uv = (p.x / 1.45, p.z / 0.22)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def _uv_boards(ob):
+    """Grain follows the long axis of each board, at a fine repeat."""
+    me = ob.data
+    if not me.polygons:
+        return
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    uv_layer = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
+    along, across = 0.62, 0.16
+    for face in bm.faces:
+        coords = [loop.vert.co for loop in face.loops]
+        dx = max(p.x for p in coords) - min(p.x for p in coords)
+        dy = max(p.y for p in coords) - min(p.y for p in coords)
+        dz = max(p.z for p in coords) - min(p.z for p in coords)
+        for loop in face.loops:
+            p = loop.vert.co
+            if dz >= dx and dz >= dy:
+                u = (p.x if dx >= dy else -p.y) / across
+                v = p.z / along
+            elif dx >= dy:
+                u = p.x / along
+                v = (p.z if dz >= dy else -p.y) / across
+            else:
+                u = -p.y / along
+                v = (p.z if dz >= dx else p.x) / across
+            loop[uv_layer].uv = (u, v)
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -471,35 +502,50 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 loop[layer] = (*col, 1.0)
 
     def stock_box(cx, cy, cz, sx, sy, sz, n, label=(0, -1, 0)):
-        if stock_n[0] > 1600:
+        if stock_n[0] > 6000:
             return
         stock_n[0] += 1
-        painted_box(sbm, scol, cx, cy, cz, sx, sy, sz, tone(n), label)
+        rgb = tone(n)
+        painted_box(sbm, scol, cx, cy, cz, sx, sy, sz, rgb, label)
+        if sz > 0.035 and sx > 0.05 and sy > 0.05:
+            painted_box(
+                sbm, scol, cx, cy, cz + sz * 0.40,
+                sx * 0.92, sy * 0.92, 0.007,
+                tuple(c * 0.7 for c in rgb), label,
+            )
+        parchment = (0.74, 0.66, 0.48)
+        lx, ly, lz = label
+        if abs(lx) > 0.5:
+            painted_box(sbm, scol, cx + lx * (sx * 0.5 + 0.003), cy, cz + sz * 0.04, 0.005, sy * 0.46, sz * 0.42, parchment)
+        elif abs(ly) > 0.5:
+            painted_box(sbm, scol, cx, cy + ly * (sy * 0.5 + 0.003), cz + sz * 0.04, sx * 0.46, 0.005, sz * 0.42, parchment)
 
     def fill_along_x(x0, x1, y_front, z, sign, seed):
         if x1 - x0 < 0.18:
             return
         _box(tbm, (x0 + x1) * 0.5, y_front - sign * 0.008, z + 0.01, (x1 - x0) * 0.98, 0.016, 0.02)
-        cursor = x0 + 0.02
+        cursor = x0 + 0.012
         i = 0
-        while cursor < x1 - 0.08 and i < 14:
+        while cursor < x1 - 0.06 and i < 40:
             n = (seed * 13 + i * 17) % 997
-            if n % 11 == 0:
-                cursor += 0.07
+            if n % 19 == 0:
+                cursor += 0.05
                 i += 1
                 continue
-            w = 0.15 + (n % 5) * 0.032
-            h = 0.05 + (n % 4) * 0.011
-            d = 0.10 + (n % 3) * 0.02
+            w = 0.062 + (n % 3) * 0.012
+            h = 0.04 + (n % 3) * 0.011
+            d = 0.26 + (n % 4) * 0.028
             if cursor + w > x1 - 0.012:
                 break
-            cy = y_front - sign * (d * 0.5 + 0.01)
+            cy = y_front - sign * (d * 0.5 + 0.012)
             stock_box(cursor + w * 0.5, cy, z + h * 0.5 + 0.012, w * 0.94, d, h, n, (0, sign, 0))
+            if n % 3 != 0:
+                h2 = h * 0.9
+                stock_box(cursor + w * 0.5, cy, z + h + h2 * 0.5 + 0.014, w * 0.86, d * 0.92, h2, n + 2, (0, sign, 0))
             if n % 5 == 0:
-                h2 = h * 0.72
-                stock_box(cursor + w * 0.5, cy, z + h + h2 * 0.5 + 0.012, w * 0.7, d * 0.78, h2, n + 2, (0, sign, 0))
-            elif n % 3 == 0:
-                stock_box(cursor + w * 0.48, cy - sign * (d + 0.012), z + h * 0.42, w * 0.78, d * 0.8, h * 0.82, n + 4, (0, sign, 0))
+                h3 = h * 0.72
+                base = h + (h * 0.9 if n % 3 != 0 else 0.0)
+                stock_box(cursor + w * 0.5, cy, z + base + h3 * 0.5 + 0.016, w * 0.7, d * 0.84, h3, n + 5, (0, sign, 0))
             if n % 23 == 0 and 1.05 < z < 1.7:
                 _box(tbm, cursor + w * 0.5, cy, z + 0.045, w * 0.55, 0.012, 0.012)
             cursor += w + 0.012
@@ -509,24 +555,28 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         if y1 - y0 < 0.18:
             return
         _box(tbm, x_front - sign * 0.008, (y0 + y1) * 0.5, z + 0.01, 0.016, (y1 - y0) * 0.98, 0.02)
-        cursor = y0 + 0.02
+        cursor = y0 + 0.012
         i = 0
-        while cursor < y1 - 0.08 and i < 14:
+        while cursor < y1 - 0.06 and i < 40:
             n = (seed * 11 + i * 19) % 997
-            if n % 11 == 0:
-                cursor += 0.07
+            if n % 19 == 0:
+                cursor += 0.05
                 i += 1
                 continue
-            w = 0.15 + (n % 5) * 0.032
-            h = 0.05 + (n % 4) * 0.011
-            d = 0.10 + (n % 3) * 0.02
+            w = 0.062 + (n % 3) * 0.012
+            h = 0.04 + (n % 3) * 0.011
+            d = 0.26 + (n % 4) * 0.028
             if cursor + w > y1 - 0.012:
                 break
-            cx = x_front - sign * (d * 0.5 + 0.01)
+            cx = x_front - sign * (d * 0.5 + 0.012)
             stock_box(cx, cursor + w * 0.5, z + h * 0.5 + 0.012, d, w * 0.94, h, n, (sign, 0, 0))
-            if n % 4 == 0:
-                h2 = h * 0.7
-                stock_box(cx, cursor + w * 0.5, z + h + h2 * 0.5 + 0.012, d * 0.78, w * 0.68, h2, n + 3, (sign, 0, 0))
+            if n % 3 != 0:
+                h2 = h * 0.9
+                stock_box(cx, cursor + w * 0.5, z + h + h2 * 0.5 + 0.014, d * 0.92, w * 0.86, h2, n + 3, (sign, 0, 0))
+            if n % 5 == 0:
+                h3 = h * 0.72
+                base = h + (h * 0.9 if n % 3 != 0 else 0.0)
+                stock_box(cx, cursor + w * 0.5, z + base + h3 * 0.5 + 0.016, d * 0.84, w * 0.7, h3, n + 6, (sign, 0, 0))
             cursor += w + 0.012
             i += 1
 
@@ -807,12 +857,24 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     _box(tbm, wall_x, (y0w + open_n) * 0.5, deck_z - 0.11, wall_t + 0.04, open_n - y0w, 0.2)
     _box(tbm, face + 0.04, open_n, (z0 + deck_z) * 0.5, 0.18, 0.14, deck_z - z0)
     _box(tbm, wall_x, (open_n + y1w) * 0.5, (z0 + deck_z) * 0.5, wall_t, y1w - open_n, deck_z - z0)
-    g_cuts = (0.0, 0.36, 0.7, 1.0)
-    g0, g1 = open_n + 0.1, y1w - 0.06
-    for i, step in enumerate((0.36, 0.32, 0.4)):
-        a = g0 + (g1 - g0) * g_cuts[i]
-        b = g0 + (g1 - g0) * g_cuts[i + 1]
-        bay_y(a + 0.02, b - 0.02, face, shelf_d, z0 + 0.16, deck_z - 0.12, 1.0, step)
+    # Customer-facing stock, pulled east of the balcony wall. The wall itself
+    # still carries the deck. Behind the cabinet is the way in from the rear door.
+    stock_bm = bmesh.new()
+    fx0, fx1 = -5.32, -4.85
+    fy0, fy1 = open_n + 0.18, -13.48
+    ftop = 2.28
+    _box(stock_bm, fx0 + 0.018, (fy0 + fy1) * 0.5, ftop * 0.5, 0.032, fy1 - fy0, ftop)
+    _box(stock_bm, (fx0 + fx1) * 0.5, fy0, ftop * 0.5, fx1 - fx0, 0.04, ftop)
+    _box(stock_bm, (fx0 + fx1) * 0.5, fy1, ftop * 0.5, fx1 - fx0, 0.04, ftop)
+    _box(stock_bm, (fx0 + fx1) * 0.5, (fy0 + fy1) * 0.5, 0.07, fx1 - fx0 - 0.02, fy1 - fy0 - 0.04, 0.1)
+    _box(stock_bm, (fx0 + fx1) * 0.5, (fy0 + fy1) * 0.5, ftop - 0.02, fx1 - fx0 + 0.02, fy1 - fy0 + 0.02, 0.04)
+    z = 0.4
+    k = 0
+    while z < ftop - 0.24:
+        _box(stock_bm, (fx0 + fx1) * 0.5, (fy0 + fy1) * 0.5, z, fx1 - fx0 - 0.05, fy1 - fy0 - 0.08, 0.026)
+        fill_along_y(fy0 + 0.06, fy1 - 0.06, fx1 - 0.02, z + 0.014, 1.0, 80 + k)
+        z += 0.29
+        k += 1
 
     # Balcony wall. Door at the north end, a shelf straight across above it,
     # and even bays of shelves from there to the south.
@@ -870,16 +932,20 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     y_south = cy - length * 0.5
     y_north = cy + length * 0.5
     hinge_y = y_north - 0.64
+    counter_bm = bmesh.new()
     for sy in (-1, 1):
-        _box(tbm, cx + depth * 0.5 - 0.04, y_south + 0.07 if sy < 0 else y_north - 0.07, 0.5, 0.07, 0.07, 0.96)
+        _box(counter_bm, cx + depth * 0.5 - 0.04, y_south + 0.07 if sy < 0 else y_north - 0.07, 0.5, 0.07, 0.07, 0.96)
         _box(ibm, cx - depth * 0.5 + 0.05, y_south + 0.07 if sy < 0 else y_north - 0.07, 0.46, 0.07, 0.07, 0.84)
     panel_y0, panel_y1 = y_south + 0.12, y_north - 0.12
     _box(ibm, cx + depth * 0.5 - 0.04, (panel_y0 + panel_y1) * 0.5, 0.5, 0.05, panel_y1 - panel_y0, 0.78)
     _box(ibm, cx + depth * 0.5 - 0.012, (panel_y0 + panel_y1) * 0.5, 0.5, 0.018, panel_y1 - panel_y0 - 0.12, 0.62)
     _box(ibm, cx + depth * 0.5 - 0.03, cy, 0.1, 0.07, length - 0.1, 0.08)
-    _box(tbm, cx, cy, top_z - 0.04, depth - 0.14, length - 0.16, 0.04)
-    _box(tbm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south - 0.02, 0.05)
-    _box(tbm, cx, hinge_y + 0.30, top_z, depth - 0.06, 0.58, 0.05)
+    _box(counter_bm, cx, cy, top_z - 0.04, depth - 0.14, length - 0.16, 0.04)
+    _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south - 0.02, 0.05)
+    _box(counter_bm, cx, hinge_y + 0.30, top_z, depth - 0.06, 0.58, 0.05)
+    # Eased oak arris on the customer edge of both leaves.
+    for y_c, y_span in (((y_south + hinge_y) * 0.5, hinge_y - y_south - 0.08), (hinge_y + 0.30, 0.52)):
+        _box_rot(counter_bm, cx + depth * 0.5 - 0.018, y_c, top_z + 0.012, 0.016, y_span, 0.016, (0.0, 0.78, 0.0))
     for hy in (hinge_y + 0.06, hinge_y + 0.52):
         _box(gbm, cx - depth * 0.28, hy, top_z + 0.02, 0.05, 0.045, 0.028)
     gx = cx + depth * 0.5 + 0.012
@@ -898,16 +964,30 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     for sy, sz in ((-0.34, 0.22), (0.34, 0.22), (0.0, -0.2), (0.0, 0.24), (-0.28, -0.16), (0.28, -0.16)):
         star(gbm, gx + 0.004, gy + sy * gw, 0.52 + sz * gh, 0.09)
 
-    def along_wall(x0, x1, y_back, depth, z_top, face):
+    def along_wall(x0, x1, y_back, depth, z_top, face, host=None):
         """A cabinet on a north or south wall. `face` is the direction it looks into the room."""
+        bm = tbm if host is None else host
         yc = y_back + face * depth * 0.5
         yf = y_back + face * (depth - 0.02)
-        _box(tbm, (x0 + x1) * 0.5, y_back + face * 0.02, z_top * 0.5, x1 - x0, 0.04, z_top)
-        _box(tbm, x0, yc, z_top * 0.5, 0.045, depth, z_top)
-        _box(tbm, x1, yc, z_top * 0.5, 0.045, depth, z_top)
-        _box(tbm, (x0 + x1) * 0.5, yc, 0.06, x1 - x0 - 0.06, depth - 0.04, 0.08)
-        _box(tbm, (x0 + x1) * 0.5, yc, z_top - 0.03, x1 - x0 + 0.04, depth + 0.04, 0.06)
+        _box(bm, (x0 + x1) * 0.5, y_back + face * 0.02, z_top * 0.5, x1 - x0, 0.04, z_top)
+        _box(bm, x0, yc, z_top * 0.5, 0.045, depth, z_top)
+        _box(bm, x1, yc, z_top * 0.5, 0.045, depth, z_top)
+        _box(bm, (x0 + x1) * 0.5, yc, 0.06, x1 - x0 - 0.06, depth - 0.04, 0.08)
+        _box(bm, (x0 + x1) * 0.5, yc, z_top - 0.03, x1 - x0 + 0.04, depth + 0.04, 0.06)
         return yc, yf
+
+    def drawer_front(bm, cx, y_face, cz, w, h, outward):
+        """Framed drawer front. `outward` is +1 toward +Y."""
+        t = 0.024
+        rail = 0.022
+        y = y_face + outward * t * 0.5
+        _box(bm, cx, y, cz + h * 0.5 - rail * 0.5, w, t, rail)
+        _box(bm, cx, y, cz - h * 0.5 + rail * 0.5, w, t, rail)
+        inner_h = h - rail * 2
+        _box(bm, cx - w * 0.5 + rail * 0.5, y, cz, rail, t, inner_h)
+        _box(bm, cx + w * 0.5 - rail * 0.5, y, cz, rail, t, inner_h)
+        _box(bm, cx, y - outward * 0.008, cz, w - rail * 2.6, t * 0.4, inner_h - rail * 0.5)
+        _box(gbm, cx, y + outward * (t * 0.55), cz, min(0.08, w * 0.28), 0.01, 0.014)
 
     # North wall. Tall enough that the balcony deck sits on its cornice.
     # The front looks south, into the room, so it is not parallel to the counter.
@@ -924,15 +1004,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(tbm, (nx0 + nx1) * 0.5, nyc, z, nx1 - nx0 - 0.1, 0.52, 0.03)
         fill_along_x(nx0 + 0.08, nx1 - 0.08, nyf - 0.02, z + 0.016, -1.0, int(z * 10))
         z += 0.30
-    # Ledge on the north cabinet, and the small lamp that sits on it.
-    lx = (nx0 + nx1) * 0.5 + 0.12
-    ly = nyf - 0.16
-    lz = 1.28
-    _box(tbm, lx, ly + 0.04, 1.06, 0.36, 0.18, 0.035)
-    _box(gbm, lx, ly, 1.1, 0.07, 0.07, 0.028)
-    _box(gbm, lx, ly, 1.18, 0.022, 0.022, 0.14)
-    _box(gbm, lx, ly, lz + 0.06, 0.11, 0.11, 0.02)
-    _box(gbm, lx, ly, lz - 0.07, 0.05, 0.05, 0.02)
+    # The tall north cabinet keeps its ledge. The lamp now sits on its own cabinet.
 
     # Hanging lamp in the open well, under the attic ceiling.
     hx = gal_e + 1.55
@@ -948,29 +1020,41 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     for i in range(8):
         ang = i * math.pi / 4.0
         _box(gbm, hx + math.cos(ang) * 0.095, hy + math.sin(ang) * 0.095, hz, 0.012, 0.012, 0.26)
-    print("LAMPS roof", round(hx, 3), round(-hy, 3), round(hz, 3), "north", round(lx, 3), round(-ly, 3), round(lz, 3))
+    print("LAMPS roof", round(hx, 3), round(-hy, 3), round(hz, 3))
 
-    # South wall. Lower, facing north into the room, with wand cases piled on the top.
-    sx0, sx1 = -6.15, -4.45
-    s_top = 1.02
-    syc, syf = along_wall(sx0, sx1, y_s + 0.03, 0.5, s_top, 1.0)
-    for dz in (0.32, 0.62):
-        _box(tbm, (sx0 + sx1) * 0.5, syf + 0.015, dz, sx1 - sx0 - 0.12, 0.04, 0.2)
-        _box(tbm, (sx0 + sx1) * 0.5 - 0.28, syf + 0.045, dz, 0.06, 0.02, 0.03)
-        _box(tbm, (sx0 + sx1) * 0.5 + 0.28, syf + 0.045, dz, 0.06, 0.02, 0.03)
-    _box(tbm, (sx0 + sx1) * 0.5, syc, s_top, sx1 - sx0 + 0.02, 0.54, 0.045)
-    columns = (sx0 + 0.28, (sx0 + sx1) * 0.5, sx1 - 0.28)
-    for c, x in enumerate(columns):
-        zz = s_top + 0.02
-        layers = 6 + (c % 2)
-        for i in range(layers):
-            w = 0.28 + 0.06 * ((i + c) % 3)
-            d = 0.16 + 0.03 * ((i + 1) % 2)
-            h = 0.07 + 0.025 * ((i + c) % 3)
-            oy = 0.03 * math.sin(i * 1.4 + c)
-            ox = 0.02 * math.cos(i * 0.9 + c)
-            stock_box(x + ox, syc + oy, zz + h * 0.5, w, d, h, i + c * 5, (0.0, 1.0, 0.0))
-            zz += h * 0.92
+    # Left cabinet, south wall. Drawers below, a few cases on the top.
+    left_bm = bmesh.new()
+    sx0, sx1 = -6.05, -4.55
+    s_top = 0.92
+    syc, syf = along_wall(sx0, sx1, y_s + 0.02, 0.42, s_top, 1.0, left_bm)
+    for dz in (0.24, 0.46, 0.68):
+        drawer_front(left_bm, (sx0 + sx1) * 0.5, syf, dz, sx1 - sx0 - 0.16, 0.16, 1.0)
+    # Framed end toward the customer passage.
+    rail = 0.028
+    eh = s_top - 0.16
+    ez = 0.08 + eh * 0.5
+    end_x = sx1 + 0.03
+    _box(left_bm, end_x, syc, ez + eh * 0.5 - rail * 0.5, 0.012, 0.36, rail)
+    _box(left_bm, end_x, syc, ez - eh * 0.5 + rail * 0.5, 0.012, 0.36, rail)
+    _box(left_bm, end_x, syc + 0.14, ez, 0.012, rail, eh - rail)
+    _box(left_bm, end_x, syc - 0.14, ez, 0.012, rail, eh - rail)
+    _box(left_bm, end_x - 0.006, syc, ez, 0.006, 0.36 - rail * 2.2, eh - rail * 2)
+    for ox, ln in ((-0.38, 0.34), (0.02, 0.30), (0.38, 0.36)):
+        stock_box((sx0 + sx1) * 0.5 + ox, syc - 0.04, s_top + 0.045, ln, 0.12, 0.055, 4 + int(ox * 10), (0.0, 1.0, 0.0))
+
+    # Lamp cabinet, north of the counter and west of its face, in front of the right-hand shelves.
+    lamp_bm = bmesh.new()
+    kx0, kx1 = -4.58, -3.96
+    ky0, ky1 = -13.38, -12.86
+    ktop = 1.08
+    _box(lamp_bm, (kx0 + kx1) * 0.5, ky1 - 0.015, ktop * 0.5, kx1 - kx0, 0.03, ktop)
+    _box(lamp_bm, kx0, (ky0 + ky1) * 0.5, ktop * 0.5, 0.035, ky1 - ky0, ktop)
+    _box(lamp_bm, kx1, (ky0 + ky1) * 0.5, ktop * 0.5, 0.035, ky1 - ky0, ktop)
+    _box(lamp_bm, (kx0 + kx1) * 0.5, (ky0 + ky1) * 0.5, 0.06, kx1 - kx0 - 0.04, ky1 - ky0 - 0.02, 0.08)
+    _box(lamp_bm, (kx0 + kx1) * 0.5, (ky0 + ky1) * 0.5, ktop - 0.016, kx1 - kx0 + 0.05, ky1 - ky0 + 0.04, 0.028)
+    _box(lamp_bm, (kx0 + kx1) * 0.5, (ky0 + ky1) * 0.5, ktop - 0.034, kx1 - kx0 + 0.02, ky1 - ky0 + 0.01, 0.012)
+    for dz in (0.34, 0.62):
+        drawer_front(lamp_bm, (kx0 + kx1) * 0.5, ky0, dz, kx1 - kx0 - 0.1, 0.18, -1.0)
 
     # Working surface. Papers and an open case sit to the south; the middle stays clear.
     tz = top_z + 0.04
@@ -981,14 +1065,13 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     _box(tbm, cx - 0.22, y_south + 0.72, tz + 0.045, 0.18, 0.012, 0.012)
     _box(gbm, cx + 0.22, y_south + 0.38, tz + 0.03, 0.04, 0.04, 0.05)
     _box(tbm, cx + 0.28, y_south + 0.36, tz + 0.02, 0.012, 0.09, 0.012)
-    # Desk lamp on the staff end of the counter.
-    dx, dy, dz = cx - 0.22, y_north - 0.28, top_z + 0.16
-    _box(gbm, dx, dy, top_z + 0.05, 0.08, 0.08, 0.02)
-    _box(gbm, dx, dy, top_z + 0.1, 0.02, 0.02, 0.1)
-    _box(gbm, dx, dy, dz + 0.05, 0.09, 0.09, 0.016)
-    for i in range(6):
-        ang = i * math.pi / 3.0
-        _box(gbm, dx + math.cos(ang) * 0.045, dy + math.sin(ang) * 0.045, dz, 0.008, 0.008, 0.07)
+    # One desk lamp, centred on the lamp cabinet. A ledger sits beside it.
+    dx = (kx0 + kx1) * 0.5 + 0.06
+    dy = (ky0 + ky1) * 0.5 + 0.02
+    dz = ktop + 0.11
+    _box(gbm, dx, dy, ktop + 0.015, 0.1, 0.1, 0.016)
+    _box(gbm, dx, dy, ktop + 0.07, 0.016, 0.016, 0.09)
+    painted_box(cbm, ccol, dx - 0.16, dy - 0.02, ktop + 0.02, 0.16, 0.11, 0.02, (0.52, 0.44, 0.3))
     # Stool on the customer side, south of the approach.
     stool_x, stool_y = cx + depth * 0.5 + 0.5, y_south + 0.28
     for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
@@ -1011,10 +1094,18 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     for i in range(8):
         ang = i * math.pi / 4.0
         _box(gbm, cage_x + math.cos(ang) * 0.08, cage_y + math.sin(ang) * 0.08, cage_z, 0.008, 0.008, 0.4)
-    # A small brass ring, the measuring instrument, beside the desk lamp.
-    for rad in (0.06, 0.04):
-        _box(gbm, dx + 0.2, dy + 0.04, top_z + 0.08, rad, 0.008, rad)
-        _box(gbm, dx + 0.2, dy + 0.04, top_z + 0.08, 0.008, rad, rad)
+    for rad in (0.045, 0.03):
+        _box(gbm, dx + 0.14, dy + 0.06, ktop + 0.05, rad, 0.006, rad)
+        _box(gbm, dx + 0.14, dy + 0.06, ktop + 0.05, 0.006, rad, rad)
+    aisle = (cx - depth * 0.5) - fx1
+    behind = fx0 - face
+    print(
+        "CLEAR aisle", round(aisle, 2),
+        "behind", round(behind, 2),
+        "stock", round(fx0, 2), round(fx1, 2), round(-fy0, 2), round(-fy1, 2),
+        "lampcab", round((kx0 + kx1) * 0.5, 2), round(-(ky0 + ky1) * 0.5, 2),
+        "lamp", round(dx, 2), round(-dy, 2), round(dz, 2),
+    )
     # Rug where a customer stands, east of the counter.
     rug_x, rug_y = cx + depth * 0.5 + 0.7, cy
     for ix in range(6):
@@ -1070,7 +1161,24 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(tbm, fx, yy - hw - 0.02, zz, 0.12, 0.06, hh * 2 + 0.02)
         _box(tbm, fx, yy + hw + 0.02, zz, 0.12, 0.06, hh * 2 + 0.02)
 
-    structure = _obj_from_bm("bay_ollivanders__joinery", tbm, timber_m)
+    joinery_m = timber_m.copy()
+    joinery_m.name = "bay_ollivanders_joinery"
+    for node in joinery_m.node_tree.nodes:
+        if node.type == "NORMAL_MAP":
+            node.inputs["Strength"].default_value = 0.22
+    structure = _obj_from_bm("bay_ollivanders__joinery", tbm, joinery_m)
+    _uv_boards(structure)
+
+    def _furn(name, bm):
+        ob = _obj_from_bm(name, bm, joinery_m)
+        _uv_boards(ob)
+        _mark(ob, 1.0)
+        return ob
+
+    furn_stock = _furn("bay_ollivanders__furn_stock", stock_bm)
+    furn_counter = _furn("bay_ollivanders__furn_counter", counter_bm)
+    furn_left = _furn("bay_ollivanders__furn_cabinet_left", left_bm)
+    furn_lamp = _furn("bay_ollivanders__furn_cabinet_lamp", lamp_bm)
     bbm.faces.ensure_lookup_table()
     boxes = _obj_from_bm("olli_in_boxes", bbm, timber_m) if len(bbm.faces) else None
     if boxes is None:
@@ -1107,14 +1215,30 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     art = _obj_from_bm("bay_ollivanders__art", art_bm, art_m)
     bulb_m = _bulb_mat()
     roof_bm = bmesh.new()
-    north_bm = bmesh.new()
     desk_bm = bmesh.new()
+    shade_bm = bmesh.new()
     _ball(roof_bm, hx, hy, hz, 0.085)
-    _ball(north_bm, lx, ly, lz, 0.045)
-    _ball(desk_bm, dx, dy, dz, 0.032)
+    _ball(desk_bm, dx, dy, dz + 0.02, 0.012)
+    shade_geom = bmesh.ops.create_cone(shade_bm, cap_ends=True, segments=16, radius1=0.105, radius2=0.048, depth=0.12)
+    for vert in shade_geom["verts"]:
+        vert.co.x += dx
+        vert.co.y += dy
+        vert.co.z += dz + 0.01
+    shade_m = bpy.data.materials.get("bay_ollivanders_shade") or bpy.data.materials.new("bay_ollivanders_shade")
+    shade_m.use_nodes = True
+    if hasattr(shade_m, "blend_method"):
+        shade_m.blend_method = "BLEND"
+    shade_bsdf = next(node for node in shade_m.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    shade_bsdf.inputs["Base Color"].default_value = (0.82, 0.52, 0.24, 1.0)
+    shade_bsdf.inputs["Roughness"].default_value = 0.42
+    shade_bsdf.inputs["Alpha"].default_value = 0.9
+    shade_bsdf.inputs["Emission Color"].default_value = (1.0, 0.55, 0.22, 1.0)
+    shade_bsdf.inputs["Emission Strength"].default_value = 0.18
+    if "Transmission Weight" in shade_bsdf.inputs:
+        shade_bsdf.inputs["Transmission Weight"].default_value = 0.35
     lamp_roof = _obj_from_bm("bay_ollivanders__lamp_roof", roof_bm, bulb_m)
-    lamp_north = _obj_from_bm("bay_ollivanders__lamp_north", north_bm, bulb_m)
     lamp_desk = _obj_from_bm("bay_ollivanders__lamp_desk", desk_bm, bulb_m)
+    shade = _obj_from_bm("bay_ollivanders__shade", shade_bm, shade_m)
     _mark(structure, 1.0)
     if boxes is not None:
         _mark(boxes, 2.0)
@@ -1127,4 +1251,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         "stock",
         len(stock.data.polygons),
     )
-    return sage, wood, [boxes], None, ink, gilt, lamp_roof, lamp_north, lamp_desk, structure, stock, cloth, art
+    return (
+        sage, wood, [boxes], None, ink, gilt, lamp_roof, lamp_desk, shade,
+        structure, stock, cloth, art, furn_stock, furn_counter, furn_left, furn_lamp,
+    )

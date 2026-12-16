@@ -4390,7 +4390,10 @@ def build_ollivanders():
     east_c = (X1 + EAST_FACE) * 0.5
     east_th = EAST_FACE - X1 + 0.02
     west_c = X0 - wall_t * 0.5 + 0.02
-    sage, wood, interior_timber, stair_stone, ink, gilt, lamp_roof, lamp_north, lamp_desk, joinery, stock, cloth, art = ollivanders_interior.build_interior(
+    (
+        sage, wood, interior_timber, stair_stone, ink, gilt, lamp_roof, lamp_desk, shade,
+        joinery, stock, cloth, art, furn_stock, furn_counter, furn_left, furn_lamp,
+    ) = ollivanders_interior.build_interior(
         {
             "east": east_c - east_th * 0.5,
             "west": west_c + wall_t * 0.5,
@@ -4501,7 +4504,7 @@ def build_ollivanders():
     gilt.name = "bay_ollivanders__gilt"
     iron.name = "bay_ollivanders__iron"
 
-    parts = [plaster, timber, stone, slate, paint, glass, iron, wood, leaf, moss, bloom, gold, gilt, sage, hay, ink, lamp_roof, lamp_north, lamp_desk, joinery, stock, cloth, art]
+    parts = [plaster, timber, stone, slate, paint, glass, iron, wood, leaf, moss, bloom, gold, gilt, sage, hay, ink, lamp_roof, lamp_desk, shade, joinery, furn_stock, furn_counter, furn_left, furn_lamp, stock, cloth, art]
     parts.extend(casement_leaves)
     # One shared HL lean so wall corners + windows tilt together (no opened gaps)
     _whimsy_lean_parts(parts, amount=0.22, seed=19)
