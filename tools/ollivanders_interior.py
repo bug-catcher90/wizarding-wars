@@ -780,6 +780,41 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     # South wall of the walkway. The cases stand proud of the plaster.
     bay_x(face + shelf_d + 0.12, gal_e - 0.28, y_s + 0.03, 0.55, deck_z + 0.14, z1 - 0.18, 1.0, 0.34)
 
+    # Counter in the open floor, east of the balcony. The long side faces the door.
+    cx = gal_e + 1.15
+    cy = (y0w + y1w) * 0.5
+    _box(tbm, cx, cy, 0.15, 0.78, 2.42, 0.12)
+    _box(tbm, cx, cy - 1.14, 0.56, 0.7, 0.1, 0.82)
+    _box(tbm, cx, cy + 1.14, 0.56, 0.7, 0.1, 0.82)
+    _box(tbm, cx + 0.33, cy, 0.92, 0.05, 2.22, 0.08)
+    _box(tbm, cx + 0.33, cy, 0.26, 0.05, 2.22, 0.12)
+    _box(tbm, cx + 0.31, cy, 0.58, 0.03, 2.02, 0.5)
+    _box(tbm, cx + 0.34, cy, 0.58, 0.04, 0.07, 0.5)
+    _box(tbm, cx - 0.33, cy, 0.56, 0.05, 2.22, 0.82)
+    _box(tbm, cx + 0.02, cy, 1.03, 0.9, 2.56, 0.07)
+
+    def case(x, y):
+        """Three drawers below, open shelves above. The fronts face the counter."""
+        _box(tbm, x, y, 0.06, 0.54, 1.1, 0.07)
+        _box(tbm, x - 0.24, y, 0.46, 0.04, 1.02, 0.74)
+        for dz in (0.26, 0.5, 0.74):
+            _box(tbm, x, y, dz, 0.46, 1.0, 0.16)
+            _box(tbm, x + 0.25, y, dz, 0.03, 0.06, 0.03)
+        _box(tbm, x - 0.22, y, 1.28, 0.04, 1.02, 0.84)
+        _box(tbm, x, y - 0.51, 1.28, 0.46, 0.04, 0.84)
+        _box(tbm, x, y + 0.51, 1.28, 0.46, 0.04, 0.84)
+        _box(tbm, x, y, 0.92, 0.48, 1.02, 0.04)
+        for sz in (1.18, 1.44, 1.68):
+            _box(tbm, x + 0.01, y, sz, 0.4, 0.9, 0.03)
+        _box(tbm, x, y, 1.86, 0.5, 1.08, 0.045)
+        for sz in (1.21, 1.47):
+            _box(bbm, x + 0.04, y - 0.18, sz + 0.07, 0.12, 0.16, 0.08)
+            _box(bbm, x + 0.04, y + 0.18, sz + 0.07, 0.12, 0.16, 0.08)
+
+    # East of the shelf wall, so the south opening stays a full pace wide.
+    case(wall_x + 1.72, y1w - 0.95)
+    case(wall_x + 1.72, y_s + 0.7)
+
     # The upper north window keeps the casement's own frame, set in the reveal.
     # The lower one is the cylinder: no extra rectangle on the plaster.
     for _name, yy, zz, hw, hh in spec["windows"]:

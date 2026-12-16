@@ -2317,6 +2317,15 @@ function furnishOllivanders(b: Building) {
   for (const x of [-6.15, -5.15, -4.15]) hang('bay_portrait', x, y + 2.7, wallZ, Math.PI)
   hang('bay_cupboard', -5.15, y + 3.78, wallZ - 0.16, Math.PI)
   glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
+  // The drawn shell has no collision. These boxes are the measured mesh, after the
+  // building lean, so walking stops on the same furniture the stills show.
+  // Counter, east of the balcony, long side toward the street door.
+  solid(-3.444, 14.571, 0.97, 2.59, y + 0.02, y + 1.08)
+  // Drawer-and-shelf cases under the balcony, north and south, behind the counter.
+  solid(-5.883, 13.536, 0.58, 1.24, y + 0.02, y + 1.9)
+  solid(-5.815, 16.405, 0.66, 1.24, y + 0.02, y + 1.9)
+  // Shelf wall that carries the balcony. The south opening (z > 14.9) stays clear.
+  solid(-7.3, 13.72, 0.56, 2.2, y + 0.02, y + 3.05)
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */
