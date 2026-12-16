@@ -168,38 +168,100 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     deck_z = spec["balcony"]
     t = 0.045
 
-    # Openings are left out of the panels. A boolean on these thin walls was
-    # deleting the plaster and leaving the stone showing.
-    def remaining(rect, holes):
-        rects = [rect]
-        for hole in holes:
-            nxt = []
-            hu0, hu1, hv0, hv1 = hole
-            for u0, u1, v0, v1 in rects:
-                if hu1 <= u0 or hu0 >= u1 or hv1 <= v0 or hv0 >= v1:
-                    nxt.append((u0, u1, v0, v1))
-                    continue
-                if hu0 > u0:
-                    nxt.append((u0, min(hu0, u1), v0, v1))
-                if hu1 < u1:
-                    nxt.append((max(hu1, u0), u1, v0, v1))
-                mu0, mu1 = max(u0, hu0), min(u1, hu1)
-                if hv0 > v0:
-                    nxt.append((mu0, mu1, v0, min(hv0, v1)))
-                if hv1 < v1:
-                    nxt.append((mu0, mu1, max(hv1, v0), v1))
-            rects = [r for r in nxt if r[1] - r[0] > 0.04 and r[3] - r[2] > 0.04]
-        return rects
-
+    # One skin per wall. Separate boxes were smooth-shaded into vertical stripes.
     sbm = bmesh.new()
 
-    def panel(axis, fixed, rect, holes, sign):
-        """`axis` is 'x' for a north/south wall (span in x, height in z)."""
-        for u0, u1, v0, v1 in remaining(rect, holes):
+    def skin(axis, fixed, rect, holes, sign):
+        """A single flat plaster face. Neighbouring cells share vertices."""
+        u0, u1, v0, v1 = rect
+        if u0 > u1:
+            u0, u1 = u1, u0
+        if v0 > v1:
+            v0, v1 = v1, v0
+        us = [u0, u1]
+        vs = [v0, v1]
+        clipped = []
+        for hole in holes:
+            a, b = sorted((hole[0], hole[1]))
+            c, d = sorted((hole[2], hole[3]))
+            a, b = max(a, u0), min(b, u1)
+            c, d = max(c, v0), min(d, v1)
+            if b - a < 0.02 or d - c < 0.02:
+                continue
+            clipped.append((a, b, c, d))
+            us.extend((a, b))
+            vs.extend((c, d))
+
+        def uniq(vals):
+            vals = sorted(vals)
+            out = [vals[0]]
+            for val in vals[1:]:
+                if val - out[-1] > 0.003:
+                    out.append(val)
+            return out
+
+        us, vs = uniq(us), uniq(vs)
+
+        def blocked(cu, cv):
+            for a, b, c, d in clipped:
+                if a - 1e-5 <= cu <= b + 1e-5 and c - 1e-5 <= cv <= d + 1e-5:
+                    return True
+            return False
+
+        front = fixed + sign * t
+        back = fixed
+        front_i = {}
+        back_i = {}
+
+        def vert(table, i, j, along):
+            key = (i, j)
+            if key not in table:
+                u, v = us[i], vs[j]
+                co = (along, u, v) if axis == "y" else (u, along, v)
+                table[key] = sbm.verts.new(co)
+            return table[key]
+
+        filled = []
+        for i in range(len(us) - 1):
+            for j in range(len(vs) - 1):
+                if us[i + 1] - us[i] < 0.012 or vs[j + 1] - vs[j] < 0.012:
+                    continue
+                if blocked((us[i] + us[i + 1]) * 0.5, (vs[j] + vs[j + 1]) * 0.5):
+                    continue
+                filled.append((i, j))
+                for ii, jj in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)):
+                    vert(front_i, ii, jj, front)
+                    vert(back_i, ii, jj, back)
+        sbm.verts.ensure_lookup_table()
+        filled_set = set(filled)
+
+        def quad(a, b, c, d):
+            try:
+                sbm.faces.new((a, b, c, d))
+            except ValueError:
+                return
+
+        for i, j in filled:
+            f00, f10 = front_i[(i, j)], front_i[(i + 1, j)]
+            f11, f01 = front_i[(i + 1, j + 1)], front_i[(i, j + 1)]
+            b00, b10 = back_i[(i, j)], back_i[(i + 1, j)]
+            b11, b01 = back_i[(i + 1, j + 1)], back_i[(i, j + 1)]
+            # Room face looks along `sign`. The back face sits on the stone.
             if axis == "y":
-                _box(sbm, fixed + sign * t * 0.5, (u0 + u1) * 0.5, (v0 + v1) * 0.5, t, u1 - u0, v1 - v0)
+                quad(*( (f00, f01, f11, f10) if sign < 0 else (f00, f10, f11, f01) ))
+                quad(*( (b00, b10, b11, b01) if sign < 0 else (b00, b01, b11, b10) ))
             else:
-                _box(sbm, (u0 + u1) * 0.5, fixed + sign * t * 0.5, (v0 + v1) * 0.5, u1 - u0, t, v1 - v0)
+                quad(*( (f00, f10, f11, f01) if sign < 0 else (f00, f01, f11, f10) ))
+                quad(*( (b00, b01, b11, b10) if sign < 0 else (b00, b10, b11, b01) ))
+            sides = (
+                ((i, j - 1), (f00, b00, b10, f10)),
+                ((i, j + 1), (f01, f11, b11, b01)),
+                ((i - 1, j), (f00, f01, b01, b00)),
+                ((i + 1, j), (f10, b10, b11, f11)),
+            )
+            for key, loop in sides:
+                if key not in filled_set:
+                    quad(*loop)
 
     door = spec["door_e"]
     wdoor = spec["door_w"]
@@ -215,12 +277,13 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     ]
     for _name, yy, zz, hw, hh in spec["windows"]:
         east_holes.append((yy - hw, yy + hw, zz - hh, zz + hh))
-    panel("y", x_e, (y_s + 1.15, y_n - t, z0, z1), east_holes, -1)
-    panel("y", x_w, (y_s + t, chim_y0, z0, z1), [
+    skin("y", x_e, (y_s + 1.15, y_n - t, z0, z1), east_holes, -1)
+    skin("y", x_w, (y_s + t, chim_y0, z0, z1), [
         (wdoor[0] - wdoor[1] - 0.04, wdoor[0] + wdoor[1] + 0.04, z0, wdoor[2] + wdoor[3] * 0.5 + 0.04),
     ], 1)
-    panel("x", y_n, (chim_x1, x_e - t, z0, z1), [], -1)
-    panel("x", y_s, (x_w + t, x_e - 1.35, z0, z1), [], 1)
+    skin("x", y_n, (chim_x1, x_e - t, z0, z1), [], -1)
+    skin("x", y_s, (x_w + t, x_e - 1.35, z0, z1), [], 1)
+    bmesh.ops.recalc_face_normals(sbm, faces=list(sbm.faces))
     lining = _obj_from_bm("olli_in_lining", sbm, sage_m)
     lining.name = "bay_ollivanders__sage"
     sage = lining
@@ -240,35 +303,46 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         (x_e - x_w - 0.02, y_n - y_s - 0.02, 0.07),
         wood_m,
     )
-    bow_floor = _cube(
-        "olli_in_bow_floor",
-        (bow[0] + 0.15, bow[1] - 0.05, 0.045),
-        (1.15, 1.15, 0.07),
-        wood_m,
-    )
-    # Boards follow the curve so the open cylinder is not a hole in the floor.
+    # One welded strip for the cylinder pocket. Separate boards left radial
+    # cracks where they met the curve, and the denoiser turned the cracks black.
+    # The outer edge tucks under the bow timber so the room floor meets the
+    # curved base with no gap.
     fbm = bmesh.new()
     ang0 = bow[3] if len(bow) > 4 else 0.15
     ang1 = bow[4] if len(bow) > 4 else 2.2
-    r0, r1 = 0.05, bow[2] + 0.16
-    nseg = 12
+    x_edge = x_e - 0.01
+    y_edge = y_s + 0.01
+    r_far = 0.92
+    nseg = 40
+    ring = []
+    for i in range(nseg + 1):
+        a = ang0 + (ang1 - ang0) * (i / nseg)
+        c, s = math.cos(a), math.sin(a)
+        hits = []
+        if c > 0.04:
+            hits.append((x_edge - bow[0]) / c)
+        if s > 0.04:
+            hits.append((bow[1] - y_edge) / s)
+        hits = [r for r in hits if 0.05 < r < r_far - 0.05]
+        if not hits:
+            ring.append(None)
+            continue
+        r_near = max(0.12, min(hits) - 0.06)
+        top = 0.082
+        ring.append((
+            fbm.verts.new((bow[0] + r_near * c, bow[1] - r_near * s, top)),
+            fbm.verts.new((bow[0] + r_far * c, bow[1] - r_far * s, top)),
+        ))
     for i in range(nseg):
-        a0 = ang0 + (ang1 - ang0) * (i / nseg)
-        a1 = ang0 + (ang1 - ang0) * ((i + 1) / nseg)
-        amid = (a0 + a1) * 0.5
-        rm = (r0 + r1) * 0.5
-        fx = bow[0] + rm * math.cos(amid)
-        fy = bow[1] - rm * math.sin(amid)
-        _box_rot(
-            fbm,
-            fx,
-            fy,
-            0.045,
-            abs(rm * (a1 - a0)) + 0.08,
-            (r1 - r0) + 0.06,
-            0.07,
-            (0.0, 0.0, -amid - math.pi * 0.5),
-        )
+        if ring[i] is None or ring[i + 1] is None:
+            continue
+        n0, f0 = ring[i]
+        n1, f1 = ring[i + 1]
+        fbm.faces.new((n0, f0, f1, n1))
+    extruded = bmesh.ops.extrude_face_region(fbm, geom=list(fbm.faces))
+    verts = [v for v in extruded["geom"] if isinstance(v, bmesh.types.BMVert)]
+    bmesh.ops.translate(fbm, verts=verts, vec=(0.0, 0.0, -0.06))
+    bmesh.ops.recalc_face_normals(fbm, faces=list(fbm.faces))
     bow_fan = _obj_from_bm("olli_in_bow_fan", fbm, wood_m)
     attic = _cube(
         "olli_in_attic_floor",
@@ -282,7 +356,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         (deck_e - deck_w, deck_n - shelf_s, 0.08),
         wood_m,
     )
-    wood = _join([floor, bow_floor, bow_fan, attic, deck], "bay_ollivanders__wood", wood_m)
+    wood = _join([floor, bow_fan, attic, deck], "bay_ollivanders__wood", wood_m)
     _uv_floor(wood)
 
     tbm = bmesh.new()
@@ -319,47 +393,110 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     rail(deck_w, deck_e, shelf_s, shelf_s, rail_z + 0.90, 0.0, 0.045, 0.04)
 
     def shelf_run(x0, x1, y_back, depth, z_lo, z_hi, sign):
-        """A run of bays. `sign` is the direction from the wall into the room."""
+        """North-wall bays. Widths and shelf gaps vary, and the top arches into the room."""
         if x1 - x0 < 0.4:
             return
-        bay = 0.9
-        upright = 0.045
-        back = 0.02
-        n = max(1, int(round((x1 - x0) / bay)))
-        step = (x1 - x0) / n
-        front = y_back + sign * depth
-        _box(tbm, (x0 + x1) * 0.5, y_back + sign * back * 0.5, (z_lo + z_hi) * 0.5, x1 - x0, back, z_hi - z_lo)
-        # Plinth and a door panel per bay.
-        _box(tbm, (x0 + x1) * 0.5, y_back + sign * depth * 0.5, z_lo + 0.36, x1 - x0, depth, 0.72)
-        zs = []
-        z = z_lo + 0.86
-        while z < z_hi - 0.18:
-            zs.append(z)
-            z += 0.36
-        for i in range(n + 1):
-            px = x0 + step * i
-            post_y = y_back + sign * depth * 0.5
-            _box(tbm, px, post_y, (z_lo + z_hi) * 0.5, upright, depth * 0.92, z_hi - z_lo)
-        for i in range(n):
-            bx0 = x0 + step * i + upright
-            bx1 = x0 + step * (i + 1) - upright * 0.2
-            if bx1 - bx0 < 0.25:
+        upright = 0.055
+        weights = (0.62, 1.08, 0.48, 0.86, 1.24, 0.55, 0.78, 0.96, 0.58)
+        patterns = (
+            (0.52, 0.48),
+            (0.40, 0.32),
+            (0.82, 0.58),
+            (0.36, 0.38),
+            (0.58, 0.28),
+            (0.66, 0.46),
+            (0.44, 0.54),
+            (0.50, 0.34),
+            (0.74, 0.42),
+        )
+        span = x1 - x0
+        scale = span / sum(weights)
+        widths = [w * scale for w in weights]
+        edges = [x0]
+        for w in widths:
+            edges.append(edges[-1] + w)
+        _box(tbm, (x0 + x1) * 0.5, y_back + sign * 0.012, (z_lo + z_hi) * 0.5, span, 0.02, z_hi - z_lo)
+        _box(tbm, (x0 + x1) * 0.5, y_back + sign * depth * 0.5, z_lo + 0.18, span, depth, 0.32)
+
+        def arch_z(frac):
+            return (z_hi - 0.55) + 0.50 * math.sin(math.pi * frac)
+
+        def kick(frac):
+            return 0.18 * math.sin(math.pi * frac)
+
+        for i, w in enumerate(widths):
+            frac = (edges[i] + w * 0.5 - x0) / span
+            top = arch_z(frac)
+            post_y = y_back + sign * (depth * 0.5 + kick(frac) * 0.35)
+            _box(tbm, edges[i], post_y, (z_lo + top) * 0.5, upright, depth * 0.9, top - z_lo)
+            # The crown of each upright leans into the room.
+            lean_y = y_back + sign * (depth * 0.5 + kick(frac))
+            _box(tbm, edges[i], lean_y, top - 0.08, upright, depth * 0.55, 0.16)
+        _box(
+            tbm,
+            edges[-1],
+            y_back + sign * depth * 0.5,
+            (z_lo + arch_z(1.0)) * 0.5,
+            upright,
+            depth * 0.9,
+            arch_z(1.0) - z_lo,
+        )
+        # Cornice follows the arch and stands proud of the shelves.
+        pieces = 18
+        for i in range(pieces):
+            t0 = i / pieces
+            t1 = (i + 1) / pieces
+            tm = (t0 + t1) * 0.5
+            cx = x0 + span * tm
+            zw = abs(arch_z(t1) - arch_z(t0)) + 0.06
+            _box(
+                tbm,
+                cx,
+                y_back + sign * (depth + kick(tm) * 0.45),
+                arch_z(tm),
+                span / pieces + 0.02,
+                0.08,
+                max(0.07, zw),
+            )
+        for i, w in enumerate(widths):
+            bx0 = edges[i] + upright
+            bx1 = edges[i + 1] - upright * 0.25
+            if bx1 - bx0 < 0.22:
                 continue
-            panel_y = y_back + sign * (depth - 0.02)
-            _box(tbm, (bx0 + bx1) * 0.5, panel_y, z_lo + 0.40, bx1 - bx0 - 0.06, 0.02, 0.52)
-            for sz in zs:
-                _box(tbm, (bx0 + bx1) * 0.5, y_back + sign * depth * 0.5, sz, bx1 - bx0, depth * 0.96, 0.028)
-                # Two rows of boxes on each shelf.
-                slots = max(1, int((bx1 - bx0) / 0.28))
-                gap = (bx1 - bx0) / slots
-                for s in range(slots):
-                    cx = bx0 + gap * (s + 0.5)
-                    jitter = 0.85 + 0.15 * (math.sin(cx * 3.1 + sz * 2.2) * 0.5 + 0.5)
-                    bw = min(0.24, gap - 0.03) * jitter
-                    bh = 0.16 + 0.05 * (math.sin(cx * 1.7 + sz) * 0.5 + 0.5)
-                    for row, deep in ((0.34, 0.16), (0.68, 0.15)):
-                        by = y_back + sign * depth * row
-                        _box(bbm, cx, by, sz + 0.02 + bh * 0.5, bw, deep, bh)
+            frac = (edges[i] + w * 0.5 - x0) / span
+            top = arch_z(frac) - 0.16
+            start, step = patterns[i % len(patterns)]
+            zs = []
+            z = z_lo + start
+            while z < top - 0.12:
+                zs.append(z)
+                z += step
+            for k, sz in enumerate(zs):
+                _box(
+                    tbm,
+                    (bx0 + bx1) * 0.5,
+                    y_back + sign * depth * 0.5,
+                    sz,
+                    bx1 - bx0,
+                    depth * 0.96,
+                    0.032,
+                )
+                if (i + k) % 3 == 0:
+                    continue
+                kind = (i * 3 + k) % 4
+                if kind == 0:
+                    slots = ((0.5, 0.34, 0.36, 0.11),)
+                elif kind == 1:
+                    slots = ((0.28, 0.16, 0.30, 0.09), (0.72, 0.14, 0.26, 0.13))
+                elif kind == 2:
+                    slots = ((0.22, 0.12, 0.22, 0.16), (0.50, 0.18, 0.34, 0.08), (0.78, 0.12, 0.24, 0.12))
+                else:
+                    slots = ((0.38, 0.28, 0.32, 0.10), (0.74, 0.16, 0.28, 0.14))
+                for along, bw, deep, bh in slots:
+                    if bw > (bx1 - bx0) - 0.04:
+                        continue
+                    cx = bx0 + (bx1 - bx0) * along
+                    _box(bbm, cx, y_back + sign * depth * 0.55, sz + 0.02 + bh * 0.5, bw, deep, bh)
 
     def shelf_run_y(y0, y1, x_back, depth, z_lo, z_hi, sign):
         """Same bays as shelf_run, spanning north-south and projecting in X."""
@@ -451,44 +588,25 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
                 (0.0, 0.0, -a - math.pi * 0.5),
             )
 
-    # Shelves move to the north wall. The south wall is left for the portraits.
-    shelf_run(chim_x1 + 0.12, x_e - 0.35, y_n - 0.02, 0.46, z0, z1 - 0.18, -1.0)
+    # North wall carries the deep shelves. The south wall stays a flat painted plane.
+    shelf_run(chim_x1 + 0.12, x_e - 0.35, y_n - 0.02, 0.64, z0, z1 - 0.10, -1.0)
     shelf_run_y(shelf_s, deck_n - 0.05, shelf_x, shelf_d, deck_z + 0.02, z1 - 0.15, 1.0)
 
-    # Light oak beam at the door head, a high beam, posts in the piers, and window liners.
-    lbm = bmesh.new()
-    lx = x_e - 0.05
-    north_jamb = door[0] + door[1]
-    south_jamb = door[0] - door[1]
-    bow_y = y_s + 1.22
-    beam = door[3] + 0.08
-    _box(lbm, lx, (y_n + bow_y) * 0.5, beam, 0.055, y_n - bow_y, 0.14)
-    _box(lbm, lx, (y_n + bow_y) * 0.5, z1 - 0.16, 0.045, y_n - bow_y, 0.08)
-    for yy in (north_jamb, south_jamb, y_n - 0.08):
-        _box(lbm, lx, yy, (beam + 0.2) * 0.5, 0.05, 0.07, beam - 0.15)
-    win_y = spec["windows"][0][1]
-    win_hw = spec["windows"][0][3]
+    # The upper north window keeps the casement's own frame, set in the reveal.
+    # The lower one is the cylinder: no extra rectangle on the plaster.
     for _name, yy, zz, hw, hh in spec["windows"]:
-        # Liner boards sit in the reveal so the stone cut never shows.
-        into = x_e + 0.06
-        _box(lbm, into, yy, zz + hh + 0.03, 0.16, hw * 2 + 0.10, 0.06)
-        _box(lbm, into, yy, zz - hh - 0.03, 0.16, hw * 2 + 0.10, 0.06)
-        _box(lbm, into, yy - hw - 0.03, zz, 0.16, 0.06, hh * 2)
-        _box(lbm, into, yy + hw + 0.03, zz, 0.16, 0.06, hh * 2)
-        _box(lbm, lx, yy, zz + hh + 0.035, 0.05, hw * 2 + 0.16, 0.055)
-        _box(lbm, lx, yy, zz - hh - 0.035, 0.05, hw * 2 + 0.16, 0.055)
-        _box(lbm, lx, yy - hw - 0.035, zz, 0.05, 0.055, hh * 2 + 0.04)
-        _box(lbm, lx, yy + hw + 0.035, zz, 0.05, 0.055, hh * 2 + 0.04)
-    # Pier post between the window stack and the door.
-    pier = (north_jamb + (win_y - win_hw)) * 0.5
-    _box(lbm, lx, pier, (beam + 0.2) * 0.5, 0.05, 0.07, beam - 0.15)
+        if zz < 3.0:
+            continue
+        fx = x_e - 0.03
+        _box(tbm, fx, yy, zz + hh + 0.02, 0.12, hw * 2 + 0.10, 0.06)
+        _box(tbm, fx, yy, zz - hh - 0.02, 0.12, hw * 2 + 0.10, 0.06)
+        _box(tbm, fx, yy - hw - 0.02, zz, 0.12, 0.06, hh * 2 + 0.02)
+        _box(tbm, fx, yy + hw + 0.02, zz, 0.12, 0.06, hh * 2 + 0.02)
 
     structure = _obj_from_bm("olli_in_structure", tbm, timber_m)
     boxes = _obj_from_bm("olli_in_boxes", bbm, timber_m)
-    light = _obj_from_bm("olli_in_light", lbm, timber_m)
     _mark(structure, 1.0)
     _mark(boxes, 2.0)
-    _mark(light, 3.0)
     print(
         "interior lining",
         len(sage.data.polygons),
@@ -497,4 +615,4 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         "boxes",
         len(boxes.data.polygons),
     )
-    return sage, wood, [structure, boxes, light], None
+    return sage, wood, [structure, boxes], None

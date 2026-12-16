@@ -1431,9 +1431,10 @@ def _se_bow(timber_m, glass_m, wood_m, slate_m):
         box_m=box_m,
         shell_outer=r + 0.04,
     )
-    # Thick ground base bow — one continuous shell, same outer radius and depth.
+    # Outer radius stays the street bow. The inner face sits just behind the glass,
+    # so the inside of the cylinder is the room and the bow is its base.
     r_out = r + 0.04
-    r_in = r_out - 0.72
+    r_in = r_out - 0.28
     band_bm = bmesh.new()
     _quarter_cyl_shell(band_bm, BOW_CX, BOW_CZ, r_out, r_in, GROUND, SILL_H, segs=64)
     base_band = _obj_from_bm("olli_bow_base_band", band_bm, timber_m)
@@ -1789,9 +1790,9 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
     glass_r = bow_r - 0.006
     # Glass runs into the wooden lid so the top of the cylinder is closed.
     _cyl_glass_shell(gbm, cx, cz, glass_r, y0 + 0.06, y1 + 0.02, ang0, ang1, segs=72, point_fn=_pt)
-    _arc_panels(tbm, bow_r + 0.06, y0 - 0.16, y0 + 0.18, ang0, ang1, 36, 0.28, point_fn=_pt)
-    # Top hoop stops under the lid. The lid itself is the flat wood.
-    _arc_panels(tbm, bow_r + 0.06, y1 - 0.20, y1 - 0.02, ang0, ang1, 36, 0.22, point_fn=_pt)
+    # Bows stay on the outside of the glass. The room is the inside of the cylinder.
+    _arc_panels(tbm, bow_r + 0.14, y0 - 0.12, y0 + 0.10, ang0, ang1, 36, 0.10, point_fn=_pt)
+    _arc_panels(tbm, bow_r + 0.14, y1 - 0.12, y1 - 0.02, ang0, ang1, 36, 0.10, point_fn=_pt)
     mull_r = bow_r - 0.01
     mid_y = (y0 + y1) / 2
     for frac in (0.33, 0.67):
@@ -1804,8 +1805,8 @@ def _left_ground_bay(timber_m, glass_m, slate_m):
             tbm, fx, -fz, mid_y, 0.04, 0.028, (y1 - y0) - 0.16, yaw=-a
         )
     # Annular lids. A solid pie would fill the shop; the bows stay outside the room.
-    _sector_cap(tbm, cx, cz, bow_r + 0.08, 0.36, y1 + 0.02, ang0, ang1, segs=24, thick=0.12)
-    _sector_cap(tbm, cx, cz, bow_r + 0.08, 0.36, y0 - 0.02, ang0, ang1, segs=24, thick=0.10)
+    _sector_cap(tbm, cx, cz, bow_r + 0.10, bow_r - 0.04, y1 + 0.02, ang0, ang1, segs=24, thick=0.08)
+    _sector_cap(tbm, cx, cz, bow_r + 0.10, bow_r - 0.04, y0 - 0.02, ang0, ang1, segs=24, thick=0.08)
     timber = _obj_from_bm("olli_left_bay_timber", tbm, timber_m)
     _drop_faces_west_of(timber, -0.02)
     _bevel(timber, width=0.01, segments=2)
@@ -4400,8 +4401,8 @@ def build_ollivanders():
             "door_e": (-DOOR_Z, DOOR_HALF, DOOR_H * 0.5, DOOR_H + 0.36),
             "door_w": (-WEST_DOOR_Z, WEST_DOOR_HALF, WEST_DOOR_H * 0.5, WEST_DOOR_H),
             "windows": (
-                ("olli_in_cut_ne_lo", -LEFT_Z, 1.50, 0.42, 0.50),
-                ("olli_in_cut_ne_hi", -LEFT_Z, Y1 + STOREY * 0.5, 0.40, 0.48),
+                ("olli_in_cut_ne_lo", -LEFT_Z, 1.54, 0.50, 0.60),
+                ("olli_in_cut_ne_hi", -LEFT_Z, Y1 + STOREY * 0.5, 0.42, 0.52),
             ),
             "bow": (BOW_CX, -BOW_CZ, R_BOW - 0.12, BOW_ANG0, BOW_ANG1),
             "chimney": (X0 + 0.7, -(Z0 + 1.1), 1.0, 1.15),
@@ -4563,6 +4564,10 @@ def build_ollivanders():
             for poly in part.data.polygons:
                 poly.use_smooth = True
     _tint_shop_walls(sage)
+    # Flat paint. Smooth shading was turning every wall seam into a stripe.
+    for poly in sage.data.polygons:
+        poly.use_smooth = False
+    sage.data.update()
     _tint_slate(slate)
     # Base damp after the white vertex-colour fill. Timber weather replaces the white.
     _damp_vertex_colors(stone, reach=1.2, amount=0.22, tint=(0.90, 0.94, 1.0))
