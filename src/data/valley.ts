@@ -2317,6 +2317,9 @@ function furnishOllivanders(b: Building) {
   for (const x of [-6.15, -5.15, -4.15]) hang('bay_portrait', x, y + 2.7, wallZ, Math.PI)
   hang('bay_cupboard', -5.15, y + 3.78, wallZ - 0.16, Math.PI)
   glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
+  // Hanging lamp under the attic ceiling, and the lamp on the north cabinet.
+  glow(-3.08, y + 4.55, 14.57, { color: '#ffb060', intensity: 16, distance: 12 })
+  glow(-5.26, y + 1.28, 13.04, { color: '#ffb060', intensity: 8, distance: 5.5 })
   // The drawn shell has no collision. These boxes are the measured mesh, after the
   // building lean, so walking stops on the same furniture the stills show.
   // Counter, east of the balcony. The open lid rises at the north end.

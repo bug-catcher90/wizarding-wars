@@ -104,6 +104,25 @@ def _join(objs, name, mat=None):
     return ob
 
 
+def _ball(bm, x, y, z, radius):
+    geom = bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=radius)
+    for vert in geom["verts"]:
+        vert.co.x += x
+        vert.co.y += y
+        vert.co.z += z
+
+
+def _bulb_mat():
+    mat = bpy.data.materials.get("bay_ollivanders_bulb") or bpy.data.materials.new("bay_ollivanders_bulb")
+    mat.use_nodes = True
+    bsdf = next(node for node in mat.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = (1.0, 0.78, 0.45, 1.0)
+    bsdf.inputs["Emission Color"].default_value = (1.0, 0.74, 0.38, 1.0)
+    bsdf.inputs["Emission Strength"].default_value = 14.0
+    bsdf.inputs["Roughness"].default_value = 0.28
+    return mat
+
+
 def _box(bm, cx, cy, cz, sx, sy, sz):
     geom = bmesh.ops.create_cube(bm, size=1.0)
     for v in geom["verts"]:
@@ -883,10 +902,31 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 h,
             )
         z += 0.30
-    # A ledge and a lamp, the way the tall piece carries a light in the reference.
-    _box(tbm, (nx0 + nx1) * 0.5 + 0.15, nyf - 0.08, 1.08, 0.42, 0.16, 0.035)
-    _box(tbm, (nx0 + nx1) * 0.5 + 0.15, nyf - 0.12, 1.2, 0.06, 0.06, 0.2)
-    _box(gbm, (nx0 + nx1) * 0.5 + 0.15, nyf - 0.12, 1.36, 0.1, 0.1, 0.1)
+    # Ledge on the north cabinet, and the small lamp that sits on it.
+    lx = (nx0 + nx1) * 0.5 + 0.12
+    ly = nyf - 0.16
+    lz = 1.28
+    _box(tbm, lx, ly + 0.04, 1.06, 0.36, 0.18, 0.035)
+    _box(gbm, lx, ly, 1.1, 0.07, 0.07, 0.028)
+    _box(gbm, lx, ly, 1.18, 0.022, 0.022, 0.14)
+    _box(gbm, lx, ly, lz + 0.06, 0.11, 0.11, 0.02)
+    _box(gbm, lx, ly, lz - 0.07, 0.05, 0.05, 0.02)
+
+    # Hanging lamp in the open well, under the attic ceiling.
+    hx = gal_e + 1.55
+    hy = (y0w + y1w) * 0.5
+    hz = 4.55
+    _box(gbm, hx, hy, z1 - 0.05, 0.12, 0.12, 0.03)
+    link = z1 - 0.12
+    while link > hz + 0.2:
+        _box(gbm, hx, hy, link, 0.018, 0.018, 0.05)
+        link -= 0.09
+    _box(gbm, hx, hy, hz + 0.14, 0.07, 0.07, 0.03)
+    _box(gbm, hx, hy, hz - 0.13, 0.06, 0.06, 0.02)
+    for i in range(8):
+        ang = i * math.pi / 4.0
+        _box(gbm, hx + math.cos(ang) * 0.095, hy + math.sin(ang) * 0.095, hz, 0.012, 0.012, 0.26)
+    print("LAMPS roof", round(hx, 3), round(-hy, 3), round(hz, 3), "north", round(lx, 3), round(-ly, 3), round(lz, 3))
 
     # South wall. Lower, facing north into the room, with wand cases piled on the top.
     sx0, sx1 = -6.15, -4.45
@@ -927,6 +967,13 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     boxes = _obj_from_bm("olli_in_boxes", bbm, timber_m)
     ink = _obj_from_bm("olli_in_ink", ibm, ink_m)
     gilt = _obj_from_bm("olli_in_gilt", gbm, gold_m)
+    bulb_m = _bulb_mat()
+    roof_bm = bmesh.new()
+    north_bm = bmesh.new()
+    _ball(roof_bm, hx, hy, hz, 0.085)
+    _ball(north_bm, lx, ly, lz, 0.045)
+    lamp_roof = _obj_from_bm("bay_ollivanders__lamp_roof", roof_bm, bulb_m)
+    lamp_north = _obj_from_bm("bay_ollivanders__lamp_north", north_bm, bulb_m)
     _mark(structure, 1.0)
     _mark(boxes, 2.0)
     print(
@@ -937,4 +984,4 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         "boxes",
         len(boxes.data.polygons),
     )
-    return sage, wood, [structure, boxes], None, ink, gilt
+    return sage, wood, [structure, boxes], None, ink, gilt, lamp_roof, lamp_north
