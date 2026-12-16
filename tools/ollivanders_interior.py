@@ -1,8 +1,8 @@
 """Shop interior for the open ground-and-middle volume.
 
-The attic slab is the ceiling. The west end is a gallery: a balcony with
-shelves around it, an arched shelf passage on the north, and a door on the
-north side of that balcony. Stairs stay out. Loose props stay out.
+The attic slab is the ceiling. The west end is a gallery: a boarded balcony,
+wooden cases on the north and west, and a door on the balcony. Stairs stay out.
+Loose props stay out.
 """
 
 from __future__ import annotations
@@ -287,12 +287,18 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     lining.name = "bay_ollivanders__sage"
     sage = lining
 
-    # West gallery. The chimney keeps the north-west corner, so the walkway
-    # reaches the west wall only south of the stack. A north strip sits above the arch.
-    gal_e = x_w + 5.05
-    gal_s = y_s + 0.48
-    gal_north = y_n - 0.36
-    chim_south = chim_y0
+    # West gallery. Shallow, like the reference: a boarded walkway, a timber
+    # fascia, and wooden cases. The stone face sits north/west of these planes,
+    # so the wood covers it.
+    gal_e = x_w + 3.25
+    gal_s = y_s + 0.42
+    n_face = -12.50
+    w_face = -8.58
+    chim = spec["chimney"]
+    chim_s = chim[1] - chim[3] * 0.5
+    chim_n = chim[1] + chim[3] * 0.5
+    chim_e = chim[0] + chim[2] * 0.5
+    chim_w = chim[0] - chim[2] * 0.5
 
     # Floors. Ground stays open under the balcony. The attic is one slab.
     floor = _cube(
@@ -348,19 +354,24 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         (x_e - x_w + 0.08, y_n - y_s + 0.08, 0.07),
         wood_m,
     )
-    deck = _cube(
-        "olli_in_deck",
-        ((x_w + 0.14 + gal_e) * 0.5, (gal_s + chim_south) * 0.5, deck_z - 0.04),
-        (gal_e - (x_w + 0.14), max(0.4, chim_south - gal_s), 0.08),
-        wood_m,
-    )
-    deck_n = _cube(
-        "olli_in_deck_n",
-        ((chim_x1 + 0.14 + gal_e) * 0.5, (chim_south + gal_north) * 0.5, deck_z - 0.04),
-        (max(0.4, gal_e - (chim_x1 + 0.14)), max(0.4, gal_north - chim_south), 0.08),
-        wood_m,
-    )
-    wood = _join([floor, bow_fan, attic, deck, deck_n], "bay_ollivanders__wood", wood_m)
+    # Floorboards, not one sheet. South of the chimney they reach the west
+    # wall. Beside the chimney they stop at its east face.
+    dbm = bmesh.new()
+    board = 0.16
+    yb = gal_s
+    while yb < n_face - 0.06:
+        yb1 = min(yb + board, n_face - 0.06)
+        if yb1 < chim_s - 0.04:
+            spans = ((w_face + 0.02, gal_e - 0.1),)
+        else:
+            spans = ((chim_e + 0.12, gal_e - 0.1),)
+        for x0b, x1b in spans:
+            if x1b - x0b < 0.3:
+                continue
+            _box(dbm, (x0b + x1b) * 0.5, (yb + yb1) * 0.5 - 0.004, deck_z - 0.016, x1b - x0b, (yb1 - yb) - 0.008, 0.028)
+        yb = yb1
+    deck = _obj_from_bm("olli_in_deck", dbm, wood_m)
+    wood = _join([floor, bow_fan, attic, deck], "bay_ollivanders__wood", wood_m)
     _uv_floor(wood)
 
     tbm = bmesh.new()
@@ -385,13 +396,33 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     for y in (y_s + (y_n - y_s) * 0.38, y_s + (y_n - y_s) * 0.72):
         _box(tbm, (x_e + x_w) * 0.5, y, z1 - 0.22, (x_e - x_w) - 0.3, 0.12, 0.16)
 
-    rail_z = deck_z + 0.03
-    y = gal_s + 0.1
-    while y < gal_north - 0.08:
-        post(gal_e, y, rail_z, rail_z + 0.92, 0.035, 0.035)
-        y += 0.16
-    rail(gal_e, gal_e, gal_s, gal_north, rail_z + 0.90, 0.05, 0.0, 0.04)
-    rail(gal_e, gal_e, gal_s, gal_north, rail_z + 0.46, 0.03, 0.0, 0.03)
+    # Fascia beam and joists. The front of the gallery is a beam, not a sheet edge.
+    fascia_x = gal_e - 0.07
+    _box(tbm, fascia_x, (gal_s + n_face) * 0.5, deck_z - 0.08, 0.14, (n_face - 0.06) - gal_s, 0.22)
+    jx = w_face + 0.45
+    while jx < gal_e - 0.3:
+        _box(tbm, jx, (gal_s + chim_s) * 0.5, deck_z - 0.1, 0.07, max(0.4, chim_s - gal_s - 0.08), 0.14)
+        jx += 0.72
+    jx = chim_e + 0.45
+    while jx < gal_e - 0.3:
+        _box(tbm, jx, (chim_s + n_face) * 0.5, deck_z - 0.1, 0.07, max(0.3, n_face - chim_s - 0.1), 0.14)
+        jx += 0.72
+    # Wood skin over the stone the shelves stand against: north wall, west wall,
+    # and the two chimney faces that open into the gallery.
+    _box(tbm, (chim_e - 0.2 + gal_e) * 0.5, n_face + 0.18, (z0 + z1) * 0.5, gal_e - chim_e + 0.2, 0.36, z1 - z0)
+    # West skin only above the walkway. Below it the wall is a bookcase, and the door stays open.
+    _box(tbm, w_face - 0.14, (gal_s + chim_s) * 0.5, (deck_z + z1) * 0.5, 0.28, max(0.4, chim_s - gal_s), max(0.4, z1 - deck_z))
+    # Thick enough that the chimney's lean cannot show stone beside the shelves.
+    _box(tbm, chim_e + 0.16, (chim_s + chim_n) * 0.5 - 0.12, (z0 + z1) * 0.5, 0.42, chim_n - chim_s + 0.45, z1 - z0)
+    _box(tbm, (chim_w + chim_e) * 0.5 + 0.12, chim_s - 0.18, (z0 + z1) * 0.5, chim_e - chim_w + 0.5, 0.42, z1 - z0)
+
+    rail_z = deck_z + 0.02
+    y = gal_s + 0.12
+    while y < n_face - 0.2:
+        post(fascia_x, y, rail_z, rail_z + 0.96, 0.04, 0.04)
+        y += 0.14
+    rail(fascia_x, fascia_x, gal_s, n_face - 0.08, rail_z + 0.94, 0.06, 0.0, 0.05)
+    rail(fascia_x, fascia_x, gal_s, n_face - 0.08, rail_z + 0.48, 0.035, 0.0, 0.03)
 
     def shelf_run(x0, x1, y_back, depth, z_lo, z_hi, sign):
         """North-wall bays. Widths and shelf gaps vary, and the top arches into the room."""
@@ -651,67 +682,73 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
             z += step
             k += 1
 
-    # North wall east of the gallery keeps the deep run. The west end is the arch.
-    shelf_run(gal_e + 0.22, x_e - 0.35, y_n - 0.02, 0.64, z0, z1 - 0.10, -1.0)
+    # North wall east of the gallery. The back is wood, in front of the stone.
+    north_back = -12.26
+    _box(
+        tbm,
+        (gal_e + x_e - 0.35) * 0.5,
+        north_back + 0.24,
+        (z0 + z1) * 0.5,
+        (x_e - 0.35) - gal_e,
+        0.48,
+        z1 - z0,
+    )
+    shelf_run(gal_e + 0.04, x_e - 0.35, north_back, 0.52, z0, z1 - 0.10, -1.0)
 
-    # Arched shelf passage on the north, under the balcony. Shelves, not a wall.
-    arc_x0 = chim_x1 + 0.2
-    arc_x1 = gal_e - 0.12
-    arc_back = y_n - 0.03
-    cheek = 0.96
-    opening = 1.18
-    open_c = arc_x0 + (arc_x1 - arc_x0) * 0.56
-    o0 = open_c - opening * 0.5
-    o1 = open_c + opening * 0.5
-    spring = 2.35
-    rise = 0.62
-    _box(tbm, o0, arc_back - cheek * 0.5, (z0 + spring) * 0.5, 0.1, cheek, spring - z0)
-    _box(tbm, o1, arc_back - cheek * 0.5, (z0 + spring) * 0.5, 0.1, cheek, spring - z0)
-    # One curved band, so the head reads as an arch instead of a row of steps.
-    segs = 14
-    y_room = arc_back - cheek * 0.78
-    y_wall = arc_back - 0.06
-    ring = []
-    for i in range(segs + 1):
-        u = i / segs
-        x = o0 + opening * u
-        zc = spring + rise * math.sin(math.pi * u)
-        ring.append((
-            tbm.verts.new((x, y_wall, zc - 0.04)),
-            tbm.verts.new((x, y_room, zc - 0.04)),
-            tbm.verts.new((x, y_room, zc + 0.1)),
-            tbm.verts.new((x, y_wall, zc + 0.1)),
-        ))
-    for i in range(segs):
-        a, b = ring[i], ring[i + 1]
-        tbm.faces.new((a[0], b[0], b[1], a[1]))
-        tbm.faces.new((a[3], a[2], b[2], b[3]))
-        tbm.faces.new((a[1], b[1], b[2], a[2]))
-        tbm.faces.new((a[0], a[3], b[3], b[0]))
-    bay_x(arc_x0, o0 - 0.08, arc_back, cheek, z0 + 0.1, deck_z - 0.14, -1.0, 0.48)
-    bay_x(o1 + 0.08, arc_x1, arc_back, cheek * 0.82, z0 + 0.1, deck_z - 0.14, -1.0, 0.32)
-    bay_x(o0 + 0.1, o1 - 0.1, arc_back, 0.38, z0 + 0.42, spring - 0.1, -1.0, 0.36)
-    # Shelves continue above the arch, on the balcony, against the north wall.
-    bay_x(arc_x0, arc_x1, arc_back, 0.42, deck_z + 0.1, z1 - 0.16, -1.0, 0.4)
+    # Bookcase under the balcony, on the north. Flat bays of shelves, wood back.
+    case_x0 = chim_e + 0.46
+    case_x1 = gal_e - 0.18
+    case_span = case_x1 - case_x0
+    weights = (0.72, 1.15, 0.58)
+    scale = case_span / sum(weights)
+    edges = [case_x0]
+    for w in weights:
+        edges.append(edges[-1] + w * scale)
+    depth = 0.48
+    for edge in edges:
+        _box(tbm, edge, n_face - depth * 0.5, (z0 + deck_z) * 0.5, 0.07, depth, deck_z - z0 - 0.04)
+    _box(tbm, (case_x0 + case_x1) * 0.5, n_face - depth * 0.5, deck_z - 0.07, case_span, depth, 0.1)
+    steps = (0.34, 0.26, 0.42)
+    for i in range(3):
+        bay_x(edges[i] + 0.05, edges[i + 1] - 0.05, n_face, depth, z0 + 0.16, deck_z - 0.14, -1.0, steps[i])
+    # Same wood wall, shelves above the balcony.
+    bay_x(case_x0, case_x1, n_face, 0.42, deck_z + 0.12, z1 - 0.16, -1.0, 0.34)
 
-    # Door passage on the north side of the west wall, at balcony level.
-    pass_w = 0.84
-    pass_y = chim_south - 0.16 - pass_w * 0.5
+    # Ground floor of the west wall is a bookcase. The shop door stays clear.
+    dy0 = wdoor[0] - wdoor[1] - 0.1
+    dy1 = wdoor[0] + wdoor[1] + 0.1
+    door_top = wdoor[2] + wdoor[3] * 0.5 + 0.04
+    if dy0 - gal_s > 0.4:
+        _box(tbm, w_face - 0.1, (gal_s + dy0) * 0.5, (z0 + deck_z) * 0.5, 0.22, dy0 - gal_s, deck_z - z0)
+        bay_y(gal_s + 0.06, dy0 - 0.06, w_face, 0.4, z0 + 0.14, deck_z - 0.12, 1.0, 0.38)
+    _box(tbm, w_face - 0.1, (dy1 + chim_s) * 0.5, (z0 + deck_z) * 0.5, 0.22, max(0.3, chim_s - dy1), deck_z - z0)
+    if deck_z - door_top > 0.2:
+        _box(tbm, w_face - 0.1, (dy0 + dy1) * 0.5, (door_top + deck_z) * 0.5, 0.22, dy1 - dy0, deck_z - door_top)
+    yb0 = dy1 + 0.06
+    yb1 = chim_s - 0.08
+    cuts = (0.0, 0.3, 0.64, 1.0)
+    for i, step in enumerate((0.4, 0.28, 0.46)):
+        a = yb0 + (yb1 - yb0) * cuts[i]
+        b = yb0 + (yb1 - yb0) * cuts[i + 1]
+        bay_y(a + 0.03, b - 0.03, w_face, 0.44, z0 + 0.14, deck_z - 0.1, 1.0, step)
+
+    # Door on the wood of the west wall, north end of the gallery.
+    pass_w = 0.82
+    pass_y = chim_s - 0.22 - pass_w * 0.5
     pass_z0 = deck_z + 0.02
-    pass_z1 = deck_z + 2.06
-    dx = x_w + 0.1
+    pass_z1 = min(z1 - 0.4, deck_z + 2.05)
+    dx = w_face + 0.02
     jamb = 0.07
-    _box(tbm, dx, pass_y - pass_w * 0.5 - jamb * 0.35, (pass_z0 + pass_z1) * 0.5, 0.12, jamb, pass_z1 - pass_z0)
-    _box(tbm, dx, pass_y + pass_w * 0.5 + jamb * 0.35, (pass_z0 + pass_z1) * 0.5, 0.12, jamb, pass_z1 - pass_z0)
-    _box(tbm, dx, pass_y, pass_z1 + 0.04, 0.12, pass_w + jamb * 2, 0.08)
-    _box(tbm, dx + 0.05, pass_y, (pass_z0 + pass_z1) * 0.5, 0.045, pass_w - 0.08, pass_z1 - pass_z0 - 0.06)
-    _box(tbm, dx + 0.08, pass_y, pass_z0 + 0.58, 0.02, pass_w - 0.22, 0.72)
-    _box(tbm, dx + 0.08, pass_y, pass_z0 + 1.48, 0.02, pass_w - 0.22, 0.42)
+    _box(tbm, dx, pass_y - pass_w * 0.5 - jamb * 0.35, (pass_z0 + pass_z1) * 0.5, 0.1, jamb, pass_z1 - pass_z0)
+    _box(tbm, dx, pass_y + pass_w * 0.5 + jamb * 0.35, (pass_z0 + pass_z1) * 0.5, 0.1, jamb, pass_z1 - pass_z0)
+    _box(tbm, dx, pass_y, pass_z1 + 0.04, 0.1, pass_w + jamb * 2, 0.08)
+    _box(tbm, dx + 0.05, pass_y, (pass_z0 + pass_z1) * 0.5, 0.04, pass_w - 0.08, pass_z1 - pass_z0 - 0.06)
+    _box(tbm, dx + 0.08, pass_y, pass_z0 + 0.55, 0.018, pass_w - 0.22, 0.62)
+    _box(tbm, dx + 0.08, pass_y, pass_z0 + 1.35, 0.018, pass_w - 0.22, 0.4)
 
-    # Shelves around the balcony: west wall either side of the door, and the south return.
-    bay_y(gal_s + 0.08, pass_y - pass_w * 0.5 - 0.1, x_w + 0.04, 0.46, deck_z + 0.1, z1 - 0.16, 1.0, 0.38)
-    bay_y(pass_y + pass_w * 0.5 + 0.1, chim_south - 0.08, x_w + 0.04, 0.46, deck_z + 0.1, z1 - 0.16, 1.0, 0.46)
-    bay_x(x_w + 0.6, gal_e - 0.25, y_s + 0.03, 0.4, deck_z + 0.1, z1 - 0.16, 1.0, 0.42)
+    bay_y(gal_s + 0.06, pass_y - pass_w * 0.5 - 0.08, w_face, 0.4, deck_z + 0.12, z1 - 0.16, 1.0, 0.36)
+    bay_y(pass_y + pass_w * 0.5 + 0.08, chim_s - 0.1, w_face, 0.4, deck_z + 0.12, z1 - 0.16, 1.0, 0.42)
+    bay_x(w_face + 0.5, gal_e - 0.3, gal_s - 0.36, 0.34, deck_z + 0.12, z1 - 0.16, 1.0, 0.38)
 
     # The upper north window keeps the casement's own frame, set in the reveal.
     # The lower one is the cylinder: no extra rectangle on the plaster.

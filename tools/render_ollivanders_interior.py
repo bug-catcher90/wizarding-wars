@@ -89,9 +89,9 @@ def main():
         ),
         "balcony": ((mx.x - 2.8, center.y, eye), (mn.x + 1.6, center.y, mn.z + 3.4), 26),
         "gallery": (
-            (center.x - 0.2, mn.y + 1.15, mn.z + 1.7),
-            (mn.x + 2.0, mx.y - 0.55, mn.z + 2.8),
-            26,
+            (center.x + 0.6, center.y - 0.9, mn.z + 1.85),
+            (mn.x + 2.6, center.y + 0.7, mn.z + 3.7),
+            24,
         ),
         "mezzanine": (
             (center.x + 0.2, center.y - 0.15, mn.z + 4.55),
