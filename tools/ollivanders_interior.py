@@ -1,9 +1,9 @@
 """Shop interior for the open ground-and-middle volume.
 
 The attic slab is the ceiling. The west end is a balcony you can walk, then a
-cross wall: a door on the north and shelves to the south. Under that wall the
-south half is an arch and the north half is shelves. Behind both walls the
-rooms stay empty. Stairs stay out. Loose props stay out.
+cross wall: a door on the north, a shelf over the door, and shelves to the
+south. Under that wall the shelves run up to the floor and carry it. Behind
+the wall both rooms stay empty. Stairs stay out. Loose props stay out.
 """
 
 from __future__ import annotations
@@ -290,7 +290,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
 
     # Balcony. East edge is the railing. Behind a walking strip, one cross wall.
     # Further west is an empty room. The chimney is the only solid back there.
-    gal_e = x_w + 3.25
+    gal_e = x_w + 4.35
     gal_s = y_s + 0.42
     n_face = -12.50
     w_face = -8.58
@@ -298,7 +298,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     chim_s = chim[1] - chim[3] * 0.5
     chim_n = chim[1] + chim[3] * 0.5
     chim_e = chim[0] + chim[2] * 0.5
-    walk = 1.15
+    walk = 2.25
     shelf_d = 0.46
     wall_t = 0.14
     wall_x = gal_e - 0.18 - walk - shelf_d - wall_t * 0.5
@@ -699,63 +699,76 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         z1 - z0,
     )
 
-    # Cross wall. Ground floor: the south half is an arched opening, the north
-    # half is shelves. Balcony: a door at the north end, shelves to the south.
-    # West of the wall both floors stay empty.
-    span = y1w - y0w
-    open_s = y0w + 0.08
-    open_n = y0w + span * 0.48
-    spring = deck_z - 0.95
-    rise = 0.62
+    # Ground floor under the balcony is a shelf wall, not an arch. The cases
+    # run up to the soffit and carry the floor. West of them stays empty.
     face = wall_x + wall_t * 0.5
-    _box(tbm, wall_x, open_s, (z0 + spring) * 0.5, wall_t, 0.1, spring - z0)
-    _box(tbm, wall_x, open_n, (z0 + spring) * 0.5, wall_t, 0.1, spring - z0)
-    _box(tbm, wall_x, (open_n + y1w) * 0.5, (z0 + deck_z) * 0.5, wall_t, y1w - open_n, deck_z - z0)
-    segs = 12
-    ring = []
-    for i in range(segs + 1):
-        u = i / segs
-        y = open_s + (open_n - open_s) * u
-        zc = spring + rise * math.sin(math.pi * u)
-        ring.append((
-            tbm.verts.new((wall_x - wall_t * 0.5, y, zc - 0.04)),
-            tbm.verts.new((face, y, zc - 0.04)),
-            tbm.verts.new((face, y, zc + 0.08)),
-            tbm.verts.new((wall_x - wall_t * 0.5, y, zc + 0.08)),
-        ))
-    for i in range(segs):
-        a, b = ring[i], ring[i + 1]
-        tbm.faces.new((a[0], b[0], b[1], a[1]))
-        tbm.faces.new((a[3], a[2], b[2], b[3]))
-        tbm.faces.new((a[1], b[1], b[2], a[2]))
-        tbm.faces.new((a[0], a[3], b[3], b[0]))
-    cuts = (0.0, 0.34, 0.7, 1.0)
-    for i, step in enumerate((0.4, 0.28, 0.46)):
-        a = open_n + 0.08 + (y1w - open_n - 0.12) * cuts[i]
-        b = open_n + 0.08 + (y1w - open_n - 0.12) * cuts[i + 1]
-        bay_y(a, b - 0.04, face, shelf_d, z0 + 0.14, deck_z - 0.16, 1.0, step)
+    _box(tbm, wall_x, (y0w + y1w) * 0.5, (z0 + deck_z) * 0.5, wall_t, y1w - y0w, deck_z - z0)
+    post_y = y0w + (y1w - y0w) * 0.48
+    _box(tbm, face + 0.05, post_y, (z0 + deck_z) * 0.5, 0.18, 0.14, deck_z - z0)
+    g_cuts = (0.0, 0.22, 0.48, 0.74, 1.0)
+    g_steps = (0.38, 0.32, 0.42, 0.34)
+    g0, g1 = y0w + 0.06, y1w - 0.06
+    for i, step in enumerate(g_steps):
+        a = g0 + (g1 - g0) * g_cuts[i]
+        b = g0 + (g1 - g0) * g_cuts[i + 1]
+        bay_y(a + 0.03, b - 0.03, face, shelf_d, z0 + 0.16, deck_z - 0.1, 1.0, step)
 
-    # Balcony wall, same line. Door at the north end. Shelves fill the rest.
+    # Balcony wall. Door at the north end, a shelf straight across above it,
+    # and even bays of shelves from there to the south.
     door_w = 0.84
-    door_y1 = y1w - 0.1
+    door_y1 = y1w - 0.12
     door_y0 = door_y1 - door_w
     door_z0 = deck_z + 0.02
-    door_z1 = min(z1 - 0.35, door_z0 + 2.05)
+    door_z1 = min(z1 - 0.7, door_z0 + 2.02)
     _box(tbm, wall_x, (y0w + door_y0) * 0.5, (deck_z + z1) * 0.5, wall_t, door_y0 - y0w, z1 - deck_z)
     _box(tbm, wall_x, (door_y1 + y1w) * 0.5, (deck_z + z1) * 0.5, wall_t, max(0.08, y1w - door_y1), z1 - deck_z)
-    _box(tbm, wall_x, (door_y0 + door_y1) * 0.5, (door_z1 + z1) * 0.5, wall_t, door_w, max(0.12, z1 - door_z1))
+    _box(tbm, wall_x, (door_y0 + door_y1) * 0.5, (door_z1 + z1) * 0.5, wall_t, door_w, max(0.16, z1 - door_z1))
     jamb = 0.07
-    _box(tbm, wall_x, door_y0 - jamb * 0.3, (door_z0 + door_z1) * 0.5, wall_t + 0.02, jamb, door_z1 - door_z0)
-    _box(tbm, wall_x, door_y1 + jamb * 0.3, (door_z0 + door_z1) * 0.5, wall_t + 0.02, jamb, door_z1 - door_z0)
-    _box(tbm, face + 0.02, (door_y0 + door_y1) * 0.5, (door_z0 + door_z1) * 0.5, 0.04, door_w - 0.08, door_z1 - door_z0 - 0.08)
-    _box(tbm, face + 0.045, (door_y0 + door_y1) * 0.5, door_z0 + 0.55, 0.018, door_w - 0.24, 0.62)
-    _box(tbm, face + 0.045, (door_y0 + door_y1) * 0.5, door_z0 + 1.35, 0.018, door_w - 0.24, 0.4)
-    shelf_s = y_s + 0.62
-    bay_cuts = (0.0, 0.42, 1.0)
-    for i, step in enumerate((0.36, 0.48)):
-        a = shelf_s + (door_y0 - 0.12 - shelf_s) * bay_cuts[i]
-        b = shelf_s + (door_y0 - 0.12 - shelf_s) * bay_cuts[i + 1]
-        bay_y(a, b - 0.04, face, shelf_d, deck_z + 0.14, z1 - 0.18, 1.0, step)
+    _box(tbm, wall_x, door_y0 - jamb * 0.35, (door_z0 + door_z1) * 0.5, wall_t + 0.04, jamb, door_z1 - door_z0)
+    _box(tbm, wall_x, door_y1 + jamb * 0.35, (door_z0 + door_z1) * 0.5, wall_t + 0.04, jamb, door_z1 - door_z0)
+    _box(tbm, wall_x, (door_y0 + door_y1) * 0.5, door_z1 + 0.04, wall_t + 0.04, door_w + jamb, 0.08)
+    _box(tbm, face + 0.03, (door_y0 + door_y1) * 0.5, (door_z0 + door_z1) * 0.5, 0.045, door_w - 0.1, door_z1 - door_z0 - 0.1)
+    _box(tbm, face + 0.055, (door_y0 + door_y1) * 0.5, door_z0 + 0.52, 0.02, door_w - 0.26, 0.58)
+    _box(tbm, face + 0.055, (door_y0 + door_y1) * 0.5, door_z0 + 1.28, 0.02, door_w - 0.26, 0.38)
+    # One horizontal shelf over the door, then the same rhythm above it.
+    head_z = door_z1 + 0.08
+    _box(tbm, face + shelf_d * 0.5, (door_y0 + door_y1) * 0.5, head_z, shelf_d * 0.96, door_w - 0.06, 0.04)
+    for s, along in enumerate((0.2, 0.4, 0.6, 0.8)):
+        bh = 0.08 + 0.02 * (s % 3)
+        _box(
+            bbm,
+            face + shelf_d * 0.55,
+            door_y0 + door_w * along,
+            head_z + 0.02 + bh * 0.5,
+            0.16,
+            0.14,
+            bh,
+        )
+    z = head_z + 0.36
+    k = 0
+    while z < z1 - 0.22:
+        _box(tbm, face + shelf_d * 0.5, (door_y0 + door_y1) * 0.5, z, shelf_d * 0.96, door_w - 0.08, 0.036)
+        for s, along in enumerate((0.22, 0.5, 0.78)):
+            if (k + s) % 5 == 0:
+                continue
+            bh = 0.07 + 0.02 * ((k + s) % 3)
+            _box(
+                bbm,
+                face + shelf_d * 0.55,
+                door_y0 + door_w * along,
+                z + 0.02 + bh * 0.5,
+                0.15,
+                0.13,
+                bh,
+            )
+        z += 0.36
+        k += 1
+    bay_cuts = (0.0, 0.34, 0.67, 1.0)
+    s0, s1 = y0w + 0.08, door_y0 - 0.1
+    for i, step in enumerate((0.34, 0.34, 0.34)):
+        a = s0 + (s1 - s0) * bay_cuts[i]
+        b = s0 + (s1 - s0) * bay_cuts[i + 1]
+        bay_y(a + 0.02, b - 0.02, face, shelf_d, deck_z + 0.16, z1 - 0.18, 1.0, step)
 
     # South wall of the walkway. The cases stand proud of the plaster.
     bay_x(face + shelf_d + 0.12, gal_e - 0.28, y_s + 0.03, 0.55, deck_z + 0.14, z1 - 0.18, 1.0, 0.34)
