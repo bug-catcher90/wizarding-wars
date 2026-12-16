@@ -4335,7 +4335,7 @@ def build_ollivanders():
     east_c = (X1 + EAST_FACE) * 0.5
     east_th = EAST_FACE - X1 + 0.02
     west_c = X0 - wall_t * 0.5 + 0.02
-    sage, wood, interior_timber = ollivanders_interior.build_interior(
+    sage, wood, interior_timber, stair_stone = ollivanders_interior.build_interior(
         {
             "east": east_c - east_th * 0.5,
             "west": west_c + wall_t * 0.5,
@@ -4350,12 +4350,13 @@ def build_ollivanders():
                 ("olli_in_cut_ne_lo", -LEFT_Z, 1.50, 0.52, 0.65),
                 ("olli_in_cut_ne_hi", -LEFT_Z, Y1 + STOREY * 0.5, 0.50, 0.60),
             ),
-            "bow": (BOW_CX, -BOW_CZ, R_BOW - 0.12),
+            "bow": (BOW_CX, -BOW_CZ, R_BOW - 0.12, BOW_ANG0, BOW_ANG1),
             "chimney": (X0 + 0.7, -(Z0 + 1.1), 1.0, 1.15),
         },
         timber_m,
         wood_m,
         sage_m,
+        stone_m,
     )
     _project_wall_uv(sage, PLASTER_TILE)
     roof, eaves, barge_fills = _main_roof(slate_m, timber_m, stone_m, plaster_m)
@@ -4405,7 +4406,7 @@ def build_ollivanders():
         bpy.data.objects.remove(bow_boxes, do_unlink=True)
     wood.name = "bay_ollivanders__wood"
     # Stoop is stone — join into stone mesh (same rocky UV family)
-    stone = _join([stone, stoop], "bay_ollivanders__stone", stone_m)
+    stone = _join([stone, stoop, stair_stone], "bay_ollivanders__stone", stone_m)
     _reuv_stone(stone)
     # London stack: four clay pots on the stone coping, bottoms touching the cap.
     pot_base = RIDGE_H + 0.35 + 0.13

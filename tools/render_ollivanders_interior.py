@@ -64,7 +64,7 @@ def main():
     eye = mn.z + 1.62
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 40
+    scene.cycles.samples = 32
     scene.cycles.use_denoising = True
     scene.render.resolution_x = 1600
     scene.render.resolution_y = 1200
@@ -82,12 +82,27 @@ def main():
         "door": ((mx.x - 2.4, center.y - 0.35, eye - 0.05), (mx.x - 0.05, center.y + 0.05, eye - 0.15), 32),
         "south-wall": ((center.x + 0.4, center.y + 0.15, eye), (center.x - 0.2, mn.y + 0.2, eye - 0.15), 30),
         "north-wall": ((center.x - 0.3, center.y - 0.2, eye), (center.x + 0.2, mx.y - 0.15, eye - 0.1), 30),
+        "north-stair": (
+            (mx.x - 2.4, center.y - 0.35, eye + 0.2),
+            (center.x + 0.6, mx.y - 0.45, eye + 1.35),
+            24,
+        ),
         "balcony": ((mx.x - 2.8, center.y, eye), (mn.x + 1.6, center.y, mn.z + 3.4), 26),
+        "mezzanine": (
+            (center.x + 0.2, center.y - 0.15, mn.z + 4.55),
+            (mn.x + 0.7, mx.y - 0.12, mn.z + 4.7),
+            24,
+        ),
+        "arc": (
+            (center.x + 0.15, center.y + 0.55, eye + 0.05),
+            (mx.x - 0.35, mn.y + 0.05, eye + 0.15),
+            26,
+        ),
     }
     os.makedirs(OUT, exist_ok=True)
-    only = os.environ.get("OLLI_INTERIOR", "")
+    only = {s for s in os.environ.get("OLLI_INTERIOR", "").split(",") if s}
     for name, (loc, target, lens) in shots.items():
-        if only and not name.startswith(only):
+        if only and name not in only:
             continue
         cam = _cam(f"interior_{name}", loc, target, lens)
         scene.camera = cam
