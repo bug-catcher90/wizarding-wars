@@ -1,9 +1,8 @@
 """Shop interior for the open ground-and-middle volume.
 
-The attic slab is the ceiling. An open balcony floor sits at the middle
-height. A stone ladder on the north wall, behind the bow, climbs to that
-floor and then continues up the same wall to the attic. The bow and the
-balcony's back wall are shelves. Loose props stay out of this pass.
+The attic slab is the ceiling. The west end is a gallery: a balcony with
+shelves around it, an arched shelf passage on the north, and a door on the
+north side of that balcony. Stairs stay out. Loose props stay out.
 """
 
 from __future__ import annotations
@@ -288,13 +287,12 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     lining.name = "bay_ollivanders__sage"
     sage = lining
 
-    # Stairs stay out this pass. The balcony floor remains, clear of the north shelves.
-    shelf_s = y_s + 0.55
-    shelf_x = chim_x1 + 0.08
-    shelf_d = 0.44
-    deck_w = shelf_x + shelf_d + 0.06
-    deck_e = x_w + 5.2
-    deck_n = y_n - 0.55
+    # West gallery. The chimney keeps the north-west corner, so the walkway
+    # reaches the west wall only south of the stack. A north strip sits above the arch.
+    gal_e = x_w + 5.05
+    gal_s = y_s + 0.48
+    gal_north = y_n - 0.36
+    chim_south = chim_y0
 
     # Floors. Ground stays open under the balcony. The attic is one slab.
     floor = _cube(
@@ -352,11 +350,17 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
     )
     deck = _cube(
         "olli_in_deck",
-        ((deck_w + deck_e) * 0.5, (shelf_s + deck_n) * 0.5, deck_z - 0.04),
-        (deck_e - deck_w, deck_n - shelf_s, 0.08),
+        ((x_w + 0.14 + gal_e) * 0.5, (gal_s + chim_south) * 0.5, deck_z - 0.04),
+        (gal_e - (x_w + 0.14), max(0.4, chim_south - gal_s), 0.08),
         wood_m,
     )
-    wood = _join([floor, bow_fan, attic, deck], "bay_ollivanders__wood", wood_m)
+    deck_n = _cube(
+        "olli_in_deck_n",
+        ((chim_x1 + 0.14 + gal_e) * 0.5, (chim_south + gal_north) * 0.5, deck_z - 0.04),
+        (max(0.4, gal_e - (chim_x1 + 0.14)), max(0.4, gal_north - chim_south), 0.08),
+        wood_m,
+    )
+    wood = _join([floor, bow_fan, attic, deck, deck_n], "bay_ollivanders__wood", wood_m)
     _uv_floor(wood)
 
     tbm = bmesh.new()
@@ -382,15 +386,12 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
         _box(tbm, (x_e + x_w) * 0.5, y, z1 - 0.22, (x_e - x_w) - 0.3, 0.12, 0.16)
 
     rail_z = deck_z + 0.03
-    y = shelf_s + 0.08
-    while y < deck_n - 0.08:
-        post(deck_e, y, rail_z, rail_z + 0.92, 0.035, 0.035)
-        y += 0.13
-    rail(deck_e, deck_e, shelf_s, deck_n, rail_z + 0.90, 0.05, 0.0, 0.04)
-    rail(deck_e, deck_e, shelf_s, deck_n, rail_z + 0.48, 0.03, 0.0, 0.03)
-    post(deck_w + 0.08, shelf_s, rail_z, rail_z + 0.92, 0.05, 0.05)
-    post(deck_e, shelf_s, rail_z, rail_z + 0.92, 0.05, 0.05)
-    rail(deck_w, deck_e, shelf_s, shelf_s, rail_z + 0.90, 0.0, 0.045, 0.04)
+    y = gal_s + 0.1
+    while y < gal_north - 0.08:
+        post(gal_e, y, rail_z, rail_z + 0.92, 0.035, 0.035)
+        y += 0.16
+    rail(gal_e, gal_e, gal_s, gal_north, rail_z + 0.90, 0.05, 0.0, 0.04)
+    rail(gal_e, gal_e, gal_s, gal_north, rail_z + 0.46, 0.03, 0.0, 0.03)
 
     def shelf_run(x0, x1, y_back, depth, z_lo, z_hi, sign):
         """North-wall bays. Widths and shelf gaps vary, and the top arches into the room."""
@@ -588,9 +589,129 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m):
                 (0.0, 0.0, -a - math.pi * 0.5),
             )
 
-    # North wall carries the deep shelves. The south wall stays a flat painted plane.
-    shelf_run(chim_x1 + 0.12, x_e - 0.35, y_n - 0.02, 0.64, z0, z1 - 0.10, -1.0)
-    shelf_run_y(shelf_s, deck_n - 0.05, shelf_x, shelf_d, deck_z + 0.02, z1 - 0.15, 1.0)
+    def bay_x(x0, x1, y_back, depth, z_lo, z_hi, sign, step):
+        """Shelves along X. `sign` -1 projects south, +1 projects north."""
+        if x1 - x0 < 0.32 or z_hi - z_lo < 0.4:
+            return
+        upright = 0.05
+        _box(tbm, (x0 + x1) * 0.5, y_back + sign * 0.012, (z_lo + z_hi) * 0.5, x1 - x0, 0.02, z_hi - z_lo)
+        _box(tbm, x0, y_back + sign * depth * 0.5, (z_lo + z_hi) * 0.5, upright, depth * 0.92, z_hi - z_lo)
+        _box(tbm, x1, y_back + sign * depth * 0.5, (z_lo + z_hi) * 0.5, upright, depth * 0.92, z_hi - z_lo)
+        z = z_lo + 0.22
+        k = 0
+        while z < z_hi - 0.14:
+            _box(tbm, (x0 + x1) * 0.5, y_back + sign * depth * 0.5, z, x1 - x0 - upright, depth * 0.94, 0.032)
+            span = x1 - x0 - upright
+            nbox = max(2, int(span / 0.24))
+            bw = min(0.18, span / nbox * 0.72)
+            for s in range(nbox):
+                if (k + s) % 6 == 0:
+                    continue
+                bh = 0.06 + 0.02 * ((k * 3 + s) % 4)
+                _box(
+                    bbm,
+                    x0 + upright * 0.5 + span * (s + 0.5) / nbox,
+                    y_back + sign * depth * 0.58,
+                    z + 0.02 + bh * 0.5,
+                    bw,
+                    min(0.16, depth * 0.45),
+                    bh,
+                )
+            z += step
+            k += 1
+
+    def bay_y(y0, y1, x_back, depth, z_lo, z_hi, sign, step):
+        """Shelves along Y. `sign` +1 projects east."""
+        if y1 - y0 < 0.28 or z_hi - z_lo < 0.4:
+            return
+        upright = 0.05
+        _box(tbm, x_back + sign * 0.012, (y0 + y1) * 0.5, (z_lo + z_hi) * 0.5, 0.02, y1 - y0, z_hi - z_lo)
+        _box(tbm, x_back + sign * depth * 0.5, y0, (z_lo + z_hi) * 0.5, depth * 0.92, upright, z_hi - z_lo)
+        _box(tbm, x_back + sign * depth * 0.5, y1, (z_lo + z_hi) * 0.5, depth * 0.92, upright, z_hi - z_lo)
+        z = z_lo + 0.2
+        k = 0
+        while z < z_hi - 0.14:
+            _box(tbm, x_back + sign * depth * 0.5, (y0 + y1) * 0.5, z, depth * 0.94, y1 - y0 - upright, 0.032)
+            span = y1 - y0 - upright
+            nbox = max(2, int(span / 0.24))
+            bw = min(0.18, span / nbox * 0.72)
+            for s in range(nbox):
+                if (k + s) % 6 == 0:
+                    continue
+                bh = 0.06 + 0.02 * ((k * 3 + s) % 4)
+                _box(
+                    bbm,
+                    x_back + sign * depth * 0.58,
+                    y0 + upright * 0.5 + span * (s + 0.5) / nbox,
+                    z + 0.02 + bh * 0.5,
+                    min(0.16, depth * 0.45),
+                    bw,
+                    bh,
+                )
+            z += step
+            k += 1
+
+    # North wall east of the gallery keeps the deep run. The west end is the arch.
+    shelf_run(gal_e + 0.22, x_e - 0.35, y_n - 0.02, 0.64, z0, z1 - 0.10, -1.0)
+
+    # Arched shelf passage on the north, under the balcony. Shelves, not a wall.
+    arc_x0 = chim_x1 + 0.2
+    arc_x1 = gal_e - 0.12
+    arc_back = y_n - 0.03
+    cheek = 0.96
+    opening = 1.18
+    open_c = arc_x0 + (arc_x1 - arc_x0) * 0.56
+    o0 = open_c - opening * 0.5
+    o1 = open_c + opening * 0.5
+    spring = 2.35
+    rise = 0.62
+    _box(tbm, o0, arc_back - cheek * 0.5, (z0 + spring) * 0.5, 0.1, cheek, spring - z0)
+    _box(tbm, o1, arc_back - cheek * 0.5, (z0 + spring) * 0.5, 0.1, cheek, spring - z0)
+    # One curved band, so the head reads as an arch instead of a row of steps.
+    segs = 14
+    y_room = arc_back - cheek * 0.78
+    y_wall = arc_back - 0.06
+    ring = []
+    for i in range(segs + 1):
+        u = i / segs
+        x = o0 + opening * u
+        zc = spring + rise * math.sin(math.pi * u)
+        ring.append((
+            tbm.verts.new((x, y_wall, zc - 0.04)),
+            tbm.verts.new((x, y_room, zc - 0.04)),
+            tbm.verts.new((x, y_room, zc + 0.1)),
+            tbm.verts.new((x, y_wall, zc + 0.1)),
+        ))
+    for i in range(segs):
+        a, b = ring[i], ring[i + 1]
+        tbm.faces.new((a[0], b[0], b[1], a[1]))
+        tbm.faces.new((a[3], a[2], b[2], b[3]))
+        tbm.faces.new((a[1], b[1], b[2], a[2]))
+        tbm.faces.new((a[0], a[3], b[3], b[0]))
+    bay_x(arc_x0, o0 - 0.08, arc_back, cheek, z0 + 0.1, deck_z - 0.14, -1.0, 0.48)
+    bay_x(o1 + 0.08, arc_x1, arc_back, cheek * 0.82, z0 + 0.1, deck_z - 0.14, -1.0, 0.32)
+    bay_x(o0 + 0.1, o1 - 0.1, arc_back, 0.38, z0 + 0.42, spring - 0.1, -1.0, 0.36)
+    # Shelves continue above the arch, on the balcony, against the north wall.
+    bay_x(arc_x0, arc_x1, arc_back, 0.42, deck_z + 0.1, z1 - 0.16, -1.0, 0.4)
+
+    # Door passage on the north side of the west wall, at balcony level.
+    pass_w = 0.84
+    pass_y = chim_south - 0.16 - pass_w * 0.5
+    pass_z0 = deck_z + 0.02
+    pass_z1 = deck_z + 2.06
+    dx = x_w + 0.1
+    jamb = 0.07
+    _box(tbm, dx, pass_y - pass_w * 0.5 - jamb * 0.35, (pass_z0 + pass_z1) * 0.5, 0.12, jamb, pass_z1 - pass_z0)
+    _box(tbm, dx, pass_y + pass_w * 0.5 + jamb * 0.35, (pass_z0 + pass_z1) * 0.5, 0.12, jamb, pass_z1 - pass_z0)
+    _box(tbm, dx, pass_y, pass_z1 + 0.04, 0.12, pass_w + jamb * 2, 0.08)
+    _box(tbm, dx + 0.05, pass_y, (pass_z0 + pass_z1) * 0.5, 0.045, pass_w - 0.08, pass_z1 - pass_z0 - 0.06)
+    _box(tbm, dx + 0.08, pass_y, pass_z0 + 0.58, 0.02, pass_w - 0.22, 0.72)
+    _box(tbm, dx + 0.08, pass_y, pass_z0 + 1.48, 0.02, pass_w - 0.22, 0.42)
+
+    # Shelves around the balcony: west wall either side of the door, and the south return.
+    bay_y(gal_s + 0.08, pass_y - pass_w * 0.5 - 0.1, x_w + 0.04, 0.46, deck_z + 0.1, z1 - 0.16, 1.0, 0.38)
+    bay_y(pass_y + pass_w * 0.5 + 0.1, chim_south - 0.08, x_w + 0.04, 0.46, deck_z + 0.1, z1 - 0.16, 1.0, 0.46)
+    bay_x(x_w + 0.6, gal_e - 0.25, y_s + 0.03, 0.4, deck_z + 0.1, z1 - 0.16, 1.0, 0.42)
 
     # The upper north window keeps the casement's own frame, set in the reveal.
     # The lower one is the cylinder: no extra rectangle on the plaster.
