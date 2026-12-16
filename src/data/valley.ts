@@ -2319,23 +2319,22 @@ function furnishOllivanders(b: Building) {
   glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
   // Hanging lamp under the attic ceiling, and the lamp on the north cabinet.
   glow(-3.08, y + 4.55, 14.57, { color: '#ffb060', intensity: 14, distance: 11 })
-  glow(-4.21, y + 1.19, 13.1, { color: '#ffb060', intensity: 9, distance: 5 })
+  glow(-3.19, y + 1.14, 13.27, { color: '#ffb060', intensity: 9, distance: 5 })
   // The drawn shell has no collision. These boxes are the measured mesh, after the
   // building lean, so walking stops on the same furniture the stills show.
   // Counter, east of the balcony. The open lid rises at the north end.
   solid(-3.388, 14.58, 0.9, 2.34, y + 0.02, y + 1.6)
   // Tall north cabinet along the north wall. The balcony deck sits on it.
   solid(-5.49, 12.71, 1.82, 0.9, y + 0.02, y + 3.16)
-  // Left drawer cabinet on the south wall.
-  solid(-5.26, 16.86, 1.7, 0.58, y + 0.02, y + 1.05)
-  // Shelf wall that carries the balcony. The south opening (z > 14.9) stays clear.
-  solid(-7.3, 13.72, 0.56, 2.2, y + 0.02, y + 3.05)
-  // Stock cabinet pulled toward the counter. Aisle to its east, passage to its west.
-  solid(-5.085, 14.1, 0.56, 1.30, y + 0.02, y + 2.32)
-  // Lamp cabinet at the north end of that aisle.
-  solid(-4.27, 13.12, 0.70, 0.60, y + 0.02, y + 1.12)
+  // South cabinet, facing the entrance at the counter's south end.
+  solid(-2.64, 15.6, 0.64, 0.92, y + 0.02, y + 1.9)
+  // Shelf wall that carries the balcony, with the fitted stock on its east face.
+  // The south opening (z > 14.9) stays clear.
+  solid(-7.32, 13.7, 0.7, 2.28, y + 0.02, y + 3.12)
+  // Tall lamp cabinet at the north end of the counter, up to the balcony.
+  solid(-3.23, 13.09, 0.56, 0.7, y + 0.02, y + 3.16)
   // Stool on the customer side of the counter, south of the door axis.
-  solid(-2.49, 15.45, 0.36, 0.36, y + 0.02, y + 0.5)
+  solid(-1.79, 15.63, 0.36, 0.36, y + 0.02, y + 0.5)
   // Coat stand on the south wall, east of the staff passage.
   solid(-1.55, 16.25, 0.42, 0.42, y + 0.02, y + 1.6)
 }

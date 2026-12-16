@@ -602,7 +602,7 @@ export function ValleyMesh() {
             material.bumpScale = 0.008
             material.vertexColors = true
           }
-          material.color.set(olliJoinery ? '#6b5644' : olli ? '#ffffff' : '#c48955')
+          material.color.set(olliJoinery ? '#2a160e' : olli ? '#ffffff' : '#c48955')
           material.roughness = olliJoinery ? 0.78 : olli ? 0.82 : 0.8
           if (olliJoinery) {
             if (material.normalScale) material.normalScale.set(0.28, 0.28)

@@ -86,7 +86,7 @@ def main():
     _area("shop_day", (mx.x - 0.15, center.y, eye + 0.6), (center.x, center.y, eye), 70, 1.6, (0.86, 0.91, 1.0))
     _area("shop_fill", (center.x, center.y, mx.z - 0.45), (center.x, center.y, mn.z + 1.2), 28, 3.2, (1.0, 0.9, 0.75))
     desk_at = None
-    for name, energy in (("bay_ollivanders__lamp_roof", 380), ("bay_ollivanders__lamp_desk", 10)):
+    for name, energy in (("bay_ollivanders__lamp_roof", 360), ("bay_ollivanders__lamp_desk", 6)):
         bulb = bpy.data.objects.get(name)
         if bulb is None:
             print("missing", name, flush=True)
