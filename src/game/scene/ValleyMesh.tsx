@@ -366,6 +366,7 @@ export function ValleyMesh() {
     olliSlate: '/textures/ollivanders/slate_diff.jpg',
     olliSlateNor: '/textures/ollivanders/slate_nor.png',
     olliTimber: '/textures/ollivanders/timber_diff.jpg',
+    olliWalnut: '/textures/generated/timber.jpg',
     olliTimberNor: '/textures/ollivanders/timber_nor.png',
     olliTimberRough: '/textures/ollivanders/timber_rough.jpg',
     olliPlaster: '/textures/ollivanders/plaster_diff.jpg',
@@ -593,8 +594,8 @@ export function ValleyMesh() {
         if ((timberNodes.has(part.node) || caseTimber || olliFurn) && material.isMeshStandardMaterial) {
           material = material.clone()
           const olli = part.node.startsWith('bay_ollivanders__')
-          material.map = olli ? maps.olliTimber : maps.timber
-          if (olli) {
+          material.map = olliJoinery ? maps.olliWalnut : olli ? maps.olliTimber : maps.timber
+          if (olli && !olliJoinery) {
             material.normalMap = maps.olliTimberNor
             material.roughnessMap = maps.olliTimberRough
             if (material.normalScale) material.normalScale.set(0.85, 0.85)
@@ -602,11 +603,12 @@ export function ValleyMesh() {
             material.bumpScale = 0.008
             material.vertexColors = true
           }
-          material.color.set(olliJoinery ? '#2a160e' : olli ? '#ffffff' : '#c48955')
-          material.roughness = olliJoinery ? 0.78 : olli ? 0.82 : 0.8
+          material.color.set(olliJoinery ? '#ffffff' : olli ? '#ffffff' : '#c48955')
+          material.roughness = olliJoinery ? 0.55 : olli ? 0.82 : 0.8
           if (olliJoinery) {
-            if (material.normalScale) material.normalScale.set(0.28, 0.28)
-            material.bumpScale = 0.002
+            material.normalMap = null
+            material.bumpMap = null
+            material.vertexColors = false
           }
           material.needsUpdate = true
         }
