@@ -132,7 +132,7 @@ test('High Street pilot maps inn, Ollivanders, and Pippin interiors with facade 
     !INSTANCES.some((item) => item.asset.startsWith('bay_wand_') && item.x > wand.x0 && item.x < wand.x1),
     'old Ollivanders kit furniture is gone',
   )
-  assert.equal(INSTANCES.filter((item) => item.asset === 'bay_portrait' && item.z > 16).length, 3)
+  assert.equal(INSTANCES.filter((item) => item.asset === 'bay_portrait' && item.z > 16).length, 0)
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_bar' && item.x > apo.x0 && item.x < apo.x1), 'Pippin counter')
   // Ollivanders drawn shell present; Pippin mesh skipped while isolating the thin shop.
   assert.ok(INSTANCES.some((item) => item.asset === 'bay_ollivanders'), 'Ollivanders drawn shell')

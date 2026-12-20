@@ -2312,10 +2312,6 @@ function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgu
 /** Shop interior. The shell is the room; the old kit furniture stays out. */
 function furnishOllivanders(b: Building) {
   const y = b.y
-  // South wall, just inside the plaster: three portraits and a cupboard above.
-  const wallZ = 16.9
-  for (const x of [-6.15, -5.15, -4.15]) hang('bay_portrait', x, y + 2.7, wallZ, Math.PI)
-  hang('bay_cupboard', -5.15, y + 3.78, wallZ - 0.16, Math.PI)
   glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
   // Hanging lamp under the attic ceiling, and the lamp on the north cabinet.
   glow(-3.08, y + 4.55, 14.57, { color: '#ffb060', intensity: 14, distance: 11 })
@@ -2335,8 +2331,8 @@ function furnishOllivanders(b: Building) {
   solid(-4.05, 12.68, 2.7, 0.86, y + 0.02, y + 2.95)
   // Stool on the customer side of the counter, south of the door axis.
   solid(-1.79, 15.63, 0.36, 0.36, y + 0.02, y + 0.5)
-  // Coat stand on the south wall, east of the staff passage.
-  solid(-4.13, 16.01, 0.42, 0.42, y + 0.02, y + 1.6)
+  // Coat stand on the customer side of the counter, at the south end.
+  solid(-2.57, 15.24, 0.42, 0.42, y + 0.02, y + 1.6)
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */

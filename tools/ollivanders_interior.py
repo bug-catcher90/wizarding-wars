@@ -638,6 +638,12 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         post(fascia_x, yy, rail_z, rail_z + (1.04 if end else 0.96), 0.07 if end else 0.03, 0.07 if end else 0.03)
     rail(fascia_x, fascia_x, y0w, y1w - 0.04, rail_z + 1.02, 0.08, 0.0, 0.055)
     rail(fascia_x, fascia_x, y0w, y1w - 0.04, rail_z + 0.46, 0.028, 0.0, 0.022)
+    # Horizontal shelf sitting on the balcony floor, deep enough for wand cases.
+    shelf_floor_y = (y0w + y1w) * 0.5
+    shelf_floor_span = y1w - y0w - 0.18
+    _box(tbm, gal_e - 0.32, shelf_floor_y, deck_z + 0.08, 0.42, shelf_floor_span, 0.06)
+    _box(tbm, gal_e - 0.51, shelf_floor_y, deck_z + 0.13, 0.035, shelf_floor_span - 0.04, 0.045)
+    fill_along_y(y0w + 0.16, y1w - 0.2, gal_e - 0.16, deck_z + 0.12, -1.0, 17)
 
     def shelf_run(x0, x1, y_back, depth, z_lo, z_hi, sign):
         """North-wall bays. Widths and shelf gaps vary, and the top arches into the room."""
@@ -815,14 +821,14 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         """Shelves along X. `sign` -1 projects south, +1 projects north."""
         if x1 - x0 < 0.32 or z_hi - z_lo < 0.4:
             return
-        upright = 0.05
-        _box(tbm, (x0 + x1) * 0.5, y_back + sign * 0.012, (z_lo + z_hi) * 0.5, x1 - x0, 0.02, z_hi - z_lo)
-        _box(tbm, x0, y_back + sign * depth * 0.5, (z_lo + z_hi) * 0.5, upright, depth * 0.92, z_hi - z_lo)
-        _box(tbm, x1, y_back + sign * depth * 0.5, (z_lo + z_hi) * 0.5, upright, depth * 0.92, z_hi - z_lo)
+        upright = 0.06
+        _box(tbm, (x0 + x1) * 0.5, y_back + sign * 0.012, (z_lo + z_hi) * 0.5, x1 - x0, 0.024, z_hi - z_lo)
+        _box(tbm, x0, y_back + sign * depth * 0.5, (z_lo + z_hi) * 0.5, upright, depth * 0.96, z_hi - z_lo)
+        _box(tbm, x1, y_back + sign * depth * 0.5, (z_lo + z_hi) * 0.5, upright, depth * 0.96, z_hi - z_lo)
         z = z_lo + 0.22
         k = 0
         while z < z_hi - 0.14:
-            _box(tbm, (x0 + x1) * 0.5, y_back + sign * depth * 0.5, z, x1 - x0 - upright, depth * 0.94, 0.032)
+            _box(tbm, (x0 + x1) * 0.5, y_back + sign * depth * 0.5, z, x1 - x0 - upright, depth * 0.96, 0.055)
             fill_along_x(x0 + upright, x1 - upright, y_back + sign * depth * 0.88, z + 0.016, sign, k * 9 + int(x0 * 10))
             z += step
             k += 1
@@ -831,14 +837,14 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         """Shelves along Y. `sign` +1 projects east."""
         if y1 - y0 < 0.28 or z_hi - z_lo < 0.4:
             return
-        upright = 0.05
-        _box(tbm, x_back + sign * 0.012, (y0 + y1) * 0.5, (z_lo + z_hi) * 0.5, 0.02, y1 - y0, z_hi - z_lo)
-        _box(tbm, x_back + sign * depth * 0.5, y0, (z_lo + z_hi) * 0.5, depth * 0.92, upright, z_hi - z_lo)
-        _box(tbm, x_back + sign * depth * 0.5, y1, (z_lo + z_hi) * 0.5, depth * 0.92, upright, z_hi - z_lo)
+        upright = 0.06
+        _box(tbm, x_back + sign * 0.012, (y0 + y1) * 0.5, (z_lo + z_hi) * 0.5, 0.024, y1 - y0, z_hi - z_lo)
+        _box(tbm, x_back + sign * depth * 0.5, y0, (z_lo + z_hi) * 0.5, depth * 0.96, upright, z_hi - z_lo)
+        _box(tbm, x_back + sign * depth * 0.5, y1, (z_lo + z_hi) * 0.5, depth * 0.96, upright, z_hi - z_lo)
         z = z_lo + 0.2
         k = 0
         while z < z_hi - 0.14:
-            _box(tbm, x_back + sign * depth * 0.5, (y0 + y1) * 0.5, z, depth * 0.94, y1 - y0 - upright, 0.032)
+            _box(tbm, x_back + sign * depth * 0.5, (y0 + y1) * 0.5, z, depth * 0.96, y1 - y0 - upright, 0.055)
             fill_along_y(y0 + upright, y1 - upright, x_back + sign * depth * 0.88, z + 0.016, sign, k * 9 + int(y0 * 10))
             z += step
             k += 1
@@ -942,7 +948,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         bay_y(a + 0.02, b - 0.02, face, shelf_d, deck_z + 0.16, z1 - 0.18, 1.0, step)
 
     # South wall of the walkway. The cases stand proud of the plaster.
-    bay_x(face + shelf_d + 0.12, gal_e - 0.28, y_s + 0.03, 0.55, deck_z + 0.14, z1 - 0.18, 1.0, 0.34)
+    bay_x(face + shelf_d + 0.12, gal_e - 0.28, y_s + 0.03, 0.78, deck_z + 0.16, z1 - 0.18, 1.0, 0.36)
 
     ibm = bmesh.new()
     gbm = bmesh.new()
@@ -978,10 +984,14 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         ):
             _cyl(counter_bm, lx, ly, zc, rad, hh)
 
-    _turned_leg(cx + depth * 0.5 - 0.08, y_south + 0.12)
+    # Turned legs at both ends, on the customer side and the staff side.
+    leg_x_e = cx + depth * 0.5 - 0.02
+    leg_x_w = cx - depth * 0.5 + 0.08
+    for ly in (y_south + 0.1, y_north - 0.1):
+        _turned_leg(leg_x_e, ly)
+        _turned_leg(leg_x_w, ly)
     # Leg in the open space under the south lid.
-    _turned_leg(cx + depth * 0.5 - 0.08, (y_south + hinge_y) * 0.5)
-    _turned_leg(cx + depth * 0.5 - 0.08, y_north - 0.12)
+    _turned_leg(leg_x_e, (y_south + hinge_y) * 0.5)
     panel_y0, panel_y1 = hinge_y + 0.06, y_north - 0.06
     panel_top = top_z - 0.02
     panel_bot = 0.06
@@ -1230,8 +1240,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
         _box(tbm, stool_x + sx * 0.1, stool_y + sy * 0.1, 0.22, 0.035, 0.035, 0.4)
     _box(tbm, stool_x, stool_y, 0.45, 0.32, 0.32, 0.04)
-    # Coat stand in front of the south cabinet, clear of the shortened counter.
-    coat_x, coat_y = scx, sy1 + 0.14
+    # Coat stand on the customer side of the counter, at the south end.
+    coat_x, coat_y = cx + depth * 0.5 + 0.42, y_south + 0.85
     _cyl(tbm, coat_x, coat_y, 0.04, 0.16, 0.06, segments=16)
     _cyl(tbm, coat_x, coat_y, 0.82, 0.028, 1.52, segments=12)
     _cyl(tbm, coat_x, coat_y, 1.62, 0.045, 0.05, segments=12)
