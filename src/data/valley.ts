@@ -2319,24 +2319,24 @@ function furnishOllivanders(b: Building) {
   glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
   // Hanging lamp under the attic ceiling, and the lamp on the north cabinet.
   glow(-3.08, y + 4.55, 14.57, { color: '#ffb060', intensity: 14, distance: 11 })
-  glow(-3.37, y + 1.18, 13.62, { color: '#ffb060', intensity: 9, distance: 5 })
+  glow(-3.25, y + 1.18, 12.74, { color: '#ffb060', intensity: 9, distance: 5 })
   // The drawn shell has no collision. These boxes are the measured mesh, after the
   // building lean, so walking stops on the same furniture the stills show.
   // Counter, east of the balcony. The open lid is the south end.
-  solid(-3.43, 15.23, 0.95, 2.5, y + 0.02, y + 1.6)
+  solid(-3.41, 15.06, 0.95, 3.9, y + 0.02, y + 1.6)
   // Tall north cabinet along the north wall. The balcony deck sits on it.
   solid(-5.49, 12.71, 1.82, 0.9, y + 0.02, y + 3.16)
   // South cabinet, facing the entrance at the counter's south end.
-  solid(-3.43, 16.78, 0.8, 0.55, y + 0.02, y + 2.0)
+  solid(-4.21, 15.58, 0.58, 0.64, y + 0.02, y + 2.1)
   // Shelf wall that carries the balcony, with the fitted stock on its east face.
   // The south opening (z > 14.9) stays clear.
   solid(-7.32, 13.7, 0.7, 2.28, y + 0.02, y + 3.12)
   // Tall lamp cabinet at the north end of the counter, up to the balcony.
-  solid(-4.32, 13.56, 2.7, 0.8, y + 0.02, y + 2.95)
+  solid(-4.05, 12.68, 2.7, 0.86, y + 0.02, y + 2.95)
   // Stool on the customer side of the counter, south of the door axis.
   solid(-1.79, 15.63, 0.36, 0.36, y + 0.02, y + 0.5)
   // Coat stand on the south wall, east of the staff passage.
-  solid(-2.72, 16.78, 0.42, 0.42, y + 0.02, y + 1.6)
+  solid(-4.21, 15.65, 0.42, 0.42, y + 0.02, y + 1.6)
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */

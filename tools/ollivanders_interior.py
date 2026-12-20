@@ -845,16 +845,20 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
 
     # North wall east of the gallery. The back is wood, in front of the stone.
     north_back = -12.26
+    # The north cabinet is glued to this wall. Shelves behind it come out.
+    # The run to the east of the cabinet stays.
+    cab_east = gal_e + 1.22 + 0.58
+    shelf_x0 = cab_east + 0.04
     _box(
         tbm,
-        (gal_e + x_e - 0.35) * 0.5,
+        (shelf_x0 + x_e - 0.35) * 0.5,
         north_back + 0.24,
         (z0 + z1) * 0.5,
-        (x_e - 0.35) - gal_e,
+        (x_e - 0.35) - shelf_x0,
         0.48,
         z1 - z0,
     )
-    shelf_run(gal_e + 0.04, x_e - 0.35, north_back, 0.52, z0, z1 - 0.10, -1.0)
+    shelf_run(shelf_x0, x_e - 0.35, north_back, 0.52, z0, z1 - 0.10, -1.0)
     # Wood back on the north side of the walkway. Shelves stand on it at balcony level.
     _box(
         tbm,
@@ -955,9 +959,9 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     cy = (y0w + y1w) * 0.5
     depth = 0.84
     top_z = 1.02
-    south_cab_d = 0.48
-    y_south = y_s + 0.02 + south_cab_d + 0.1
-    y_north = cy + 0.55
+    y_south = y_s + 0.05
+    # North end reaches the cabinet that is glued to the north wall.
+    y_north = north_back - 0.02 - 0.80 - 0.06
     length = y_north - y_south
     hinge_y = y_south + 0.64
     counter_bm = bmesh.new()
@@ -974,11 +978,20 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             _cyl(counter_bm, lx, ly, zc, rad, hh)
 
     _turned_leg(cx + depth * 0.5 - 0.08, y_south + 0.12)
+    # Leg in the open space under the south lid.
+    _turned_leg(cx + depth * 0.5 - 0.08, (y_south + hinge_y) * 0.5)
     _turned_leg(cx + depth * 0.5 - 0.08, y_north - 0.12)
-    panel_y0, panel_y1 = hinge_y + 0.06, y_north - 0.08
-    _box(ibm, cx + depth * 0.5 - 0.04, (panel_y0 + panel_y1) * 0.5, 0.5, 0.05, panel_y1 - panel_y0, 0.78)
-    _box(ibm, cx + depth * 0.5 - 0.012, (panel_y0 + panel_y1) * 0.5, 0.5, 0.018, panel_y1 - panel_y0 - 0.12, 0.62)
-    _box(ibm, cx + depth * 0.5 - 0.03, (hinge_y + y_north) * 0.5, 0.1, 0.07, y_north - hinge_y - 0.12, 0.08)
+    panel_y0, panel_y1 = hinge_y + 0.06, y_north - 0.06
+    panel_top = top_z - 0.02
+    panel_bot = 0.06
+    panel_h = panel_top - panel_bot
+    panel_z = (panel_top + panel_bot) * 0.5
+    face_x = cx + depth * 0.5 + 0.012
+    _box(ibm, face_x - 0.025, (panel_y0 + panel_y1) * 0.5, panel_z, 0.05, panel_y1 - panel_y0, panel_h)
+    _box(ibm, face_x - 0.006, (panel_y0 + panel_y1) * 0.5, panel_z, 0.018, panel_y1 - panel_y0 - 0.12, panel_h - 0.16)
+    _box(ibm, face_x - 0.02, (hinge_y + y_north) * 0.5, 0.1, 0.07, y_north - hinge_y - 0.1, 0.08)
+    # Fascia fills the slot between the side and the top.
+    _box(counter_bm, face_x - 0.02, (hinge_y + y_north) * 0.5, top_z - 0.02, 0.04, y_north - hinge_y - 0.08, 0.07)
     _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z - 0.04, depth - 0.14, y_north - hinge_y - 0.1, 0.04)
     # One top. The south leaf is the lid. Nothing is built under it.
     _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south - 0.02, 0.05)
@@ -988,7 +1001,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box_rot(counter_bm, cx + depth * 0.5 - 0.018, y_c, top_z + 0.012, 0.016, y_span, 0.016, (0.0, 0.78, 0.0))
     for hy in (hinge_y - 0.5, hinge_y - 0.06):
         _box(gbm, cx - depth * 0.28, hy, top_z + 0.02, 0.05, 0.045, 0.028)
-    gx = cx + depth * 0.5 + 0.012
+    gx = face_x + 0.012
     gy = (panel_y0 + panel_y1) * 0.5
     gw, gh = (panel_y1 - panel_y0) * 0.72, 0.58
     _box(gbm, gx, gy, 0.52 + gh * 0.5, 0.012, gw, 0.018)
@@ -1044,7 +1057,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
 
     # North wall. Tall enough that the balcony deck sits on its cornice.
     # The front looks south, into the room, so it is not parallel to the counter.
-    nx0, nx1 = gal_e - 1.48, gal_e - 0.02
+    nx0, nx1 = gal_e - 1.48, gal_e - 0.82
     nyc, nyf = along_wall(nx0, nx1, -12.30, 0.6, deck_z - 0.02, -1.0)
     gap = 0.06
     dw = (nx1 - nx0) * 0.5 - gap
@@ -1075,53 +1088,56 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(gbm, hx + math.cos(ang) * 0.095, hy + math.sin(ang) * 0.095, hz, 0.012, 0.012, 0.26)
     print("LAMPS roof", round(hx, 3), round(-hy, 3), round(hz, 3))
 
-    # South cabinet against the south wall. The counter's own leg is just
-    # north of it. Shelves open north.
+    # The cabinet that faces the entrance, behind the counter's south end.
+    # Shelves open north.
     left_bm = bmesh.new()
-    cab_w, hutch_top = 0.74, 1.92
-    sy0 = y_s + 0.02
-    sy1 = sy0 + south_cab_d
-    sx0 = cx - cab_w * 0.5
-    sx1 = cx + cab_w * 0.5
+    cab_w, cab_d, hutch_top = 0.52, 0.58, 2.05
+    sx1 = cx - depth * 0.5 - 0.12
+    sx0 = sx1 - cab_w
+    sy0 = y_south + 0.4
+    sy1 = sy0 + cab_d
     scx, scy = (sx0 + sx1) * 0.5, (sy0 + sy1) * 0.5
-    _box(left_bm, scx, sy0 + 0.02, hutch_top * 0.5, cab_w - 0.06, 0.04, hutch_top)
-    _box(left_bm, sx0 + 0.025, scy, hutch_top * 0.5, 0.045, south_cab_d, hutch_top)
-    _box(left_bm, sx1 - 0.025, scy, hutch_top * 0.5, 0.045, south_cab_d, hutch_top)
-    _box(left_bm, scx, scy, 0.05, cab_w + 0.02, south_cab_d + 0.02, 0.1)
-    _box(left_bm, scx, scy, hutch_top - 0.03, cab_w + 0.04, south_cab_d + 0.03, 0.055)
-    z = 0.42
+    _box(left_bm, scx, sy0 + 0.02, hutch_top * 0.5, cab_w - 0.04, 0.04, hutch_top)
+    _box(left_bm, sx0 + 0.025, scy, hutch_top * 0.5, 0.045, cab_d, hutch_top)
+    _box(left_bm, sx1 - 0.025, scy, hutch_top * 0.5, 0.045, cab_d, hutch_top)
+    _box(left_bm, scx, scy, 0.05, cab_w + 0.02, cab_d + 0.02, 0.1)
+    _box(left_bm, scx, scy, hutch_top - 0.03, cab_w + 0.04, cab_d + 0.02, 0.055)
+    z = 0.4
     while z < hutch_top - 0.24:
-        _box(left_bm, scx, scy, z, cab_w - 0.12, south_cab_d - 0.08, 0.026)
-        painted_box(cbm, ccol, scx - 0.12, scy - 0.02, z + 0.05, 0.18, 0.16, 0.08, (0.4, 0.24, 0.14))
-        painted_box(cbm, ccol, scx + 0.14, scy + 0.02, z + 0.04, 0.14, 0.14, 0.06, (0.32, 0.2, 0.12))
+        _box(left_bm, scx, scy, z, cab_w - 0.1, cab_d - 0.08, 0.026)
+        painted_box(cbm, ccol, scx - 0.08, scy - 0.02, z + 0.05, 0.16, 0.16, 0.08, (0.4, 0.24, 0.14))
+        painted_box(cbm, ccol, scx + 0.1, scy + 0.02, z + 0.04, 0.14, 0.14, 0.06, (0.32, 0.2, 0.12))
         z += 0.4
 
-    # North cabinet, its own piece. A gap separates it from the counter.
-    # Both ends are cylinders. The whole case, shelves included, stops
-    # below the balcony soffit, and the west end sits under the deck.
+    # North cabinet glued to the wall, a bit wider, beside the shelves
+    # that remain to its east. Both ends are cylinders. It stays below
+    # the balcony, and the west end sits under the deck.
     lamp_bm = bmesh.new()
     ktop = top_z
     cab_top = deck_z - 0.24
-    col_r = 0.36
-    col_x = cx + 0.06
-    col_y = y_north + 0.1 + col_r
-    west_x = gal_e - 0.62
+    col_r = 0.40
+    cab_back = north_back - 0.02
+    col_y = cab_back - col_r
+    col_x = cab_east - col_r
+    west_x = gal_e - 0.78 + col_r
     wy0 = col_y - col_r
-    wy1 = col_y + col_r
+    wy1 = cab_back
     for end_x in (col_x, west_x):
         _cyl(lamp_bm, end_x, col_y, 0.05, col_r + 0.03, 0.1, segments=28)
         _cyl(lamp_bm, end_x, col_y, ktop * 0.48, col_r, ktop * 0.82, segments=28)
         _cyl(lamp_bm, end_x, col_y, ktop, col_r + 0.02, 0.045, segments=28)
-    neck_w = col_r * 1.35
+    neck_w = col_r * 1.45
     _box(lamp_bm, (west_x + col_x) * 0.5, col_y, ktop * 0.46, col_x - west_x, neck_w, ktop * 0.82)
     _box(lamp_bm, (west_x + col_x) * 0.5, col_y, ktop, col_x - west_x, neck_w + 0.06, 0.045)
+    # Back sits on the wall.
+    _box(lamp_bm, (west_x + col_x) * 0.5, cab_back - 0.02, ktop * 0.46, col_x - west_x + col_r, 0.04, ktop * 0.84)
     for dz in (0.28, 0.52, 0.76):
-        drawer_front_x(lamp_bm, col_x + col_r - 0.01, col_y, dz, 0.32, 0.18, 1.0)
+        drawer_front_x(lamp_bm, col_x + col_r - 0.01, col_y, dz, 0.34, 0.18, 1.0)
         _ball(gbm, col_x + col_r + 0.02, col_y, dz, 0.02)
-        drawer_front(lamp_bm, col_x, col_y - (col_r - 0.01), dz, 0.3, 0.18, -1.0)
+        drawer_front(lamp_bm, col_x, col_y - (col_r - 0.01), dz, 0.32, 0.18, -1.0)
         _ball(gbm, col_x, col_y - col_r - 0.02, dz, 0.02)
     for dz in (0.36, 0.64):
-        drawer_front(lamp_bm, west_x, col_y - (col_r - 0.01), dz, 0.28, 0.18, -1.0)
+        drawer_front(lamp_bm, west_x, col_y - (col_r - 0.01), dz, 0.3, 0.18, -1.0)
         _ball(gbm, west_x, col_y - col_r - 0.02, dz, 0.018)
     def _arc_wall(end_x, keep):
         geom = bmesh.ops.create_cone(
@@ -1175,7 +1191,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(tbm, stool_x + sx * 0.1, stool_y + sy * 0.1, 0.22, 0.035, 0.035, 0.4)
     _box(tbm, stool_x, stool_y, 0.45, 0.32, 0.32, 0.04)
     # Coat stand against the south wall, clear of both doors.
-    coat_x, coat_y = sx1 + 0.32, (sy0 + sy1) * 0.5
+    coat_x, coat_y = scx, sy1 + 0.36
     _box(tbm, coat_x, coat_y, 0.85, 0.04, 0.04, 1.6)
     for ang in (-0.6, 0.5, 2.2):
         _box(tbm, coat_x + math.cos(ang) * 0.12, coat_y + math.sin(ang) * 0.08, 1.55, 0.16, 0.03, 0.025)
