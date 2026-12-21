@@ -368,6 +368,7 @@ export function ValleyMesh() {
     olliTimber: '/textures/ollivanders/timber_diff.jpg',
     olliWalnut: '/textures/ollivanders/furniture_diff.jpg',
     olliWalnutNor: '/textures/ollivanders/furniture_nor.png',
+    olliWalnutRough: '/textures/ollivanders/furniture_rough.jpg',
     olliInk: '/textures/ollivanders/ink_diff.jpg',
     olliTimberNor: '/textures/ollivanders/timber_nor.png',
     olliTimberRough: '/textures/ollivanders/timber_rough.jpg',
@@ -606,12 +607,14 @@ export function ValleyMesh() {
             material.vertexColors = true
           }
           material.color.set(olliJoinery ? '#ffffff' : olli ? '#ffffff' : '#c48955')
-          material.roughness = olliJoinery ? 0.68 : olli ? 0.82 : 0.8
+          const handled = part.node === 'bay_ollivanders__furn_counter'
+          material.roughness = olliJoinery ? (handled ? 0.52 : 0.74) : olli ? 0.82 : 0.8
           if (olliJoinery) {
             material.normalMap = maps.olliWalnutNor
-            if (material.normalScale) material.normalScale.set(0.55, 0.55)
+            material.roughnessMap = maps.olliWalnutRough
+            if (material.normalScale) material.normalScale.set(0.35, 0.35)
             material.bumpMap = null
-            material.vertexColors = false
+            material.vertexColors = true
           }
           material.needsUpdate = true
         }
@@ -645,6 +648,17 @@ export function ValleyMesh() {
             material.opacity = 0.55
           }
           material.transparent = true
+          material.needsUpdate = true
+        }
+        if (
+          (part.node === 'bay_ollivanders__lamp_desk' ||
+            part.node === 'bay_ollivanders__lamp_roof' ||
+            part.node === 'bay_ollivanders__shade') &&
+          material.isMeshStandardMaterial
+        ) {
+          material = material.clone()
+          material.emissiveIntensity = part.node === 'bay_ollivanders__shade' ? 0.08 : 0.35
+          material.toneMapped = true
           material.needsUpdate = true
         }
         if (part.node === 'bay_ollivanders__ink' && material.isMeshStandardMaterial) {

@@ -86,14 +86,16 @@ def main():
     _area("shop_day", (mx.x - 0.15, center.y, eye + 0.6), (center.x, center.y, eye), 70, 1.6, (0.86, 0.91, 1.0))
     _area("shop_fill", (center.x, center.y, mx.z - 0.45), (center.x, center.y, mn.z + 1.2), 48, 3.2, (1.0, 0.9, 0.75))
     # Lift the gallery underside so the rear stock and door stay readable.
-    _area("gallery_fill", (center.x - 0.4, center.y, mn.z + 2.55), (mn.x + 1.4, center.y, mn.z + 1.4), 36, 2.4, (1.0, 0.86, 0.7))
+    _area("gallery_fill", (center.x - 0.4, center.y, mn.z + 2.55), (mn.x + 1.4, center.y, mn.z + 1.4), 62, 2.6, (1.0, 0.86, 0.7))
+    _area("rear_fill", (mn.x + 1.6, center.y - 0.2, mn.z + 1.7), (mn.x + 0.3, center.y, mn.z + 1.15), 28, 1.8, (1.0, 0.88, 0.74))
+    _area("west_end_fill", (-1.66, 0.50, mn.z + 1.88), (-0.94, 1.32, mn.z + 1.16), 140, 1.6, (1.0, 0.92, 0.8))
     # Counter front and the right-hand shelves need enough light to read the joinery.
     _area("counter_front_fill", (mx.x - 1.6, center.y + 0.2, eye + 0.15), (1.4, center.y, mn.z + 0.55), 22, 1.4, (1.0, 0.9, 0.78))
     _area("shelf_fill", (mx.x - 2.4, mx.y - 1.15, eye + 0.1), (2.8, mx.y - 0.4, mn.z + 1.2), 64, 2.0, (1.0, 0.88, 0.72))
     # Staff side: drawer fronts and the lamp cabinet base.
     _area("staff_fill", (0.4, -1.3, mn.z + 1.15), (0.5, 1.2, mn.z + 0.55), 28, 1.6, (1.0, 0.86, 0.7))
     desk_at = None
-    for name, energy in (("bay_ollivanders__lamp_roof", 360), ("bay_ollivanders__lamp_desk", 42)):
+    for name, energy in (("bay_ollivanders__lamp_roof", 220), ("bay_ollivanders__lamp_desk", 16)):
         bulb = bpy.data.objects.get(name)
         if bulb is None:
             print("missing", name, flush=True)
@@ -125,6 +127,10 @@ def main():
             24,
         ),
         "balcony": ((mx.x - 2.8, center.y, eye), (mn.x + 1.6, center.y, mn.z + 3.4), 26),
+        "west-end": ((-1.62, 0.18, mn.z + 1.52), (-0.82, 1.28, mn.z + 1.02), 28),
+        "entrance": ((mx.x - 0.62, center.y - 0.42, eye), (center.x - 0.15, center.y - 0.85, eye - 0.18), 24),
+        "deck-above": ((-2.35, -1.55, mn.z + 4.55), (-1.55, 0.35, mn.z + 3.05), 26),
+        "deck-below": ((-1.85, -1.15, mn.z + 1.42), (-1.15, 0.15, mn.z + 3.05), 28),
         "gallery": (
             (center.x + 0.6, center.y - 0.9, mn.z + 1.85),
             (mn.x + 2.6, center.y + 0.7, mn.z + 3.7),

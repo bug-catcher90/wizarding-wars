@@ -2314,25 +2314,33 @@ function furnishOllivanders(b: Building) {
   const y = b.y
   glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
   // Hanging lamp under the attic ceiling, and the lamp on the north cabinet.
-  glow(-3.08, y + 4.55, 14.57, { color: '#ffb060', intensity: 14, distance: 11 })
-  glow(-3.29, y + 1.32, 12.92, { color: '#ffb060', intensity: 16, distance: 7 })
+  glow(-3.08, y + 4.55, 14.57, { color: '#ffb060', intensity: 8, distance: 10 })
+  glow(-3.29, y + 1.32, 12.92, { color: '#ffb060', intensity: 5.2, distance: 5.5 })
+  // Rear fill so the stock wall and the west door stay readable under the balcony.
+  glow(-6.4, y + 2.15, 14.6, { color: '#ffc48a', intensity: 3.4, distance: 6.5 })
   // The drawn shell has no collision. These boxes are the measured mesh, after the
   // building lean, so walking stops on the same furniture the stills show.
   // Counter, east of the balcony. The open lid is the south end.
   solid(-3.41, 14.62, 0.95, 3.05, y + 0.02, y + 1.6)
   // Tall north cabinet along the north wall. The balcony deck sits on it.
-  solid(-5.49, 12.71, 1.82, 0.9, y + 0.02, y + 3.16)
+  solid(-6.50, 12.70, 0.98, 0.86, y + 0.02, y + 3.16)
   // South drawer cabinet, facing the room at the counter's south end.
   solid(-4.13, 16.4, 0.64, 0.58, y + 0.02, y + 1.48)
   // Shelf wall that carries the balcony, with the fitted stock on its east face.
   // The south opening (z > 14.9) stays clear.
   solid(-7.32, 13.7, 0.7, 2.28, y + 0.02, y + 3.12)
   // Tall lamp cabinet at the north end of the counter, up to the balcony.
-  solid(-4.05, 12.68, 2.7, 0.86, y + 0.02, y + 2.95)
+  solid(-4.18, 12.77, 2.78, 1.05, y + 0.02, y + 2.95)
   // Stool on the customer side of the counter, south of the door axis.
   solid(-1.79, 15.63, 0.36, 0.36, y + 0.02, y + 0.5)
   // Coat stand on the customer side of the counter, at the south end.
   solid(-2.29, 15.31, 0.42, 0.42, y + 0.02, y + 1.6)
+  // Tall south-wall cupboard. Front stays south of the coat stand.
+  solid(-2.97, 16.77, 1.48, 0.58, y + 0.02, y + 2.72)
+  // Finished balcony deck, measured from the board mesh after the lean.
+  // Boards run to the walls; the rail stops the east edge.
+  solid(-6.707, 14.782, 4.405, 5.227, y + 3.125 - 0.16, y + 3.125, { climb: true, inset: 0.02 })
+  solid(-4.68, 14.62, 0.18, 4.94, y + 3.125, y + 4.18)
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */
