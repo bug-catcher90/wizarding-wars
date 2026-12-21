@@ -366,7 +366,9 @@ export function ValleyMesh() {
     olliSlate: '/textures/ollivanders/slate_diff.jpg',
     olliSlateNor: '/textures/ollivanders/slate_nor.png',
     olliTimber: '/textures/ollivanders/timber_diff.jpg',
-    olliWalnut: '/textures/generated/timber.jpg',
+    olliWalnut: '/textures/ollivanders/furniture_diff.jpg',
+    olliWalnutNor: '/textures/ollivanders/furniture_nor.png',
+    olliInk: '/textures/ollivanders/ink_diff.jpg',
     olliTimberNor: '/textures/ollivanders/timber_nor.png',
     olliTimberRough: '/textures/ollivanders/timber_rough.jpg',
     olliPlaster: '/textures/ollivanders/plaster_diff.jpg',
@@ -487,8 +489,8 @@ export function ValleyMesh() {
           'bay_ollivanders__timber': '#ffffff',
           'bay_ollivanders__paint': '#b88868',
           'bay_ollivanders__gold': '#e0b24a',
-          'bay_ollivanders__gilt': '#e0b24a',
-          'bay_ollivanders__ink': '#1a2e26',
+          'bay_ollivanders__gilt': '#7a6234',
+          'bay_ollivanders__ink': '#ffffff',
           'bay_ollivanders__leaf': '#3a7a32',
           'bay_ollivanders__moss': '#4a8a3a',
           'bay_ollivanders__bloom': '#8a6ab0',
@@ -604,9 +606,10 @@ export function ValleyMesh() {
             material.vertexColors = true
           }
           material.color.set(olliJoinery ? '#ffffff' : olli ? '#ffffff' : '#c48955')
-          material.roughness = olliJoinery ? 0.55 : olli ? 0.82 : 0.8
+          material.roughness = olliJoinery ? 0.68 : olli ? 0.82 : 0.8
           if (olliJoinery) {
-            material.normalMap = null
+            material.normalMap = maps.olliWalnutNor
+            if (material.normalScale) material.normalScale.set(0.55, 0.55)
             material.bumpMap = null
             material.vertexColors = false
           }
@@ -642,6 +645,21 @@ export function ValleyMesh() {
             material.opacity = 0.55
           }
           material.transparent = true
+          material.needsUpdate = true
+        }
+        if (part.node === 'bay_ollivanders__ink' && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.map = maps.olliInk
+          material.color.set('#ffffff')
+          material.roughness = 0.64
+          material.metalness = 0.02
+          material.needsUpdate = true
+        }
+        if (part.node === 'bay_ollivanders__gilt' && material.isMeshStandardMaterial) {
+          material = material.clone()
+          material.color.set('#7a6234')
+          material.metalness = 0.62
+          material.roughness = 0.5
           material.needsUpdate = true
         }
         if (part.node === 'bay_ollivanders__iron' && material.isMeshStandardMaterial) {

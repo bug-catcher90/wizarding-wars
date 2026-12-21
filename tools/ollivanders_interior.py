@@ -204,7 +204,7 @@ def _uv_boards(ob):
     bm = bmesh.new()
     bm.from_mesh(me)
     uv_layer = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
-    along, across = 0.62, 0.16
+    along, across = 0.42, 0.11
     for face in bm.faces:
         coords = [loop.vert.co for loop in face.loops]
         dx = max(p.x for p in coords) - min(p.x for p in coords)
@@ -484,12 +484,12 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     scol = sbm.loops.layers.color.new("Color")
     ccol = cbm.loops.layers.color.new("Color")
     tones = (
-        (0.40, 0.11, 0.09),
-        (0.36, 0.22, 0.12),
-        (0.34, 0.20, 0.26),
-        (0.26, 0.30, 0.16),
-        (0.15, 0.13, 0.12),
-        (0.58, 0.50, 0.36),
+        (0.36, 0.13, 0.11),  # muted oxblood
+        (0.20, 0.15, 0.12),  # soot brown
+        (0.26, 0.28, 0.16),  # olive
+        (0.30, 0.17, 0.25),  # plum
+        (0.20, 0.16, 0.14),  # soot
+        (0.56, 0.51, 0.40),  # occasional parchment
     )
     stock_n = [0]
 
@@ -513,13 +513,13 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             vert.co.z = vert.co.z * sz + cz
         faces = {face for vert in geom["verts"] for face in vert.link_faces}
         want = None if label is None else mathutils.Vector(label)
-        light = pale or tuple(min(1.0, c * 0.45 + 0.5) for c in rgb)
+        light = pale or tuple(min(1.0, c * 0.72 + 0.08) for c in rgb)
         for face in faces:
             col = rgb
             if want is not None and face.normal.dot(want) > 0.65:
                 col = light
             elif face.normal.z > 0.85:
-                col = tuple(c * 0.8 for c in rgb)
+                col = tuple(c * 0.86 for c in rgb)
             for loop in face.loops:
                 loop[layer] = (*col, 1.0)
 
@@ -529,21 +529,25 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         stock_n[0] += 1
         rgb = tone(n)
         painted_box(sbm, scol, cx, cy, cz, sx, sy, sz, rgb, label)
-        if sz > 0.035 and sx > 0.05 and sy > 0.05:
+        if sz > 0.028 and sx > 0.03 and sy > 0.03:
             painted_box(
-                sbm, scol, cx, cy, cz + sz * 0.40,
-                sx * 0.92, sy * 0.92, 0.007,
-                tuple(c * 0.7 for c in rgb), label,
+                sbm, scol, cx, cy, cz + sz * 0.42,
+                sx * 0.94, sy * 0.94, 0.006,
+                tuple(c * 0.62 for c in rgb), label,
             )
-        parchment = (0.74, 0.66, 0.48)
+        parchment = (0.72, 0.68, 0.58)  # chalky faded paper
         lx, ly, lz = label
         if abs(lx) > 0.5:
-            painted_box(sbm, scol, cx + lx * (sx * 0.5 + 0.003), cy, cz + sz * 0.04, 0.005, sy * 0.46, sz * 0.42, parchment)
+            painted_box(sbm, scol, cx + lx * (sx * 0.5 + 0.003), cy, cz + sz * 0.02, 0.005, sy * 0.62, sz * 0.52, parchment)
         elif abs(ly) > 0.5:
-            painted_box(sbm, scol, cx, cy + ly * (sy * 0.5 + 0.003), cz + sz * 0.04, sx * 0.46, 0.005, sz * 0.42, parchment)
+            painted_box(sbm, scol, cx, cy + ly * (sy * 0.5 + 0.003), cz + sz * 0.02, sx * 0.62, 0.005, sz * 0.52, parchment)
+        # Worn corners, a shade darker than the case.
+        worn = tuple(c * 0.62 for c in rgb)
+        painted_box(sbm, scol, cx + sx * 0.42, cy + sy * 0.42, cz + sz * 0.42, 0.012, 0.012, 0.012, worn)
+        painted_box(sbm, scol, cx - sx * 0.42, cy - sy * 0.42, cz - sz * 0.38, 0.012, 0.012, 0.012, worn)
 
     def fill_along_x(x0, x1, y_front, z, sign, seed):
-        if x1 - x0 < 0.18:
+        if x1 - x0 < 0.07:
             return
         _box(tbm, (x0 + x1) * 0.5, y_front - sign * 0.008, z + 0.01, (x1 - x0) * 0.98, 0.016, 0.02)
         cursor = x0 + 0.012
@@ -554,9 +558,9 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.05
                 i += 1
                 continue
-            w = 0.062 + (n % 3) * 0.012
-            h = 0.04 + (n % 3) * 0.011
-            d = 0.26 + (n % 4) * 0.028
+            w = 0.054 + (n % 3) * 0.006
+            h = 0.046 + (n % 3) * 0.006
+            d = 0.38 + (n % 4) * 0.024
             if cursor + w > x1 - 0.012:
                 break
             cy = y_front - sign * (d * 0.5 + 0.012)
@@ -585,9 +589,9 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.05
                 i += 1
                 continue
-            w = 0.062 + (n % 3) * 0.012
-            h = 0.04 + (n % 3) * 0.011
-            d = 0.26 + (n % 4) * 0.028
+            w = 0.040 + (n % 3) * 0.006
+            h = 0.036 + (n % 3) * 0.006
+            d = 0.38 + (n % 4) * 0.024
             if cursor + w > y1 - 0.012:
                 break
             cx = x_front - sign * (d * 0.5 + 0.012)
@@ -641,26 +645,24 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     # Horizontal shelf sitting on the balcony floor, deep enough for wand cases.
     shelf_floor_y = (y0w + y1w) * 0.5
     shelf_floor_span = y1w - y0w - 0.18
-    _box(tbm, gal_e - 0.32, shelf_floor_y, deck_z + 0.08, 0.42, shelf_floor_span, 0.06)
-    _box(tbm, gal_e - 0.51, shelf_floor_y, deck_z + 0.13, 0.035, shelf_floor_span - 0.04, 0.045)
-    fill_along_y(y0w + 0.16, y1w - 0.2, gal_e - 0.16, deck_z + 0.12, -1.0, 17)
+    # Shelf sits behind the balusters. Cases stay on it, clear of the rail.
+    _box(tbm, gal_e - 0.78, shelf_floor_y, deck_z + 0.08, 0.36, shelf_floor_span, 0.06)
+    _box(tbm, gal_e - 0.94, shelf_floor_y, deck_z + 0.13, 0.03, shelf_floor_span - 0.04, 0.04)
+    fill_along_y(y0w + 0.22, y1w - 0.26, gal_e - 0.68, deck_z + 0.12, -1.0, 17)
 
     def shelf_run(x0, x1, y_back, depth, z_lo, z_hi, sign):
         """North-wall bays. Widths and shelf gaps vary, and the top arches into the room."""
         if x1 - x0 < 0.4:
             return
-        upright = 0.055
-        weights = (0.62, 1.08, 0.48, 0.86, 1.24, 0.55, 0.78, 0.96, 0.58)
+        upright = 0.09
+        # Wider bays so a group of long cases fits between the thick uprights.
+        weights = (1.18, 0.94, 1.32, 0.88, 1.12)
         patterns = (
-            (0.52, 0.48),
-            (0.40, 0.32),
-            (0.82, 0.58),
-            (0.36, 0.38),
-            (0.58, 0.28),
-            (0.66, 0.46),
-            (0.44, 0.54),
-            (0.50, 0.34),
-            (0.74, 0.42),
+            (0.52, 0.42),
+            (0.40, 0.36),
+            (0.58, 0.40),
+            (0.46, 0.38),
+            (0.50, 0.44),
         )
         span = x1 - x0
         scale = span / sum(weights)
@@ -714,7 +716,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         for i, w in enumerate(widths):
             bx0 = edges[i] + upright
             bx1 = edges[i + 1] - upright * 0.25
-            if bx1 - bx0 < 0.22:
+            # Thick uprights leave narrow bays. Still stock any bay that can hold a case.
+            if bx1 - bx0 < 0.08:
                 continue
             frac = (edges[i] + w * 0.5 - x0) / span
             top = arch_z(frac) - 0.16
@@ -732,9 +735,19 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                     sz,
                     bx1 - bx0,
                     depth * 0.96,
-                    0.032,
+                    0.038,
                 )
-                fill_along_x(bx0 + 0.02, bx1 - 0.02, y_back + sign * depth * 0.9, sz + 0.016, sign, i * 17 + k)
+                # Shaped lip and a finished front edge.
+                _box(
+                    tbm,
+                    (bx0 + bx1) * 0.5,
+                    y_back + sign * (depth * 0.96),
+                    sz + 0.022,
+                    bx1 - bx0 + 0.01,
+                    0.028,
+                    0.022,
+                )
+                fill_along_x(bx0 + 0.02, bx1 - 0.02, y_back + sign * depth * 0.9, sz + 0.02, sign, i * 17 + k)
 
     def shelf_run_y(y0, y1, x_back, depth, z_lo, z_hi, sign):
         """Same bays as shelf_run, spanning north-south and projecting in X."""
@@ -906,9 +919,28 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     z = 0.42
     k = 0
     while z < ftop - 0.22:
-        _box(stock_bm, (fx0 + fx1) * 0.5, (fy0 + fy1) * 0.5, z, fx1 - fx0 - 0.04, fy1 - fy0 - 0.08, 0.028)
-        fill_along_y(fy0 + 0.06, (fy0 + fy1) * 0.5 - 0.05, fx1 - 0.02, z + 0.016, 1.0, 40 + k)
-        fill_along_y((fy0 + fy1) * 0.5 + 0.05, fy1 - 0.06, fx1 - 0.02, z + 0.016, 1.0, 70 + k)
+        _box(stock_bm, (fx0 + fx1) * 0.5, (fy0 + fy1) * 0.5, z, fx1 - fx0 - 0.04, fy1 - fy0 - 0.08, 0.032)
+        mid = (fy0 + fy1) * 0.5
+        if k % 3 == 1:
+            # A gap, then a short stack laid the other way.
+            fill_along_y(fy0 + 0.06, mid - 0.22, fx1 - 0.02, z + 0.018, 1.0, 40 + k)
+            for bi, oy in enumerate((-0.06, 0.0, 0.06)):
+                stock_box(
+                    (fx0 + fx1) * 0.5 + 0.02,
+                    mid + oy,
+                    z + 0.04 + bi * 0.034,
+                    0.28,
+                    0.05,
+                    0.03,
+                    90 + k + bi,
+                    (1, 0, 0),
+                )
+            fill_along_y(mid + 0.24, fy1 - 0.06, fx1 - 0.02, z + 0.018, 1.0, 70 + k)
+        elif k % 3 == 2:
+            fill_along_y(fy0 + 0.08, fy1 - 0.28, fx1 - 0.02, z + 0.018, 1.0, 40 + k)
+        else:
+            fill_along_y(fy0 + 0.06, mid - 0.05, fx1 - 0.02, z + 0.018, 1.0, 40 + k)
+            fill_along_y(mid + 0.05, fy1 - 0.06, fx1 - 0.02, z + 0.018, 1.0, 70 + k)
         z += 0.30
         k += 1
 
@@ -993,40 +1025,68 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     # Leg in the open space under the south lid.
     _turned_leg(leg_x_e, (y_south + hinge_y) * 0.5)
     panel_y0, panel_y1 = hinge_y + 0.06, y_north - 0.06
-    panel_top = top_z - 0.02
-    panel_bot = 0.06
+    panel_top = top_z - 0.08
+    panel_bot = 0.20
     panel_h = panel_top - panel_bot
     panel_z = (panel_top + panel_bot) * 0.5
     face_x = cx + depth * 0.5 + 0.012
-    _box(ibm, face_x - 0.025, (panel_y0 + panel_y1) * 0.5, panel_z, 0.05, panel_y1 - panel_y0, panel_h)
-    _box(ibm, face_x - 0.006, (panel_y0 + panel_y1) * 0.5, panel_z, 0.018, panel_y1 - panel_y0 - 0.12, panel_h - 0.16)
-    _box(ibm, face_x - 0.02, (hinge_y + y_north) * 0.5, 0.1, 0.07, y_north - hinge_y - 0.1, 0.08)
+    span = panel_y1 - panel_y0
+    mid_y = (panel_y0 + panel_y1) * 0.5
+    # Shaped plinth: foot, waist, and a moulded cap.
+    _box(counter_bm, face_x - 0.01, mid_y, 0.045, 0.11, span + 0.08, 0.09)
+    _box(counter_bm, face_x - 0.02, mid_y, 0.105, 0.085, span + 0.02, 0.04)
+    _box(counter_bm, face_x - 0.012, mid_y, 0.145, 0.095, span + 0.05, 0.03)
+    # Corner posts stand proud of the frame.
+    for py in (panel_y0 - 0.01, panel_y1 + 0.01):
+        _box(counter_bm, face_x + 0.012, py, (0.16 + panel_top) * 0.5, 0.09, 0.075, panel_top - 0.12)
+        _box(counter_bm, face_x + 0.02, py, panel_top + 0.01, 0.10, 0.085, 0.04)
+    # Substantial frame around a recessed panel.
+    frame_x = face_x + 0.004
+    _box(counter_bm, frame_x, mid_y, panel_top - 0.025, 0.055, span - 0.08, 0.05)
+    _box(counter_bm, frame_x, mid_y, panel_bot + 0.025, 0.055, span - 0.08, 0.05)
+    _box(counter_bm, frame_x, panel_y0 + 0.03, panel_z, 0.055, 0.05, panel_h - 0.04)
+    _box(counter_bm, frame_x, panel_y1 - 0.03, panel_z, 0.055, 0.05, panel_h - 0.04)
+    # Inner bead, then the panel set back so the recess catches light.
+    _box(ibm, face_x - 0.028, mid_y, panel_z, 0.028, span - 0.18, panel_h - 0.12)
+    _box(ibm, face_x - 0.012, mid_y, panel_top - 0.055, 0.016, span - 0.20, 0.018)
+    _box(ibm, face_x - 0.012, mid_y, panel_bot + 0.055, 0.016, span - 0.20, 0.018)
+    # Worn oak where hands and feet meet the paint.
+    _box(counter_bm, face_x + 0.01, panel_y0 + 0.08, 0.07, 0.03, 0.06, 0.04)
+    _box(counter_bm, face_x + 0.01, panel_y1 - 0.08, 0.07, 0.03, 0.06, 0.04)
+    _box(counter_bm, cx + depth * 0.5 - 0.01, mid_y, top_z + 0.028, 0.03, span * 0.55, 0.012)
     # Fascia fills the slot between the side and the top.
     _box(counter_bm, face_x - 0.02, (hinge_y + y_north) * 0.5, top_z - 0.02, 0.04, y_north - hinge_y - 0.08, 0.07)
     _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z - 0.04, depth - 0.14, y_north - hinge_y - 0.1, 0.04)
-    # One top. The south leaf is the lid. Nothing is built under it.
-    _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south - 0.02, 0.05)
-    _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z, depth - 0.02, y_north - hinge_y - 0.02, 0.05)
-    # Eased oak arris on the customer edge of both leaves.
-    for y_c, y_span in (((y_south + hinge_y) * 0.5, hinge_y - y_south - 0.08), (hinge_y + 0.30, 0.52)):
-        _box_rot(counter_bm, cx + depth * 0.5 - 0.018, y_c, top_z + 0.012, 0.016, y_span, 0.016, (0.0, 0.78, 0.0))
+    # Layered oak top. The south leaf is the lid. Nothing is built under it.
+    _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z - 0.028, depth + 0.02, hinge_y - y_south + 0.01, 0.028)
+    _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z - 0.028, depth + 0.02, y_north - hinge_y + 0.01, 0.028)
+    _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south - 0.02, 0.042)
+    _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z, depth - 0.02, y_north - hinge_y - 0.02, 0.042)
+    # Board joints across the closed leaf, and softened customer corners.
+    joint_y = hinge_y + 0.18
+    while joint_y < y_north - 0.16:
+        _box(counter_bm, cx, joint_y, top_z + 0.022, depth - 0.08, 0.008, 0.006)
+        joint_y += 0.28
+    for y_c, y_span in (((y_south + hinge_y) * 0.5, hinge_y - y_south - 0.08), ((hinge_y + y_north) * 0.5, y_north - hinge_y - 0.1)):
+        _box_rot(counter_bm, cx + depth * 0.5 - 0.012, y_c, top_z + 0.016, 0.018, y_span, 0.018, (0.0, 0.78, 0.0))
+        _box_rot(counter_bm, cx + depth * 0.5 + 0.004, y_c, top_z - 0.01, 0.014, y_span, 0.014, (0.0, 0.78, 0.0))
     for hy in (hinge_y - 0.5, hinge_y - 0.06):
         _box(gbm, cx - depth * 0.28, hy, top_z + 0.02, 0.05, 0.045, 0.028)
-    gx = face_x + 0.012
-    gy = (panel_y0 + panel_y1) * 0.5
-    gw, gh = (panel_y1 - panel_y0) * 0.72, 0.58
-    _box(gbm, gx, gy, 0.52 + gh * 0.5, 0.012, gw, 0.018)
-    _box(gbm, gx, gy, 0.52 - gh * 0.5, 0.012, gw, 0.018)
-    _box(gbm, gx, gy - gw * 0.5, 0.52, 0.012, 0.018, gh)
-    _box(gbm, gx, gy + gw * 0.5, 0.52, 0.012, 0.018, gh)
-    turns, n = 1.7, 26
+    # Carved maker's emblem: a wand, a curling shaving, and a cartouche.
+    # Raised enough that the entrance light catches the relief.
+    gx = face_x + 0.006
+    gy = mid_y
+    _box(ibm, gx, gy, panel_z, 0.016, 0.52, 0.32)
+    _box(ibm, gx + 0.008, gy, panel_z, 0.012, 0.46, 0.26)
+    _box_rot(ibm, gx + 0.016, gy - 0.02, panel_z + 0.01, 0.018, 0.36, 0.024, (0.0, 0.0, 0.55))
+    turns, n = 1.35, 22
     for i in range(n):
         t = i / (n - 1)
         ang = t * turns * math.tau
-        r = 0.05 + 0.22 * t
-        _box(gbm, gx, gy + math.cos(ang) * r * (gw * 0.42), 0.52 + math.sin(ang) * r * (gh * 0.85), 0.014, 0.04, 0.04)
-    for sy, sz in ((-0.34, 0.22), (0.34, 0.22), (0.0, -0.2), (0.0, 0.24), (-0.28, -0.16), (0.28, -0.16)):
-        star(gbm, gx + 0.004, gy + sy * gw, 0.52 + sz * gh, 0.09)
+        r = 0.04 + 0.12 * t
+        _box(ibm, gx + 0.018, gy + 0.1 + math.cos(ang) * r, panel_z - 0.02 + math.sin(ang) * r * 0.72, 0.016, 0.028, 0.028)
+    _box(ibm, gx + 0.016, gy - 0.14, panel_z - 0.08, 0.014, 0.12, 0.02)
+    _box(ibm, gx + 0.016, gy + 0.14, panel_z + 0.09, 0.014, 0.12, 0.02)
 
     def along_wall(x0, x1, y_back, depth, z_top, face, host=None):
         """A cabinet on a north or south wall. `face` is the direction it looks into the room."""
@@ -1099,40 +1159,38 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(gbm, hx + math.cos(ang) * 0.095, hy + math.sin(ang) * 0.095, hz, 0.012, 0.012, 0.26)
     print("LAMPS roof", round(hx, 3), round(-hy, 3), round(hz, 3))
 
-    # South cabinet in the gap the counter leaves. Shelves open north, into the room.
-    # Plinth, framed cheeks, cornice, and wand cases on the shelves and the top.
+    # Left drawer cabinet in the gap the counter leaves. Drawers face north,
+    # into the room. The east end is framed so the entrance reads a solid chest,
+    # distinct from the coat stand's pole and hooks.
     left_bm = bmesh.new()
-    cab_w, cab_d, hutch_top = 0.52, 0.5, 2.08
+    cab_w, cab_d, cab_h = 0.58, 0.52, 1.36
     sx1 = cx - depth * 0.5 - 0.04
     sx0 = sx1 - cab_w
     sy1 = y_south - 0.06
     sy0 = sy1 - cab_d
     scx, scy = (sx0 + sx1) * 0.5, (sy0 + sy1) * 0.5
-    _box(left_bm, scx, scy, 0.045, cab_w + 0.05, cab_d + 0.05, 0.09)
-    _box(left_bm, scx, sy0 + 0.02, hutch_top * 0.5, cab_w - 0.02, 0.04, hutch_top - 0.06)
-    for sx in (sx0 + 0.03, sx1 - 0.03):
-        _box(left_bm, sx, scy, hutch_top * 0.48, 0.05, cab_d - 0.02, hutch_top - 0.1)
-        _box(left_bm, sx, sy1 - 0.02, hutch_top * 0.48, 0.028, 0.03, hutch_top - 0.22)
-        _box(left_bm, sx, scy, hutch_top * 0.46, 0.016, cab_d - 0.16, hutch_top - 0.4)
-        for rz in (0.42, 0.92, 1.42):
-            _box(left_bm, sx, scy, rz, 0.02, cab_d - 0.1, 0.028)
-    _box(left_bm, scx, sy1 - 0.02, 0.16, cab_w - 0.1, 0.03, 0.14)
-    _box(left_bm, scx, scy, hutch_top - 0.02, cab_w + 0.06, cab_d + 0.06, 0.045)
-    _box(left_bm, scx, scy + 0.01, hutch_top + 0.02, cab_w + 0.02, cab_d + 0.02, 0.028)
-    z = 0.36
-    shelf_i = 0
-    while z < hutch_top - 0.2:
-        _box(left_bm, scx, scy + 0.01, z, cab_w - 0.12, cab_d - 0.08, 0.022)
-        _box(left_bm, scx, sy1 - 0.03, z + 0.018, cab_w - 0.14, 0.018, 0.028)
-        painted_box(cbm, ccol, scx - 0.16, scy + 0.02, z + 0.055, 0.22, 0.2, 0.09, (0.42, 0.26, 0.14))
-        painted_box(cbm, ccol, scx + 0.16, scy, z + 0.048, 0.18, 0.18, 0.07, (0.34, 0.2, 0.11))
-        if shelf_i % 2 == 0:
-            painted_box(cbm, ccol, scx, scy + 0.02, z + 0.12, 0.16, 0.16, 0.05, (0.48, 0.32, 0.18))
-        z += 0.3
-        shelf_i += 1
-    for ox in (-0.2, 0.0, 0.2):
-        painted_box(cbm, ccol, scx + ox, scy, hutch_top + 0.08, 0.18, 0.2, 0.08, (0.4, 0.24, 0.13))
-        painted_box(cbm, ccol, scx + ox, scy + 0.01, hutch_top + 0.15, 0.15, 0.16, 0.055, (0.32, 0.18, 0.1))
+    _box(left_bm, scx, scy, 0.05, cab_w + 0.06, cab_d + 0.06, 0.10)
+    _box(left_bm, scx, scy, 0.12, cab_w + 0.02, cab_d + 0.02, 0.04)
+    _box(left_bm, scx, sy0 + 0.02, cab_h * 0.5, cab_w - 0.02, 0.04, cab_h - 0.16)
+    for sx in (sx0 + 0.028, sx1 - 0.028):
+        _box(left_bm, sx, scy, cab_h * 0.5, 0.05, cab_d - 0.02, cab_h - 0.18)
+        _box(left_bm, sx, scy, cab_h * 0.48, 0.018, cab_d - 0.16, cab_h - 0.42)
+    # Framed east end, the face the entrance sees beside the coat stand.
+    _box(left_bm, sx1 - 0.01, scy, cab_h * 0.5, 0.03, cab_d - 0.08, cab_h - 0.28)
+    _box(left_bm, sx1 + 0.008, scy, cab_h * 0.52, 0.018, cab_d - 0.16, cab_h - 0.40)
+    _box(left_bm, sx1 + 0.016, scy, cab_h * 0.52, 0.012, cab_d - 0.26, cab_h - 0.54)
+    for ez in (0.34, 0.62, 0.90):
+        _box(left_bm, sx1 + 0.02, scy, ez, 0.012, cab_d - 0.22, 0.018)
+    # Shallow fitted drawers on the north face.
+    drawer_h = 0.16
+    for i, dz in enumerate((0.28, 0.48, 0.68, 0.88, 1.08)):
+        drawer_front(left_bm, scx, sy1 - 0.01, dz, cab_w - 0.12, drawer_h, 1.0)
+        _cyl(gbm, scx, sy1 + 0.02, dz, 0.012, 0.018, segments=10)
+        _ball(gbm, scx, sy1 + 0.028, dz, 0.011)
+    # Projecting top, thicker than the case.
+    _box(left_bm, scx, scy, cab_h - 0.02, cab_w + 0.10, cab_d + 0.10, 0.05)
+    _box(left_bm, scx, scy, cab_h + 0.02, cab_w + 0.06, cab_d + 0.06, 0.028)
+    _box_rot(left_bm, scx, sy1 + 0.04, cab_h + 0.01, cab_w + 0.08, 0.016, 0.016, (0.7, 0.0, 0.0))
 
     # North cabinet glued to the wall, a bit wider, beside the shelves
     # that remain to its east. Both ends are cylinders. It stays below
@@ -1148,22 +1206,27 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     wy0 = col_y - col_r
     wy1 = cab_back
     for end_x in (col_x, west_x):
-        _cyl(lamp_bm, end_x, col_y, 0.05, col_r + 0.03, 0.1, segments=28)
-        _cyl(lamp_bm, end_x, col_y, ktop * 0.48, col_r, ktop * 0.82, segments=28)
-        _cyl(lamp_bm, end_x, col_y, ktop, col_r + 0.02, 0.045, segments=28)
+        _cyl(lamp_bm, end_x, col_y, 0.05, col_r + 0.04, 0.1, segments=28)
+        _cyl(lamp_bm, end_x, col_y, 0.12, col_r + 0.02, 0.04, segments=28)
+        _cyl(lamp_bm, end_x, col_y, ktop * 0.48, col_r, ktop * 0.78, segments=28)
+        _cyl(lamp_bm, end_x, col_y, ktop - 0.02, col_r + 0.03, 0.05, segments=28)
     neck_w = col_r * 1.45
-    _box(lamp_bm, (west_x + col_x) * 0.5, col_y, ktop * 0.46, col_x - west_x, neck_w, ktop * 0.82)
-    _box(lamp_bm, (west_x + col_x) * 0.5, col_y, ktop, col_x - west_x, neck_w + 0.06, 0.045)
+    _box(lamp_bm, (west_x + col_x) * 0.5, col_y, 0.06, col_x - west_x + 0.08, neck_w + 0.08, 0.12)
+    _box(lamp_bm, (west_x + col_x) * 0.5, col_y, ktop * 0.46, col_x - west_x, neck_w, ktop * 0.78)
+    # Own top. The lamp sits on this slab, separate from the case above.
+    _box(lamp_bm, (west_x + col_x) * 0.5, col_y, ktop, col_x - west_x + 0.06, neck_w + 0.10, 0.05)
+    # Side panel on the east end, under the curved cheek.
+    _box(lamp_bm, col_x + col_r - 0.02, col_y, ktop * 0.46, 0.03, col_r * 1.1, ktop * 0.7)
     # Back sits on the wall.
     _box(lamp_bm, (west_x + col_x) * 0.5, cab_back - 0.02, ktop * 0.46, col_x - west_x + col_r, 0.04, ktop * 0.84)
     for dz in (0.28, 0.52, 0.76):
         drawer_front_x(lamp_bm, col_x + col_r - 0.01, col_y, dz, 0.34, 0.18, 1.0)
-        _ball(gbm, col_x + col_r + 0.02, col_y, dz, 0.02)
+        _ball(gbm, col_x + col_r + 0.02, col_y, dz, 0.012)
         drawer_front(lamp_bm, col_x, col_y - (col_r - 0.01), dz, 0.32, 0.18, -1.0)
-        _ball(gbm, col_x, col_y - col_r - 0.02, dz, 0.02)
+        _ball(gbm, col_x, col_y - col_r - 0.02, dz, 0.012)
     for dz in (0.36, 0.64):
         drawer_front(lamp_bm, west_x, col_y - (col_r - 0.01), dz, 0.3, 0.18, -1.0)
-        _ball(gbm, west_x, col_y - col_r - 0.02, dz, 0.018)
+        _ball(gbm, west_x, col_y - col_r - 0.02, dz, 0.011)
     def _arc_cheek(end_x, a0, a1, steps=18):
         """Thick curved cheek. Outer and inner arcs, closed at the ends."""
         r_out, r_in = col_r + 0.01, col_r - 0.045
@@ -1228,20 +1291,24 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     _box(tbm, cx - 0.22, hinge_y + 0.85, tz + 0.045, 0.18, 0.012, 0.012)
     _box(gbm, cx + 0.22, hinge_y + 0.32, tz + 0.03, 0.04, 0.04, 0.05)
     _box(tbm, cx + 0.28, hinge_y + 0.3, tz + 0.02, 0.012, 0.09, 0.012)
-    # One desk lamp, centred on the lamp cabinet. A ledger sits beside it.
-    dx = col_x - 0.02
-    dy = col_y - 0.06
-    dz = ktop + 0.16
-    _box(gbm, dx, dy, ktop + 0.05, 0.1, 0.1, 0.016)
-    _box(gbm, dx, dy, ktop + 0.1, 0.016, 0.016, 0.09)
-    painted_box(cbm, ccol, dx - 0.16, dy - 0.02, ktop + 0.02, 0.16, 0.11, 0.02, (0.52, 0.44, 0.3))
+    # Desk lamp on the drawer-cabinet top, toward the room so the base and
+    # shade clear the foreground post. A ledger sits beside it.
+    dx = col_x - 0.06
+    dy = col_y - col_r + 0.16
+    dz = ktop + 0.28
+    _box(gbm, dx, dy, ktop + 0.04, 0.12, 0.12, 0.02)
+    _cyl(gbm, dx, dy, ktop + 0.14, 0.014, 0.18, segments=10)
+    _box(gbm, dx, dy, ktop + 0.24, 0.02, 0.02, 0.04)
+    painted_box(cbm, ccol, dx - 0.18, dy + 0.02, ktop + 0.03, 0.16, 0.11, 0.02, (0.52, 0.44, 0.3))
     # Stool on the customer side, south of the approach.
     stool_x, stool_y = cx + depth * 0.5 + 1.2, -15.63
     for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
         _box(tbm, stool_x + sx * 0.1, stool_y + sy * 0.1, 0.22, 0.035, 0.035, 0.4)
     _box(tbm, stool_x, stool_y, 0.45, 0.32, 0.32, 0.04)
     # Coat stand on the customer side of the counter, at the south end.
-    coat_x, coat_y = cx + depth * 0.5 + 0.42, y_south + 0.85
+    # Stand east of the counter's south end, clear of the door swing.
+    # Cloth hangs on the counter side so the cabinet's framed end stays visible.
+    coat_x, coat_y = cx + depth * 0.5 + 0.70, y_south + 0.78
     _cyl(tbm, coat_x, coat_y, 0.04, 0.16, 0.06, segments=16)
     _cyl(tbm, coat_x, coat_y, 0.82, 0.028, 1.52, segments=12)
     _cyl(tbm, coat_x, coat_y, 1.62, 0.045, 0.05, segments=12)
@@ -1250,8 +1317,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         hy = coat_y + math.sin(ang) * 0.11
         _box_rot(tbm, hx, hy, 1.52, 0.16, 0.018, 0.018, (0.0, 0.35, ang))
         _ball(gbm, coat_x + math.cos(ang) * 0.2, coat_y + math.sin(ang) * 0.2, 1.5, 0.016)
-    painted_box(cbm, ccol, coat_x + 0.05, coat_y - 0.02, 1.02, 0.1, 0.28, 0.78, (0.42, 0.26, 0.16))
-    painted_box(cbm, ccol, coat_x - 0.04, coat_y + 0.06, 0.96, 0.09, 0.24, 0.7, (0.28, 0.32, 0.4))
+    painted_box(cbm, ccol, coat_x + 0.04, coat_y + 0.16, 1.02, 0.1, 0.22, 0.78, (0.42, 0.26, 0.16))
+    painted_box(cbm, ccol, coat_x - 0.03, coat_y + 0.26, 0.96, 0.09, 0.18, 0.7, (0.28, 0.32, 0.4))
     # Cases stacked on the floor in the gap the counter leaves at the south wall.
     painted_box(cbm, ccol, sx1 + 0.18, sy0 + 0.16, 0.07, 0.24, 0.18, 0.1, (0.4, 0.24, 0.13))
     painted_box(cbm, ccol, sx1 + 0.16, sy0 + 0.18, 0.17, 0.2, 0.16, 0.08, (0.32, 0.18, 0.1))
@@ -1340,20 +1407,27 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         if link.to_node == joinery_bsdf and link.to_socket.name == "Base Color":
             joinery_m.node_tree.links.remove(link)
     # Dark walnut with grain, not the grey exterior boards and not a flat colour.
-    walnut_path = os.path.join(os.path.dirname(__file__), "..", "public", "textures", "generated", "timber.jpg")
+    walnut_path = os.path.join(os.path.dirname(__file__), "..", "public", "textures", "ollivanders", "furniture_diff.jpg")
     walnut_img = bpy.data.images.load(walnut_path, check_existing=True)
     walnut_tex = joinery_m.node_tree.nodes.new("ShaderNodeTexImage")
     walnut_tex.image = walnut_img
     walnut_tex.extension = "REPEAT"
     walnut_bright = joinery_m.node_tree.nodes.new("ShaderNodeBrightContrast")
-    walnut_bright.inputs["Bright"].default_value = 0.08
+    walnut_bright.inputs["Bright"].default_value = -0.08
     walnut_bright.inputs["Contrast"].default_value = 0.12
     joinery_m.node_tree.links.new(walnut_tex.outputs["Color"], walnut_bright.inputs["Color"])
     joinery_m.node_tree.links.new(walnut_bright.outputs["Color"], joinery_bsdf.inputs["Base Color"])
-    joinery_bsdf.inputs["Roughness"].default_value = 0.55
-    for node in joinery_m.node_tree.nodes:
-        if node.type == "NORMAL_MAP":
-            node.inputs["Strength"].default_value = 0.35
+    joinery_bsdf.inputs["Roughness"].default_value = 0.68
+    nor_path = os.path.join(os.path.dirname(__file__), "..", "public", "textures", "ollivanders", "furniture_nor.png")
+    nor_img = bpy.data.images.load(nor_path, check_existing=True)
+    nor_img.colorspace_settings.name = "Non-Color"
+    nor_tex = joinery_m.node_tree.nodes.new("ShaderNodeTexImage")
+    nor_tex.image = nor_img
+    nor_tex.extension = "REPEAT"
+    nor_node = joinery_m.node_tree.nodes.new("ShaderNodeNormalMap")
+    nor_node.inputs["Strength"].default_value = 0.45
+    joinery_m.node_tree.links.new(nor_tex.outputs["Color"], nor_node.inputs["Color"])
+    joinery_m.node_tree.links.new(nor_node.outputs["Normal"], joinery_bsdf.inputs["Normal"])
     structure = _obj_from_bm("bay_ollivanders__joinery", tbm, joinery_m)
     _uv_boards(structure)
 
@@ -1372,7 +1446,27 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     if boxes is None:
         bbm.free()
     ink = _obj_from_bm("olli_in_ink", ibm, ink_m)
-    gilt = _obj_from_bm("olli_in_gilt", gbm, gold_m)
+    _uv_boards(ink)
+    ink_bsdf = next(node for node in ink_m.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    ink_path = os.path.join(os.path.dirname(__file__), "..", "public", "textures", "ollivanders", "ink_diff.jpg")
+    ink_img = bpy.data.images.load(ink_path, check_existing=True)
+    ink_tex = ink_m.node_tree.nodes.new("ShaderNodeTexImage")
+    ink_tex.image = ink_img
+    ink_tex.extension = "REPEAT"
+    for link in list(ink_m.node_tree.links):
+        if link.to_node == ink_bsdf and link.to_socket.name == "Base Color":
+            ink_m.node_tree.links.remove(link)
+    ink_m.node_tree.links.new(ink_tex.outputs["Color"], ink_bsdf.inputs["Base Color"])
+    ink_bsdf.inputs["Roughness"].default_value = 0.62
+    brass_m = gold_m.copy()
+    brass_m.name = "bay_ollivanders_brass"
+    brass_bsdf = next(node for node in brass_m.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    brass_bsdf.inputs["Base Color"].default_value = (0.38, 0.28, 0.14, 1.0)
+    brass_bsdf.inputs["Roughness"].default_value = 0.48
+    brass_bsdf.inputs["Metallic"].default_value = 0.72
+    if "Emission Strength" in brass_bsdf.inputs:
+        brass_bsdf.inputs["Emission Strength"].default_value = 0.0
+    gilt = _obj_from_bm("olli_in_gilt", gbm, brass_m)
     stock_m = bpy.data.materials.get("bay_ollivanders_stock") or bpy.data.materials.new("bay_ollivanders_stock")
     stock_m.use_nodes = True
     stock_bsdf = next(node for node in stock_m.node_tree.nodes if node.type == "BSDF_PRINCIPLED")

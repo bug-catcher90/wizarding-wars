@@ -4327,7 +4327,7 @@ def build_ollivanders():
     sage_m = _mat("bay_ollivanders_sage", (0.50, 0.64, 0.72), 0.9)
     plaster_m = _mat("bay_ollivanders_plaster", (0.96, 0.93, 0.86), 0.92)
     paint_m = _mat("bay_ollivanders_paint", (0.32, 0.18, 0.12), 0.68)
-    ink_m = _mat("bay_ollivanders_ink", (0.10, 0.15, 0.12), 0.48)
+    ink_m = _mat("bay_ollivanders_ink", (0.07, 0.11, 0.09), 0.62)
 
     # 1) Hollow two-storey stone shell; SE corner open so glass is the wall
     stone = _stone_shell(stone_m)

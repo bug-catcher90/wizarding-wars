@@ -84,9 +84,16 @@ def main():
 
     # A little daylight at the door. The two lamps carry the room.
     _area("shop_day", (mx.x - 0.15, center.y, eye + 0.6), (center.x, center.y, eye), 70, 1.6, (0.86, 0.91, 1.0))
-    _area("shop_fill", (center.x, center.y, mx.z - 0.45), (center.x, center.y, mn.z + 1.2), 28, 3.2, (1.0, 0.9, 0.75))
+    _area("shop_fill", (center.x, center.y, mx.z - 0.45), (center.x, center.y, mn.z + 1.2), 48, 3.2, (1.0, 0.9, 0.75))
+    # Lift the gallery underside so the rear stock and door stay readable.
+    _area("gallery_fill", (center.x - 0.4, center.y, mn.z + 2.55), (mn.x + 1.4, center.y, mn.z + 1.4), 36, 2.4, (1.0, 0.86, 0.7))
+    # Counter front and the right-hand shelves need enough light to read the joinery.
+    _area("counter_front_fill", (mx.x - 1.6, center.y + 0.2, eye + 0.15), (1.4, center.y, mn.z + 0.55), 22, 1.4, (1.0, 0.9, 0.78))
+    _area("shelf_fill", (mx.x - 2.4, mx.y - 1.15, eye + 0.1), (2.8, mx.y - 0.4, mn.z + 1.2), 64, 2.0, (1.0, 0.88, 0.72))
+    # Staff side: drawer fronts and the lamp cabinet base.
+    _area("staff_fill", (0.4, -1.3, mn.z + 1.15), (0.5, 1.2, mn.z + 0.55), 28, 1.6, (1.0, 0.86, 0.7))
     desk_at = None
-    for name, energy in (("bay_ollivanders__lamp_roof", 360), ("bay_ollivanders__lamp_desk", 6)):
+    for name, energy in (("bay_ollivanders__lamp_roof", 360), ("bay_ollivanders__lamp_desk", 42)):
         bulb = bpy.data.objects.get(name)
         if bulb is None:
             print("missing", name, flush=True)
@@ -104,6 +111,10 @@ def main():
 
     shots = {
         "look-west": ((mx.x - 1.05, center.y + 0.12, eye), (center.x - 0.35, center.y + 0.05, eye + 0.2), 28),
+        "counter-front": ((3.55, -0.12, eye), (1.42, -0.08, mn.z + 0.62), 26),
+        "staff-left": ((0.28, -1.08, mn.z + 1.35), (0.28, -2.22, mn.z + 0.68), 34),
+        "staff-lamp": ((0.05, 0.15, mn.z + 1.05), (0.95, 1.48, mn.z + 0.62), 30),
+        "right-shelves": ((2.85, -0.15, eye), (2.85, 1.82, mn.z + 1.15), 24),
         "look-east": ((mn.x + 2.6, center.y - 0.1, eye), (mx.x - 0.15, center.y, eye + 0.15), 28),
         "door": ((mx.x - 2.4, center.y - 0.35, eye - 0.05), (mx.x - 0.05, center.y + 0.05, eye - 0.15), 32),
         "south-wall": ((center.x + 0.4, center.y + 0.15, eye), (center.x - 0.2, mn.y + 0.2, eye - 0.15), 30),
@@ -132,9 +143,9 @@ def main():
     }
     if desk_at is not None:
         shots["lamp-side"] = (
-            (desk_at.x + 0.95, desk_at.y - 0.15, desk_at.z + 0.08),
-            (desk_at.x - 0.05, desk_at.y + 0.02, desk_at.z - 0.06),
-            42,
+            (desk_at.x + 0.72, desk_at.y - 0.55, desk_at.z + 0.04),
+            (desk_at.x - 0.02, desk_at.y + 0.02, desk_at.z - 0.08),
+            38,
         )
         shots["lamp-depth"] = (
             (desk_at.x + 0.55, desk_at.y - 1.45, desk_at.z + 0.02),
@@ -148,9 +159,9 @@ def main():
         ly0, ly1 = min(p.y for p in pts), max(p.y for p in pts)
         lz0, lz1 = min(p.z for p in pts), max(p.z for p in pts)
         shots["left-cabinet"] = (
-            ((lx0 + lx1) * 0.5 + 0.35, ly1 + 0.95, (lz0 + lz1) * 0.5 + 0.12),
+            ((lx0 + lx1) * 0.5, ly1 + 0.85, lz1 + 0.18),
             ((lx0 + lx1) * 0.5, (ly0 + ly1) * 0.5, (lz0 + lz1) * 0.5),
-            36,
+            34,
         )
         print("left cabinet", tuple(round(v, 2) for v in (lx0, lx1, ly0, ly1, lz0, lz1)), flush=True)
     os.makedirs(OUT, exist_ok=True)
