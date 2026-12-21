@@ -599,12 +599,12 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     scol = sbm.loops.layers.color.new("Color")
     ccol = cbm.loops.layers.color.new("Color")
     tones = (
-        (0.36, 0.13, 0.11),  # muted oxblood
-        (0.20, 0.15, 0.12),  # soot brown
-        (0.26, 0.28, 0.16),  # olive
-        (0.30, 0.17, 0.25),  # plum
-        (0.20, 0.16, 0.14),  # soot
-        (0.56, 0.51, 0.40),  # occasional parchment
+        (0.42, 0.16, 0.13),  # oxblood
+        (0.34, 0.22, 0.14),  # walnut brown
+        (0.22, 0.32, 0.20),  # bottle green
+        (0.28, 0.18, 0.32),  # plum
+        (0.18, 0.24, 0.36),  # ink blue
+        (0.48, 0.40, 0.28),  # worn tan
     )
     stock_n = [0]
 
@@ -638,25 +638,62 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             for loop in face.loops:
                 loop[layer] = (*col, 1.0)
 
-    def stock_box(cx, cy, cz, sx, sy, sz, n, label=(0, -1, 0)):
+    def painted_box_yaw(bm, layer, cx, cy, cz, sx, sy, sz, rgb, yaw):
+        if sx < 0.015 or sy < 0.015 or sz < 0.01:
+            return
+        geom = bmesh.ops.create_cube(bm, size=1.0)
+        rot = mathutils.Euler((0.0, 0.0, yaw), "XYZ").to_matrix()
+        for vert in geom["verts"]:
+            vert.co.x *= sx
+            vert.co.y *= sy
+            vert.co.z *= sz
+            vert.co = rot @ vert.co
+            vert.co.x += cx
+            vert.co.y += cy
+            vert.co.z += cz
+        faces = {loop_face for vert in geom["verts"] for loop_face in vert.link_faces}
+        for loop_face in faces:
+            col = rgb if loop_face.normal.z < 0.85 else tuple(c * 0.86 for c in rgb)
+            for loop in loop_face.loops:
+                loop[layer] = (*col, 1.0)
+
+    def stock_box(cx, cy, cz, sx, sy, sz, n, label=(0, -1, 0), yaw=0.0):
         if stock_n[0] > 6000:
             return
         stock_n[0] += 1
         rgb = tone(n)
-        painted_box(sbm, scol, cx, cy, cz, sx, sy, sz, rgb, label)
+        if abs(yaw) > 0.01:
+            painted_box_yaw(sbm, scol, cx, cy, cz, sx, sy, sz, rgb, yaw)
+        else:
+            painted_box(sbm, scol, cx, cy, cz, sx, sy, sz, rgb, label)
+        # Lid sits proud of the case, with a darker seam under it.
         if sz > 0.028 and sx > 0.03 and sy > 0.03:
-            painted_box(
-                sbm, scol, cx, cy, cz + sz * 0.42,
-                sx * 0.94, sy * 0.94, 0.006,
-                tuple(c * 0.62 for c in rgb), label,
-            )
-        parchment = (0.72, 0.68, 0.58)  # chalky faded paper
+            lid = tuple(min(1.0, c * 1.08) for c in rgb)
+            seam = tuple(c * 0.55 for c in rgb)
+            if abs(yaw) > 0.01:
+                painted_box_yaw(sbm, scol, cx, cy, cz + sz * 0.46, sx * 1.02, sy * 1.02, 0.008, lid, yaw)
+                painted_box_yaw(sbm, scol, cx, cy, cz + sz * 0.38, sx * 0.98, sy * 0.98, 0.004, seam, yaw)
+            else:
+                painted_box(sbm, scol, cx, cy, cz + sz * 0.46, sx * 1.02, sy * 1.02, 0.008, lid, label)
+                painted_box(sbm, scol, cx, cy, cz + sz * 0.38, sx * 0.98, sy * 0.98, 0.004, seam, label)
+        parchment = (0.74, 0.68, 0.54)
+        ink = (0.28, 0.22, 0.16)
         lx, ly, lz = label
-        if abs(lx) > 0.5:
-            painted_box(sbm, scol, cx + lx * (sx * 0.5 + 0.003), cy, cz + sz * 0.02, 0.005, sy * 0.62, sz * 0.52, parchment)
-        elif abs(ly) > 0.5:
-            painted_box(sbm, scol, cx, cy + ly * (sy * 0.5 + 0.003), cz + sz * 0.02, sx * 0.62, 0.005, sz * 0.52, parchment)
-        # Worn corners, a shade darker than the case.
+        if abs(yaw) <= 0.01 and abs(lx) > 0.5:
+            painted_box(sbm, scol, cx + lx * (sx * 0.5 + 0.003), cy, cz + sz * 0.02, 0.006, sy * 0.72, sz * 0.58, parchment)
+            painted_box(sbm, scol, cx + lx * (sx * 0.5 + 0.007), cy, cz + sz * 0.05, 0.003, sy * 0.42, 0.008, ink)
+            painted_box(sbm, scol, cx + lx * (sx * 0.5 + 0.007), cy, cz - sz * 0.02, 0.003, sy * 0.36, 0.005, ink)
+        elif abs(yaw) <= 0.01 and abs(ly) > 0.5:
+            painted_box(sbm, scol, cx, cy + ly * (sy * 0.5 + 0.003), cz + sz * 0.02, sx * 0.72, 0.006, sz * 0.58, parchment)
+            painted_box(sbm, scol, cx, cy + ly * (sy * 0.5 + 0.007), cz + sz * 0.05, sx * 0.42, 0.003, 0.008, ink)
+            painted_box(sbm, scol, cx, cy + ly * (sy * 0.5 + 0.007), cz - sz * 0.02, sx * 0.36, 0.003, 0.005, ink)
+        # Brass clasp on the labelled face of the larger cases.
+        if abs(yaw) <= 0.01 and sz > 0.04 and n % 4 == 0:
+            clasp = (0.62, 0.48, 0.22)
+            if abs(lx) > 0.5:
+                painted_box(sbm, scol, cx + lx * (sx * 0.5 + 0.004), cy, cz, 0.006, 0.018, 0.012, clasp)
+            elif abs(ly) > 0.5:
+                painted_box(sbm, scol, cx, cy + ly * (sy * 0.5 + 0.004), cz, 0.018, 0.006, 0.012, clasp)
         worn = tuple(c * 0.62 for c in rgb)
         painted_box(sbm, scol, cx + sx * 0.42, cy + sy * 0.42, cz + sz * 0.42, 0.012, 0.012, 0.012, worn)
         painted_box(sbm, scol, cx - sx * 0.42, cy - sy * 0.42, cz - sz * 0.38, 0.012, 0.012, 0.012, worn)
@@ -673,23 +710,30 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.05
                 i += 1
                 continue
-            w = 0.054 + (n % 3) * 0.006
-            h = 0.046 + (n % 3) * 0.006
-            d = 0.38 + (n % 4) * 0.024
+            w = 0.078 + (n % 3) * 0.01
+            h = 0.07 + (n % 3) * 0.012
+            d = 0.32 + (n % 4) * 0.02
             if cursor + w > x1 - 0.012:
                 break
             cy = y_front - sign * (d * 0.5 + 0.012)
-            stock_box(cursor + w * 0.5, cy, z + h * 0.5 + 0.012, w * 0.94, d, h, n, (0, sign, 0))
+            jitter = ((n % 5) - 2) * 0.004
+            yaw = ((n % 7) - 3) * 0.035
+            stock_box(cursor + w * 0.5 + jitter, cy, z + h * 0.5 + 0.012, w * 0.94, d, h, n, (0, sign, 0), yaw)
+            stack = h
             if n % 3 != 0:
-                h2 = h * 0.9
-                stock_box(cursor + w * 0.5, cy, z + h + h2 * 0.5 + 0.014, w * 0.86, d * 0.92, h2, n + 2, (0, sign, 0))
-            if n % 5 == 0:
-                h3 = h * 0.72
-                base = h + (h * 0.9 if n % 3 != 0 else 0.0)
-                stock_box(cursor + w * 0.5, cy, z + base + h3 * 0.5 + 0.016, w * 0.7, d * 0.84, h3, n + 5, (0, sign, 0))
+                h2 = h * (0.82 + (n % 4) * 0.04)
+                stock_box(cursor + w * 0.5 - jitter, cy + jitter, z + stack + h2 * 0.5 + 0.014, w * 0.86, d * 0.92, h2, n + 2, (0, sign, 0), -yaw * 0.6)
+                stack += h2
+            if n % 4 == 0:
+                h3 = h * 0.7
+                stock_box(cursor + w * 0.5 + jitter * 0.5, cy, z + stack + h3 * 0.5 + 0.016, w * 0.72, d * 0.8, h3, n + 5, (0, sign, 0), yaw * 1.4)
+                stack += h3
+            if n % 11 == 0:
+                # A case laid flat across the pile, the way the shop stacks them.
+                stock_box(cursor + w * 0.5, cy, z + stack + 0.028, d * 0.42, w * 1.15, 0.032, n + 8, (0, sign, 0), 0.4)
             if n % 23 == 0 and 1.05 < z < 1.7:
                 _box(tbm, cursor + w * 0.5, cy, z + 0.045, w * 0.55, 0.012, 0.012)
-            cursor += w + 0.012
+            cursor += w + 0.008
             i += 1
 
     def fill_along_y(y0, y1, x_front, z, sign, seed):
@@ -704,21 +748,27 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.05
                 i += 1
                 continue
-            w = 0.040 + (n % 3) * 0.006
-            h = 0.036 + (n % 3) * 0.006
-            d = 0.38 + (n % 4) * 0.024
+            w = 0.068 + (n % 3) * 0.008
+            h = 0.064 + (n % 3) * 0.01
+            d = 0.32 + (n % 4) * 0.02
             if cursor + w > y1 - 0.012:
                 break
             cx = x_front - sign * (d * 0.5 + 0.012)
-            stock_box(cx, cursor + w * 0.5, z + h * 0.5 + 0.012, d, w * 0.94, h, n, (sign, 0, 0))
+            jitter = ((n % 5) - 2) * 0.004
+            yaw = ((n % 7) - 3) * 0.03
+            stock_box(cx, cursor + w * 0.5 + jitter, z + h * 0.5 + 0.012, d, w * 0.94, h, n, (sign, 0, 0), yaw)
+            stack = h
             if n % 3 != 0:
-                h2 = h * 0.9
-                stock_box(cx, cursor + w * 0.5, z + h + h2 * 0.5 + 0.014, d * 0.92, w * 0.86, h2, n + 3, (sign, 0, 0))
-            if n % 5 == 0:
-                h3 = h * 0.72
-                base = h + (h * 0.9 if n % 3 != 0 else 0.0)
-                stock_box(cx, cursor + w * 0.5, z + base + h3 * 0.5 + 0.016, d * 0.84, w * 0.7, h3, n + 6, (sign, 0, 0))
-            cursor += w + 0.012
+                h2 = h * (0.82 + (n % 4) * 0.04)
+                stock_box(cx + jitter, cursor + w * 0.5 - jitter, z + stack + h2 * 0.5 + 0.014, d * 0.92, w * 0.86, h2, n + 3, (sign, 0, 0), -yaw)
+                stack += h2
+            if n % 4 == 0:
+                h3 = h * 0.68
+                stock_box(cx, cursor + w * 0.5, z + stack + h3 * 0.5 + 0.016, d * 0.8, w * 0.7, h3, n + 6, (sign, 0, 0), yaw * 1.3)
+                stack += h3
+            if n % 11 == 0:
+                stock_box(cx, cursor + w * 0.5, z + stack + 0.026, w * 1.1, d * 0.4, 0.03, n + 9, (sign, 0, 0), 0.35)
+            cursor += w + 0.008
             i += 1
 
     def post(x, y, z_a, z_b, sx=0.07, sy=0.07):
@@ -764,13 +814,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         post(fascia_x, yy, rail_z, rail_z + (1.04 if end else 0.96), 0.07 if end else 0.03, 0.07 if end else 0.03)
     rail(fascia_x, fascia_x, deck_s, deck_n - 0.04, rail_z + 1.02, 0.08, 0.0, 0.055)
     rail(fascia_x, fascia_x, deck_s, deck_n - 0.04, rail_z + 0.46, 0.028, 0.0, 0.022)
-    # Horizontal shelf sitting on the balcony floor, deep enough for wand cases.
-    shelf_floor_y = (y0w + y1w) * 0.5
-    shelf_floor_span = y1w - y0w - 0.18
-    # Shelf sits behind the balusters. Cases stay on it, clear of the rail.
-    _box(tbm, gal_e - 0.78, shelf_floor_y, deck_z + 0.08, 0.36, shelf_floor_span, 0.06)
-    _box(tbm, gal_e - 0.94, shelf_floor_y, deck_z + 0.13, 0.03, shelf_floor_span - 0.04, 0.04)
-    fill_along_y(y0w + 0.22, y1w - 0.26, gal_e - 0.68, deck_z + 0.12, -1.0, 17)
+    # The balcony floor stays bare boards. Cases live on the wall shelves only.
 
     def shelf_run(x0, x1, y_back, depth, z_lo, z_hi, sign):
         """North-wall bays. Widths and shelf gaps vary, and the top arches into the room."""
@@ -1498,10 +1542,11 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
         _box(tbm, stool_x + sx * 0.1, stool_y + sy * 0.1, 0.22, 0.035, 0.035, 0.4)
     _box(tbm, stool_x, stool_y, 0.45, 0.32, 0.32, 0.04)
-    # Coat stand on the customer side of the counter, at the south end.
-    # Stand east of the counter's south end, clear of the door swing.
-    # Cloth hangs on the counter side so the cabinet's framed end stays visible.
-    coat_x, coat_y = cx + depth * 0.5 + 0.70, y_south + 0.78
+    # Coat stand south of the counter, against the south wall and just east of the tall cabinet.
+    sc_w, sc_d, sc_h = 1.22, 0.42, 2.68
+    sc_x1 = min(cx + 0.95, x_e - 1.46)
+    sc_x0 = sc_x1 - sc_w
+    coat_x, coat_y = sc_x1 + 0.36, y_s + 0.42
     _cyl(tbm, coat_x, coat_y, 0.04, 0.16, 0.06, segments=16)
     _cyl(tbm, coat_x, coat_y, 0.82, 0.028, 1.52, segments=12)
     _cyl(tbm, coat_x, coat_y, 1.62, 0.045, 0.05, segments=12)
@@ -1516,8 +1561,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     hook_x = coat_x + math.cos(hook_ang) * 0.18
     hook_y = coat_y + math.sin(hook_ang) * 0.18
     hook_z = 1.50
-    cloak_rgb = (0.30, 0.21, 0.15)
-    cloak_dark = (0.14, 0.10, 0.08)
+    cloak_rgb = (0.46, 0.32, 0.22)
+    cloak_dark = (0.24, 0.16, 0.11)
     cols, rows = 13, 16
     grid = []
     back = []
@@ -1530,7 +1575,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         for col in range(cols):
             u = col / (cols - 1) - 0.5
             # Narrow at the hook, wider through the body, hem flares and sags.
-            width = 0.04 + 0.22 * min(1.0, t * 1.35)
+            width = 0.06 + 0.30 * min(1.0, t * 1.35)
             if t > 0.82:
                 width += 0.03 * (t - 0.82) / 0.18
             sag = (0.055 * math.sin((u + 0.5) * math.pi) + 0.02 * abs(u)) * t
@@ -1538,8 +1583,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 0.085 * math.sin(u * math.pi * 4.0 + t * 1.1)
                 + 0.035 * math.sin(u * math.pi * 7.0 - t * 2.0)
             ) * (0.25 + 0.75 * t)
-            # Hang on the room side of the hook, clear of the counter front.
-            y = hook_y - 0.05 - t * 0.10 + u * width * 2.0
+            # Hang north into the room, clear of the south wall behind the stand.
+            y = hook_y + 0.05 + t * 0.10 + u * width * 2.0
             x = hook_x + fold * 0.85
             z = 1.46 - t * 1.16 - sag
             if row == 0:
@@ -1550,9 +1595,9 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             elif row == 1:
                 z = hook_z - 0.045 - abs(u) * 0.02
                 x = hook_x + fold * 0.35
-                y = hook_y - 0.02 + u * 0.14
+                y = hook_y + 0.02 + u * 0.14
             line.append(cbm.verts.new((x, y, z)))
-            line_b.append(cbm.verts.new((x - 0.012, y + 0.01, z)))
+            line_b.append(cbm.verts.new((x - 0.012, y - 0.01, z)))
             folds.append(fold)
         grid.append(line)
         back.append(line_b)
@@ -1593,18 +1638,50 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         hook_face = cbm.faces.new((loop_prev[2], loop_first[2], side, side_prev))
         for hook_loop in hook_face.loops:
             hook_loop[ccol] = (*cloak_rgb, 1.0)
-    # Cases stacked on the floor in the gap the counter leaves at the south wall.
-    painted_box(cbm, ccol, sx1 + 0.18, sy0 + 0.16, 0.07, 0.24, 0.18, 0.1, (0.4, 0.24, 0.13))
-    painted_box(cbm, ccol, sx1 + 0.16, sy0 + 0.18, 0.17, 0.2, 0.16, 0.08, (0.32, 0.18, 0.1))
+    # Second cloak, grey, on the east hook, hanging into the room.
+    grey_ang = 0.6
+    grey_x = coat_x + math.cos(grey_ang) * 0.18
+    grey_y = coat_y + math.sin(grey_ang) * 0.18
+    grey_rgb = (0.58, 0.57, 0.54)
+    grey_dark = (0.34, 0.34, 0.32)
+    gcols, grows = 9, 12
+    ggrid = []
+    gback = []
+    for row in range(grows):
+        t = row / (grows - 1)
+        line = []
+        line_b = []
+        for col in range(gcols):
+            u = col / (gcols - 1) - 0.5
+            width = 0.05 + 0.22 * min(1.0, t * 1.3)
+            sag = 0.04 * math.sin((u + 0.5) * math.pi) * t
+            fold = 0.05 * math.sin(u * math.pi * 3.0 + t) * (0.3 + 0.7 * t)
+            y = grey_y + 0.04 + t * 0.08 + u * width * 2.0
+            x = grey_x + fold
+            z = 1.44 - t * 1.05 - sag
+            if row == 0:
+                z = 1.50 - abs(u) * 0.02
+                y = grey_y + u * 0.05
+                x = grey_x
+            line.append(cbm.verts.new((x, y, z)))
+            line_b.append(cbm.verts.new((x - 0.01, y - 0.008, z)))
+        ggrid.append(line)
+        gback.append(line_b)
+    for row in range(grows - 1):
+        for col in range(gcols - 1):
+            shade = grey_dark if row > 8 else grey_rgb
+            front = cbm.faces.new((ggrid[row][col], ggrid[row][col + 1], ggrid[row + 1][col + 1], ggrid[row + 1][col]))
+            rear = cbm.faces.new((gback[row][col + 1], gback[row][col], gback[row + 1][col], gback[row + 1][col + 1]))
+            for cloth_face in (front, rear):
+                for loop in cloth_face.loops:
+                    loop[ccol] = (*shade, 1.0)
+    # Cases stacked on the floor beside the south cabinet, clear of the coat stand.
+    painted_box(sbm, scol, sc_x0 - 0.22, y_s + 0.28, 0.07, 0.24, 0.18, 0.1, (0.4, 0.24, 0.13))
+    painted_box(sbm, scol, sc_x0 - 0.20, y_s + 0.30, 0.16, 0.2, 0.16, 0.08, (0.32, 0.18, 0.1))
+    painted_box(sbm, scol, sc_x0 - 0.18, y_s + 0.26, 0.24, 0.18, 0.14, 0.07, (0.28, 0.22, 0.16))
 
-    # Tall cupboard on the south wall. The south lining stops before the bow,
-    # and the counter, coat stand, and customer path stay north of its front.
+    # Tall cupboard on the south wall. The coat stand stands just east of it.
     south_bm = bmesh.new()
-    sc_w, sc_d, sc_h = 1.22, 0.42, 2.68
-    # Sit west of the entrance camera so the cupboard reads from the door,
-    # and stay south of the coat stand.
-    sc_x1 = min(cx + 0.95, x_e - 1.46)
-    sc_x0 = sc_x1 - sc_w
     sc_back = y_s + 0.025
     sc_front = sc_back + sc_d
     sc_cx = (sc_x0 + sc_x1) * 0.5
@@ -1630,18 +1707,45 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(south_bm, sc_cx, sc_cy, shelf_z, sc_w - 0.12, sc_d - 0.06, 0.03)
         _box(south_bm, sc_cx, sc_front - 0.02, shelf_z + 0.02, sc_w - 0.16, 0.018, 0.026)
         fill_n = int(shelf_z * 10)
-        cursor = sc_x0 + 0.1
+        cursor = sc_x0 + 0.08
         i = 0
-        while cursor < sc_x1 - 0.16 and i < 8:
+        while cursor < sc_x1 - 0.12 and i < 12:
             n = (fill_n * 7 + i * 13) % 97
-            bw = 0.07 + (n % 3) * 0.008
-            stock_box(cursor + bw * 0.5, sc_cy, shelf_z + 0.055, bw, 0.22, 0.08, n, (0, 1, 0))
-            cursor += bw + 0.02
+            bw = 0.088 + (n % 4) * 0.01
+            bh = 0.072 + (n % 3) * 0.012
+            yaw = ((n % 5) - 2) * 0.05
+            stock_box(cursor + bw * 0.5, sc_cy + ((n % 3) - 1) * 0.012, shelf_z + bh * 0.5 + 0.02, bw, 0.24, bh, n, (0, 1, 0), yaw)
+            stack = bh
+            if n % 2 == 0:
+                h2 = bh * 0.86
+                stock_box(cursor + bw * 0.5 + 0.006, sc_cy, shelf_z + stack + h2 * 0.5 + 0.022, bw * 0.9, 0.22, h2, n + 3, (0, 1, 0), -yaw)
+                stack += h2
+            if n % 3 == 0:
+                h3 = bh * 0.7
+                stock_box(cursor + bw * 0.5 - 0.004, sc_cy + 0.01, shelf_z + stack + h3 * 0.5 + 0.024, bw * 0.74, 0.18, h3, n + 6, (0, 1, 0), yaw * 1.5)
+            cursor += bw + 0.01
             i += 1
         shelf_z += 0.28
     # Modest cornice.
     _box(south_bm, sc_cx, sc_cy, sc_h - 0.03, sc_w + 0.08, sc_d + 0.06, 0.05)
     _box(south_bm, sc_cx, sc_cy, sc_h + 0.02, sc_w + 0.04, sc_d + 0.03, 0.03)
+    # Chaotic piles on the cabinet top, kept inside the cornice.
+    top_z = sc_h + 0.04
+    pile_x = sc_x0 + 0.40
+    pile_i = 0
+    while pile_x < sc_x1 - 0.28 and pile_i < 7:
+        n = 40 + pile_i * 11
+        bw = 0.09 + (pile_i % 3) * 0.012
+        bh = 0.05 + (pile_i % 2) * 0.012
+        yaw = ((pile_i % 5) - 2) * 0.08
+        stock_box(pile_x, sc_cy, top_z + bh * 0.5, bw, 0.22, bh, n, (0, 1, 0), yaw)
+        stock_box(pile_x + 0.01, sc_cy - 0.01, top_z + bh + 0.03, bw * 0.88, 0.2, bh * 0.85, n + 2, (0, 1, 0), -yaw)
+        if pile_i % 2 == 0:
+            stock_box(pile_x - 0.01, sc_cy + 0.015, top_z + bh * 2.0 + 0.02, bw * 0.7, 0.16, bh * 0.7, n + 4, (0, 1, 0), yaw * 1.6)
+        pile_x += bw + 0.03
+        pile_i += 1
+    # A flat case laid across the east end of the pile.
+    stock_box(sc_x1 - 0.16, sc_cy, top_z + 0.03, 0.2, 0.12, 0.04, 61, (0, 1, 0), 0.5)
     print(
         "SOUTHCAB",
         round(sc_cx, 3),
@@ -1654,6 +1758,110 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         round(-coat_y, 3),
         flush=True,
     )
+    def painted_ball(bm, layer, x, y, z, radius, rgb, bands=None):
+        geom = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=radius)
+        for vert in geom["verts"]:
+            vert.co.x += x
+            vert.co.y += y
+            vert.co.z += z
+        faces = {loop_face for vert in geom["verts"] for loop_face in vert.link_faces}
+        for loop_face in faces:
+            col = rgb
+            if bands is not None:
+                mid_z = sum(v.co.z for v in loop_face.verts) / len(loop_face.verts)
+                mid_x = sum(v.co.x for v in loop_face.verts) / len(loop_face.verts)
+                if math.sin((mid_z - z) * 18.0) > 0.35 or math.cos((mid_x - x) * 14.0) > 0.55:
+                    col = bands
+            for loop in loop_face.loops:
+                loop[layer] = (*col, 1.0)
+
+    def globe_stand(x, y, z, radius=0.09):
+        _cyl(gbm, x, y, z + 0.02, radius * 0.7, 0.03, segments=12)
+        _cyl(gbm, x, y, z + 0.08, 0.012, 0.1, segments=8)
+        painted_ball(sbm, scol, x, y, z + 0.08 + radius, radius, (0.18, 0.32, 0.42), (0.42, 0.36, 0.18))
+        # Meridian ring.
+        for i in range(16):
+            ang = i * math.tau / 16
+            _box(gbm, x + math.cos(ang) * (radius + 0.012), y, z + 0.08 + radius + math.sin(ang) * (radius + 0.012), 0.008, 0.008, 0.008)
+
+    def scroll_roll(x, y, z, length, radius, upright=False):
+        paper = (0.70, 0.64, 0.50)
+        if upright:
+            geom = bmesh.ops.create_cone(sbm, cap_ends=True, segments=8, radius1=radius, radius2=radius, depth=length)
+            for vert in geom["verts"]:
+                vert.co.x += x
+                vert.co.y += y
+                vert.co.z += z + length * 0.5
+            faces = {loop_face for vert in geom["verts"] for loop_face in vert.link_faces}
+            for loop_face in faces:
+                for loop in loop_face.loops:
+                    loop[scol] = (*paper, 1.0)
+            return
+        else:
+            geom = bmesh.ops.create_cone(sbm, cap_ends=True, segments=8, radius1=radius, radius2=radius, depth=length)
+            rot = mathutils.Euler((0.0, math.pi * 0.5, 0.0), "XYZ").to_matrix()
+            for vert in geom["verts"]:
+                vert.co = rot @ vert.co
+                vert.co.x += x
+                vert.co.y += y
+                vert.co.z += z
+            faces = {loop_face for vert in geom["verts"] for loop_face in vert.link_faces}
+            for loop_face in faces:
+                for loop in loop_face.loops:
+                    loop[scol] = (*paper, 1.0)
+            return
+        # Upright scroll: paint the new faces.
+        # The cylinder was added without colors; paint every uncolored loop on this mesh is unsafe.
+        # Paint by selecting faces whose verts lie inside the scroll bounds.
+        for loop_face in sbm.faces:
+            if all(abs(v.co.x - x) < radius + 0.01 and abs(v.co.y - y) < radius + 0.01 and z - 0.01 < v.co.z < z + length + 0.01 for v in loop_face.verts):
+                for loop in loop_face.loops:
+                    loop[scol] = (*paper, 1.0)
+
+    # Globe on the west end of the south cabinet, and an orb beside the piles.
+    globe_stand(sc_x0 + 0.16, sc_cy, top_z, 0.11)
+    orb_x, orb_y = sc_x1 - 0.18, sc_cy
+    _cyl(gbm, orb_x, orb_y, top_z + 0.02, 0.045, 0.03, segments=10)
+    _cyl(gbm, orb_x, orb_y, top_z + 0.06, 0.012, 0.05, segments=8)
+    painted_ball(sbm, scol, orb_x, orb_y, top_z + 0.14, 0.055, (0.78, 0.80, 0.76))
+    # Floor globe on a stand, customer side, north of the stool.
+    globe_stand(cx + depth * 0.5 + 1.15, cy + 0.85, 0.09, 0.11)
+
+    # Scrolls standing in a cup on the south cabinet, and rolled on the counter.
+    cup_x, cup_y = sc_x0 + 0.28, sc_cy
+    _cyl(gbm, cup_x, cup_y, top_z + 0.04, 0.04, 0.07, segments=10)
+    for i, ox in enumerate((-0.018, 0.0, 0.016)):
+        scroll_roll(cup_x + ox, cup_y + (i - 1) * 0.008, top_z + 0.06, 0.16, 0.012, upright=True)
+    scroll_roll(cx - 0.05, hinge_y + 1.05, tz + 0.02, 0.22, 0.016)
+    scroll_roll(cx + 0.08, hinge_y + 1.12, tz + 0.018, 0.18, 0.014)
+
+    # Inkwell, ink, and quill on the counter, south of the open ledger.
+    ink_x, ink_y = cx + 0.18, hinge_y + 0.48
+    ink_geom = bmesh.ops.create_cone(sbm, cap_ends=True, segments=10, radius1=0.028, radius2=0.024, depth=0.04)
+    for vert in ink_geom["verts"]:
+        vert.co.x += ink_x
+        vert.co.y += ink_y
+        vert.co.z += tz + 0.025
+    ink_faces = {loop_face for vert in ink_geom["verts"] for loop_face in vert.link_faces}
+    for loop_face in ink_faces:
+        for loop in loop_face.loops:
+            loop[scol] = (0.16, 0.18, 0.20, 1.0)
+    painted_ball(sbm, scol, ink_x, ink_y, tz + 0.042, 0.018, (0.04, 0.04, 0.05))
+    quill = bmesh.ops.create_cube(sbm, size=1.0)
+    qrot = mathutils.Euler((0.5, 0.2, 0.4), "XYZ").to_matrix()
+    for vert in quill["verts"]:
+        vert.co.x *= 0.008
+        vert.co.y *= 0.008
+        vert.co.z *= 0.16
+        vert.co = qrot @ vert.co
+        vert.co.x += ink_x + 0.04
+        vert.co.y += ink_y + 0.02
+        vert.co.z += tz + 0.08
+    quill_faces = {loop_face for vert in quill["verts"] for loop_face in vert.link_faces}
+    for loop_face in quill_faces:
+        for loop in loop_face.loops:
+            loop[scol] = (0.84, 0.80, 0.70, 1.0)
+
     # Birdcage hung from a beam, south of the well.
     cage_x, cage_y, cage_z = -2.15, y_s + 0.85, 3.55
     link = 4.7
@@ -1687,10 +1895,24 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     # Portraits on the west wall, beside and above the rear door.
     door_y = wdoor[0]
     door_half = wdoor[1]
+    # Carved figure and a blue case on a turned-leg table, beside the rear door.
+    fig_x, fig_y = x_w + 0.28, door_y - door_half - 0.55
+    _cyl(tbm, fig_x, fig_y, 0.42, 0.05, 0.7, segments=10)
+    _box(tbm, fig_x, fig_y, 0.95, 0.16, 0.10, 0.42)
+    _box(tbm, fig_x, fig_y, 1.18, 0.22, 0.08, 0.08)
+    _ball(tbm, fig_x, fig_y, 1.32, 0.07)
+    _box(tbm, fig_x, fig_y, 1.42, 0.05, 0.04, 0.10)
+    _box_rot(tbm, fig_x + 0.08, fig_y, 1.05, 0.04, 0.04, 0.28, (0.4, 0.0, 0.0))
+    table_x, table_y = x_w + 0.55, door_y + door_half + 0.7
+    for lx, ly in ((-0.16, -0.12), (0.16, -0.12), (-0.16, 0.12), (0.16, 0.12)):
+        _cyl(tbm, table_x + lx, table_y + ly, 0.28, 0.025, 0.5, segments=8)
+    _box(tbm, table_x, table_y, 0.55, 0.42, 0.32, 0.035)
+    painted_box(sbm, scol, table_x, table_y, 0.64, 0.22, 0.16, 0.12, (0.16, 0.22, 0.38))
+    _box(gbm, table_x, table_y, 0.71, 0.08, 0.06, 0.02)
     art_bm = bmesh.new()
     art_uv = art_bm.loops.layers.uv.new("UVMap")
 
-    def canvas(x, y, z, sy, sz, u0, u1):
+    def canvas(x, y, z, sy, sz, u0, u1, v0, v1):
         geom = bmesh.ops.create_cube(art_bm, size=1.0)
         for vert in geom["verts"]:
             vert.co.x = vert.co.x * 0.015 + x
@@ -1702,14 +1924,27 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 if face.normal.x > 0.5:
                     py = (loop.vert.co.y - (y - sy * 0.5)) / sy
                     pz = (loop.vert.co.z - (z - sz * 0.5)) / sz
-                    loop[art_uv].uv = (u0 + (u1 - u0) * py, 0.04 + 0.92 * pz)
+                    loop[art_uv].uv = (u0 + (u1 - u0) * py, v0 + (v1 - v0) * pz)
                 else:
                     loop[art_uv].uv = (0.01, 0.01)
         _box(tbm, x - 0.01, y, z, 0.03, sy + 0.06, 0.035)
         _box(tbm, x - 0.01, y, z, 0.03, 0.035, sz + 0.06)
 
-    canvas(x_w + 0.07, door_y - door_half - 0.42, 1.5, 0.42, 0.56, 0.0, 0.5)
-    canvas(x_w + 0.07, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.38, 0.62, 0.4, 0.5, 1.0)
+    # Portrait atlas is a 3 by 2 grid. Each canvas takes one cell.
+    def cell(col, row):
+        u0 = col / 3.0 + 0.012
+        u1 = (col + 1) / 3.0 - 0.012
+        # Image row 0 is the top of the PNG. Blender UV v grows upward.
+        v1 = 1.0 - row / 2.0 - 0.012
+        v0 = 1.0 - (row + 1) / 2.0 + 0.012
+        return u0, u1, v0, v1
+
+    canvas(x_w + 0.07, door_y - door_half - 0.62, 1.58, 0.48, 0.62, *cell(0, 0))
+    canvas(x_w + 0.07, door_y + door_half + 0.55, 1.64, 0.46, 0.60, *cell(1, 0))
+    canvas(x_w + 0.07, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.48, 0.86, 0.56, *cell(2, 0))
+    canvas(x_w + 0.07, door_y - 0.62, 2.58, 0.40, 0.50, *cell(0, 1))
+    canvas(x_w + 0.07, door_y, 2.66, 0.42, 0.52, *cell(1, 1))
+    canvas(x_w + 0.07, door_y + 0.62, 2.58, 0.40, 0.50, *cell(2, 1))
     # A few threads in the upper south-west corner.
     for i, ang in enumerate((0.2, 0.9, 1.6)):
         _box(tbm, x_w + 0.35, y_s + 0.4, z1 - 0.18 - i * 0.02, 0.004, 0.35, 0.004)
@@ -1849,7 +2084,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     art_m.use_nodes = True
     art_bsdf = next(node for node in art_m.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
     art_bsdf.inputs["Roughness"].default_value = 0.8
-    atlas = bpy.data.images.load(os.path.join(os.path.dirname(__file__), "sources", "ollivanders_atlas.png"), check_existing=True)
+    atlas = bpy.data.images.load(os.path.join(os.path.dirname(__file__), "sources", "ollivanders_portraits.png"), check_existing=True)
     tex = art_m.node_tree.nodes.new("ShaderNodeTexImage")
     tex.image = atlas
     art_m.node_tree.links.new(tex.outputs["Color"], art_bsdf.inputs["Base Color"])

@@ -2333,10 +2333,12 @@ function furnishOllivanders(b: Building) {
   solid(-4.18, 12.77, 2.78, 1.05, y + 0.02, y + 2.95)
   // Stool on the customer side of the counter, south of the door axis.
   solid(-1.79, 15.63, 0.36, 0.36, y + 0.02, y + 0.5)
-  // Coat stand on the customer side of the counter, at the south end.
-  solid(-2.29, 15.31, 0.42, 0.42, y + 0.02, y + 1.6)
-  // Tall south-wall cupboard. Front stays south of the coat stand.
+  // Coat stand against the south wall, just east of the tall cupboard.
+  solid(-2.1, 16.62, 0.46, 0.46, y + 0.02, y + 1.6)
+  // Tall south-wall cupboard. The coat stand stands just east of it.
   solid(-2.97, 16.77, 1.48, 0.58, y + 0.02, y + 2.72)
+  // Floor globe on the customer side, north of the stool.
+  solid(-1.84, 13.77, 0.28, 0.28, y + 0.02, y + 0.7)
   // Finished balcony deck, measured from the board mesh after the lean.
   // Boards run to the walls; the rail stops the east edge.
   solid(-6.707, 14.782, 4.405, 5.227, y + 3.125 - 0.16, y + 3.125, { climb: true, inset: 0.02 })
