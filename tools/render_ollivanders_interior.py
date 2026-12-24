@@ -94,6 +94,8 @@ def main():
     _area("shelf_fill", (mx.x - 2.4, mx.y - 1.15, eye + 0.1), (2.8, mx.y - 0.4, mn.z + 1.2), 64, 2.0, (1.0, 0.88, 0.72))
     # Staff side: drawer fronts and the lamp cabinet base.
     _area("staff_fill", (0.4, -1.3, mn.z + 1.15), (0.5, 1.2, mn.z + 0.55), 28, 1.6, (1.0, 0.86, 0.7))
+    # Close-ups of the writing group and the open case need the counter top readable.
+    _area("counter_top_fill", (1.55, -0.45, mn.z + 1.55), (1.02, -0.50, mn.z + 0.98), 36, 0.9, (1.0, 0.9, 0.76))
     desk_at = None
     for name, energy in (("bay_ollivanders__lamp_roof", 220), ("bay_ollivanders__lamp_desk", 16)):
         bulb = bpy.data.objects.get(name)
@@ -130,6 +132,13 @@ def main():
         "west-end": ((-1.62, 0.18, mn.z + 1.52), (-0.82, 1.28, mn.z + 1.02), 28),
         "entrance": ((mx.x - 0.62, center.y - 0.42, eye), (center.x - 0.15, center.y - 0.85, eye - 0.18), 24),
         "deck-above": ((-2.35, -1.55, mn.z + 4.55), (-1.55, 0.35, mn.z + 3.05), 26),
+        "portraits": ((0.05, -1.62, eye), (-4.40, -1.58, mn.z + 2.22), 28),
+        "open-case": ((1.32, -0.06, mn.z + 1.24), (0.88, -0.34, mn.z + 0.99), 42),
+        "writing-set": ((1.50, -0.50, mn.z + 1.28), (1.04, -0.83, mn.z + 1.01), 40),
+        "globe-close": ((1.58, -2.18, mn.z + 2.98), (1.06, -2.60, mn.z + 2.74), 38),
+        "balcony-stock": ((-0.72, -1.52, mn.z + 4.15), (-0.55, -2.58, mn.z + 3.52), 32),
+        "counter-top": ((1.00, -0.58, mn.z + 1.70), (1.00, -0.58, mn.z + 0.98), 30),
+        "behind-counter": ((-0.15, -1.55, eye), (-4.35, -1.62, mn.z + 1.85), 26),
         "deck-below": ((-1.85, -1.15, mn.z + 1.42), (-1.15, 0.15, mn.z + 3.05), 28),
         "gallery": (
             (center.x + 0.6, center.y - 0.9, mn.z + 1.85),
