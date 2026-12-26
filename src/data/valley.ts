@@ -2312,12 +2312,16 @@ function dressShopfront(b: Building, side: 'e' | 'w' | 'n' | 's', accent: 'burgu
 /** Shop interior. The shell is the room; the old kit furniture stays out. */
 function furnishOllivanders(b: Building) {
   const y = b.y
-  glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 2.2, distance: 4.5 })
+  glow(0.35, y + 2.05, 12.7, { color: '#ffc48a', intensity: 6.4, distance: 7.5 })
   // Hanging lamp under the attic ceiling, and the lamp on the north cabinet.
-  glow(-3.08, y + 4.55, 14.57, { color: '#ffb060', intensity: 8, distance: 10 })
-  glow(-3.29, y + 1.32, 12.92, { color: '#ffb060', intensity: 5.2, distance: 5.5 })
+  glow(-3.08, y + 4.55, 14.57, { color: '#ffb060', intensity: 18, distance: 14 })
+  glow(-3.29, y + 1.32, 12.92, { color: '#ffb060', intensity: 11, distance: 8 })
   // Rear fill so the stock wall and the west door stay readable under the balcony.
-  glow(-6.4, y + 2.15, 14.6, { color: '#ffc48a', intensity: 3.4, distance: 6.5 })
+  glow(-6.4, y + 2.15, 14.6, { color: '#ffc48a', intensity: 9.2, distance: 9 })
+  // Customer-side fill so the counter, floor, and south leg read in the inspect views.
+  glow(-1.15, y + 2.35, 14.55, { color: '#ffe0b0', intensity: 10.5, distance: 9 })
+  glow(-2.4, y + 1.85, 15.55, { color: '#ffd0a0', intensity: 7.2, distance: 7 })
+  glow(-1.7, y + 2.05, 13.15, { color: '#ffe4bc', intensity: 6.8, distance: 7 })
   // The drawn shell has no collision. These boxes are the measured mesh, after the
   // building lean, so walking stops on the same furniture the stills show.
   // Counter, east of the balcony. The open lid is the south end.

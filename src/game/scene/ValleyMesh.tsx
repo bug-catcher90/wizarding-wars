@@ -384,6 +384,7 @@ export function ValleyMesh() {
     olliIron: '/textures/ollivanders/iron_diff.jpg',
     olliIronRough: '/textures/ollivanders/iron_rough.jpg',
     olliHay: '/textures/ollivanders/hay_diff.jpg',
+    olliCase: '/textures/ollivanders/case_surface.png',
   })
   const built = useMemo(() => {
     for (const [name, tex] of Object.entries(maps))
@@ -497,7 +498,7 @@ export function ValleyMesh() {
           'bay_ollivanders__bloom': '#8a6ab0',
           'bay_ollivanders__stone': '#ffffff',
           'bay_ollivanders__slate': '#f2f3f4',
-          'bay_ollivanders__wood': '#ffffff',
+          'bay_ollivanders__wood': '#6a4e36',
           'bay_ollivanders__plaster': '#ffffff',
           'bay_wand_counter__paint': '#1a2038',
           'bay_wand_shelf__label': '#c4a574',
@@ -606,7 +607,7 @@ export function ValleyMesh() {
             material.bumpScale = 0.008
             material.vertexColors = true
           }
-          material.color.set(olliJoinery ? '#ffffff' : olli ? '#ffffff' : '#c48955')
+          material.color.set(olliJoinery ? '#ffffff' : part.node === 'bay_ollivanders__wood' ? '#6a4e36' : olli ? '#ffffff' : '#c48955')
           const handled = part.node === 'bay_ollivanders__furn_counter'
           material.roughness = olliJoinery ? (handled ? 0.52 : 0.74) : olli ? 0.82 : 0.8
           if (olliJoinery) {
@@ -657,7 +658,7 @@ export function ValleyMesh() {
           material.isMeshStandardMaterial
         ) {
           material = material.clone()
-          material.emissiveIntensity = part.node === 'bay_ollivanders__shade' ? 0.08 : 0.35
+          material.emissiveIntensity = part.node === 'bay_ollivanders__shade' ? 0.18 : 0.85
           material.toneMapped = true
           material.needsUpdate = true
         }
@@ -676,13 +677,17 @@ export function ValleyMesh() {
           material = material.clone()
           material.vertexColors = true
           material.color.set('#ffffff')
+          if (part.node === 'bay_ollivanders__stock') {
+            material.map = maps.olliCase
+            material.roughness = 0.82
+          }
           material.needsUpdate = true
         }
         if (part.node === 'bay_ollivanders__gilt' && material.isMeshStandardMaterial) {
           material = material.clone()
-          material.color.set('#7a6234')
-          material.metalness = 0.62
-          material.roughness = 0.5
+          material.color.set('#c4a05a')
+          material.metalness = 0.58
+          material.roughness = 0.42
           material.needsUpdate = true
         }
         if (part.node === 'bay_ollivanders__iron' && material.isMeshStandardMaterial) {

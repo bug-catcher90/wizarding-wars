@@ -344,9 +344,9 @@ def _wear_floor(ob):
                 continue
             edge = max(0.0, (abs(p.y + 14.5) - 1.4) / 2.2)
             wall = max(0.0, (abs(p.x + 4.5) - 3.0) / 1.6)
-            shade = min(0.34, edge * 0.22 + wall * 0.2)
+            shade = min(0.52, 0.28 + edge * 0.18 + wall * 0.16)
             v = 1.0 - shade
-            loop[layer] = (v, v * 0.96, v * 0.9, 1.0)
+            loop[layer] = (v * 0.78, v * 0.68, v * 0.52, 1.0)
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -627,11 +627,11 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     suv = sbm.loops.layers.uv.new("UVMap")
     ccol = cbm.loops.layers.color.new("Color")
     tones = (
-        (0.46, 0.30, 0.16),  # dusty tobacco
-        (0.40, 0.16, 0.12),  # faded oxblood
-        (0.28, 0.32, 0.16),  # dusty olive
-        (0.30, 0.20, 0.12),  # soot / tobacco brown
-        (0.34, 0.18, 0.26),  # muted plum
+        (0.38, 0.24, 0.13),  # dusty tobacco
+        (0.32, 0.13, 0.10),  # faded oxblood
+        (0.22, 0.26, 0.13),  # dusty olive
+        (0.24, 0.16, 0.10),  # soot / tobacco brown
+        (0.26, 0.14, 0.20),  # muted plum
     )
     stock_n = [0]
 
@@ -728,11 +728,11 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 col = tuple(min(1.0, c * 0.96) for c in rgb)
             elif normal.z > 0.75:
                 # Dust greys the lid without bleaching it into a pale box.
-                dust = (0.34, 0.28, 0.20)
-                col = tuple(c * 0.62 + d * 0.22 for c, d in zip(rgb, dust))
+                dust = (0.28, 0.23, 0.16)
+                col = tuple(c * 0.52 + d * 0.28 for c, d in zip(rgb, dust))
             elif abs(normal.z) < 0.35:
                 # Worn, darker edges.
-                col = tuple(c * 0.72 for c in rgb)
+                col = tuple(c * 0.62 for c in rgb)
             else:
                 col = rgb
             for loop in loop_face.loops:
@@ -780,8 +780,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _case_part(cx, cy, cz + sz * 0.5 - lid_h * 0.5, sx, sy, lid_h, lid, yaw, label_axis, label_sign, label_uv)
         # Parchment card sits on the labelled end, smaller than the box face.
         if label_uv is not None:
-            card_w = (sx if label_axis == "y" else sy) * 0.70
-            card_h = sz * 0.48
+            card_w = (sx if label_axis == "y" else sy) * 0.46
+            card_h = sz * 0.34
             if label_axis == "y":
                 card_x, card_y = cx, cy + label_sign * (sy * 0.5 + 0.0015)
                 card_sx, card_sy = card_w, 0.002
@@ -802,7 +802,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             u0, v0, u1, v1 = label_uv
             for face in faces:
                 for loop in face.loops:
-                    loop[scol] = (0.90, 0.84, 0.70, 1.0)
+                    loop[scol] = (0.46, 0.40, 0.30, 1.0)
                     if label_axis == "y":
                         u = (loop.vert.co.x - (card_x - card_w * 0.5)) / max(card_w, 1e-4)
                     else:
@@ -859,13 +859,13 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(tbm, (x0 + x1) * 0.5, y_front - sign * 0.008, z + 0.01, (x1 - x0) * 0.98, 0.016, 0.02)
         cursor = x0 + 0.012
         i = 0
-        while cursor < x1 - 0.06 and i < 40:
+        while cursor < x1 - 0.05 and i < 48:
             n = (seed * 13 + i * 17) % 997
-            if n % 19 == 0:
-                cursor += 0.05
+            if n % 11 == 0:
+                cursor += 0.035 + (n % 4) * 0.012
                 i += 1
                 continue
-            if n % 6 == 0 and cursor + 0.18 < x1 - 0.02:
+            if n % 8 == 0 and cursor + 0.18 < x1 - 0.02:
                 cy = y_front - sign * 0.16
                 shelf_scroll(cursor + 0.08, cy, z + 0.012, 0.18, 0.018, along_x=True)
                 shelf_scroll(cursor + 0.08, cy + sign * 0.032, z + 0.012, 0.15, 0.015, along_x=True)
@@ -874,35 +874,46 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.18
                 i += 1
                 continue
-            if n % 7 == 0 and cursor + 0.12 < x1 - 0.02:
-                shelf_orb(cursor + 0.05, y_front - sign * 0.14, z + 0.012, 0.040, (0.46, 0.56, 0.52) if n % 2 else (0.58, 0.46, 0.40))
+            if n % 9 == 0 and cursor + 0.12 < x1 - 0.02:
+                shelf_orb(cursor + 0.05, y_front - sign * 0.14, z + 0.012, 0.034 + (n % 3) * 0.008, (0.46, 0.56, 0.52) if n % 2 else (0.58, 0.46, 0.40))
                 cursor += 0.12
                 i += 1
                 continue
-            w = 0.088 + (n % 5) * 0.008
-            h = 0.064 + (n % 4) * 0.008
-            d = 0.32 + (n % 4) * 0.018
+            # Mixed case sizes: short stubs, long wand boxes, and squat stacks.
+            kind = n % 7
+            if kind == 0:
+                w, h, d = 0.062 + (n % 3) * 0.006, 0.048 + (n % 3) * 0.008, 0.22 + (n % 4) * 0.02
+            elif kind == 1:
+                w, h, d = 0.148 + (n % 4) * 0.012, 0.052 + (n % 3) * 0.006, 0.34 + (n % 3) * 0.02
+            elif kind == 2:
+                w, h, d = 0.078 + (n % 5) * 0.008, 0.092 + (n % 3) * 0.01, 0.26 + (n % 4) * 0.018
+            elif kind == 3:
+                w, h, d = 0.110 + (n % 4) * 0.01, 0.070 + (n % 4) * 0.008, 0.30 + (n % 3) * 0.022
+            else:
+                w, h, d = 0.086 + (n % 6) * 0.01, 0.058 + (n % 5) * 0.01, 0.28 + (n % 5) * 0.016
             if cursor + w > x1 - 0.012:
                 break
-            cy = y_front - sign * (d * 0.5 + 0.012)
-            jitter = ((n % 5) - 2) * 0.004
-            yaw = ((n % 7) - 3) * 0.035
-            stock_box(cursor + w * 0.5 + jitter, cy, z + h * 0.5 + 0.012, w * 0.94, d, h, n, (0, sign, 0), 0.0)
+            pull = 0.0 if n % 5 else 0.018
+            cy = y_front - sign * (d * 0.5 + 0.012 - pull)
+            jitter = ((n % 5) - 2) * 0.008
+            yaw = ((n % 9) - 4) * 0.055
+            stock_box(cursor + w * 0.5 + jitter, cy, z + h * 0.5 + 0.012, w * 0.96, d, h, n, (0, sign, 0), yaw)
             stack = h
             if n % 3 != 0:
-                h2 = h * (0.82 + (n % 4) * 0.04)
-                stock_box(cursor + w * 0.5 - jitter, cy + jitter, z + stack + h2 * 0.5 + 0.014, w * 0.86, d * 0.92, h2, n + 2, (0, sign, 0), 0.0)
+                h2 = 0.042 + (n % 5) * 0.01
+                w2 = w * (0.72 + (n % 4) * 0.06)
+                stock_box(cursor + w * 0.5 - jitter, cy + jitter * 0.6, z + stack + h2 * 0.5 + 0.014, w2, d * 0.90, h2, n + 2, (0, sign, 0), -yaw * 0.6)
                 stack += h2
             if n % 4 == 0:
-                h3 = h * 0.7
-                stock_box(cursor + w * 0.5 + jitter * 0.5, cy, z + stack + h3 * 0.5 + 0.016, w * 0.72, d * 0.8, h3, n + 5, (0, sign, 0), 0.0)
+                h3 = 0.038 + (n % 3) * 0.008
+                stock_box(cursor + w * 0.5 + jitter * 0.5, cy, z + stack + h3 * 0.5 + 0.016, w * 0.62, d * 0.78, h3, n + 5, (0, sign, 0), yaw * 0.4)
                 stack += h3
-            if n % 11 == 0:
-                # A case laid flat across the pile, the way the shop stacks them.
-                stock_box(cursor + w * 0.5, cy, z + stack + 0.04, min(0.34, d * 0.9), w * 0.9, 0.07, n + 8, (1, 0, 0), 0.0)
+            if n % 6 == 0:
+                # A longer case laid across the pile, the way the shop stacks them.
+                stock_box(cursor + w * 0.5, cy, z + stack + 0.036, min(0.36, d * 0.92), max(0.07, w * 0.78), 0.055 + (n % 3) * 0.01, n + 8, (1, 0, 0), yaw * 0.3)
             if n % 23 == 0 and 1.05 < z < 1.7:
                 _box(tbm, cursor + w * 0.5, cy, z + 0.045, w * 0.55, 0.012, 0.012)
-            cursor += w + 0.008
+            cursor += w + 0.006 + (n % 4) * 0.006
             i += 1
 
     def fill_along_y(y0, y1, x_front, z, sign, seed):
@@ -911,13 +922,13 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(tbm, x_front - sign * 0.008, (y0 + y1) * 0.5, z + 0.01, 0.016, (y1 - y0) * 0.98, 0.02)
         cursor = y0 + 0.012
         i = 0
-        while cursor < y1 - 0.06 and i < 40:
+        while cursor < y1 - 0.05 and i < 48:
             n = (seed * 11 + i * 19) % 997
-            if n % 19 == 0:
-                cursor += 0.05
+            if n % 11 == 0:
+                cursor += 0.035 + (n % 4) * 0.012
                 i += 1
                 continue
-            if n % 6 == 0 and cursor + 0.18 < y1 - 0.02:
+            if n % 8 == 0 and cursor + 0.18 < y1 - 0.02:
                 cx = x_front - sign * 0.16
                 shelf_scroll(cx, cursor + 0.08, z + 0.012, 0.18, 0.018, along_x=False)
                 shelf_scroll(cx + sign * 0.032, cursor + 0.08, z + 0.012, 0.15, 0.015, along_x=False)
@@ -926,32 +937,41 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.18
                 i += 1
                 continue
-            if n % 7 == 0 and cursor + 0.12 < y1 - 0.02:
-                shelf_orb(x_front - sign * 0.14, cursor + 0.05, z + 0.012, 0.040, (0.50, 0.42, 0.56) if n % 2 else (0.62, 0.58, 0.46))
+            if n % 9 == 0 and cursor + 0.12 < y1 - 0.02:
+                shelf_orb(x_front - sign * 0.14, cursor + 0.05, z + 0.012, 0.034 + (n % 3) * 0.008, (0.50, 0.42, 0.56) if n % 2 else (0.62, 0.58, 0.46))
                 cursor += 0.12
                 i += 1
                 continue
-            w = 0.084 + (n % 5) * 0.008
-            h = 0.062 + (n % 4) * 0.008
-            d = 0.32 + (n % 4) * 0.018
+            kind = n % 7
+            if kind == 0:
+                w, h, d = 0.060 + (n % 3) * 0.006, 0.046 + (n % 3) * 0.008, 0.22 + (n % 4) * 0.02
+            elif kind == 1:
+                w, h, d = 0.142 + (n % 4) * 0.012, 0.050 + (n % 3) * 0.006, 0.34 + (n % 3) * 0.02
+            elif kind == 2:
+                w, h, d = 0.076 + (n % 5) * 0.008, 0.090 + (n % 3) * 0.01, 0.26 + (n % 4) * 0.018
+            elif kind == 3:
+                w, h, d = 0.108 + (n % 4) * 0.01, 0.068 + (n % 4) * 0.008, 0.30 + (n % 3) * 0.022
+            else:
+                w, h, d = 0.084 + (n % 6) * 0.01, 0.056 + (n % 5) * 0.01, 0.28 + (n % 5) * 0.016
             if cursor + w > y1 - 0.012:
                 break
-            cx = x_front - sign * (d * 0.5 + 0.012)
-            jitter = ((n % 5) - 2) * 0.004
-            yaw = ((n % 7) - 3) * 0.03
-            stock_box(cx, cursor + w * 0.5 + jitter, z + h * 0.5 + 0.012, d, w * 0.94, h, n, (sign, 0, 0), 0.0)
+            pull = 0.0 if n % 5 else 0.018
+            cx = x_front - sign * (d * 0.5 + 0.012 - pull)
+            jitter = ((n % 5) - 2) * 0.008
+            yaw = ((n % 9) - 4) * 0.05
+            stock_box(cx, cursor + w * 0.5 + jitter, z + h * 0.5 + 0.012, d, w * 0.96, h, n, (sign, 0, 0), yaw)
             stack = h
             if n % 3 != 0:
-                h2 = h * (0.82 + (n % 4) * 0.04)
-                stock_box(cx + jitter, cursor + w * 0.5 - jitter, z + stack + h2 * 0.5 + 0.014, d * 0.92, w * 0.86, h2, n + 3, (sign, 0, 0), 0.0)
+                h2 = 0.040 + (n % 5) * 0.01
+                stock_box(cx + jitter * 0.6, cursor + w * 0.5 - jitter, z + stack + h2 * 0.5 + 0.014, d * 0.90, w * (0.72 + (n % 4) * 0.06), h2, n + 3, (sign, 0, 0), -yaw * 0.6)
                 stack += h2
             if n % 4 == 0:
-                h3 = h * 0.68
-                stock_box(cx, cursor + w * 0.5, z + stack + h3 * 0.5 + 0.016, d * 0.8, w * 0.7, h3, n + 6, (sign, 0, 0), 0.0)
+                h3 = 0.036 + (n % 3) * 0.008
+                stock_box(cx, cursor + w * 0.5, z + stack + h3 * 0.5 + 0.016, d * 0.78, w * 0.60, h3, n + 6, (sign, 0, 0), yaw * 0.4)
                 stack += h3
-            if n % 11 == 0:
-                stock_box(cx, cursor + w * 0.5, z + stack + 0.038, w * 0.9, min(0.34, d * 0.9), 0.068, n + 9, (0, 1, 0), 0.0)
-            cursor += w + 0.008
+            if n % 6 == 0:
+                stock_box(cx, cursor + w * 0.5, z + stack + 0.034, max(0.07, w * 0.78), min(0.36, d * 0.92), 0.052 + (n % 3) * 0.01, n + 9, (0, 1, 0), yaw * 0.3)
+            cursor += w + 0.006 + (n % 4) * 0.006
             i += 1
 
     def post(x, y, z_a, z_b, sx=0.07, sy=0.07):
@@ -1191,7 +1211,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             return
         upright = 0.06
         span = x1 - x0
-        weights = (1.34, 0.72, 1.22, 0.86, 1.08) if span > 1.4 else (1.22, 0.78)
+        weights = (1.48, 0.62, 1.08, 0.78, 1.26) if span > 1.4 else (1.34, 0.70)
         scale = span / sum(weights)
         widths = [w * scale for w in weights]
         edges = [x0]
@@ -1207,12 +1227,16 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             bx1 = edges[i + 1] - upright * 0.2
             if bx1 - bx0 < 0.16:
                 continue
-            z = z_lo + 0.18 + (i % 3) * 0.04
-            gap = step + ((i % 3) - 1) * 0.04
+            z = z_lo + 0.14 + (i % 4) * 0.05
+            gap = step + ((i % 4) - 1.5) * 0.055
             k = 0
-            local_hi = z_hi - (0.10 if i % 2 else 0.18)
+            local_hi = z_hi - (0.08 if i % 2 else 0.22)
             while z < local_hi:
-                shelf_d = depth * (0.88 + (i % 3) * 0.04)
+                if k == 2 and i % 3 == 1:
+                    z += gap * 0.55
+                    k += 1
+                    continue
+                shelf_d = depth * (0.82 + (i % 4) * 0.05)
                 _box(tbm, (bx0 + bx1) * 0.5, y_back + sign * shelf_d * 0.5, z, bx1 - bx0, shelf_d, 0.048)
                 fill_along_x(bx0 + 0.02, min(bx1, stock_x1) - 0.02, y_back + sign * shelf_d * 0.88, z + 0.016, sign, k * 9 + i * 5 + int(x0 * 10))
                 z += gap
@@ -1224,7 +1248,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             return
         upright = 0.06
         span = y1 - y0
-        weights = (1.18, 0.86, 1.10) if span > 1.1 else (1.0, 0.92)
+        weights = (1.32, 0.70, 1.18) if span > 1.1 else (1.22, 0.78)
         scale = span / sum(weights)
         widths = [w * scale for w in weights]
         edges = [y0]
@@ -1239,12 +1263,16 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             by1 = edges[i + 1] - upright * 0.2
             if by1 - by0 < 0.16:
                 continue
-            z = z_lo + 0.16 + (i % 3) * 0.05
-            gap = step + ((i % 3) - 1) * 0.035
+            z = z_lo + 0.12 + (i % 4) * 0.055
+            gap = step + ((i % 4) - 1.5) * 0.05
             k = 0
-            local_hi = z_hi - (0.10 if i % 2 else 0.16)
+            local_hi = z_hi - (0.08 if i % 2 else 0.20)
             while z < local_hi:
-                shelf_d = depth * (0.90 + (i % 2) * 0.06)
+                if k == 1 and i % 3 == 2:
+                    z += gap * 0.5
+                    k += 1
+                    continue
+                shelf_d = depth * (0.84 + (i % 3) * 0.06)
                 _box(tbm, x_back + sign * shelf_d * 0.5, (by0 + by1) * 0.5, z, shelf_d, by1 - by0, 0.048)
                 fill_along_y(by0 + 0.02, by1 - 0.02, x_back + sign * shelf_d * 0.88, z + 0.016, sign, k * 9 + i * 4 + int(y0 * 10))
                 z += gap
@@ -1277,8 +1305,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         z1 - z0,
     )
     nx0, nx1 = wall_x + 0.2, gal_e - 0.18
-    ncuts = (0.0, 0.34, 0.67, 1.0)
-    for i, step in enumerate((0.34, 0.4, 0.32)):
+    ncuts = (0.0, 0.27, 0.61, 1.0)
+    for i, step in enumerate((0.30, 0.42, 0.28)):
         a = nx0 + (nx1 - nx0) * ncuts[i]
         b = nx0 + (nx1 - nx0) * ncuts[i + 1]
         bay_x(a + 0.02, b - 0.02, north_back, 0.42, deck_z + 0.14, z1 - 0.16, -1.0, step)
@@ -1360,15 +1388,15 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         fill_along_y(door_y0 + 0.05, door_y1 - 0.05, face + shelf_d * 0.9, z + 0.02, 1.0, 11 + k)
         z += 0.36
         k += 1
-    bay_cuts = (0.0, 0.34, 0.67, 1.0)
+    bay_cuts = (0.0, 0.26, 0.58, 1.0)
     s0, s1 = y0w + 0.08, door_y0 - 0.1
-    for i, step in enumerate((0.34, 0.34, 0.34)):
+    for i, step in enumerate((0.30, 0.40, 0.28)):
         a = s0 + (s1 - s0) * bay_cuts[i]
         b = s0 + (s1 - s0) * bay_cuts[i + 1]
         bay_y(a + 0.02, b - 0.02, face, shelf_d, deck_z + 0.16, z1 - 0.18, 1.0, step)
 
     # South wall of the walkway. The cases stand proud of the plaster.
-    bay_x(face + shelf_d + 0.12, gal_e - 0.28, y_s + 0.03, 0.78, deck_z + 0.16, z1 - 0.18, 1.0, 0.36, fill_to=gal_e - 0.78)
+    bay_x(face + shelf_d + 0.12, gal_e - 0.08, y_s + 0.03, 0.78, deck_z + 0.16, z1 - 0.18, 1.0, 0.36)
 
     ibm = bmesh.new()
     gbm = bmesh.new()
@@ -1515,20 +1543,20 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     for hy in (hinge_y - 0.5, hinge_y - 0.06):
         _box(gbm, cx - depth * 0.28, hy, top_z + 0.02, 0.05, 0.045, 0.028)
     # Carved maker's emblem: a wand, a curling shaving, and a cartouche.
-    # Raised enough that the entrance light catches the relief.
-    gx = face_x + 0.006 + skin
+    # Gilt relief stands proud of the green panel so the entrance light catches it.
+    gx = face_x + 0.010 + skin
     gy = mid_y
-    _box(ibm, gx, gy, panel_z, 0.016, 0.52, 0.32)
-    _box(ibm, gx + 0.008, gy, panel_z, 0.012, 0.46, 0.26)
-    _box_rot(ibm, gx + 0.016, gy - 0.02, panel_z + 0.01, 0.018, 0.36, 0.024, (0.0, 0.0, 0.55))
+    _box(gbm, gx, gy, panel_z, 0.018, 0.58, 0.36)
+    _box(gbm, gx + 0.012, gy, panel_z, 0.016, 0.50, 0.28)
+    _box_rot(gbm, gx + 0.024, gy - 0.02, panel_z + 0.01, 0.022, 0.40, 0.028, (0.0, 0.0, 0.55))
     turns, n = 1.35, 22
     for i in range(n):
         t = i / (n - 1)
         ang = t * turns * math.tau
-        r = 0.04 + 0.12 * t
-        _box(ibm, gx + 0.018, gy + 0.1 + math.cos(ang) * r, panel_z - 0.02 + math.sin(ang) * r * 0.72, 0.016, 0.028, 0.028)
-    _box(ibm, gx + 0.016, gy - 0.14, panel_z - 0.08, 0.014, 0.12, 0.02)
-    _box(ibm, gx + 0.016, gy + 0.14, panel_z + 0.09, 0.014, 0.12, 0.02)
+        r = 0.045 + 0.13 * t
+        _box(gbm, gx + 0.028, gy + 0.1 + math.cos(ang) * r, panel_z - 0.02 + math.sin(ang) * r * 0.72, 0.020, 0.032, 0.032)
+    _box(gbm, gx + 0.024, gy - 0.16, panel_z - 0.09, 0.018, 0.14, 0.024)
+    _box(gbm, gx + 0.024, gy + 0.16, panel_z + 0.10, 0.018, 0.14, 0.024)
 
     def along_wall(x0, x1, y_back, depth, z_top, face, host=None):
         """A cabinet on a north or south wall. `face` is the direction it looks into the room."""

@@ -4318,7 +4318,7 @@ def build_ollivanders():
     # Old grey-green glass — soft transmission, restrained interior warmth
     glass_m = _mat("bay_ollivanders_glass", (0.34, 0.42, 0.40), 0.1, 0.0, 0.06, 0.38)
     iron_m = _mat("bay_ollivanders_iron", (0.14, 0.14, 0.15), 0.58, 0.85)
-    wood_m = _mat("bay_ollivanders_wood", (0.74, 0.56, 0.40), 0.72)
+    wood_m = _mat("bay_ollivanders_wood", (0.42, 0.30, 0.20), 0.78)
     leaf_m = _mat("bay_ollivanders_leaf", (0.2, 0.4, 0.16), 0.88)
     moss_m = _mat("bay_ollivanders_moss", (0.28, 0.42, 0.22), 0.95)
     bloom_m = _mat("bay_ollivanders_bloom", (0.5, 0.32, 0.65), 0.7)

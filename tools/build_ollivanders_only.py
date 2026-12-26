@@ -198,6 +198,7 @@ def _bind_still_textures():
         scale=1.0,
         nor_strength=0.5,
         bump=0.06,
+        use_vcol=True,
     )
     _bind_mat_tex(
         "bay_ollivanders_paint",
