@@ -31,6 +31,9 @@ def main():
         export_yup=True,
         export_apply=True,
         export_materials="EXPORT",
+        export_vertex_color="NAME",
+        export_vertex_color_name="Color",
+        export_all_vertex_colors=False,
     )
     # Patch glass alpha + bump cache string in manifest
     data = open(BAY, "rb").read()
@@ -57,7 +60,7 @@ def main():
 
         text = re.sub(
             r"export const BAY_FILE = '/models/bay\.glb\?v=[^']+'",
-            "export const BAY_FILE = '/models/bay.glb?v=ollivanders-interior28'",
+            "export const BAY_FILE = '/models/bay.glb?v=ollivanders-interior29'",
             text,
         )
         # Update ollivanders size if present

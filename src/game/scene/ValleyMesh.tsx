@@ -669,6 +669,15 @@ export function ValleyMesh() {
           material.metalness = 0.02
           material.needsUpdate = true
         }
+        if (
+          (part.node === 'bay_ollivanders__stock' || part.node === 'bay_ollivanders__cloth') &&
+          material.isMeshStandardMaterial
+        ) {
+          material = material.clone()
+          material.vertexColors = true
+          material.color.set('#ffffff')
+          material.needsUpdate = true
+        }
         if (part.node === 'bay_ollivanders__gilt' && material.isMeshStandardMaterial) {
           material = material.clone()
           material.color.set('#7a6234')

@@ -483,6 +483,9 @@ def main():
         export_apply=True,
         export_materials="EXPORT",
         export_extras=True,
+        export_vertex_color="NAME",
+        export_vertex_color_name="Color",
+        export_all_vertex_colors=False,
         use_selection=False,
     )
     print("exported", OLLIE_GLB, flush=True)
