@@ -608,13 +608,13 @@ export function ValleyMesh() {
             material.vertexColors = true
           }
           material.color.set(olliJoinery ? '#ffffff' : part.node === 'bay_ollivanders__wood' ? '#6a4e36' : olli ? '#ffffff' : '#c48955')
-          material.roughness = olliJoinery ? 0.94 : olli ? 0.82 : 0.8
+          material.roughness = olliJoinery ? 0.98 : olli ? 0.82 : 0.8
           if (olliJoinery) {
             material.normalMap = maps.olliWalnutNor
             material.roughnessMap = maps.olliWalnutRough
             material.metalness = 0
-            material.envMapIntensity = 0.18
-            if (material.normalScale) material.normalScale.set(0.85, 0.85)
+            material.envMapIntensity = 0.04
+            if (material.normalScale) material.normalScale.set(1.15, 1.15)
             material.bumpMap = null
             material.vertexColors = true
           }

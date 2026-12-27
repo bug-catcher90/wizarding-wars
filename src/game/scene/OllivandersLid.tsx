@@ -67,9 +67,9 @@ export function OllivandersLid() {
       normalMap: maps.walnutNor,
       roughnessMap: maps.walnutRough,
       color: '#ffffff',
-      roughness: 0.94,
+      roughness: 0.98,
       metalness: 0,
-      envMapIntensity: 0.18,
+      envMapIntensity: 0.04,
       vertexColors: true,
     })
     return { geometry, hinge, material }
