@@ -5,6 +5,7 @@ import { BELLHOLLOW_VIEWS } from '../../data/bellhollow'
 import type { GameEngine } from '../engine'
 import { useCanvasQuality } from '../graphics'
 import { OllivandersDoors } from './OllivandersDoors'
+import { OllivandersLid } from './OllivandersLid'
 import { ValleyMesh } from './ValleyMesh'
 
 function Sun({ engine }: { engine: GameEngine }) {
@@ -102,6 +103,7 @@ export function BellhollowVillage({ engine }: { engine: GameEngine }) {
     <group>
       <ValleyMesh />
       <OllivandersDoors />
+      <OllivandersLid />
       <Sun engine={engine} />
       <InnFill engine={engine} />
     </group>

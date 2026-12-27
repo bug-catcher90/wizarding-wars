@@ -19,7 +19,7 @@ def main():
     bpy.ops.import_scene.gltf(filepath=BAY)
     # Drop old ollivanders
     for ob in list(bpy.data.objects):
-        if "ollivanders" in ob.name.lower():
+        if "ollivanders" in ob.name.lower() or ob.name.startswith("olli_pivot_counter_lid"):
             bpy.data.objects.remove(ob, do_unlink=True)
     before = {ob.name for ob in bpy.data.objects}
     bpy.ops.import_scene.gltf(filepath=OLLIE)
@@ -60,7 +60,7 @@ def main():
 
         text = re.sub(
             r"export const BAY_FILE = '/models/bay\.glb\?v=[^']+'",
-            "export const BAY_FILE = '/models/bay.glb?v=ollivanders-interior30'",
+            "export const BAY_FILE = '/models/bay.glb?v=ollivanders-interior31'",
             text,
         )
         # Update ollivanders size if present

@@ -38,6 +38,7 @@ import { CATALOG_SPELLS, type CarriedWand } from '../data/spellKit'
 import type { Account } from '../rules/progression'
 import type { ElementKind, InventoryItem, SpellDef } from '../data/types'
 import { sfx } from './audio'
+import { counterLidOpen, nearCounterLid, resetCounterLid, tickCounterLid, toggleCounterLid } from './counterLid'
 import { doorCenter, doorIsOpen, doorOnPath, doorStates, openAway, requestOpen, resetDoors, tickDoors, type DoorState } from './doors'
 import { addAmmo, addReserve, catalogOf, effectMag, giveSupply, makeKit, noteElement, refreshKitStats, spellDamage, spendAmmo, takeSupply, type PlayerKit, type SupplyKey } from './playerKit'
 import { advanceClock, beginCast, beginSwitch, beginWard, cancelReload, clearCombat, freshClock, releaseButton, specFor, startReload, type CastSpec, type Clock } from './combatClock'
@@ -572,6 +573,7 @@ export class GameEngine {
     if (cfg.account) this.bindAccount(cfg.account)
     this.cameraYaw = this.player.yaw
     resetDoors(DOOR_SPECS)
+    resetCounterLid()
   }
 
   private bindAccount(account: Account) {
@@ -620,6 +622,7 @@ export class GameEngine {
   private setupDuel(cfg: EngineConfig) {
     bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
     resetDoors(DOOR_SPECS)
+    resetCounterLid()
     this.places = BELLHOLLOW_STATIONS
     const playerArch = cfg.archetypeId
     const cpuArch = PLAYABLE_IDS.find((id) => id !== playerArch) ?? 'frost-binder'
@@ -667,6 +670,7 @@ export class GameEngine {
   private setupRoyale(cfg: EngineConfig) {
     bindWorld(BELLHOLLOW_SOLIDS, BELLHOLLOW_BOUND)
     resetDoors(DOOR_SPECS)
+    resetCounterLid()
     this.places = BELLHOLLOW_STATIONS
     this.finalSite = BELLHOLLOW_FINALS[Math.floor(Math.random() * BELLHOLLOW_FINALS.length)]
     this.zone = {
@@ -896,6 +900,11 @@ export class GameEngine {
     const door = this.aimedDoor()
     if (door) {
       openAway(door.spec.id, p.x, p.z)
+      return
+    }
+    if (nearCounterLid(p.x, p.z)) {
+      const opened = toggleCounterLid()
+      this.toast(opened ? 'Counter open' : 'Counter closed')
       return
     }
     if (node) {
@@ -2333,6 +2342,7 @@ export class GameEngine {
 
   private simulate(dt: number) {
     this.time += dt
+    tickCounterLid(dt)
     const cues = tickDoors(
       dt,
       this.actors.map((actor) => ({
@@ -2561,6 +2571,8 @@ export class GameEngine {
       if (door) {
         const closing = Math.abs(door.target - door.spec.open) <= Math.abs(door.target - door.spec.closed)
         this.interact = `${key}  ${closing ? 'Close door' : 'Open door'}`
+      } else if (nearCounterLid(p.x, p.z)) {
+        this.interact = `${key}  ${counterLidOpen() ? 'Close counter' : 'Open counter'}`
       }
       if (lootLabel && lootD < 1.15) this.interact = `${key}  ${lootLabel}`
       if (reviveLabel) this.interact = `${key}  ${reviveLabel}`

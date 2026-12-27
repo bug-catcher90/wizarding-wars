@@ -815,9 +815,82 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                         v0 + (v1 - v0) * min(1.0, max(0.0, v)),
                     )
 
+    def paper_box(cx, cy, cz, sx, sy, sz, rgb, yaw=0.0, pitch=0.0):
+        """Loose parchment. Cloth keeps the sheet cream instead of the case wood atlas."""
+        geom = bmesh.ops.create_cube(cbm, size=1.0)
+        rot = mathutils.Euler((pitch, 0.0, yaw), "XYZ").to_matrix()
+        for vert in geom["verts"]:
+            vert.co.x *= sx
+            vert.co.y *= sy
+            vert.co.z *= sz
+            vert.co = rot @ vert.co
+            vert.co.x += cx
+            vert.co.y += cy
+            vert.co.z += cz
+        faces = {face for vert in geom["verts"] for face in vert.link_faces}
+        for face in faces:
+            shade = rgb if face.normal.z < 0.72 else tuple(min(1.0, c * 0.92 + 0.04) for c in rgb)
+            for loop in face.loops:
+                loop[ccol] = (*shade, 1.0)
+
+    def paper_strip(points, width, rgb, across_x=True):
+        """A hanging parchment sheet. Width follows the shelf lip, not the drop."""
+        if len(points) < 2:
+            return
+        left = []
+        right = []
+        back_l = []
+        back_r = []
+        for i, (px, py, pz) in enumerate(points):
+            if i == 0:
+                tx = points[1][0] - px
+                ty = points[1][1] - py
+                tz = points[1][2] - pz
+            elif i == len(points) - 1:
+                tx = px - points[i - 1][0]
+                ty = py - points[i - 1][1]
+                tz = pz - points[i - 1][2]
+            else:
+                tx = points[i + 1][0] - points[i - 1][0]
+                ty = points[i + 1][1] - points[i - 1][1]
+                tz = points[i + 1][2] - points[i - 1][2]
+            tlen = math.sqrt(tx * tx + ty * ty + tz * tz) or 1.0
+            tx, ty, tz = tx / tlen, ty / tlen, tz / tlen
+            wx, wy, wz = (1.0, 0.0, 0.0) if across_x else (0.0, 1.0, 0.0)
+            dot = wx * tx + wy * ty + wz * tz
+            wx, wy, wz = wx - tx * dot, wy - ty * dot, wz - tz * dot
+            wlen = math.sqrt(wx * wx + wy * wy + wz * wz) or 1.0
+            wx, wy, wz = wx / wlen, wy / wlen, wz / wlen
+            nx = ty * wz - tz * wy
+            ny = tz * wx - tx * wz
+            nz = tx * wy - ty * wx
+            nlen = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
+            half = width * 0.5 * (1.0 - 0.16 * i / max(1, len(points) - 1))
+            wave = 0.004 * math.sin(i * 1.15 + px * 4.0)
+            left.append(cbm.verts.new((px + wx * half, py + wy * half, pz + wz * half + wave)))
+            right.append(cbm.verts.new((px - wx * half, py - wy * half, pz - wz * half - wave)))
+            back_l.append(cbm.verts.new((
+                px + wx * half - nx * 0.0018,
+                py + wy * half - ny * 0.0018,
+                pz + wz * half + wave - nz * 0.0018,
+            )))
+            back_r.append(cbm.verts.new((
+                px - wx * half - nx * 0.0018,
+                py - wy * half - ny * 0.0018,
+                pz - wz * half - wave - nz * 0.0018,
+            )))
+        shade = tuple(min(1.0, c * 0.88) for c in rgb)
+        for i in range(len(points) - 1):
+            front = cbm.faces.new((left[i], right[i], right[i + 1], left[i + 1]))
+            rear = cbm.faces.new((back_r[i], back_l[i], back_l[i + 1], back_r[i + 1]))
+            for cloth_face, tone in ((front, rgb), (rear, shade)):
+                for loop in cloth_face.loops:
+                    loop[ccol] = (*tone, 1.0)
+
     def shelf_scroll(x, y, z, length, radius, along_x=True):
-        paper = (0.72, 0.66, 0.52)
-        geom = bmesh.ops.create_cone(sbm, cap_ends=True, segments=8, radius1=radius, radius2=radius * 0.9, depth=length)
+        paper = (0.56, 0.50, 0.36)
+        geom = bmesh.ops.create_cone(cbm, cap_ends=True, segments=8, radius1=radius, radius2=radius * 0.9, depth=length)
         rot = mathutils.Euler((0.0, math.pi * 0.5, 0.0) if along_x else (math.pi * 0.5, 0.0, 0.0), "XYZ").to_matrix()
         for vert in geom["verts"]:
             vert.co = rot @ vert.co
@@ -827,8 +900,40 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         faces = {loop_face for vert in geom["verts"] for loop_face in vert.link_faces}
         for loop_face in faces:
             for loop in loop_face.loops:
-                loop[scol] = (*paper, 1.0)
-                loop[suv].uv = (0.04, 0.08)
+                loop[ccol] = (*paper, 1.0)
+
+    def hang_scroll(x, y, z, drop, radius, along_x=True, spill=1.0):
+        """A roll on the shelf lip with messy parchment spilling into the room."""
+        paper = (0.78, 0.70, 0.50)
+        shade = (0.62, 0.54, 0.36)
+        length = min(0.52, max(0.26, drop))
+        shelf_scroll(x, y, z, 0.11 + radius * 1.8, radius * 0.92, along_x=along_x)
+        sheets = (
+            (0.000, length, 0.000, paper, 0.052),
+            (0.018, length * 0.78, 0.008, shade, 0.038),
+            (-0.016, length * 0.58, -0.006, paper, 0.030),
+            (0.008, length * 0.40, 0.014, shade, 0.022),
+        )
+        for ox, drop_len, oy, tone, width in sheets:
+            pts = []
+            segs = 10
+            for i in range(segs):
+                tm = i / (segs - 1)
+                # Long uneven drop, then a hooked curl so the sheet reads as loose parchment.
+                zz = z + 0.004 - drop_len * (tm ** 0.92) + 0.028 * math.sin(tm * math.pi) * (1.0 if tm > 0.48 else 0.15)
+                out = spill * (0.010 + tm * 0.055 + 0.018 * math.sin(tm * 7.1 + ox * 9.0))
+                wander = math.sin(tm * 5.8 + x * 3.1 + y * 2.4 + ox * 11.0) * 0.020
+                if along_x:
+                    pts.append((x + ox + wander, y + oy + out, zz))
+                else:
+                    pts.append((x + oy + out, y + ox + wander, zz))
+            paper_strip(pts, width, tone, across_x=along_x)
+        if along_x:
+            paper_box(x + 0.028, y - spill * 0.034, z + 0.004, 0.08, 0.055, 0.0022, paper, yaw=0.62, pitch=0.34 * spill)
+            paper_box(x - 0.022, y + spill * 0.012, z + 0.003, 0.062, 0.044, 0.002, shade, yaw=-0.46, pitch=0.16)
+        else:
+            paper_box(x - spill * 0.034, y + 0.028, z + 0.004, 0.055, 0.08, 0.0022, paper, yaw=-0.55, pitch=0.30 * spill)
+            paper_box(x + spill * 0.012, y - 0.020, z + 0.003, 0.044, 0.062, 0.002, shade, yaw=0.40, pitch=0.14)
 
     def shelf_orb(x, y, z, radius, rgb):
         stand = bmesh.ops.create_cone(sbm, cap_ends=True, segments=8, radius1=radius * 0.62, radius2=radius * 0.5, depth=0.016)
@@ -856,13 +961,17 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     def fill_along_x(x0, x1, y_front, z, sign, seed):
         if x1 - x0 < 0.07:
             return
-        _box(tbm, (x0 + x1) * 0.5, y_front - sign * 0.008, z + 0.01, (x1 - x0) * 0.98, 0.016, 0.02)
         cursor = x0 + 0.012
         i = 0
         while cursor < x1 - 0.05 and i < 48:
             n = (seed * 13 + i * 17) % 997
             if n % 11 == 0:
                 cursor += 0.035 + (n % 4) * 0.012
+                i += 1
+                continue
+            if n % 4 == 0 and cursor + 0.18 < x1 - 0.02 and z > 0.55:
+                hang_scroll(cursor + 0.08, y_front + sign * 0.05, z + 0.01, 0.30 + (n % 5) * 0.045, 0.018, along_x=True, spill=sign)
+                cursor += 0.15
                 i += 1
                 continue
             if n % 8 == 0 and cursor + 0.18 < x1 - 0.02:
@@ -919,13 +1028,17 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     def fill_along_y(y0, y1, x_front, z, sign, seed):
         if y1 - y0 < 0.18:
             return
-        _box(tbm, x_front - sign * 0.008, (y0 + y1) * 0.5, z + 0.01, 0.016, (y1 - y0) * 0.98, 0.02)
         cursor = y0 + 0.012
         i = 0
         while cursor < y1 - 0.05 and i < 48:
             n = (seed * 11 + i * 19) % 997
             if n % 11 == 0:
                 cursor += 0.035 + (n % 4) * 0.012
+                i += 1
+                continue
+            if n % 4 == 0 and cursor + 0.18 < y1 - 0.02 and z > 0.55:
+                hang_scroll(x_front + sign * 0.05, cursor + 0.08, z + 0.01, 0.30 + (n % 5) * 0.045, 0.018, along_x=False, spill=sign)
+                cursor += 0.15
                 i += 1
                 continue
             if n % 8 == 0 and cursor + 0.18 < y1 - 0.02:
@@ -1023,8 +1136,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         """North-wall bays. Widths and shelf gaps vary, and the top arches into the room."""
         if x1 - x0 < 0.4:
             return
-        upright = 0.09
-        # Wider bays so a group of long cases fits between the thick uprights.
+        upright = 0.012
+        # Wider bays so a group of long cases fits between the slim uprights.
         weights = (1.42, 0.74, 1.18, 0.96, 1.28, 0.68)
         patterns = (
             (0.42, 0.30),
@@ -1041,7 +1154,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         for w in widths:
             edges.append(edges[-1] + w)
         _box(tbm, (x0 + x1) * 0.5, y_back + sign * 0.012, (z_lo + z_hi) * 0.5, span, 0.02, z_hi - z_lo)
-        _box(tbm, (x0 + x1) * 0.5, y_back + sign * depth * 0.5, z_lo + 0.18, span, depth, 0.32)
+        _box(tbm, (x0 + x1) * 0.5, y_back + sign * depth * 0.5, z_lo + 0.04, span, depth * 0.92, 0.06)
 
         def arch_z(frac):
             return (z_hi - 0.55) + 0.50 * math.sin(math.pi * frac)
@@ -1105,17 +1218,17 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                     sz,
                     bx1 - bx0,
                     depth * 0.96,
-                    0.038,
+                    0.006,
                 )
-                # Shaped lip and a finished front edge.
+                # Hairline front bead so the shelf reads as a thin board.
                 _box(
                     tbm,
                     (bx0 + bx1) * 0.5,
-                    y_back + sign * (depth * 0.96),
-                    sz + 0.022,
-                    bx1 - bx0 + 0.01,
-                    0.028,
-                    0.022,
+                    y_back + sign * (depth * 0.97),
+                    sz + 0.003,
+                    bx1 - bx0 + 0.001,
+                    0.003,
+                    0.002,
                 )
                 fill_along_x(bx0 + 0.02, bx1 - 0.02, y_back + sign * depth * 0.9, sz + 0.02, sign, i * 17 + k)
 
@@ -1123,7 +1236,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         """Same bays as shelf_run, spanning north-south and projecting in X."""
         if y1 - y0 < 0.4:
             return
-        upright = 0.045
+        upright = 0.012
         back = 0.02
         weights = (1.22, 0.86, 1.08, 0.94, 1.16)
         span = y1 - y0
@@ -1133,7 +1246,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         for w in widths:
             edges.append(edges[-1] + w)
         _box(tbm, x_back + sign * back * 0.5, (y0 + y1) * 0.5, (z_lo + z_hi) * 0.5, back, y1 - y0, z_hi - z_lo)
-        _box(tbm, x_back + sign * depth * 0.5, (y0 + y1) * 0.5, z_lo + 0.36, depth, y1 - y0, 0.72)
+        _box(tbm, x_back + sign * depth * 0.5, (y0 + y1) * 0.5, z_lo + 0.04, depth * 0.92, y1 - y0, 0.06)
         for i in range(len(edges)):
             py = edges[i]
             tall = z_hi - (0.08 if i % 2 == 0 else 0.22)
@@ -1143,12 +1256,12 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             by1 = edges[i + 1] - upright * 0.2
             if by1 - by0 < 0.25:
                 continue
-            _box(tbm, x_back + sign * (depth - 0.02), (by0 + by1) * 0.5, z_lo + 0.40, 0.02, by1 - by0 - 0.06, 0.52)
-            z = z_lo + 0.78 + (i % 3) * 0.05
+            z = z_lo + 0.16 + (i % 3) * 0.04
             step = 0.32 + (i % 3) * 0.04
             k = 0
             while z < z_hi - 0.18 - (i % 2) * 0.08:
-                _box(tbm, x_back + sign * depth * 0.5, (by0 + by1) * 0.5, z, depth * (0.90 + (i % 2) * 0.06), by1 - by0, 0.028)
+                _box(tbm, x_back + sign * depth * 0.5, (by0 + by1) * 0.5, z, depth * (0.90 + (i % 2) * 0.06), by1 - by0, 0.006)
+                _box(tbm, x_back + sign * (depth * 0.97), (by0 + by1) * 0.5, z + 0.002, 0.003, by1 - by0, 0.002)
                 fill_along_y(by0 + 0.02, by1 - 0.02, x_back + sign * depth * 0.9, z + 0.016, sign, i * 13 + int(z * 10) + k)
                 z += step
                 k += 1
@@ -1183,9 +1296,9 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             width = max(0.22, r_mid * dang * 1.08)
             bx, by = at(r_back - 0.012, a)
             _box_rot(tbm, bx, by, (z_lo + z_hi) * 0.5, width, 0.02, z_hi - z_lo, (0.0, 0.0, yaw))
-            _box_rot(tbm, cx, cy, z_lo + 0.36, width, depth, 0.72, (0.0, 0.0, yaw))
+            _box_rot(tbm, cx, cy, z_lo + 0.04, width, depth * 0.9, 0.05, (0.0, 0.0, yaw))
             for sz in zs:
-                _box_rot(tbm, cx, cy, sz, width, depth * 0.94, 0.028, (0.0, 0.0, yaw))
+                _box_rot(tbm, cx, cy, sz, width, depth * 0.94, 0.006, (0.0, 0.0, yaw))
                 bh = 0.17
                 px, py = at(r_front + 0.10, a)
                 _box_rot(bbm, px, py, sz + 0.02 + bh * 0.5, width * 0.62, 0.12, bh, (0.0, 0.0, yaw))
@@ -1199,7 +1312,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cx,
                 cy,
                 (z_lo + z_hi) * 0.5,
-                0.04,
+                0.014,
                 depth,
                 z_hi - z_lo,
                 (0.0, 0.0, -a - math.pi * 0.5),
@@ -1209,7 +1322,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         """Shelves along X. `sign` -1 projects south, +1 projects north."""
         if x1 - x0 < 0.32 or z_hi - z_lo < 0.4:
             return
-        upright = 0.06
+        upright = 0.012
         span = x1 - x0
         weights = (1.48, 0.62, 1.08, 0.78, 1.26) if span > 1.4 else (1.34, 0.70)
         scale = span / sum(weights)
@@ -1237,7 +1350,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                     k += 1
                     continue
                 shelf_d = depth * (0.82 + (i % 4) * 0.05)
-                _box(tbm, (bx0 + bx1) * 0.5, y_back + sign * shelf_d * 0.5, z, bx1 - bx0, shelf_d, 0.048)
+                _box(tbm, (bx0 + bx1) * 0.5, y_back + sign * shelf_d * 0.5, z, bx1 - bx0, shelf_d, 0.006)
+                _box(tbm, (bx0 + bx1) * 0.5, y_back + sign * (shelf_d - 0.002), z + 0.002, bx1 - bx0, 0.003, 0.002)
                 fill_along_x(bx0 + 0.02, min(bx1, stock_x1) - 0.02, y_back + sign * shelf_d * 0.88, z + 0.016, sign, k * 9 + i * 5 + int(x0 * 10))
                 z += gap
                 k += 1
@@ -1246,7 +1360,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         """Shelves along Y. `sign` +1 projects east."""
         if y1 - y0 < 0.28 or z_hi - z_lo < 0.4:
             return
-        upright = 0.06
+        upright = 0.012
         span = y1 - y0
         weights = (1.32, 0.70, 1.18) if span > 1.1 else (1.22, 0.78)
         scale = span / sum(weights)
@@ -1273,7 +1387,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                     k += 1
                     continue
                 shelf_d = depth * (0.84 + (i % 3) * 0.06)
-                _box(tbm, x_back + sign * shelf_d * 0.5, (by0 + by1) * 0.5, z, shelf_d, by1 - by0, 0.048)
+                _box(tbm, x_back + sign * shelf_d * 0.5, (by0 + by1) * 0.5, z, shelf_d, by1 - by0, 0.006)
+                _box(tbm, x_back + sign * (shelf_d - 0.002), (by0 + by1) * 0.5, z + 0.002, 0.003, by1 - by0, 0.002)
                 fill_along_y(by0 + 0.02, by1 - 0.02, x_back + sign * shelf_d * 0.88, z + 0.016, sign, k * 9 + i * 4 + int(y0 * 10))
                 z += gap
                 k += 1
@@ -1335,7 +1450,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     z = 0.42
     k = 0
     while z < ftop - 0.22:
-        _box(stock_bm, (fx0 + fx1) * 0.5, (fy0 + fy1) * 0.5, z, fx1 - fx0 - 0.04, fy1 - fy0 - 0.08, 0.032)
+        _box(stock_bm, (fx0 + fx1) * 0.5, (fy0 + fy1) * 0.5, z, fx1 - fx0 - 0.04, fy1 - fy0 - 0.08, 0.008)
         mid = (fy0 + fy1) * 0.5
         if k % 3 == 1:
             # A gap, then a short stack laid the other way.
@@ -1359,6 +1474,16 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             fill_along_y(mid + 0.05, fy1 - 0.06, fx1 - 0.02, z + 0.018, 1.0, 70 + k)
         z += 0.30
         k += 1
+    # Messy scrolls hanging off the customer face of this wall.
+    for i, (sy, sz, drop) in enumerate((
+        (fy0 + 0.35, 1.15, 0.42),
+        (fy0 + 0.85, 1.55, 0.36),
+        (fy0 + 1.25, 0.95, 0.48),
+        ((fy0 + fy1) * 0.5, 1.85, 0.40),
+        (fy1 - 0.55, 1.35, 0.44),
+        (fy1 - 0.25, 2.05, 0.34),
+    )):
+        hang_scroll(fx1 + 0.05, sy, sz, drop, 0.018, along_x=False, spill=1.0)
 
     # Balcony wall. Door at the north end, a shelf straight across above it,
     # and even bays of shelves from there to the south.
@@ -1379,12 +1504,12 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     _box(tbm, face + 0.055, (door_y0 + door_y1) * 0.5, door_z0 + 1.28, 0.02, door_w - 0.26, 0.38)
     # One horizontal shelf over the door, then the same rhythm above it.
     head_z = door_z1 + 0.08
-    _box(tbm, face + shelf_d * 0.5, (door_y0 + door_y1) * 0.5, head_z, shelf_d * 0.96, door_w - 0.06, 0.04)
+    _box(tbm, face + shelf_d * 0.5, (door_y0 + door_y1) * 0.5, head_z, shelf_d * 0.96, door_w - 0.06, 0.006)
     fill_along_y(door_y0 + 0.05, door_y1 - 0.05, face + shelf_d * 0.9, head_z + 0.02, 1.0, 3)
     z = head_z + 0.36
     k = 0
     while z < z1 - 0.22:
-        _box(tbm, face + shelf_d * 0.5, (door_y0 + door_y1) * 0.5, z, shelf_d * 0.96, door_w - 0.08, 0.036)
+        _box(tbm, face + shelf_d * 0.5, (door_y0 + door_y1) * 0.5, z, shelf_d * 0.96, door_w - 0.08, 0.006)
         fill_along_y(door_y0 + 0.05, door_y1 - 0.05, face + shelf_d * 0.9, z + 0.02, 1.0, 11 + k)
         z += 0.36
         k += 1
@@ -1420,6 +1545,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     length = y_north - y_south
     hinge_y = y_south + 0.64
     counter_bm = bmesh.new()
+    lid_bm = bmesh.new()
 
     def _turned_leg(lx, ly, stout=False):
         # The south customer leg stays thick through the waist so the panel end
@@ -1464,7 +1590,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     _turned_leg(leg_x_e, y_north - 0.1)
     _turned_leg(leg_x_w, y_north - 0.1)
     _box(counter_bm, cx - depth * 0.5 + 0.12, y_south + 0.10, 0.05, 0.16, 0.10, 0.10)
-    _box(counter_bm, cx, y_south + 0.10, top_z - 0.055, depth - 0.18, 0.045, 0.04)
+    # The leaf swings up. Nothing stays under it, so the open lid leaves a walk-through.
     # Front boards start inside the fat south turning. The customer face
     # stays behind the leg, so the entrance sees the turning cover the
     # board end instead of a board standing beside the post.
@@ -1527,21 +1653,25 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     fascia_y0 = board_y0
     _box(counter_bm, face_x - 0.02 + skin, (fascia_y0 + y_north) * 0.5, top_z - 0.02, 0.04, y_north - fascia_y0 - 0.04, 0.07)
     _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z - 0.04, depth - 0.14, y_north - hinge_y - 0.1, 0.04)
-    # Layered oak top. The south leaf is the lid. Nothing is built under it.
-    _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z - 0.028, depth + 0.02, hinge_y - y_south + 0.01, 0.028)
+    # Layered oak top. The south leaf is a separate lid so it can swing up.
+    # Nothing is built under that leaf, so an open lid leaves a passage.
+    _box(lid_bm, cx, (y_south + hinge_y) * 0.5, top_z - 0.028, depth + 0.02, hinge_y - y_south + 0.01, 0.028)
     _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z - 0.028, depth + 0.02, y_north - hinge_y + 0.01, 0.028)
-    _box(counter_bm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south - 0.02, 0.042)
+    _box(lid_bm, cx, (y_south + hinge_y) * 0.5, top_z, depth - 0.02, hinge_y - y_south - 0.02, 0.042)
     _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z, depth - 0.02, y_north - hinge_y - 0.02, 0.042)
+    _box(lid_bm, face_x - 0.02, (y_south + hinge_y) * 0.5, top_z - 0.02, 0.04, hinge_y - y_south - 0.06, 0.07)
     # Board joints across the closed leaf, and softened customer corners.
     joint_y = hinge_y + 0.18
     while joint_y < y_north - 0.16:
         _box(counter_bm, cx, joint_y, top_z + 0.022, depth - 0.08, 0.008, 0.006)
         joint_y += 0.28
-    for y_c, y_span in (((y_south + hinge_y) * 0.5, hinge_y - y_south - 0.08), ((hinge_y + y_north) * 0.5, y_north - hinge_y - 0.1)):
-        _box_rot(counter_bm, cx + depth * 0.5 - 0.012, y_c, top_z + 0.016, 0.018, y_span, 0.018, (0.0, 0.78, 0.0))
-        _box_rot(counter_bm, cx + depth * 0.5 + 0.004, y_c, top_z - 0.01, 0.014, y_span, 0.014, (0.0, 0.78, 0.0))
+    _box_rot(lid_bm, cx + depth * 0.5 - 0.012, (y_south + hinge_y) * 0.5, top_z + 0.016, 0.018, hinge_y - y_south - 0.08, 0.018, (0.0, 0.78, 0.0))
+    _box_rot(lid_bm, cx + depth * 0.5 + 0.004, (y_south + hinge_y) * 0.5, top_z - 0.01, 0.014, hinge_y - y_south - 0.08, 0.014, (0.0, 0.78, 0.0))
+    _box_rot(counter_bm, cx + depth * 0.5 - 0.012, (hinge_y + y_north) * 0.5, top_z + 0.016, 0.018, y_north - hinge_y - 0.1, 0.018, (0.0, 0.78, 0.0))
+    _box_rot(counter_bm, cx + depth * 0.5 + 0.004, (hinge_y + y_north) * 0.5, top_z - 0.01, 0.014, y_north - hinge_y - 0.1, 0.014, (0.0, 0.78, 0.0))
     for hy in (hinge_y - 0.5, hinge_y - 0.06):
-        _box(gbm, cx - depth * 0.28, hy, top_z + 0.02, 0.05, 0.045, 0.028)
+        _box(lid_bm, cx - depth * 0.28, hy, top_z + 0.02, 0.05, 0.045, 0.028)
+    print("LID", round(cx, 3), round(y_south, 3), round(hinge_y, 3), round(top_z, 3), round(depth, 3), flush=True)
     # Carved maker's emblem: a wand, a curling shaving, and a cartouche.
     # Gilt relief stands proud of the green panel so the entrance light catches it.
     gx = face_x + 0.010 + skin
@@ -2075,8 +2205,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     # Stocked shelves above the closed base.
     shelf_z = 1.52
     while shelf_z < sc_h - 0.22:
-        _box(south_bm, sc_cx, sc_cy, shelf_z, sc_w - 0.12, sc_d - 0.06, 0.03)
-        _box(south_bm, sc_cx, sc_front - 0.02, shelf_z + 0.02, sc_w - 0.16, 0.018, 0.026)
+        _box(south_bm, sc_cx, sc_cy, shelf_z, sc_w - 0.12, sc_d - 0.06, 0.012)
+        _box(south_bm, sc_cx, sc_front - 0.012, shelf_z + 0.008, sc_w - 0.16, 0.010, 0.010)
         fill_n = int(shelf_z * 10)
         cursor = sc_x0 + 0.08
         i = 0
@@ -2323,21 +2453,6 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             loop[scol] = (0.86, 0.82, 0.72, 1.0)
             loop[suv].uv = (0.02, 0.015)
 
-    # Birdcage hung from a beam, south of the well.
-    cage_x, cage_y, cage_z = -2.15, y_s + 0.85, 3.55
-    link = 4.7
-    while link > cage_z + 0.28:
-        _cyl(gbm, cage_x, cage_y, link, 0.008, 0.028, segments=8)
-        link -= 0.045
-    _box(gbm, cage_x, cage_y, 4.72, 0.03, 0.012, 0.012)
-    _box(gbm, cage_x, cage_y, cage_z + 0.22, 0.16, 0.16, 0.02)
-    _box(gbm, cage_x, cage_y, cage_z - 0.2, 0.14, 0.14, 0.015)
-    for i in range(8):
-        ang = i * math.pi / 4.0
-        _box(gbm, cage_x + math.cos(ang) * 0.08, cage_y + math.sin(ang) * 0.08, cage_z, 0.008, 0.008, 0.4)
-    for rad in (0.078, 0.052):
-        brass_ring(cage_x, cage_y, cage_z + 0.08, rad, 0.0035, tilt=1.5708, steps=16, sides=5)
-        brass_ring(cage_x, cage_y, cage_z - 0.08, rad, 0.0035, tilt=1.5708, steps=16, sides=5)
     aisle = (cx - depth * 0.5) - fx1
     behind = fx0 - face
     print(
@@ -2357,20 +2472,77 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     # Portraits on the west wall, beside and above the rear door.
     door_y = wdoor[0]
     door_half = wdoor[1]
-    # Carved figure and a blue case on a turned-leg table, beside the rear door.
-    fig_x, fig_y = x_w + 0.28, door_y - door_half - 0.55
-    _cyl(tbm, fig_x, fig_y, 0.42, 0.05, 0.7, segments=10)
-    _box(tbm, fig_x, fig_y, 0.95, 0.16, 0.10, 0.42)
-    _box(tbm, fig_x, fig_y, 1.18, 0.22, 0.08, 0.08)
-    _ball(tbm, fig_x, fig_y, 1.32, 0.07)
-    _box(tbm, fig_x, fig_y, 1.42, 0.05, 0.04, 0.10)
-    _box_rot(tbm, fig_x + 0.08, fig_y, 1.05, 0.04, 0.04, 0.28, (0.4, 0.0, 0.0))
-    table_x, table_y = x_w + 0.55, door_y + door_half + 0.7
-    for lx, ly in ((-0.16, -0.12), (0.16, -0.12), (-0.16, 0.12), (0.16, 0.12)):
-        _cyl(tbm, table_x + lx, table_y + ly, 0.28, 0.025, 0.5, segments=8)
-    _box(tbm, table_x, table_y, 0.55, 0.42, 0.32, 0.035)
-    painted_box(sbm, scol, table_x, table_y, 0.64, 0.22, 0.16, 0.12, (0.16, 0.22, 0.38))
-    _box(gbm, table_x, table_y, 0.71, 0.08, 0.06, 0.02)
+    # Desk on the south of the rear door. The north side of that wall stays clear.
+    desk_x = x_w + 0.48
+    desk_y = door_y - door_half - 0.78
+    desk_w, desk_d, desk_h = 1.18, 0.56, 0.76
+    _box(tbm, desk_x, desk_y, 0.05, desk_d + 0.04, desk_w + 0.04, 0.06)
+    for lx, ly in ((-0.22, -0.48), (0.22, -0.48), (-0.22, 0.48), (0.22, 0.48)):
+        _cyl(tbm, desk_x + lx, desk_y + ly, 0.36, 0.022, 0.62, segments=10)
+        _cyl(tbm, desk_x + lx, desk_y + ly, 0.62, 0.030, 0.028, segments=10)
+        _cyl(tbm, desk_x + lx, desk_y + ly, 0.18, 0.028, 0.024, segments=10)
+        _box(tbm, desk_x + lx, desk_y + ly, 0.05, 0.07, 0.07, 0.04)
+    _box(tbm, desk_x, desk_y, desk_h, desk_d, desk_w, 0.028)
+    _box(tbm, desk_x, desk_y, desk_h + 0.018, desk_d + 0.04, desk_w + 0.04, 0.010)
+    painted_box(cbm, ccol, desk_x + 0.02, desk_y, desk_h + 0.026, desk_d - 0.06, desk_w - 0.08, 0.004, (0.46, 0.34, 0.20))
+    _box(tbm, desk_x, desk_y, desk_h - 0.012, desk_d + 0.02, desk_w + 0.02, 0.012)
+    _box(tbm, desk_x + desk_d * 0.5 + 0.012, desk_y, desk_h + 0.006, 0.018, desk_w + 0.06, 0.016)
+    _box(tbm, desk_x - desk_d * 0.5 - 0.008, desk_y, desk_h + 0.004, 0.014, desk_w + 0.04, 0.014)
+    _box(tbm, desk_x, desk_y - desk_w * 0.5 - 0.008, desk_h + 0.004, desk_d + 0.02, 0.014, 0.014)
+    _box(tbm, desk_x, desk_y + desk_w * 0.5 + 0.008, desk_h + 0.004, desk_d + 0.02, 0.014, 0.014)
+    _box(tbm, desk_x + desk_d * 0.5 - 0.01, desk_y, desk_h - 0.05, 0.016, desk_w - 0.06, 0.018)
+    _box(tbm, desk_x - 0.02, desk_y, desk_h - 0.16, desk_d - 0.10, desk_w - 0.14, 0.18)
+    for dy_off, dw in ((-0.28, 0.40), (0.22, 0.42)):
+        _box(tbm, desk_x + desk_d * 0.5 + 0.006, desk_y + dy_off, desk_h - 0.16, 0.014, dw, 0.15)
+        _box(tbm, desk_x + desk_d * 0.5 + 0.014, desk_y + dy_off, desk_h - 0.16, 0.008, dw - 0.08, 0.09)
+        _box(tbm, desk_x + desk_d * 0.5 + 0.010, desk_y + dy_off, desk_h - 0.16, 0.006, dw - 0.02, 0.012)
+        _box(gbm, desk_x + desk_d * 0.5 + 0.022, desk_y + dy_off, desk_h - 0.16, 0.012, 0.046, 0.012)
+    _box(tbm, desk_x, desk_y - desk_w * 0.5 + 0.02, 0.22, desk_d - 0.12, 0.018, 0.018)
+    _box(tbm, desk_x, desk_y + desk_w * 0.5 - 0.02, 0.22, desk_d - 0.12, 0.018, 0.018)
+    _box(tbm, desk_x + 0.04, desk_y, 0.58, desk_d - 0.16, desk_w - 0.18, 0.014)
+    paper_box(desk_x + 0.06, desk_y - 0.18, desk_h + 0.028, 0.24, 0.18, 0.004, (0.84, 0.78, 0.62), yaw=0.12)
+    paper_box(desk_x - 0.04, desk_y + 0.16, desk_h + 0.026, 0.18, 0.14, 0.0035, (0.78, 0.72, 0.56), yaw=-0.18)
+    paper_box(desk_x + 0.02, desk_y + 0.02, desk_h + 0.024, 0.16, 0.12, 0.003, (0.80, 0.74, 0.58), yaw=0.06)
+    scroll_roll(desk_x + 0.10, desk_y + 0.34, desk_h + 0.03, 0.18, 0.013)
+    scroll_roll(desk_x - 0.08, desk_y - 0.36, desk_h + 0.03, 0.15, 0.012)
+    _cyl(gbm, desk_x - 0.10, desk_y - 0.02, desk_h + 0.04, 0.028, 0.03, segments=10)
+    painted_ball(sbm, scol, desk_x - 0.10, desk_y - 0.02, desk_h + 0.09, 0.036, (0.22, 0.16, 0.12))
+    _cyl(gbm, desk_x + 0.16, desk_y + 0.22, desk_h + 0.05, 0.018, 0.04, segments=10)
+    _cyl(gbm, desk_x + 0.16, desk_y + 0.22, desk_h + 0.16, 0.008, 0.18, segments=8)
+    painted_ball(sbm, scol, desk_x + 0.16, desk_y + 0.22, desk_h + 0.28, 0.034, (0.72, 0.58, 0.28))
+    _box(tbm, desk_x + 0.12, desk_y - 0.08, desk_h + 0.03, 0.012, 0.11, 0.008)
+    chair_x, chair_y = desk_x + 0.52, desk_y + 0.04
+    _box(tbm, chair_x, chair_y, 0.42, 0.36, 0.36, 0.028)
+    _box(tbm, chair_x, chair_y, 0.448, 0.32, 0.32, 0.018)
+    _box(tbm, chair_x + 0.16, chair_y, 0.66, 0.028, 0.34, 0.46)
+    _box(tbm, chair_x + 0.16, chair_y, 0.90, 0.022, 0.30, 0.04)
+    _box(tbm, chair_x + 0.155, chair_y, 0.72, 0.012, 0.22, 0.18)
+    for lx, ly in ((-0.13, -0.13), (0.13, -0.13), (-0.13, 0.13), (0.13, 0.13)):
+        _cyl(tbm, chair_x + lx, chair_y + ly, 0.20, 0.014, 0.40, segments=8)
+        _cyl(tbm, chair_x + lx, chair_y + ly, 0.38, 0.018, 0.018, segments=8)
+    print("WESTDESK", round(desk_x, 3), round(desk_y, 3), flush=True)
+    # Panelled wall above the rear door: rails, stiles, and a shallow cornice.
+    # Sit proud of the plaster so the lines read from the aisle.
+    panel_z0 = wdoor[2] + wdoor[3] * 0.5 + 0.08
+    panel_z1 = min(z1 - 0.28, panel_z0 + 1.72)
+    panel_x = x_w + 0.16
+    _box(tbm, panel_x, door_y, (panel_z0 + panel_z1) * 0.5, 0.034, door_half * 2 + 1.55, panel_z1 - panel_z0)
+    for pz in (panel_z0, panel_z0 + 0.42, panel_z0 + 0.88, (panel_z0 + panel_z1) * 0.5 + 0.18, panel_z1):
+        _box(tbm, panel_x + 0.040, door_y, pz, 0.062, door_half * 2 + 1.78, 0.050)
+        _box(tbm, panel_x + 0.058, door_y, pz, 0.022, door_half * 2 + 1.70, 0.018)
+        painted_box(cbm, ccol, panel_x + 0.074, door_y, pz, 0.010, door_half * 2 + 1.62, 0.012, (0.62, 0.48, 0.30))
+        painted_box(cbm, ccol, panel_x + 0.078, door_y, pz + 0.028, 0.006, door_half * 2 + 1.50, 0.006, (0.28, 0.20, 0.12))
+    for py in (
+        door_y - door_half - 0.62,
+        door_y - door_half - 0.28,
+        door_y - door_half - 0.04,
+        door_y + door_half + 0.04,
+        door_y + door_half + 0.28,
+        door_y + door_half + 0.62,
+    ):
+        _box(tbm, panel_x + 0.028, py, (panel_z0 + panel_z1) * 0.5, 0.042, 0.034, panel_z1 - panel_z0)
+    _box(tbm, panel_x + 0.016, door_y, panel_z1 + 0.05, 0.062, door_half * 2 + 1.82, 0.054)
+    _box(tbm, panel_x + 0.036, door_y, panel_z0 - 0.02, 0.048, door_half * 2 + 1.66, 0.032)
     art_bm = bmesh.new()
     art_uv = art_bm.loops.layers.uv.new("UVMap")
     # Mapped celestial sphere on the south-cabinet globe stand.
@@ -2441,11 +2613,19 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         _box(tbm, x + 0.006, y, z - sz * 0.5 + 0.008, 0.012, sy - 0.01, 0.012)
         _box(tbm, x - 0.03, y, z, 0.012, sy + 0.02, sz + 0.02)
 
-    # One larger bust and two smaller studies, spaced around the rear door.
+    # Studies stay on plaster beside the rear door. The glazed leaf stays clear.
     # Existing UVs sit on the left two-thirds of the widened atlas.
-    canvas(x_w + 0.08, door_y, wdoor[3] + 0.42, 0.78, 0.58, 0.02 * 2 / 3, 0.49 * 2 / 3, 0.02, 0.98)
-    canvas(x_w + 0.08, door_y - door_half - 0.68, 1.58, 0.50, 0.62, 0.52 * 2 / 3, 0.74 * 2 / 3, 0.52, 0.98)
-    canvas(x_w + 0.08, door_y + door_half + 0.68, 1.58, 0.50, 0.62, 0.76 * 2 / 3, 0.98 * 2 / 3, 0.52, 0.98)
+    canvas(x_w + 0.08, door_y - door_half - 0.86, 1.58, 0.46, 0.58, 0.52 * 2 / 3, 0.74 * 2 / 3, 0.52, 0.98)
+    canvas(x_w + 0.08, door_y + door_half + 0.86, 1.58, 0.46, 0.58, 0.76 * 2 / 3, 0.98 * 2 / 3, 0.52, 0.98)
+    # Portrait row and the star chart on the panel band above the rear door.
+    canvas(x_w + 0.22, door_y - 0.72, panel_z0 + 0.52, 0.26, 0.32, 0.02, 0.32, 0.08, 0.92)
+    canvas(x_w + 0.22, door_y - 0.36, panel_z0 + 0.54, 0.26, 0.34, 0.35, 0.49, 0.52, 0.98)
+    canvas(x_w + 0.22, door_y, panel_z0 + 0.56, 0.28, 0.36, 0.51, 0.65, 0.52, 0.98)
+    canvas(x_w + 0.22, door_y + 0.36, panel_z0 + 0.54, 0.26, 0.34, 0.68, 0.98, 0.52, 0.98)
+    canvas(x_w + 0.22, door_y + 0.72, panel_z0 + 0.52, 0.26, 0.32, 0.68, 0.98, 0.02, 0.48)
+    # Chart sits above the balcony fascia so the door wall stays readable.
+    canvas(x_w + 0.20, door_y, 3.72, 0.86, 0.52, 0.34, 0.66, 0.02, 0.48)
+    print("DOORPANEL", round(panel_z0, 3), round(panel_z1, 3), flush=True)
 
     def canvas_east(x, y, z, sy, sz, u0, u1, v0, v1):
         geom = bmesh.ops.create_cube(art_bm, size=1.0)
@@ -2493,11 +2673,11 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     painted_ball(sbm, scol, desk_x + 0.10, desk_y + 0.02, desk_h + 0.10, 0.042, (0.58, 0.66, 0.70))
     for i, ox in enumerate((0.0, 0.04, 0.08)):
         painted_box(cbm, ccol, desk_x + 0.12, desk_y - 0.08 + ox, desk_h + 0.04 + i * 0.018, 0.14, 0.10, 0.016, (0.30, 0.18, 0.12) if i != 1 else (0.22, 0.24, 0.16))
-    canvas_east(x_e - 0.06, desk_y, 2.18, 0.52, 0.64, 0.68, 0.98, 0.52, 0.98)
-    canvas_east(x_e - 0.06, desk_y + 0.62, 1.72, 0.40, 0.50, 0.68, 0.98, 0.02, 0.48)
-    canvas_east(x_e - 0.06, desk_y - 0.58, 1.58, 0.36, 0.46, 0.02, 0.32, 0.52, 0.98)
-    canvas_east(x_e - 0.06, east_door_y + door[1] + 0.30, 1.62, 0.40, 0.50, 0.52 * 2 / 3, 0.74 * 2 / 3, 0.52, 0.98)
-    canvas_east(x_e - 0.06, east_door_y + door[1] + 0.78, 2.22, 0.34, 0.42, 0.34, 0.66, 0.02, 0.48)
+    # Paintings stay on plaster. The pier north of the door and the wall above
+    # the door are solid. The bow and both east windows stay clear.
+    canvas_east(x_e - 0.06, east_door_y, 3.42, 0.42, 0.36, 0.68, 0.98, 0.52, 0.98)
+    # Keep this study on the pier beside the door, clear of the north window glass.
+    canvas_east(x_e - 0.06, east_door_y + door[1] + 0.08, 1.52, 0.22, 0.30, 0.52 * 2 / 3, 0.74 * 2 / 3, 0.52, 0.98)
     # Book stack and a standing scroll cup on the floor beside the desk, off the door lane.
     painted_box(cbm, ccol, desk_x - 0.08, desk_y - 0.62, 0.12, 0.16, 0.12, 0.18, (0.28, 0.16, 0.10))
     painted_box(cbm, ccol, desk_x - 0.06, desk_y - 0.62, 0.28, 0.14, 0.11, 0.14, (0.22, 0.20, 0.14))
@@ -2522,6 +2702,175 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     mapped_globe(desk_x - 0.16, desk_y + 0.40, desk_h + 0.09 + 0.09 + 0.055, 0.055)
     scroll_roll(desk_x + 0.02, desk_y + 0.40, desk_h + 0.03, 0.16, 0.012)
     print("EASTDESK", round(desk_x, 3), round(-desk_y, 3), round(desk_h, 3), flush=True)
+    def canvas_south(x, y, z, sx, sz, u0, u1, v0, v1):
+        geom = bmesh.ops.create_cube(art_bm, size=1.0)
+        for vert in geom["verts"]:
+            vert.co.x = vert.co.x * sx + x
+            vert.co.y = vert.co.y * 0.015 + y
+            vert.co.z = vert.co.z * sz + z
+        art_bm.normal_update()
+        faces = {face for vert in geom["verts"] for face in vert.link_faces}
+        for face in faces:
+            for loop in face.loops:
+                if face.normal.y > 0.5:
+                    # Looking south, +X is on the left, so the portrait reads upright.
+                    px = 1.0 - (loop.vert.co.x - (x - sx * 0.5)) / sx
+                    pz = (loop.vert.co.z - (z - sz * 0.5)) / sz
+                    loop[art_uv].uv = (u0 + (u1 - u0) * px, v0 + (v1 - v0) * pz)
+                else:
+                    loop[art_uv].uv = (0.01, 0.01)
+        # Backing sits toward the south wall. The portrait faces the room.
+        _box(tbm, x, y - 0.016, z, sx + 0.08, 0.028, sz + 0.08)
+        _box(tbm, x, y + 0.012, z + sz * 0.5 + 0.02, sx + 0.05, 0.02, 0.028)
+        _box(tbm, x, y + 0.012, z - sz * 0.5 - 0.02, sx + 0.05, 0.02, 0.028)
+        _box(tbm, x - sx * 0.5 - 0.02, y + 0.012, z, 0.028, 0.02, sz)
+        _box(tbm, x + sx * 0.5 + 0.02, y + 0.012, z, 0.028, 0.02, sz)
+
+    # South wall: hanging cabinet, paintings, a seat, loose pages, one bird cage.
+    # The tall cupboard and the rear desk leave the open plaster west of the cupboard.
+    south_face = y_s + 0.08
+    hang_x = sc_x0 - 1.85
+    _box(tbm, hang_x, south_face + 0.16, 1.92, 0.92, 0.34, 0.78)
+    _box(tbm, hang_x, south_face + 0.34, 1.92, 0.82, 0.018, 0.68)
+    _box(tbm, hang_x - 0.20, south_face + 0.355, 1.92, 0.34, 0.014, 0.56)
+    _box(tbm, hang_x + 0.20, south_face + 0.355, 1.92, 0.34, 0.014, 0.56)
+    _box(tbm, hang_x, south_face + 0.355, 1.92, 0.018, 0.014, 0.58)
+    _box(tbm, hang_x - 0.20, south_face + 0.364, 1.92, 0.26, 0.008, 0.44)
+    _box(tbm, hang_x + 0.20, south_face + 0.364, 1.92, 0.26, 0.008, 0.44)
+    _box(tbm, hang_x - 0.20, south_face + 0.368, 1.92, 0.18, 0.006, 0.32)
+    _box(tbm, hang_x + 0.20, south_face + 0.368, 1.92, 0.18, 0.006, 0.32)
+    _box(gbm, hang_x - 0.06, south_face + 0.38, 1.92, 0.016, 0.012, 0.016)
+    _box(gbm, hang_x + 0.06, south_face + 0.38, 1.92, 0.016, 0.012, 0.016)
+    _box(tbm, hang_x, south_face + 0.16, 2.36, 1.02, 0.38, 0.046)
+    _box(tbm, hang_x, south_face + 0.16, 2.42, 0.94, 0.32, 0.020)
+    _box(tbm, hang_x, south_face + 0.16, 1.50, 0.98, 0.36, 0.034)
+    _box(tbm, hang_x - 0.40, south_face + 0.10, 1.46, 0.06, 0.10, 0.12)
+    _box(tbm, hang_x + 0.40, south_face + 0.10, 1.46, 0.06, 0.10, 0.12)
+    hang_scroll(hang_x - 0.22, south_face + 0.36, 1.50, 0.28, 0.015, along_x=True, spill=1.0)
+    hang_scroll(hang_x + 0.18, south_face + 0.36, 1.50, 0.24, 0.014, along_x=True, spill=1.0)
+    # Sit the portraits proud of the leaned plaster so the whole canvas stays in the room.
+    canvas_south(hang_x - 1.18, y_s + 0.38, 1.88, 0.50, 0.62, 0.02, 0.32, 0.08, 0.92)
+    canvas_south(hang_x + 1.22, y_s + 0.38, 1.78, 0.44, 0.54, 0.68, 0.98, 0.52, 0.98)
+    canvas_south(hang_x - 0.42, y_s + 0.38, 2.62, 0.52, 0.40, 0.35, 0.49, 0.52, 0.98)
+    canvas_south(hang_x + 0.28, y_s + 0.38, 2.58, 0.40, 0.34, 0.51, 0.65, 0.52, 0.98)
+    seat_x, seat_y = hang_x + 0.08, y_s + 0.62
+    _box(tbm, seat_x, seat_y, 0.44, 0.52, 0.46, 0.036)
+    painted_box(cbm, ccol, seat_x, seat_y, 0.468, 0.46, 0.40, 0.028, (0.28, 0.22, 0.18))
+    _box(tbm, seat_x, seat_y - 0.20, 0.72, 0.50, 0.034, 0.54)
+    _box(tbm, seat_x, seat_y - 0.20, 1.00, 0.46, 0.026, 0.040)
+    _box(tbm, seat_x, seat_y - 0.20, 0.78, 0.42, 0.012, 0.16)
+    for lx, ly in ((-0.18, -0.16), (0.18, -0.16), (-0.18, 0.16), (0.18, 0.16)):
+        _cyl(tbm, seat_x + lx, seat_y + ly, 0.21, 0.016, 0.42, segments=8)
+    for i, (px, py, yaw) in enumerate((
+        (hang_x - 0.72, y_s + 0.70, 0.4),
+        (hang_x - 0.42, y_s + 0.92, -0.3),
+        (hang_x - 0.08, y_s + 0.58, 0.8),
+        (hang_x - 0.88, y_s + 1.02, -0.6),
+        (hang_x + 0.34, y_s + 0.78, 0.2),
+        (hang_x - 0.52, y_s + 1.18, 1.1),
+        (hang_x + 0.12, y_s + 1.08, -0.9),
+        (hang_x + 0.52, y_s + 0.64, 0.55),
+        (hang_x - 0.18, y_s + 1.32, -0.2),
+        (hang_x + 0.62, y_s + 0.96, 0.7),
+        (hang_x - 0.98, y_s + 0.78, -1.0),
+        (hang_x + 0.22, y_s + 1.28, 0.15),
+    )):
+        paper_box(px, py, 0.112 + (i % 3) * 0.004, 0.42, 0.30, 0.004, (0.86, 0.80, 0.62), yaw=yaw)
+    # One bird cage, hung off the south wall where the aisle can see it.
+    cage_x, cage_y, cage_z = hang_x + 1.42, y_s + 1.18, 2.22
+    link = 4.62
+    while link > cage_z + 0.52:
+        _cyl(gbm, cage_x, cage_y, link, 0.008, 0.030, segments=8)
+        link -= 0.040
+    _cyl(gbm, cage_x, cage_y, cage_z + 0.46, 0.020, 0.046, segments=10)
+    brass_ring(cage_x, cage_y, cage_z + 0.42, 0.10, 0.009, tilt=1.5708, steps=16, sides=5)
+    brass_ring(cage_x, cage_y, cage_z + 0.26, 0.22, 0.010, tilt=1.5708, steps=18, sides=5)
+    brass_ring(cage_x, cage_y, cage_z + 0.08, 0.30, 0.010, tilt=1.5708, steps=20, sides=5)
+    brass_ring(cage_x, cage_y, cage_z - 0.14, 0.30, 0.010, tilt=1.5708, steps=20, sides=5)
+    brass_ring(cage_x, cage_y, cage_z - 0.34, 0.27, 0.011, tilt=1.5708, steps=20, sides=5)
+    _cyl(gbm, cage_x, cage_y, cage_z - 0.36, 0.27, 0.034, segments=16)
+    for k in range(16):
+        ang = k * math.tau / 16
+        _cyl(gbm, cage_x + math.cos(ang) * 0.29, cage_y + math.sin(ang) * 0.29, cage_z - 0.02, 0.008, 0.66, segments=5)
+    _ball(gbm, cage_x, cage_y, cage_z + 0.52, 0.034)
+    painted_ball(sbm, scol, cage_x + 0.04, cage_y, cage_z - 0.08, 0.050, (0.46, 0.30, 0.16))
+
+    def drape_panel(x, y, z, width, height, along_y, rgb, dark, folds=5, gather=0.0, fold_depth=0.028):
+        cols, rows = 9, 12
+        grid = []
+        back = []
+        for row in range(rows):
+            t = row / (rows - 1)
+            line = []
+            line_b = []
+            for col in range(cols):
+                u = col / (cols - 1) - 0.5
+                fold = fold_depth * math.sin(u * math.pi * folds + t * 1.4) * (0.35 + 0.65 * t)
+                sag = 0.03 * math.sin((u + 0.5) * math.pi) * t
+                pinch = gather * (1.0 - t) * 0.18
+                if along_y:
+                    px = x + fold
+                    py = y + u * width * (1.0 - pinch)
+                    pz = z + height * 0.5 - t * height - sag
+                else:
+                    px = x + u * width * (1.0 - pinch)
+                    py = y + fold
+                    pz = z + height * 0.5 - t * height - sag
+                line.append(cbm.verts.new((px, py, pz)))
+                line_b.append(cbm.verts.new((px - (0.012 if along_y else 0.0), py - (0.0 if along_y else 0.012), pz)))
+            grid.append(line)
+            back.append(line_b)
+        for row in range(rows - 1):
+            for col in range(cols - 1):
+                shade = dark if col % 2 == 0 else rgb
+                front = cbm.faces.new((grid[row][col], grid[row][col + 1], grid[row + 1][col + 1], grid[row + 1][col]))
+                rear = cbm.faces.new((back[row][col + 1], back[row][col], back[row + 1][col], back[row + 1][col + 1]))
+                for cloth_face in (front, rear):
+                    for loop in cloth_face.loops:
+                        loop[ccol] = (*shade, 1.0)
+
+    # Curtains on the east windows, clear of the glass, and a tapestry on the west wall.
+    curtain = (0.20, 0.34, 0.54)
+    curtain_dark = (0.12, 0.22, 0.40)
+    for _name, yy, zz, hw, hh in spec["windows"]:
+        cloth_z = zz - 0.02
+        curtain_h = hh * 2 + 0.62
+        drape_panel(x_e - 0.36, yy - hw - 0.22, cloth_z, 0.34, curtain_h, True, curtain, curtain_dark, gather=0.4)
+        drape_panel(x_e - 0.36, yy + hw + 0.22, cloth_z, 0.34, curtain_h, True, curtain, curtain_dark, gather=0.4)
+        drape_panel(x_e - 0.30, yy - hw - 0.12, cloth_z - 0.04, 0.20, curtain_h * 0.92, True, (0.26, 0.40, 0.60), curtain_dark, folds=4)
+        drape_panel(x_e - 0.30, yy + hw + 0.12, cloth_z - 0.04, 0.20, curtain_h * 0.92, True, (0.24, 0.38, 0.58), curtain_dark, folds=4)
+        painted_box(cbm, ccol, x_e - 0.32, yy, zz + hh + 0.18, 0.08, hw * 2 + 0.78, 0.16, (0.14, 0.26, 0.46))
+        _box(tbm, x_e - 0.28, yy, zz + hh + 0.30, 0.03, hw * 2 + 0.86, 0.028)
+        _ball(gbm, x_e - 0.28, yy - hw - 0.46, zz + hh + 0.30, 0.018)
+        _ball(gbm, x_e - 0.28, yy + hw + 0.46, zz + hh + 0.30, 0.018)
+    # Bow glass on the south-east corner also takes curtains.
+    bow_cx, bow_cy = bow[0], bow[1]
+    drape_panel(bow_cx - 0.46, bow_cy + 0.22, 1.55, 0.40, 1.92, True, curtain, curtain_dark, gather=0.35)
+    drape_panel(bow_cx + 0.22, bow_cy - 0.46, 1.55, 0.40, 1.92, False, curtain, curtain_dark, gather=0.35)
+    # Cloth tapestry on the open west plaster, south of the rear door and above the desk.
+    # Keep a plaster gap so the door curtain does not cover the hanging.
+    tap_y = door_y - door_half - 0.78
+    tap_w, tap_h, tap_z = 0.92, 1.58, 2.58
+    drape_panel(x_w + 0.34, tap_y, tap_z, tap_w, tap_h, True, (0.46, 0.28, 0.20), (0.28, 0.16, 0.12), folds=8, gather=0.10, fold_depth=0.062)
+    # Ochre border, a centre medallion, and a short fringe so the hanging reads as cloth.
+    painted_box(cbm, ccol, x_w + 0.34, tap_y, tap_z + tap_h * 0.5 - 0.05, 0.012, tap_w - 0.04, 0.045, (0.62, 0.48, 0.24))
+    painted_box(cbm, ccol, x_w + 0.34, tap_y, tap_z - tap_h * 0.5 + 0.05, 0.012, tap_w - 0.04, 0.045, (0.62, 0.48, 0.24))
+    painted_box(cbm, ccol, x_w + 0.34, tap_y - tap_w * 0.5 + 0.04, tap_z, 0.012, 0.045, tap_h - 0.08, (0.62, 0.48, 0.24))
+    painted_box(cbm, ccol, x_w + 0.34, tap_y + tap_w * 0.5 - 0.04, tap_z, 0.012, 0.045, tap_h - 0.08, (0.62, 0.48, 0.24))
+    painted_box(cbm, ccol, x_w + 0.345, tap_y, tap_z, 0.012, 0.28, 0.28, (0.58, 0.42, 0.20))
+    painted_box(cbm, ccol, x_w + 0.350, tap_y, tap_z, 0.010, 0.14, 0.14, (0.72, 0.58, 0.30))
+    for fi in range(9):
+        fy = tap_y - tap_w * 0.42 + fi * (tap_w * 0.84 / 8)
+        painted_box(cbm, ccol, x_w + 0.33, fy, tap_z - tap_h * 0.5 - 0.05, 0.010, 0.018, 0.10, (0.55, 0.42, 0.22))
+    _box(tbm, x_w + 0.18, tap_y, tap_z + tap_h * 0.5 + 0.06, 0.04, tap_w + 0.16, 0.036)
+    _box(tbm, x_w + 0.18, tap_y - tap_w * 0.5 - 0.06, tap_z + tap_h * 0.5 + 0.06, 0.03, 0.03, 0.08)
+    _box(tbm, x_w + 0.18, tap_y + tap_w * 0.5 + 0.06, tap_z + tap_h * 0.5 + 0.06, 0.03, 0.03, 0.08)
+    # Curtains flank the glazed rear door, clear of the leaf and the tapestry.
+    door_cloth_z = wdoor[2]
+    drape_panel(x_w + 0.26, door_y - door_half - 0.16, door_cloth_z, 0.22, 2.05, True, curtain, curtain_dark, gather=0.42, fold_depth=0.048)
+    drape_panel(x_w + 0.26, door_y + door_half + 0.16, door_cloth_z, 0.22, 2.05, True, curtain, curtain_dark, gather=0.42, fold_depth=0.048)
+    _box(tbm, x_w + 0.22, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.10, 0.03, door_half * 2 + 0.52, 0.028)
+
     # A few threads in the upper south-west corner.
     for i, ang in enumerate((0.2, 0.9, 1.6)):
         _box(tbm, x_w + 0.35, y_s + 0.4, z1 - 0.18 - i * 0.02, 0.004, 0.35, 0.004)
@@ -2598,6 +2947,11 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
 
     furn_stock = _furn("bay_ollivanders__furn_stock", stock_bm)
     furn_counter = _furn("bay_ollivanders__furn_counter", counter_bm)
+    furn_lid = _furn("bay_ollivanders__counter_lid", lid_bm)
+    lid_pivot = bpy.data.objects.new("olli_pivot_counter_lid", None)
+    bpy.context.scene.collection.objects.link(lid_pivot)
+    lid_pivot.location = (cx, hinge_y, top_z)
+    furn_lid.parent = None
     furn_left = _furn("bay_ollivanders__furn_cabinet_left", left_bm)
     furn_lamp = _furn("bay_ollivanders__furn_cabinet_lamp", lamp_bm)
     furn_south = _furn("bay_ollivanders__furn_cabinet_south", south_bm)

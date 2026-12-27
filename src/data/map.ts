@@ -1,3 +1,4 @@
+import { counterLidBlocks, pushOutOfCounterLid } from '../game/counterLid'
 import { pointInDoor, pushOutOfDoors, sweepDoors } from '../game/doors'
 
 export type Collider = {
@@ -144,6 +145,9 @@ export function moveBody(x: number, z: number, r: number, feet = 0, body = 1.8, 
   const swung = pushOutOfDoors(nx, nz, r, feet, body)
   nx = swung.x
   nz = swung.z
+  const lid = pushOutOfCounterLid(nx, nz, r, feet, body)
+  nx = lid.x
+  nz = lid.z
   nx = clamp(nx, -bound, bound)
   nz = clamp(nz, -bound, bound)
   const horiz = Math.hypot(nx - ox, nz - oz)
@@ -271,7 +275,7 @@ export function shotBlocked(x: number, z: number, y: number) {
     if (c.pass) continue
     if (inSolid(c, x, z, y)) return true
   }
-  return pointInDoor(x, y, z)
+  return pointInDoor(x, y, z) || counterLidBlocks(x, y, z)
 }
 
 /** Stone, timber, closed leaves, and glazing. The lens must not leave through a window. */

@@ -4504,10 +4504,19 @@ def build_ollivanders():
     gilt.name = "bay_ollivanders__gilt"
     iron.name = "bay_ollivanders__iron"
 
+    lid = bpy.data.objects.get("bay_ollivanders__counter_lid")
     parts = [plaster, timber, stone, slate, paint, glass, iron, wood, leaf, moss, bloom, gold, gilt, sage, hay, ink, lamp_roof, lamp_desk, shade, joinery, furn_stock, furn_counter, furn_left, furn_lamp, furn_south, stock, cloth, art]
+    if lid is not None:
+        parts.append(lid)
     parts.extend(casement_leaves)
     # One shared HL lean so wall corners + windows tilt together (no opened gaps)
     _whimsy_lean_parts(parts, amount=0.22, seed=19)
+    lid_pivot = bpy.data.objects.get("olli_pivot_counter_lid")
+    if lid_pivot is not None:
+        hinge = lid_pivot.location
+        ox, oy = _whimsy_offset(hinge.x, hinge.y, hinge.z, 0.22, 19)
+        lid_pivot.location.x += ox
+        lid_pivot.location.y += oy
     _tuck_under_slate(hay, slate)
     # The west attic bow was covering the centre post. Flatten it before the glue.
     _flatten_west_attic(plaster, timber, z_ref=attic_win_y)
@@ -4588,6 +4597,21 @@ def build_ollivanders():
     delta = Vector((-(mn[i] + mx[i]) * 0.5 for i in range(3)))
     keep("bay_ollivanders", parts, "architecture")
     _seat_pivots(casement_leaves, delta)
+    lid_pivot = bpy.data.objects.get("olli_pivot_counter_lid")
+    lid_mesh = bpy.data.objects.get("bay_ollivanders__counter_lid")
+    if lid_pivot is not None and lid_mesh is not None:
+        # Seat the hinge on the north lip of the centred leaf. A plain delta
+        # left the empty above the lid, so the leaf could not swing from it.
+        corners = [lid_mesh.matrix_world @ v.co for v in lid_mesh.data.vertices]
+        lid_pivot.location = (
+            (min(c.x for c in corners) + max(c.x for c in corners)) * 0.5,
+            max(c.y for c in corners),
+            max(c.z for c in corners),
+        )
+        print("LIDPIVOT", tuple(round(v, 4) for v in lid_pivot.location), flush=True)
+    elif lid_pivot is not None:
+        lid_pivot.location = lid_pivot.location + delta
+        print("LIDPIVOT", tuple(round(v, 4) for v in lid_pivot.location), flush=True)
     print(
         "directions: +X east (street), -Y south, +Y north, +Z up. "
         f"door z={DOOR_Z:.2f} south jamb z={DOOR_Z + DOOR_HALF:.2f} "

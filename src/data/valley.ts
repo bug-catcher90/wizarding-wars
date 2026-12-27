@@ -2322,10 +2322,12 @@ function furnishOllivanders(b: Building) {
   glow(-1.15, y + 2.35, 14.55, { color: '#ffe0b0', intensity: 10.5, distance: 9 })
   glow(-2.4, y + 1.85, 15.55, { color: '#ffd0a0', intensity: 7.2, distance: 7 })
   glow(-1.7, y + 2.05, 13.15, { color: '#ffe4bc', intensity: 6.8, distance: 7 })
+  // South wall fill so the hanging cabinet, paintings, pages, and bird cage read.
+  glow(-4.85, y + 2.25, 16.15, { color: '#ffe2b8', intensity: 8.4, distance: 6.5 })
   // The drawn shell has no collision. These boxes are the measured mesh, after the
   // building lean, so walking stops on the same furniture the stills show.
-  // Counter, east of the balcony. The open lid is the south end.
-  solid(-3.41, 14.62, 0.95, 3.05, y + 0.02, y + 1.6)
+  // Counter, east of the balcony. The south leaf is a lid; its collider lives in counterLid.
+  solid(-3.41, 14.30, 0.95, 2.41, y + 0.02, y + 1.6)
   // Tall north cabinet along the north wall. The balcony deck sits on it.
   solid(-6.50, 12.70, 0.98, 0.86, y + 0.02, y + 3.16)
   // South drawer cabinet, facing the room at the counter's south end.
