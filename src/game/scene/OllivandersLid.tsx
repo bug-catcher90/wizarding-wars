@@ -37,9 +37,9 @@ function closedGeometry(source: Mesh, root: Group) {
 export function OllivandersLid() {
   const bay = useGLTF(BAY_FILE)
   const maps = useTexture({
-    walnut: '/textures/ollivanders/furniture_diff.jpg',
-    walnutNor: '/textures/ollivanders/furniture_nor.png',
-    walnutRough: '/textures/ollivanders/furniture_rough.jpg',
+    walnut: '/textures/ollivanders/furniture_diff.jpg?v=interior32',
+    walnutNor: '/textures/ollivanders/furniture_nor.png?v=interior32',
+    walnutRough: '/textures/ollivanders/furniture_rough.jpg?v=interior32',
   })
   const root = useRef<Group>(null)
   const placed = useMemo(() => new Matrix4(), [])
@@ -66,10 +66,10 @@ export function OllivandersLid() {
       map: maps.walnut,
       normalMap: maps.walnutNor,
       roughnessMap: maps.walnutRough,
-      color: '#ffffff',
-      roughness: 0.98,
+      color: '#d8cfc4',
+      roughness: 0.99,
       metalness: 0,
-      envMapIntensity: 0.04,
+      envMapIntensity: 0.02,
       vertexColors: true,
     })
     return { geometry, hinge, material }
