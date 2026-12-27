@@ -608,12 +608,13 @@ export function ValleyMesh() {
             material.vertexColors = true
           }
           material.color.set(olliJoinery ? '#ffffff' : part.node === 'bay_ollivanders__wood' ? '#6a4e36' : olli ? '#ffffff' : '#c48955')
-          const handled = part.node === 'bay_ollivanders__furn_counter'
-          material.roughness = olliJoinery ? (handled ? 0.52 : 0.74) : olli ? 0.82 : 0.8
+          material.roughness = olliJoinery ? 0.94 : olli ? 0.82 : 0.8
           if (olliJoinery) {
             material.normalMap = maps.olliWalnutNor
             material.roughnessMap = maps.olliWalnutRough
-            if (material.normalScale) material.normalScale.set(0.35, 0.35)
+            material.metalness = 0
+            material.envMapIntensity = 0.18
+            if (material.normalScale) material.normalScale.set(0.85, 0.85)
             material.bumpMap = null
             material.vertexColors = true
           }
@@ -677,9 +678,13 @@ export function ValleyMesh() {
           material = material.clone()
           material.vertexColors = true
           material.color.set('#ffffff')
+          material.metalness = 0
           if (part.node === 'bay_ollivanders__stock') {
             material.map = maps.olliCase
             material.roughness = 0.82
+          } else {
+            material.roughness = 0.96
+            material.envMapIntensity = 0.12
           }
           material.needsUpdate = true
         }
