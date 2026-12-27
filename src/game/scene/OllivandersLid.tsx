@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 import { Group, Matrix4, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector3, type Texture } from 'three'
 import { BAY_FILE } from '../../data/bayManifest'
 import { INSTANCES } from '../../data/valley'
-import { counterLidAngle, setCounterLidOpen, tickCounterLid } from '../counterLid'
+import { counterLidAngle, tickCounterLid } from '../counterLid'
 import { composeInstance } from './instanceFit'
 
 function stamp(tex: Texture, color = true) {
@@ -77,8 +77,6 @@ export function OllivandersLid() {
     const group = root.current
     const item = INSTANCES.find((entry) => entry.asset === 'bay_ollivanders')
     if (!group || !item || !lid) return
-    const forced = (window as Window & { __WW_COUNTER_LID__?: boolean }).__WW_COUNTER_LID__
-    if (forced === true || forced === false) setCounterLidOpen(forced)
     tickCounterLid(dt)
     composeInstance(item, placed)
     pivot.makeTranslation(lid.hinge.x, lid.hinge.y, lid.hinge.z)
@@ -87,13 +85,14 @@ export function OllivandersLid() {
     group.matrixAutoUpdate = false
     group.matrix.copy(placed).multiply(pivot).multiply(spin).multiply(back)
     group.matrixWorldNeedsUpdate = true
+    group.updateMatrixWorld(true)
     void dt
   })
 
   if (!lid) return null
   return (
     <group ref={root}>
-      <mesh geometry={lid.geometry} material={lid.material} castShadow receiveShadow />
+      <mesh geometry={lid.geometry} material={lid.material} castShadow receiveShadow frustumCulled={false} />
     </group>
   )
 }

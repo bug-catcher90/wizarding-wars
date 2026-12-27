@@ -2330,8 +2330,8 @@ function furnishOllivanders(b: Building) {
   solid(-3.41, 14.30, 0.95, 2.41, y + 0.02, y + 1.6)
   // Tall north cabinet along the north wall. The balcony deck sits on it.
   solid(-6.50, 12.70, 0.98, 0.86, y + 0.02, y + 3.16)
-  // South drawer cabinet, facing the room at the counter's south end.
-  solid(-4.13, 16.4, 0.64, 0.58, y + 0.02, y + 1.48)
+  // South drawer cabinet, south of the lid so the open leaf leaves a walk-through.
+  solid(-4.13, 16.74, 0.64, 0.58, y + 0.02, y + 1.48)
   // Shelf wall that carries the balcony, with the fitted stock on its east face.
   // The south opening (z > 14.9) stays clear.
   solid(-7.32, 13.7, 0.7, 2.28, y + 0.02, y + 3.12)

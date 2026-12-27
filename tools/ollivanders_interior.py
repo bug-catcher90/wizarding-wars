@@ -1590,11 +1590,11 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     _turned_leg(leg_x_e, y_north - 0.1)
     _turned_leg(leg_x_w, y_north - 0.1)
     _box(counter_bm, cx - depth * 0.5 + 0.12, y_south + 0.10, 0.05, 0.16, 0.10, 0.10)
-    # The leaf swings up. Nothing stays under it, so the open lid leaves a walk-through.
-    # Front boards start inside the fat south turning. The customer face
+    # The leaf swings up. Boards stop at the hinge so the open lid leaves a walk-through.
+    # The south turning stays at the customer corner. The customer face
     # stays behind the leg, so the entrance sees the turning cover the
     # board end instead of a board standing beside the post.
-    board_y0 = south_leg_y + 0.230
+    board_y0 = hinge_y + 0.02
     skin = -0.142
     panel_y0, panel_y1 = board_y0, y_north - 0.06
     panel_top = top_z - 0.08
@@ -1615,15 +1615,14 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     _box(counter_bm, face_x - 0.028 + skin, plinth_mid, 0.045, 0.048, plinth_span, 0.09)
     _box(counter_bm, face_x - 0.030 + skin, plinth_mid, 0.105, 0.044, plinth_span, 0.04)
     _box(counter_bm, face_x - 0.026 + skin, plinth_mid, 0.145, 0.046, plinth_span, 0.03)
-    # South end closes behind the turning, north of the customer boards.
-    # A board left at the south lip reads from the entrance as a flat panel
-    # standing beside the turned post. The corner itself is the leg alone.
+    # South end of the fixed counter closes just north of the hinge.
+    # A board under the leaf would block the walk-through once the lid opens.
     south_end_x0 = cx - depth * 0.5 + 0.05
     south_end_x1 = cx - 0.02
     _box(
         counter_bm,
         (south_end_x0 + south_end_x1) * 0.5,
-        board_y0 + 0.10,
+        hinge_y + 0.04,
         panel_z,
         south_end_x1 - south_end_x0,
         0.034,
@@ -1648,8 +1647,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     _box(counter_bm, face_x + 0.01 + skin, panel_y0 + 0.08, 0.07, 0.03, 0.06, 0.04)
     _box(counter_bm, face_x + 0.01 + skin, panel_y1 - 0.08, 0.07, 0.03, 0.06, 0.04)
     _box(counter_bm, cx + depth * 0.5 - 0.01, mid_y, top_z + 0.028, 0.03, span * 0.55, 0.012)
-    # Fascia fills the slot between the side and the top, including the leaf.
-    # Its south end stays inside the turning.
+    # Fascia fills the slot between the side and the fixed top, north of the hinge.
     fascia_y0 = board_y0
     _box(counter_bm, face_x - 0.02 + skin, (fascia_y0 + y_north) * 0.5, top_z - 0.02, 0.04, y_north - fascia_y0 - 0.04, 0.07)
     _box(counter_bm, cx, (hinge_y + y_north) * 0.5, top_z - 0.04, depth - 0.14, y_north - hinge_y - 0.1, 0.04)
@@ -1770,12 +1768,11 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     # distinct from the coat stand's pole and hooks.
     left_bm = bmesh.new()
     cab_w, cab_d, cab_h = 0.58, 0.52, 1.36
-    # Sit the chest under the counter's south lip and behind the turning.
-    # Left in the open gap, its framed east end reads from the entrance as a
-    # flat board standing beside the turned post.
+    # Sit the chest south of the lid. Its north face used to reach under the
+    # leaf and block the walk-through once the lid opened.
     sx1 = cx - depth * 0.5 - 0.04 + 0.22
     sx0 = sx1 - cab_w
-    sy1 = y_south - 0.06 + 0.28
+    sy1 = y_south - 0.12
     sy0 = sy1 - cab_d
     scx, scy = (sx0 + sx1) * 0.5, (sy0 + sy1) * 0.5
     _box(left_bm, scx, scy, 0.05, cab_w + 0.06, cab_d + 0.06, 0.10)
