@@ -2900,6 +2900,20 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 painted_box(cbm, ccol, x + hold + tie_side * 0.05, y + 0.09, tie_z - 0.04, 0.055, 0.045, 0.09, knot, thin=True)
                 painted_box(cbm, ccol, x + hold + tie_side * 0.02, y + 0.08, tie_z - 0.12, 0.028, 0.03, 0.16, band, thin=True)
 
+    def fold_stack(x, y, z, width, height, along_y, rgb, dark, tie_side=1.0):
+        """Overlapping cloth leaves so a tied curtain reads as folded fabric."""
+        leaves = 5
+        for i in range(leaves):
+            u = i / (leaves - 1) - 0.5
+            shade = rgb if i % 2 == 0 else dark
+            deep = dark if i % 2 == 0 else rgb
+            across = u * width * 0.78
+            bow = 0.055 + 0.035 * math.sin(i * 1.7 + 0.4)
+            if along_y:
+                drape_panel(x + bow, y + across, z, width * 0.34, height, True, shade, deep, folds=3, gather=0.18, fold_depth=0.10, tied=True, tie_side=tie_side)
+            else:
+                drape_panel(x + across, y + bow, z, width * 0.34, height, False, shade, deep, folds=3, gather=0.18, fold_depth=0.10, tied=True, tie_side=tie_side)
+
     # Curtains on the east windows, clear of the glass, and a tapestry on the west wall.
     curtain = (0.18, 0.32, 0.40)
     curtain_dark = (0.07, 0.14, 0.20)
@@ -2908,6 +2922,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         curtain_h = hh * 2 + 0.62
         drape_panel(x_e - 0.36, yy - hw - 0.30, cloth_z, 0.50, curtain_h, True, curtain, curtain_dark, folds=6, gather=0.28, fold_depth=0.18, tied=True, tie_side=-1.0)
         drape_panel(x_e - 0.36, yy + hw + 0.30, cloth_z, 0.50, curtain_h, True, curtain, curtain_dark, folds=6, gather=0.28, fold_depth=0.18, tied=True, tie_side=1.0)
+        fold_stack(x_e - 0.30, yy - hw - 0.30, cloth_z, 0.46, curtain_h, True, curtain, curtain_dark, tie_side=-1.0)
+        fold_stack(x_e - 0.30, yy + hw + 0.30, cloth_z, 0.46, curtain_h, True, curtain, curtain_dark, tie_side=1.0)
         drape_panel(x_e - 0.34, yy, zz + hh + 0.22, hw * 2 + 0.70, 0.28, True, curtain, curtain_dark, folds=5, gather=0.16, fold_depth=0.12, tied=False)
         _box(tbm, x_e - 0.28, yy, zz + hh + 0.38, 0.03, hw * 2 + 0.90, 0.028)
         _ball(gbm, x_e - 0.28, yy - hw - 0.48, zz + hh + 0.38, 0.018)
@@ -2958,6 +2974,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     for side, tie in ((-1.0, -1.0), (1.0, 1.0)):
         cy = door_y + side * (door_half + 0.36)
         drape_panel(x_w + 0.30, cy, door_cloth_z, 0.48, 2.22, True, curtain, curtain_dark, folds=6, gather=0.30, fold_depth=0.20, tied=True, tie_side=tie)
+        fold_stack(x_w + 0.36, cy, door_cloth_z, 0.44, 2.16, True, curtain, curtain_dark, tie_side=tie)
     _box(tbm, x_w + 0.18, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.16, 0.028, door_half * 2 + 0.90, 0.026)
     drape_panel(x_w + 0.28, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.30, door_half * 2 + 0.62, 0.26, True, curtain, curtain_dark, folds=5, gather=0.18, fold_depth=0.12, tied=False)
 
