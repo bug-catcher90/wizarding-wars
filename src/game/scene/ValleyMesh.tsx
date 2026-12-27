@@ -614,7 +614,7 @@ export function ValleyMesh() {
             material.roughnessMap = maps.olliWalnutRough
             material.metalness = 0
             material.envMapIntensity = 0.04
-            if (material.normalScale) material.normalScale.set(1.15, 1.15)
+            if (material.normalScale) material.normalScale.set(1.45, 1.45)
             material.bumpMap = null
             material.vertexColors = true
           }
@@ -683,8 +683,8 @@ export function ValleyMesh() {
             material.map = maps.olliCase
             material.roughness = 0.82
           } else {
-            material.roughness = 0.96
-            material.envMapIntensity = 0.12
+            material.roughness = 0.98
+            material.envMapIntensity = 0.03
           }
           material.needsUpdate = true
         }
