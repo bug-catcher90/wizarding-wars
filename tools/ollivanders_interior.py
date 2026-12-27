@@ -889,7 +889,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                     loop[ccol] = (*tone, 1.0)
 
     def shelf_scroll(x, y, z, length, radius, along_x=True):
-        paper = (0.40, 0.33, 0.22)
+        paper = (0.34, 0.28, 0.18)
         end = (0.30, 0.24, 0.16)
         geom = bmesh.ops.create_cone(cbm, cap_ends=True, segments=10, radius1=radius, radius2=radius * 0.86, depth=length)
         rot = mathutils.Euler((0.0, math.pi * 0.5, 0.0) if along_x else (math.pi * 0.5, 0.0, 0.0), "XYZ").to_matrix()
@@ -906,8 +906,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
 
     def hang_scroll(x, y, z, drop, radius, along_x=True, spill=1.0):
         """A short aged roll on the shelf lip, with a messy parchment tail."""
-        paper = (0.42, 0.34, 0.22)
-        shade = (0.30, 0.24, 0.16)
+        paper = (0.36, 0.29, 0.18)
+        shade = (0.26, 0.20, 0.13)
         length = min(0.18, max(0.09, drop * 0.85))
         shelf_scroll(x, y, z, 0.07 + radius * 1.1, radius * 0.92, along_x=along_x)
         sheets = (
@@ -2891,28 +2891,37 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     drape_panel(bow_cx - 0.46, bow_cy + 0.22, 1.55, 0.46, 1.92, True, curtain, curtain_dark, folds=5, gather=0.22, fold_depth=0.13, tied=True, tie_side=-1.0)
     drape_panel(bow_cx + 0.22, bow_cy - 0.46, 1.55, 0.46, 1.92, False, curtain, curtain_dark, folds=5, gather=0.22, fold_depth=0.13, tied=True, tie_side=1.0)
     # Large woven tapestry above the rear-door portraits, readable from the aisle.
-    tap_w, tap_h, tap_z = 1.18, 0.78, panel_z0 + 1.22
-    drape_panel(x_w + 0.30, door_y, tap_z, tap_w, tap_h, True, (0.16, 0.34, 0.36), (0.08, 0.20, 0.22), folds=4, gather=0.02, fold_depth=0.035)
-    gilt = (0.70, 0.54, 0.24)
-    painted_box(cbm, ccol, x_w + 0.328, door_y, tap_z + tap_h * 0.5 - 0.040, 0.012, tap_w - 0.04, 0.046, gilt)
-    painted_box(cbm, ccol, x_w + 0.328, door_y, tap_z - tap_h * 0.5 + 0.040, 0.012, tap_w - 0.04, 0.046, gilt)
-    painted_box(cbm, ccol, x_w + 0.328, door_y - tap_w * 0.5 + 0.036, tap_z, 0.012, 0.046, tap_h - 0.06, gilt)
-    painted_box(cbm, ccol, x_w + 0.328, door_y + tap_w * 0.5 - 0.036, tap_z, 0.012, 0.046, tap_h - 0.06, gilt)
-    painted_box(cbm, ccol, x_w + 0.336, door_y, tap_z + 0.02, 0.010, 0.42, 0.42, (0.22, 0.40, 0.38))
-    painted_box(cbm, ccol, x_w + 0.342, door_y, tap_z + 0.02, 0.010, 0.20, 0.20, (0.74, 0.58, 0.28))
-    painted_box(cbm, ccol, x_w + 0.338, door_y, tap_z - 0.22, 0.010, 0.62, 0.07, (0.18, 0.30, 0.28))
-    for fi in range(13):
-        fy = door_y - tap_w * 0.42 + fi * (tap_w * 0.84 / 12)
-        painted_box(cbm, ccol, x_w + 0.30, fy, tap_z - tap_h * 0.5 - 0.055, 0.008, 0.016, 0.12, gilt)
-    _box(tbm, x_w + 0.18, door_y, tap_z + tap_h * 0.5 + 0.05, 0.036, tap_w + 0.16, 0.030)
-    _box(tbm, x_w + 0.18, door_y - tap_w * 0.5 - 0.06, tap_z + tap_h * 0.5 + 0.05, 0.026, 0.026, 0.07)
-    _box(tbm, x_w + 0.18, door_y + tap_w * 0.5 + 0.06, tap_z + tap_h * 0.5 + 0.05, 0.026, 0.026, 0.07)
+    tap_w, tap_h = 1.22, 0.72
+    tap_z = panel_z0 + 1.08
+    tap_x = x_w + 0.36
+    cloth_teal = (0.14, 0.36, 0.38)
+    cloth_deep = (0.08, 0.22, 0.24)
+    gilt = (0.72, 0.56, 0.26)
+    painted_box(cbm, ccol, tap_x, door_y, tap_z, 0.018, tap_w, tap_h, cloth_teal)
+    painted_box(cbm, ccol, tap_x + 0.008, door_y, tap_z, 0.010, tap_w - 0.16, tap_h - 0.16, cloth_deep)
+    painted_box(cbm, ccol, tap_x + 0.014, door_y, tap_z + 0.02, 0.008, 0.38, 0.38, (0.20, 0.42, 0.40))
+    painted_box(cbm, ccol, tap_x + 0.018, door_y, tap_z + 0.02, 0.008, 0.16, 0.16, gilt)
+    painted_box(cbm, ccol, tap_x + 0.012, door_y, tap_z + tap_h * 0.5 - 0.035, 0.012, tap_w - 0.02, 0.040, gilt)
+    painted_box(cbm, ccol, tap_x + 0.012, door_y, tap_z - tap_h * 0.5 + 0.035, 0.012, tap_w - 0.02, 0.040, gilt)
+    painted_box(cbm, ccol, tap_x + 0.012, door_y - tap_w * 0.5 + 0.030, tap_z, 0.012, 0.040, tap_h - 0.04, gilt)
+    painted_box(cbm, ccol, tap_x + 0.012, door_y + tap_w * 0.5 - 0.030, tap_z, 0.012, 0.040, tap_h - 0.04, gilt)
+    for fi in range(14):
+        fy = door_y - tap_w * 0.42 + fi * (tap_w * 0.84 / 13)
+        painted_box(cbm, ccol, tap_x + 0.004, fy, tap_z - tap_h * 0.5 - 0.050, 0.008, 0.016, 0.11, gilt)
+    _box(tbm, x_w + 0.22, door_y, tap_z + tap_h * 0.5 + 0.045, 0.034, tap_w + 0.16, 0.028)
+    _box(tbm, x_w + 0.22, door_y - tap_w * 0.5 - 0.06, tap_z + tap_h * 0.5 + 0.045, 0.024, 0.024, 0.06)
+    _box(tbm, x_w + 0.22, door_y + tap_w * 0.5 + 0.06, tap_z + tap_h * 0.5 + 0.045, 0.024, 0.024, 0.06)
+    print("TAPESTRY", round(tap_x, 3), round(door_y, 3), round(tap_z, 3), flush=True)
     # Folded curtains flank the glazed rear door and stay clear of the leaf and tapestry.
     door_cloth_z = wdoor[2] + 0.08
-    drape_panel(x_w + 0.30, door_y - door_half - 0.30, door_cloth_z, 0.40, 2.18, True, curtain, curtain_dark, folds=5, gather=0.22, fold_depth=0.13, tied=True, tie_side=-1.0)
-    drape_panel(x_w + 0.30, door_y + door_half + 0.30, door_cloth_z, 0.40, 2.18, True, curtain, curtain_dark, folds=5, gather=0.22, fold_depth=0.13, tied=True, tie_side=1.0)
+    for side, tie in ((-1.0, -1.0), (1.0, 1.0)):
+        cy = door_y + side * (door_half + 0.32)
+        drape_panel(x_w + 0.34, cy, door_cloth_z, 0.42, 2.18, True, curtain, curtain_dark, folds=4, gather=0.24, fold_depth=0.16, tied=True, tie_side=tie)
+        for fi, oy in enumerate((-0.12, -0.04, 0.04, 0.12)):
+            ridge = curtain if fi % 2 == 0 else curtain_dark
+            painted_box(cbm, ccol, x_w + 0.40, cy + oy, door_cloth_z - 0.08, 0.055, 0.045, 1.85, ridge)
     _box(tbm, x_w + 0.22, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.14, 0.03, door_half * 2 + 0.82, 0.028)
-    drape_panel(x_w + 0.28, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.26, door_half * 2 + 0.62, 0.20, True, curtain, curtain_dark, folds=4, gather=0.06, fold_depth=0.07, tied=False)
+    drape_panel(x_w + 0.32, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.28, door_half * 2 + 0.58, 0.18, True, curtain, curtain_dark, folds=4, gather=0.10, fold_depth=0.09, tied=False)
 
     # A few threads in the upper south-west corner.
     for i, ang in enumerate((0.2, 0.9, 1.6)):
