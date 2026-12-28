@@ -2825,47 +2825,53 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     painted_ball(sbm, scol, cage_x + 0.04, cage_y, cage_z - 0.08, 0.050, (0.46, 0.30, 0.16))
 
     def drape_panel(x, y, z, width, height, along_y, rgb, dark, folds=5, gather=0.0, fold_depth=0.12, tied=False, tie_side=1.0):
-        """Soft tied cloth. Uneven folds, a cloth hold, and a sagging hem."""
-        cols, rows = 26, 32
+        """Tied cloth. The face-on outline waves, the hold gathers, and the hem sags."""
+        cols, rows = 28, 34
         grid = []
         back = []
         fold_wave = []
-        tie_t = 0.46
-        depth = max(0.16, min(fold_depth, 0.28))
+        tie_t = 0.50
+        depth = max(0.14, min(fold_depth, 0.26))
         phase = x * 0.7 + y * 0.45
-        fold_n = 3.2 + 0.35 * math.sin(phase)
+        fold_n = 2.6 + 0.45 * math.sin(phase)
         for row in range(rows):
             t = row / (rows - 1)
             line = []
             line_b = []
             waves = []
+            # Header stays wide. Below it the cloth is pulled toward the tie.
+            pull = 0.0
+            pinch = 0.0
             if tied:
-                # The tie gathers the cloth. The panel stays a hanging curtain.
-                pinch = 0.16 * math.exp(-((t - tie_t) ** 2) / 0.030) + gather * 0.03
-                if t < tie_t:
-                    sway = tie_side * 0.028 * (t / tie_t)
+                if t < 0.10:
+                    pull = 0.0
+                    pinch = 0.02
+                elif t < tie_t:
+                    k = (t - 0.10) / (tie_t - 0.10)
+                    pull = tie_side * 0.16 * k
+                    pinch = 0.10 + 0.22 * k
                 else:
-                    sway = tie_side * (0.028 + 0.055 * math.sin((t - tie_t) * math.pi))
+                    k = (t - tie_t) / max(0.001, 1.0 - tie_t)
+                    pull = tie_side * (0.16 + 0.10 * math.sin(k * math.pi))
+                    pinch = 0.28 * (1.0 - 0.35 * k)
             else:
-                pinch = gather * (1.0 - t) * 0.14
-                sway = 0.018 * math.sin(t * math.pi + phase)
+                pinch = gather * (1.0 - t) * 0.12
+                pull = 0.02 * math.sin(t * math.pi + phase)
             for col in range(cols):
                 u = col / (cols - 1) - 0.5
-                # Uneven vertical folds so the cloth does not read as a striped slab.
-                wave = math.sin((u + 0.5) * math.pi * fold_n + phase * 0.4 + t * 0.35)
-                wave += 0.28 * math.sin((u + 0.5) * math.pi * (fold_n + 1.7) - t * 0.8 + phase)
-                wave += 0.16 * math.sin(u * 5.4 + t * 1.6 + 0.7)
-                wave += 0.10 * math.sin(t * math.pi * 2.2 + u * 3.0 + phase)
-                fold = depth * wave * (0.62 + 0.38 * math.sin(t * math.pi))
-                if tied:
-                    fold *= 0.78 + 0.28 * abs(t - tie_t)
-                    fold += tie_side * 0.018 * math.sin(u * 3.2 + t * 1.8)
+                # Folds travel sideways as well as in depth, so a face-on view is cloth, not a slab.
+                wave = math.sin((u + 0.5) * math.pi * fold_n + phase * 0.5 + t * 0.55)
+                wave += 0.34 * math.sin((u + 0.5) * math.pi * (fold_n + 1.4) - t * 1.1 + phase)
+                wave += 0.18 * math.sin(u * 4.2 + t * 2.0 + 0.6)
+                fold = depth * wave * (0.55 + 0.45 * math.sin(max(0.0, t - 0.06) * math.pi))
+                side = 0.055 * wave * (0.35 + 0.65 * t)
+                side += 0.030 * math.sin(t * math.pi * 1.6 + u * 3.4 + phase)
                 edge = abs(u) * 2.0
-                fold += 0.070 * edge * edge * math.sin(t * math.pi * 0.9)
-                sag = (0.070 + 0.030 * math.sin(u * 3.4 + phase)) * math.sin((u + 0.5) * math.pi) * (t ** 1.2)
-                sag += 0.018 * math.sin(u * 5.2 + t * 2.4 + phase) * t
-                across = u * width * (1.0 - pinch) + sway
-                billow = 0.055 * math.sin(t * math.pi) * (1.0 - abs(u))
+                fold += 0.08 * edge * edge * math.sin(t * math.pi)
+                sag = (0.085 + 0.035 * math.sin(u * 3.1 + phase)) * (0.35 + 0.65 * abs(u)) * (t ** 1.15)
+                sag += 0.022 * math.sin(u * 4.8 + t * 2.2 + phase) * t
+                across = u * width * (1.0 - pinch) + pull + side
+                billow = 0.07 * math.sin(t * math.pi) * (1.0 - abs(u) * 0.6)
                 if along_y:
                     px = x + fold + billow
                     py = y + across
@@ -2885,34 +2891,42 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             t = row / (rows - 1)
             for col in range(cols - 1):
                 wave = fold_wave[row][col]
-                # Soft valley shade. Keep the contrast low so the folds do not stripe.
-                mix = 0.64 + 0.20 * max(-1.0, min(1.0, wave))
+                # Soft cloth shade. Low contrast so the folds do not read as stripes.
+                mix = 0.74 + 0.12 * max(-1.0, min(1.0, wave))
                 shade = tuple(dark[i] * (1.0 - mix) + rgb[i] * mix for i in range(3))
-                if tied and abs(t - tie_t) < 0.05:
-                    shade = tuple(c * 0.86 for c in shade)
-                if t > 0.92:
-                    shade = tuple(c * 0.90 for c in shade)
+                if tied and abs(t - tie_t) < 0.045:
+                    shade = tuple(c * 0.88 for c in shade)
+                if t < 0.08:
+                    shade = tuple(min(1.0, c * 1.04) for c in shade)
+                if t > 0.93:
+                    shade = tuple(c * 0.92 for c in shade)
                 front = cbm.faces.new((grid[row][col], grid[row][col + 1], grid[row + 1][col + 1], grid[row + 1][col]))
                 rear = cbm.faces.new((back[row][col + 1], back[row][col], back[row + 1][col], back[row + 1][col + 1]))
                 for cloth_face in (front, rear):
                     for loop in cloth_face.loops:
                         loop[ccol] = (*shade, 1.0)
+        # Gathered header along the rod.
+        header = tuple(min(1.0, c * 0.92 + 0.03) for c in rgb)
+        if along_y:
+            painted_box(cbm, ccol, x + 0.05, y, z + height * 0.5 - 0.03, 0.08, width * 0.98, 0.06, header, thin=True)
+        else:
+            painted_box(cbm, ccol, x, y + 0.05, z + height * 0.5 - 0.03, width * 0.98, 0.08, 0.06, header, thin=True)
         if tied:
-            band = tuple(min(1.0, c * 0.78 + 0.06) for c in rgb)
-            knot = tuple(min(1.0, c * 0.58 + 0.04) for c in rgb)
+            band = (0.62, 0.52, 0.34)
+            knot = (0.46, 0.36, 0.22)
             tie_z = z + height * 0.5 - tie_t * height
-            hold = tie_side * width * 0.18
-            # A cloth sash around the gathered folds, with two hanging tails.
+            hold = tie_side * width * 0.22
+            # A pale sash around the gathered cloth, with two hanging tails.
             if along_y:
-                painted_box(cbm, ccol, x + 0.08, y + hold, tie_z, 0.09, width * 0.42, 0.055, band, thin=True)
-                painted_box(cbm, ccol, x + 0.12, y + hold + tie_side * 0.05, tie_z - 0.04, 0.05, 0.06, 0.08, knot, thin=True)
-                painted_box(cbm, ccol, x + 0.11, y + hold + tie_side * 0.02, tie_z - 0.16, 0.030, 0.028, 0.22, band, thin=True)
-                painted_box(cbm, ccol, x + 0.10, y + hold - tie_side * 0.025, tie_z - 0.13, 0.026, 0.022, 0.16, knot, thin=True)
+                painted_box(cbm, ccol, x + 0.10, y + hold, tie_z, 0.11, width * 0.55, 0.070, band, thin=True)
+                painted_box(cbm, ccol, x + 0.14, y + hold + tie_side * 0.06, tie_z - 0.05, 0.06, 0.07, 0.09, knot, thin=True)
+                painted_box(cbm, ccol, x + 0.13, y + hold + tie_side * 0.02, tie_z - 0.18, 0.034, 0.030, 0.26, band, thin=True)
+                painted_box(cbm, ccol, x + 0.12, y + hold - tie_side * 0.03, tie_z - 0.15, 0.028, 0.024, 0.18, knot, thin=True)
             else:
-                painted_box(cbm, ccol, x + hold, y + 0.08, tie_z, width * 0.42, 0.09, 0.055, band, thin=True)
-                painted_box(cbm, ccol, x + hold + tie_side * 0.05, y + 0.12, tie_z - 0.04, 0.06, 0.05, 0.08, knot, thin=True)
-                painted_box(cbm, ccol, x + hold + tie_side * 0.02, y + 0.11, tie_z - 0.16, 0.028, 0.030, 0.22, band, thin=True)
-                painted_box(cbm, ccol, x + hold - tie_side * 0.025, y + 0.10, tie_z - 0.13, 0.022, 0.026, 0.16, knot, thin=True)
+                painted_box(cbm, ccol, x + hold, y + 0.10, tie_z, width * 0.55, 0.11, 0.070, band, thin=True)
+                painted_box(cbm, ccol, x + hold + tie_side * 0.06, y + 0.14, tie_z - 0.05, 0.07, 0.06, 0.09, knot, thin=True)
+                painted_box(cbm, ccol, x + hold + tie_side * 0.02, y + 0.13, tie_z - 0.18, 0.030, 0.034, 0.26, band, thin=True)
+                painted_box(cbm, ccol, x + hold - tie_side * 0.03, y + 0.12, tie_z - 0.15, 0.024, 0.028, 0.18, knot, thin=True)
 
     # Curtains on the east windows, clear of the glass, and a tapestry on the west wall.
     curtain = (0.34, 0.48, 0.56)
