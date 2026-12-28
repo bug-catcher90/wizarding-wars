@@ -37,9 +37,9 @@ function closedGeometry(source: Mesh, root: Group) {
 export function OllivandersLid() {
   const bay = useGLTF(BAY_FILE)
   const maps = useTexture({
-    walnut: '/textures/ollivanders/furniture_diff.jpg?v=interior32g',
-    walnutNor: '/textures/ollivanders/furniture_nor.png?v=interior32g',
-    walnutRough: '/textures/ollivanders/furniture_rough.jpg?v=interior32g',
+    walnut: '/textures/ollivanders/furniture_diff.jpg?v=interior32h',
+    walnutNor: '/textures/ollivanders/furniture_nor.png?v=interior32h',
+    walnutRough: '/textures/ollivanders/furniture_rough.jpg?v=interior32h',
   })
   const root = useRef<Group>(null)
   const placed = useMemo(() => new Matrix4(), [])

@@ -893,11 +893,11 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
 
     def shelf_scroll(x, y, z, length, radius, along_x=True, yaw=0.0):
         """A short aged parchment roll tucked among the cases."""
-        paper = (0.44, 0.36, 0.22)
-        end = (0.30, 0.23, 0.14)
-        ring = (0.36, 0.28, 0.17)
-        length = min(0.15, max(0.10, length))
-        radius = min(0.020, max(0.014, radius))
+        paper = (0.52, 0.43, 0.28)
+        end = (0.34, 0.26, 0.16)
+        ring = (0.40, 0.32, 0.19)
+        length = min(0.17, max(0.12, length))
+        radius = min(0.024, max(0.016, radius))
         geom = bmesh.ops.create_cone(cbm, cap_ends=True, segments=14, radius1=radius, radius2=radius * 0.90, depth=length)
         axis = mathutils.Euler((0.0, math.pi * 0.5, 0.0) if along_x else (math.pi * 0.5, 0.0, 0.0), "XYZ").to_matrix()
         spin = mathutils.Euler((0.0, 0.0, yaw), "XYZ").to_matrix()
@@ -932,7 +932,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             y + (spill * 0.02 if along_x else 0.0),
             z,
             length,
-            min(0.020, max(0.015, radius * 0.42)),
+            min(0.024, max(0.017, radius)),
             along_x=along_x,
             yaw=yaw,
         )
@@ -971,10 +971,10 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.035 + (n % 4) * 0.012
                 i += 1
                 continue
-            if n % 47 == 0 and cursor + 0.16 < x1 - 0.02 and z > 0.55:
-                cy = y_front - sign * 0.02
-                shelf_scroll(cursor + 0.07, cy, z + 0.010, 0.13, 0.017, along_x=True, yaw=0.22 * ((n % 5) - 2) * 0.2)
-                cursor += 0.16
+            if n % 29 == 0 and cursor + 0.18 < x1 - 0.02 and z > 0.55:
+                cy = y_front + sign * 0.03
+                shelf_scroll(cursor + 0.08, cy, z + 0.012, 0.15, 0.021, along_x=True, yaw=0.28 * ((n % 5) - 2) * 0.25)
+                cursor += 0.18
                 i += 1
                 continue
             if n % 9 == 0 and cursor + 0.12 < x1 - 0.02:
@@ -1030,10 +1030,10 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.035 + (n % 4) * 0.012
                 i += 1
                 continue
-            if n % 47 == 0 and cursor + 0.16 < y1 - 0.02 and z > 0.55:
-                cx = x_front - sign * 0.02
-                shelf_scroll(cx, cursor + 0.07, z + 0.010, 0.13, 0.017, along_x=False, yaw=-0.18)
-                cursor += 0.16
+            if n % 29 == 0 and cursor + 0.18 < y1 - 0.02 and z > 0.55:
+                cx = x_front + sign * 0.03
+                shelf_scroll(cx, cursor + 0.08, z + 0.012, 0.15, 0.021, along_x=False, yaw=-0.24)
+                cursor += 0.18
                 i += 1
                 continue
             if n % 9 == 0 and cursor + 0.12 < y1 - 0.02:
@@ -1339,6 +1339,16 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 _box(tbm, (bx0 + bx1) * 0.5, y_back + sign * shelf_d * 0.5, z, bx1 - bx0, shelf_d, 0.006)
                 _box(tbm, (bx0 + bx1) * 0.5, y_back + sign * (shelf_d - 0.002), z + 0.002, bx1 - bx0, 0.003, 0.002)
                 fill_along_x(bx0 + 0.02, min(bx1, stock_x1) - 0.02, y_back + sign * shelf_d * 0.88, z + 0.016, sign, k * 9 + i * 5 + int(x0 * 10))
+                if (k + i) % 3 == 1 and bx1 - bx0 > 0.28:
+                    shelf_scroll(
+                        bx0 + 0.10 + ((i + k) % 3) * 0.08,
+                        y_back + sign * (shelf_d * 0.88 + 0.035),
+                        z + 0.022,
+                        0.15,
+                        0.021,
+                        along_x=True,
+                        yaw=0.22 * (((i + k) % 3) - 1),
+                    )
                 z += gap
                 k += 1
 
@@ -1376,6 +1386,16 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 _box(tbm, x_back + sign * shelf_d * 0.5, (by0 + by1) * 0.5, z, shelf_d, by1 - by0, 0.006)
                 _box(tbm, x_back + sign * (shelf_d - 0.002), (by0 + by1) * 0.5, z + 0.002, 0.003, by1 - by0, 0.002)
                 fill_along_y(by0 + 0.02, by1 - 0.02, x_back + sign * shelf_d * 0.88, z + 0.016, sign, k * 9 + i * 4 + int(y0 * 10))
+                if (k + i) % 3 == 0 and by1 - by0 > 0.28:
+                    shelf_scroll(
+                        x_back + sign * (shelf_d * 0.88 + 0.035),
+                        by0 + 0.10 + ((i + k) % 3) * 0.07,
+                        z + 0.022,
+                        0.15,
+                        0.021,
+                        along_x=False,
+                        yaw=-0.20 * (((i + k) % 3) - 1),
+                    )
                 z += gap
                 k += 1
 
@@ -1463,10 +1483,12 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     # A few aged rolls sit among the cases, not a row of pale strips.
     for sy, sz, drop in (
         (fy0 + 0.52, 1.22, 0.10),
+        (fy0 + 1.05, 1.58, 0.09),
         ((fy0 + fy1) * 0.5 + 0.12, 1.78, 0.09),
         (fy1 - 0.58, 1.48, 0.10),
+        (fy0 + 0.78, 2.05, 0.09),
     ):
-        hang_scroll(fx1 + 0.04, sy, sz, drop, 0.018, along_x=False, spill=1.0)
+        hang_scroll(fx1 + 0.05, sy, sz, drop, 0.022, along_x=False, spill=1.0)
 
     # Balcony wall. Door at the north end, a shelf straight across above it,
     # and even bays of shelves from there to the south.
@@ -2806,7 +2828,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         paper_box(px + 0.010, py + 0.026, 0.112 + (i % 3) * 0.003, sx * 0.46, 0.006, 0.0014, (0.22, 0.15, 0.10), yaw=yaw)
         paper_box(px - 0.012, py - 0.018, 0.112 + (i % 3) * 0.003, sx * 0.36, 0.005, 0.0013, (0.20, 0.13, 0.08), yaw=yaw)
     # One bird cage, hung off the south wall and clear of the rear-door aisle.
-    cage_x, cage_y, cage_z = hang_x - 0.22, y_s + 0.46, 2.28
+    cage_x, cage_y, cage_z = hang_x + 1.72, y_s + 0.52, 2.22
     link = 4.62
     while link > cage_z + 0.52:
         _cyl(gbm, cage_x, cage_y, link, 0.008, 0.030, segments=8)
