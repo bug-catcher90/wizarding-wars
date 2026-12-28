@@ -569,6 +569,9 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     # The gallery limits sit short of the wall planes. Carry the boards to
     # those walls, stopping a centimetre clear of the lining.
     deck_s = y0w - 0.36
+    # The rear-door wall has to stay open to the shop floor. A deck and rail
+    # across that bay hide the tapestry and the trimmed panel above the door.
+    deck_s = max(deck_s, wdoor[0] + wdoor[1] + 1.20)
     deck_n = y1w + 0.48
     deck_w = w_face - 0.18
     yb = deck_s
@@ -890,9 +893,9 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
 
     def shelf_scroll(x, y, z, length, radius, along_x=True, yaw=0.0):
         """A short aged parchment roll. Oval, readable, and slightly open at one lip."""
-        paper = (0.46, 0.38, 0.24)
-        end = (0.32, 0.25, 0.15)
-        ring = (0.38, 0.30, 0.18)
+        paper = (0.54, 0.45, 0.30)
+        end = (0.36, 0.28, 0.17)
+        ring = (0.42, 0.33, 0.20)
         geom = bmesh.ops.create_cone(cbm, cap_ends=True, segments=16, radius1=radius, radius2=radius * 0.86, depth=length)
         axis = mathutils.Euler((0.0, math.pi * 0.5, 0.0) if along_x else (math.pi * 0.5, 0.0, 0.0), "XYZ").to_matrix()
         spin = mathutils.Euler((0.0, 0.0, yaw), "XYZ").to_matrix()
@@ -924,13 +927,13 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     def hang_scroll(x, y, z, drop, radius, along_x=True, spill=1.0):
         """Aged roll that sticks out messily among the cases."""
         yaw = (0.30 * math.sin(x * 4.1 + y * 2.7) + 0.12 * spill)
-        length = 0.18 + min(0.06, abs(drop) * 0.22)
+        length = 0.20 + min(0.05, abs(drop) * 0.18)
         shelf_scroll(
             x,
-            y + spill * 0.06,
+            y + spill * 0.07,
             z,
             length,
-            max(0.026, radius),
+            max(0.028, radius),
             along_x=along_x,
             yaw=yaw,
         )
@@ -969,14 +972,14 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.035 + (n % 4) * 0.012
                 i += 1
                 continue
-            if n % 41 == 0 and cursor + 0.20 < x1 - 0.02 and z > 0.55:
-                hang_scroll(cursor + 0.08, y_front + sign * 0.07, z + 0.01, 0.14, 0.028, along_x=True, spill=sign)
+            if n % 29 == 0 and cursor + 0.20 < x1 - 0.02 and z > 0.55:
+                hang_scroll(cursor + 0.08, y_front + sign * 0.07, z + 0.01, 0.14, 0.030, along_x=True, spill=sign)
                 cursor += 0.20
                 i += 1
                 continue
-            if n % 59 == 0 and cursor + 0.16 < x1 - 0.02:
+            if n % 37 == 0 and cursor + 0.16 < x1 - 0.02:
                 cy = y_front - sign * 0.06
-                shelf_scroll(cursor + 0.07, cy, z + 0.012, 0.16, 0.026, along_x=True, yaw=0.16)
+                shelf_scroll(cursor + 0.07, cy, z + 0.012, 0.17, 0.028, along_x=True, yaw=0.16)
                 cursor += 0.18
                 i += 1
                 continue
@@ -1033,14 +1036,14 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
                 cursor += 0.035 + (n % 4) * 0.012
                 i += 1
                 continue
-            if n % 41 == 0 and cursor + 0.20 < y1 - 0.02 and z > 0.55:
-                hang_scroll(x_front + sign * 0.07, cursor + 0.08, z + 0.01, 0.14, 0.028, along_x=False, spill=sign)
+            if n % 29 == 0 and cursor + 0.20 < y1 - 0.02 and z > 0.55:
+                hang_scroll(x_front + sign * 0.07, cursor + 0.08, z + 0.01, 0.14, 0.030, along_x=False, spill=sign)
                 cursor += 0.20
                 i += 1
                 continue
-            if n % 59 == 0 and cursor + 0.16 < y1 - 0.02:
+            if n % 37 == 0 and cursor + 0.16 < y1 - 0.02:
                 cx = x_front - sign * 0.06
-                shelf_scroll(cx, cursor + 0.07, z + 0.012, 0.16, 0.026, along_x=False, yaw=-0.14)
+                shelf_scroll(cx, cursor + 0.07, z + 0.012, 0.17, 0.028, along_x=False, yaw=-0.14)
                 cursor += 0.18
                 i += 1
                 continue
@@ -1514,7 +1517,10 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         bay_y(a + 0.02, b - 0.02, face, shelf_d, deck_z + 0.16, z1 - 0.18, 1.0, step)
 
     # South wall of the walkway. The cases stand proud of the plaster.
-    bay_x(face + shelf_d + 0.12, gal_e - 0.08, y_s + 0.03, 0.78, deck_z + 0.16, z1 - 0.18, 1.0, 0.36)
+    # Skip them when the deck stops north of the rear door, or they hang
+    # in front of the tapestry.
+    if deck_s < y_s + 0.80:
+        bay_x(face + shelf_d + 0.12, gal_e - 0.08, y_s + 0.03, 0.78, deck_z + 0.16, z1 - 0.18, 1.0, 0.36)
 
     ibm = bmesh.new()
     gbm = bmesh.new()
@@ -2837,7 +2843,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
         back = []
         fold_wave = []
         tie_t = 0.48
-        depth = max(0.16, min(fold_depth, 0.24))
+        depth = max(0.18, min(fold_depth, 0.30))
         phase = x * 0.7 + y * 0.45
         for row in range(rows):
             t = row / (rows - 1)
@@ -2846,7 +2852,7 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
             waves = []
             if tied:
                 # Cloth gathers into the tie, then falls open below it.
-                pinch = 0.52 * math.exp(-((t - tie_t) ** 2) / 0.016) + gather * 0.08
+                pinch = 0.64 * math.exp(-((t - tie_t) ** 2) / 0.014) + gather * 0.10
                 if t < tie_t:
                     sway = tie_side * 0.12 * (t / tie_t)
                 else:
@@ -2926,16 +2932,15 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     for _name, yy, zz, hw, hh in spec["windows"]:
         cloth_z = zz - 0.02
         curtain_h = hh * 2 + 0.62
-        drape_panel(x_e - 0.36, yy - hw - 0.30, cloth_z, 0.54, curtain_h, True, curtain, curtain_dark, folds=5, gather=0.26, fold_depth=0.20, tied=True, tie_side=-1.0)
-        drape_panel(x_e - 0.36, yy + hw + 0.30, cloth_z, 0.54, curtain_h, True, curtain, curtain_dark, folds=5, gather=0.26, fold_depth=0.20, tied=True, tie_side=1.0)
-        drape_panel(x_e - 0.34, yy, zz + hh + 0.22, hw * 2 + 0.62, 0.26, True, curtain, curtain_dark, folds=4, gather=0.12, fold_depth=0.10, tied=False)
+        drape_panel(x_e - 0.36, yy - hw - 0.30, cloth_z, 0.56, curtain_h, True, curtain, curtain_dark, folds=6, gather=0.30, fold_depth=0.26, tied=True, tie_side=-1.0)
+        drape_panel(x_e - 0.36, yy + hw + 0.30, cloth_z, 0.56, curtain_h, True, curtain, curtain_dark, folds=6, gather=0.30, fold_depth=0.26, tied=True, tie_side=1.0)
         _box(tbm, x_e - 0.28, yy, zz + hh + 0.38, 0.03, hw * 2 + 0.90, 0.028)
         _ball(gbm, x_e - 0.28, yy - hw - 0.48, zz + hh + 0.38, 0.018)
         _ball(gbm, x_e - 0.28, yy + hw + 0.48, zz + hh + 0.38, 0.018)
     # Bow glass on the south-east corner also takes curtains.
     bow_cx, bow_cy = bow[0], bow[1]
-    drape_panel(bow_cx - 0.46, bow_cy + 0.22, 1.55, 0.54, 1.92, True, curtain, curtain_dark, folds=5, gather=0.26, fold_depth=0.20, tied=True, tie_side=-1.0)
-    drape_panel(bow_cx + 0.22, bow_cy - 0.46, 1.55, 0.54, 1.92, False, curtain, curtain_dark, folds=5, gather=0.26, fold_depth=0.20, tied=True, tie_side=1.0)
+    drape_panel(bow_cx - 0.46, bow_cy + 0.22, 1.55, 0.56, 1.92, True, curtain, curtain_dark, folds=6, gather=0.30, fold_depth=0.26, tied=True, tie_side=-1.0)
+    drape_panel(bow_cx + 0.22, bow_cy - 0.46, 1.55, 0.56, 1.92, False, curtain, curtain_dark, folds=6, gather=0.30, fold_depth=0.26, tied=True, tie_side=1.0)
     # Large framed tapestry above the rear-door portraits, on the plaster.
     tap_w, tap_h = 1.68, 1.12
     tap_z = panel_z0 + 1.12
@@ -2947,15 +2952,15 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     painted_box(cbm, ccol, tap_x + 0.006, door_y, tap_z, 0.008, tap_w - 0.16, tap_h - 0.16, cloth_deep, thin=True)
     # Star-chart marks and short joins, kept inside the field.
     stars = (
-        (-0.38, 0.22, 0.062),
-        (-0.12, 0.34, 0.052),
-        (0.20, 0.18, 0.058),
-        (0.40, -0.08, 0.046),
-        (-0.24, -0.20, 0.054),
-        (0.10, -0.30, 0.044),
-        (0.30, 0.32, 0.042),
-        (-0.42, -0.02, 0.040),
-        (0.02, 0.04, 0.050),
+        (-0.38, 0.22, 0.090),
+        (-0.12, 0.34, 0.078),
+        (0.20, 0.18, 0.086),
+        (0.40, -0.08, 0.070),
+        (-0.24, -0.20, 0.080),
+        (0.10, -0.30, 0.068),
+        (0.30, 0.32, 0.064),
+        (-0.42, -0.02, 0.062),
+        (0.02, 0.04, 0.074),
     )
     for sx, sy, ss in stars:
         painted_box(cbm, ccol, tap_x + 0.010, door_y + sx, tap_z + sy, 0.006, ss, ss, (0.86, 0.78, 0.50), thin=True)
@@ -2985,9 +2990,8 @@ def build_interior(spec, timber_m, wood_m, sage_m, stone_m, gold_m, ink_m):
     door_cloth_z = wdoor[2] + 0.10
     for side, tie in ((-1.0, -1.0), (1.0, 1.0)):
         cy = door_y + side * (door_half + 0.38)
-        drape_panel(x_w + 0.34, cy, door_cloth_z, 0.52, 2.18, True, curtain, curtain_dark, folds=5, gather=0.28, fold_depth=0.20, tied=True, tie_side=tie)
+        drape_panel(x_w + 0.34, cy, door_cloth_z, 0.54, 2.18, True, curtain, curtain_dark, folds=6, gather=0.32, fold_depth=0.26, tied=True, tie_side=tie)
     _box(tbm, x_w + 0.18, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.16, 0.028, door_half * 2 + 0.90, 0.026)
-    drape_panel(x_w + 0.30, door_y, wdoor[2] + wdoor[3] * 0.5 + 0.30, door_half * 2 + 0.58, 0.24, True, curtain, curtain_dark, folds=4, gather=0.12, fold_depth=0.10, tied=False)
 
     # A few threads in the upper south-west corner.
     for i, ang in enumerate((0.2, 0.9, 1.6)):
