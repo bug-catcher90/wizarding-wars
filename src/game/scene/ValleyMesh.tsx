@@ -366,9 +366,10 @@ export function ValleyMesh() {
     olliSlate: '/textures/ollivanders/slate_diff.jpg',
     olliSlateNor: '/textures/ollivanders/slate_nor.png',
     olliTimber: '/textures/ollivanders/timber_diff.jpg',
-    olliWalnut: '/textures/ollivanders/furniture_diff.jpg?v=interior32h',
-    olliWalnutNor: '/textures/ollivanders/furniture_nor.png?v=interior32h',
-    olliWalnutRough: '/textures/ollivanders/furniture_rough.jpg?v=interior32h',
+    olliWalnut: '/textures/ollivanders/furniture_diff.jpg?v=interior33b',
+    olliWalnutNor: '/textures/ollivanders/furniture_nor.png?v=interior33b',
+    olliWalnutRough: '/textures/ollivanders/furniture_rough.jpg?v=interior33b',
+    olliFloor: '/textures/ollivanders/floor_diff.jpg?v=interior33b',
     olliInk: '/textures/ollivanders/ink_diff.jpg',
     olliTimberNor: '/textures/ollivanders/timber_nor.png',
     olliTimberRough: '/textures/ollivanders/timber_rough.jpg',
@@ -598,7 +599,8 @@ export function ValleyMesh() {
         if ((timberNodes.has(part.node) || caseTimber || olliFurn) && material.isMeshStandardMaterial) {
           material = material.clone()
           const olli = part.node.startsWith('bay_ollivanders__')
-          material.map = olliJoinery ? maps.olliWalnut : olli ? maps.olliTimber : maps.timber
+          const olliBoards = part.node === 'bay_ollivanders__wood'
+          material.map = olliJoinery ? maps.olliWalnut : olliBoards ? maps.olliFloor : olli ? maps.olliTimber : maps.timber
           if (olli && !olliJoinery) {
             material.normalMap = maps.olliTimberNor
             material.roughnessMap = maps.olliTimberRough
@@ -607,14 +609,14 @@ export function ValleyMesh() {
             material.bumpScale = 0.008
             material.vertexColors = true
           }
-          material.color.set(olliJoinery ? '#d8cfc4' : part.node === 'bay_ollivanders__wood' ? '#6a4e36' : olli ? '#ffffff' : '#c48955')
+          material.color.set(olliJoinery ? '#eef0ee' : olli ? '#ffffff' : '#c48955')
           material.roughness = olliJoinery ? 0.99 : olli ? 0.82 : 0.8
           if (olliJoinery) {
             material.normalMap = maps.olliWalnutNor
             material.roughnessMap = maps.olliWalnutRough
             material.metalness = 0
             material.envMapIntensity = 0.02
-            if (material.normalScale) material.normalScale.set(1.7, 1.7)
+            if (material.normalScale) material.normalScale.set(1.0, 1.0)
             material.bumpMap = null
             material.vertexColors = true
           }

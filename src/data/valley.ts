@@ -2324,6 +2324,8 @@ function furnishOllivanders(b: Building) {
   glow(-1.7, y + 2.05, 13.15, { color: '#ffe4bc', intensity: 6.8, distance: 7 })
   // South wall fill so the hanging cabinet, paintings, pages, and bird cage read.
   glow(-4.85, y + 2.25, 16.15, { color: '#ffe2b8', intensity: 8.4, distance: 6.5 })
+  // Rear-door bay: the table, the curtains, and the framed wand chart above the door.
+  glow(-7.35, y + 3.3, 15.75, { color: '#ffe6c4', intensity: 8.5, distance: 6.5 })
   // The drawn shell has no collision. These boxes are the measured mesh, after the
   // building lean, so walking stops on the same furniture the stills show.
   // Counter, east of the balcony. The south leaf is a lid; its collider lives in counterLid.
@@ -2343,10 +2345,17 @@ function furnishOllivanders(b: Building) {
   solid(-2.1, 16.62, 0.46, 0.46, y + 0.02, y + 1.6)
   // Tall south-wall cupboard. The coat stand stands just east of it.
   solid(-2.97, 16.77, 1.48, 0.58, y + 0.02, y + 2.72)
+  // Table south of the rear door, floor globe by the coat stand, and the
+  // book piles against the south wall.
+  solid(-8.42, 16.59, 0.6, 0.78, y + 0.02, y + 1.05)
+  solid(-1.64, 16.28, 0.5, 0.5, y + 0.02, y + 1.0)
+  solid(-6.88, 16.66, 0.8, 0.6, y + 0.02, y + 0.55)
+  solid(-4.4, 16.7, 0.72, 0.5, y + 0.02, y + 0.5)
   // Finished balcony deck, measured from the board mesh after the lean.
-  // Boards run to the walls; the rail stops the east edge.
-  solid(-6.707, 14.782, 4.405, 5.227, y + 3.125 - 0.16, y + 3.125, { climb: true, inset: 0.02 })
-  solid(-4.68, 14.62, 0.18, 4.94, y + 3.125, y + 4.18)
+  // Boards run to the walls; the rail stops the east edge. The deck stops
+  // short of the rear-door bay, which is open to the roof.
+  solid(-6.707, 13.27, 4.405, 2.2, y + 3.125 - 0.16, y + 3.125, { climb: true, inset: 0.02 })
+  solid(-4.68, 13.27, 0.18, 2.2, y + 3.125, y + 4.18)
 }
 
 /** Potion shop — counter, bottle walls, workbench, loft study. */

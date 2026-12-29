@@ -421,6 +421,125 @@ def _whimsy_offset(x, y, z, amount, seed):
     return tip_x + rx + wave_x + sway, tip_y + ry + wave_y - sway * 0.55
 
 
+def _tri_bvh(ob):
+    """The mesh as the exporter will triangulate it, as a ray-cast tree.
+
+    A wall face with openings is one large n-gon. The lean bends it, and the
+    triangles it is finally cut into decide where the stone really stands.
+    """
+    from mathutils.bvhtree import BVHTree
+
+    mesh = ob.data
+    mesh.calc_loop_triangles()
+    verts = [v.co.copy() for v in mesh.vertices]
+    tris = [tuple(tri.vertices) for tri in mesh.loop_triangles]
+    return BVHTree.FromPolygons(verts, tris, all_triangles=True)
+
+
+def _seat_interior_on_stone(tree, parts, before, walls, z_top, amount=0.22, seed=19):
+    """Press the room lining and everything on it against the leaned masonry.
+
+    The stone shell is a few large faces, so after the lean it stands as flat
+    chords. The fitted interior is finely cut and follows the true curve. The
+    two differ by several centimetres: stone shows through the plaster in one
+    place and pictures float off it in another. Each wall is measured by ray
+    and the interior near it is moved by the difference, fading into the room.
+    """
+    import numpy as np
+    from mathutils import Vector
+
+    step = 0.12
+    reach = 1.0
+    fields = []
+    for axis, fixed, sign, lo, hi, skip_lo, skip_hi in walls:
+        us = np.arange(lo - 0.36, hi + 0.36 + step, step)
+        zs = np.arange(0.0, z_top + step, step)
+        grid = np.full((len(us), len(zs)), np.nan)
+        for i, u in enumerate(us):
+            if skip_lo < u < skip_hi:
+                continue
+            for j, z in enumerate(zs):
+                x, y = (fixed, u) if axis == "x" else (u, fixed)
+                ox, oy = _whimsy_offset(x, y, z, amount, seed)
+                theta = amount * 1.15 * min(1.0, max(0.0, (z - GROUND) / max(WALL_TOP, 0.1)))
+                base = (sign, 0.0) if axis == "x" else (0.0, sign)
+                nx = base[0] * math.cos(theta) - base[1] * math.sin(theta)
+                ny = base[0] * math.sin(theta) + base[1] * math.cos(theta)
+                origin = Vector((x + ox + nx * reach, y + oy + ny * reach, z))
+                hit = tree.ray_cast(origin, Vector((-nx, -ny, 0.0)), reach + 0.5)
+                if hit[0] is None:
+                    continue
+                delta = reach - hit[3]
+                if abs(delta) <= 0.6:
+                    grid[i, j] = delta
+        known = ~np.isnan(grid)
+        if known.mean() < 0.35:
+            print("SEAT", axis, round(fixed, 3), "skipped, hits", round(float(known.mean()), 2))
+            continue
+        # Openings and the chimney return no wall. Carry the nearest measured value in.
+        filled = grid.copy()
+        for _ in range(400):
+            holes = np.isnan(filled)
+            if not holes.any():
+                break
+            pad = np.pad(filled, 1, constant_values=np.nan)
+            stack = np.stack([pad[:-2, 1:-1], pad[2:, 1:-1], pad[1:-1, :-2], pad[1:-1, 2:]])
+            count = (~np.isnan(stack)).sum(axis=0)
+            total = np.nansum(stack, axis=0)
+            take = holes & (count > 0)
+            filled[take] = total[take] / count[take]
+        filled = np.nan_to_num(filled)
+        # A stray hit on a reveal or a coping must not dent the wall.
+        pad = np.pad(filled, 1, mode="edge")
+        near = np.stack([pad[a:a + filled.shape[0], b:b + filled.shape[1]] for a in range(3) for b in range(3)])
+        filled = np.median(near, axis=0)
+        print(
+            "SEAT", axis, round(fixed, 3), "hits", round(float(known.mean()), 2),
+            "min", round(float(grid[known].min()), 3), "max", round(float(grid[known].max()), 3),
+        )
+        for zz in (0.5, 1.0, 2.0, 3.0, 4.5):
+            row = filled[:, min(len(zs) - 1, int(round(zz / step)))]
+            print("SEATROW", axis, zz, " ".join(f"{v:+.2f}" for v in row[::6]))
+        fields.append((axis, fixed, sign, us, zs, filled))
+
+    for ob in parts:
+        if ob is None or ob.type != "MESH" or ob.name not in before:
+            continue
+        mesh = ob.data
+        count = len(mesh.vertices)
+        pre = before[ob.name]
+        if len(pre) != count * 3:
+            raise RuntimeError(f"seat: vertex count changed on {ob.name}")
+        pre = pre.reshape(count, 3)
+        now = np.empty(count * 3, dtype=np.float32)
+        mesh.vertices.foreach_get("co", now)
+        now = now.reshape(count, 3)
+        z = pre[:, 2]
+        theta = amount * 1.15 * np.clip((z - GROUND) / max(WALL_TOP, 0.1), 0.0, 1.0)
+        for axis, fixed, sign, us, zs, field in fields:
+            along = pre[:, 1] if axis == "x" else pre[:, 0]
+            depth = sign * ((pre[:, 0] if axis == "x" else pre[:, 1]) - fixed)
+            fade = np.clip((depth - 0.15) / 0.75, 0.0, 1.0)
+            weight = 1.0 - fade * fade * (3.0 - 2.0 * fade)
+            weight[depth < -0.02] = 0.0
+            weight[(along < us[0]) | (along > us[-1]) | (z > zs[-1])] = 0.0
+            fu = np.clip((along - us[0]) / step, 0.0, len(us) - 1.001)
+            fz = np.clip((z - zs[0]) / step, 0.0, len(zs) - 1.001)
+            iu, iz = fu.astype(int), fz.astype(int)
+            tu, tz = fu - iu, fz - iz
+            delta = (
+                field[iu, iz] * (1 - tu) * (1 - tz) + field[iu + 1, iz] * tu * (1 - tz)
+                + field[iu, iz + 1] * (1 - tu) * tz + field[iu + 1, iz + 1] * tu * tz
+            )
+            base = (sign, 0.0) if axis == "x" else (0.0, sign)
+            nx = base[0] * np.cos(theta) - base[1] * np.sin(theta)
+            ny = base[0] * np.sin(theta) + base[1] * np.cos(theta)
+            now[:, 0] += weight * delta * nx
+            now[:, 1] += weight * delta * ny
+        mesh.vertices.foreach_set("co", now.reshape(-1))
+        mesh.update()
+
+
 def _bend_mesh(ob, amount=0.12, seed=7):
     mesh = ob.data
     for v in mesh.vertices:
@@ -4509,8 +4628,36 @@ def build_ollivanders():
     if lid is not None:
         parts.append(lid)
     parts.extend(casement_leaves)
+    # The fitted interior is measured against the masonry after the lean.
+    import numpy as np
+
+    seat_parts = [sage, wood, gilt, ink, lamp_roof, lamp_desk, shade, joinery, furn_stock, furn_left, furn_lamp, furn_south, stock, cloth, art]
+    seat_before = {}
+    for ob in seat_parts:
+        if ob is None or ob.type != "MESH":
+            continue
+        co = np.empty(len(ob.data.vertices) * 3, dtype=np.float32)
+        ob.data.vertices.foreach_get("co", co)
+        seat_before[ob.name] = co
     # One shared HL lean so wall corners + windows tilt together (no opened gaps)
     _whimsy_lean_parts(parts, amount=0.22, seed=19)
+    in_w, in_e = west_c + wall_t * 0.5, east_c - east_th * 0.5
+    in_n, in_s = north_c - wall_t * 0.5, south_c + south_th * 0.5
+    # The chimney breast fills the north-west corner. No wall is measured behind it.
+    chim_e, chim_s = X0 + 1.30, -(Z0 + 1.78)
+    far = 1e6
+    _seat_interior_on_stone(
+        _tri_bvh(stone),
+        seat_parts,
+        seat_before,
+        (
+            ("x", in_w, 1.0, in_s, in_n, chim_s, far),
+            ("x", in_e, -1.0, in_s, in_n, far, far),
+            ("y", in_s, 1.0, in_w, in_e, far, far),
+            ("y", in_n, -1.0, in_w, in_e, -far, chim_e),
+        ),
+        Y2 + 0.3,
+    )
     lid_pivot = bpy.data.objects.get("olli_pivot_counter_lid")
     if lid_pivot is not None:
         hinge = lid_pivot.location

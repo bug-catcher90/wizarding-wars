@@ -2,6 +2,7 @@
 
   blender -b tools/sources/bellhollow-ollivanders.blend --python tools/render_ollivanders_interior.py
 """
+import math
 import os
 import sys
 
@@ -9,7 +10,36 @@ import bpy
 from mathutils import Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-OUT = os.path.join(ROOT, "docs", "bellhollow", "ollivanders", "stills", "interior")
+OUT = os.environ.get("OLLI_OUT") or os.path.join(ROOT, "docs", "bellhollow", "ollivanders", "stills", "interior")
+
+
+# build_ollivanders() recentres the shell on this point (x, up, south).
+CENTER = (-4.384296298027039, 3.819999933242798, 14.197971820831299)
+
+
+def _lean(x, y, z, amount=0.22, seed=19):
+    """The shell lean from bay_ollivanders._whimsy_offset, for camera placement."""
+    x0, x1, z0, z1, wall_top = -9.0, 0.0, 11.7, 17.05, 10.45
+    h = min(1.0, max(0.0, z / wall_top))
+    hh = h * h
+    cx, cy = (x0 + x1) / 2, -((z0 + z1) / 2)
+    dx, dy = x - cx, y - cy
+    tip_x = amount * (1.6 * hh + 1.1 * hh * math.sin((y - cy) * 0.32 + seed * 0.2))
+    tip_y = -amount * (1.1 * h + 0.9 * hh * math.sin((x - cx) * 0.28 + seed * 0.5))
+    theta = amount * 1.15 * h
+    c, s = math.cos(theta), math.sin(theta)
+    rx = dx * c - dy * s - dx
+    ry = dx * s + dy * c - dy
+    wave_x = amount * 0.55 * h * math.sin(y * 0.58 + seed * 0.19)
+    wave_y = amount * 0.55 * h * math.sin(x * 0.47 + seed * 0.73)
+    sway = amount * 0.35 * hh * math.sin(x * 0.85 + y * 0.65 + seed)
+    return x + tip_x + rx + wave_x + sway, y + tip_y + ry + wave_y - sway * 0.55, z
+
+
+def _shop(x, y, z):
+    """Authored shop coordinates (ollivanders_interior.py) to this file's space."""
+    lx, ly, lz = _lean(x, y, z)
+    return (lx - CENTER[0], ly + CENTER[2], lz - CENTER[1])
 
 
 def _bounds(ob):
@@ -75,10 +105,10 @@ def main():
     eye = mn.z + 1.62
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 32
+    scene.cycles.samples = int(os.environ.get("OLLI_SAMPLES", "32"))
     scene.cycles.use_denoising = True
-    scene.render.resolution_x = 1600
-    scene.render.resolution_y = 1200
+    scene.render.resolution_x = int(os.environ.get("OLLI_RES_X", "1600"))
+    scene.render.resolution_y = int(os.environ.get("OLLI_RES_Y", "1200"))
     scene.render.image_settings.file_format = "PNG"
     scene.render.film_transparent = False
 
@@ -156,6 +186,21 @@ def main():
             26,
         ),
     }
+    # Review views for the 27 Dec reference, in authored shop coordinates.
+    review = {
+        "review-west-wide": ((-2.45, -15.80, 1.74), (-8.98, -15.95, 2.40), 15),
+        "review-west-near": ((-4.70, -15.75, 1.66), (-8.98, -15.80, 2.55), 14),
+        "review-south-wall": ((-5.85, -13.45, 1.66), (-5.85, -17.04, 1.95), 15),
+        "review-window-wall": ((-4.45, -14.45, 1.75), (0.0, -14.20, 2.70), 14),
+        "review-shelves": ((-5.05, -13.75, 1.50), (-7.06, -13.72, 1.42), 20),
+        "review-shelves-near": ((-5.75, -13.35, 1.52), (-7.06, -13.85, 1.40), 28),
+        "review-coat-stand": ((-1.55, -14.55, 1.45), (-1.95, -16.75, 0.95), 20),
+        "review-desk": ((-6.55, -15.55, 1.45), (-8.45, -16.55, 0.85), 24),
+        "review-curtain": ((-2.0, -14.1, 1.55), (-0.05, -13.45, 1.45), 30),
+    }
+    for name, (loc, target, lens) in review.items():
+        shots[name] = (_shop(*loc), _shop(*target), lens)
+        _area(name + "_fill", _shop(*loc), _shop(*target), 90, 2.4, (1.0, 0.92, 0.80))
     if desk_at is not None:
         shots["lamp-side"] = (
             (desk_at.x + 0.72, desk_at.y - 0.55, desk_at.z + 0.04),
